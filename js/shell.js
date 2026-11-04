@@ -1,0 +1,415 @@
+// Shell de la app: sesión, agencia activa, navegación, tema y paleta ⌘K. Las alertas de la campana están en alerts.js.
+import { cfg, demo, db, configured, check, store, helpers, modules, todayIn, authLink, applyLocale, pageGuards, instanceOf } from './core.js';
+import { demoContext, DEMO_PERSONAS, setDemoPersona, delay, demoSettings } from './demo/db.js';
+import { setLogging, logEvent, recentEvents, clientContext } from './devlog.js';
+import { includes } from './rbac.js';
+import { readStoredTimer, fmtClock, clockAria, titleWithTimer } from './data/timer.js';
+
+// Módulos que la agencia tiene activos (null = todos). Inicio, Equipo y Agencia nunca se apagan: así nadie se queda sin poder volver a encenderlos.
+const ALWAYS_ON = ['home', 'team', 'agency'];
+let enabledIds = null;
+// Módulos de desarrollo (devOnly): solo para las cuentas de app_developer, en cualquier agencia. La base vuelve a validarlo.
+let devMode = false;
+const isOn = m => m.devOnly ? devMode : (!enabledIds || ALWAYS_ON.includes(m.id) || enabledIds.includes(m.id));
+// En la demo, «Sofía» hace de desarrolladora para poder ver la consola.
+const DEMO_DEV = 'm1';
+const BASE_CFG = { ...cfg };   // lo que dice el servidor: lo que se usa si la agencia no configuró nada
+const hashSlug = () => (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]) || '';
+/** Módulo de la URL si la persona puede verlo; si no, el primero que sí puede (siempre está Inicio). `can(m)` = tiene el permiso. */
+const pageFromHash = (can = () => true) => {
+  const ok = m => !m.soon && isOn(m) && can(m);
+  return modules.find(m => m.path === hashSlug() && ok(m))?.id || modules.find(ok)?.id;
+};
+
+/**
+ * Qué cuenta cada número del menú. Solo se muestran los que piden algo (pendientes tuyos, lo vencido, lo que espera respuesta):
+ * los inventarios («7 clientes activos») no van, porque un número en el menú se lee como «esto me espera».
+ * tone: mine = pendiente tuyo · alert = urgente · info = en curso. `title(n)` es el texto del número (tooltip y lector de pantalla).
+ */
+const pl = (n, one, other) => n + ' ' + (n === 1 ? one : other);
+const BADGE_META = {
+  clients: { hide: true }, projects: { hide: true },
+  tasks: { tone: 'mine', title: n => pl(n, 'tarea abierta asignada a vos', 'tareas abiertas asignadas a vos') },
+  crm: { tone: 'mine', title: n => pl(n, 'oportunidad abierta a tu cargo', 'oportunidades abiertas a tu cargo') },
+  content: { tone: 'mine', title: n => pl(n, 'contenido que espera tu acción', 'contenidos que esperan tu acción') },
+  proposals: { tone: 'info', title: n => pl(n, 'propuesta enviada, esperando respuesta', 'propuestas enviadas, esperando respuesta') },
+  invoices: { tone: 'alert', title: n => pl(n, 'factura vencida', 'facturas vencidas') },
+  dev: { tone: 'info', title: n => pl(n, 'reporte nuevo', 'reportes nuevos') },
+};
+const CMD_RECENT_KEY = 'gf:cmd-recent';
+const readRecent = () => { try { return JSON.parse(localStorage.getItem(CMD_RECENT_KEY) || '[]'); } catch (_) { return []; } };
+
+export function createShell() {
+  return {
+    ...helpers,
+    cfg, demo,
+    view: 'loading', page: null, busy: false,
+    isMac: /Mac|iPhone|iPad/.test(navigator.platform),
+    theme: store.get('theme', 'system'),
+    login: { email: '', password: '', error: '', info: '' }, pw: { a: '', b: '', error: '', kind: '' },
+    signup: { agency: '', name: '', email: '', password: '', error: '', info: '' }, authTab: 'login', authId: null,
+    discard: { title: '', text: '', confirm: '', cancel: '' }, crumbDetail: '',
+    pwShow: false, sidebarOpen: innerWidth >= 1024,
+    me: null, tenant: null, settings: null, cmdQ: '', timer: null, timerNow: Date.now(), isDev: false, noBackend: false,
+    report: { text: '', error: '', busy: false, done: false },
+    demoPersonas: demo ? DEMO_PERSONAS : [],
+
+    // ---- arranque y sesión
+    async boot() {
+      document.title = cfg.APP_NAME || 'Gestión';
+      this.applyTheme();
+      this.page = this.resolvePage();
+      addEventListener('hashchange', () => this.fixRoute());
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
+      window.addEventListener('gf:context-refresh', () => this.refreshMe());
+      // Cronómetro global: lo lee de localStorage (lo escribe Horas), se actualiza al arrancar/parar y entre pestañas.
+      window.addEventListener('gf:timer', () => this.syncTimer());
+      window.addEventListener('gf:context', () => this.syncTimer());
+      window.addEventListener('storage', e => { if (String(e.key || '').startsWith('gf:timer:')) this.syncTimer(); });
+      if (!configured) {
+        this.view = 'login'; this.noBackend = true; return;   // sin base de datos: el login lo explica y ofrece la demo (index.html)
+      }
+      if (demo) return this.enter();
+      const { data } = await db.auth.getSession();
+      if (authLink.error) { this.view = 'login'; this.login.error = /expired|invalid/i.test(authLink.error) ? 'El enlace venció o ya se usó. Pedí uno nuevo con «¿Olvidaste tu contraseña?».' : authLink.error; history.replaceState(null, '', location.pathname); return; }
+      if (authLink.type && data.session) { this.pw.kind = authLink.type; this.view = 'setpassword'; return; }   // invitación o recuperación: primero elige su contraseña
+      data.session ? await this.enter(data.session.user.id) : (this.view = 'login');
+    },
+
+    /** Si la URL apunta a una pantalla que la persona no puede abrir: la corrige (que recargar no repita el problema) y explica por qué. */
+    fixRoute() {
+      const want = modules.find(m => m.path === hashSlug() && !m.soon), next = this.resolvePage();
+      if (want && this.view === 'app' && next !== want.id && !this.canOpen(want)) {
+        const to = modules.find(m => m.id === next);
+        if (to) history.replaceState(null, '', '#/' + to.path);
+        this.toast('info', 'No tenés acceso a ' + want.label, 'Te llevamos a ' + (to?.label || 'Inicio') + '. Si lo necesitás, pedile permiso a quien administra la agencia.');
+      }
+      this.page = next;
+    },
+
+    async enter(authId) {
+      try {
+        Object.assign(this, demo ? demoContext() : await this.loadContext(authId));
+        await this.loadSettings();
+        await this.loadDev();
+        setLogging(true);
+        this.view = 'app';
+        this.fixRoute();
+        this.announce();
+      } catch (e) {
+        // Cuenta nueva sin agencia: se le ofrece crear una (SaaS: cada agencia es un tenant).
+        if (e?.code === 'NO_AGENCY') { this.authId = authId; this.view = 'onboard'; this.prefillOnboard(); return; }
+        if (db) await db.auth.signOut();
+        this.view = 'login';
+        this.login.error = e?.code === 'PGRST116' ? 'Tu usuario no tiene acceso a ninguna agencia. Pedile a quien la administra que te invite.'
+          : /fetch|network/i.test(this.msg(e)) ? 'No hay conexión con el servidor. Revisá internet y volvé a intentar.'
+          : 'No se pudo entrar: ' + this.msg(e);
+      }
+    },
+
+    // ---- cronómetro global (pastilla de la barra superior)
+    syncTimer() {
+      this.timer = this.view === 'app' ? readStoredTimer(this.tenant?.id, this.me?.id) : null;
+      clearInterval(this._timerTick); this._timerTick = null;
+      if (this.timer) { this.timerNow = Date.now(); this._timerTick = setInterval(() => { this.timerNow = Date.now(); this.paintTitle(); }, 1000); }
+      this.paintTitle();
+    },
+    get timerElapsed() { return this.timer ? this.timerNow - this.timer.started_at : 0; },
+    get timerClock() { return fmtClock(this.timerElapsed); },
+    get timerAria() { return clockAria(this.timerElapsed); },
+    get timerName() { return this.timer?.label || 'Cronómetro en marcha'; },
+    paintTitle() { document.title = this.timer ? titleWithTimer(this.timerElapsed, cfg.APP_NAME || 'Gestión') : (cfg.APP_NAME || 'Gestión'); },
+    /** Pastilla → Horas con el diálogo del cronómetro abierto. */
+    async openTimer() { if (!(await this.go('time'))) return; instanceOf('time')?.openTimerDialog(true); },
+    /** Pastilla → Parar: el mismo flujo de Horas (incluye «¿Guardar 11:05 h?»). */
+    stopTimerGlobal() { return instanceOf('time')?.stopTimer(); },
+    /** «Conectar con IA»: abre el diálogo del módulo assistant (token personal para Grok, Claude o ChatGPT). */
+    openAssistant() { return instanceOf('assistant')?.openConnect(); },
+
+    /** Persona, agencia, configuración y permisos en una sola llamada (current_context, docs/DATA-MODEL.md). */
+    async loadContext() {
+      const ctx = check(await db.rpc('current_context'));
+      if (!ctx?.member) { const e = new Error('Sin agencia'); e.code = 'NO_AGENCY'; throw e; }
+      const t = ctx.tenant || {};
+      this.ctxSettings = ctx.settings || null;
+      return { me: { ...ctx.member, roleName: ctx.member.role_name || '', permissions: ctx.permissions || [] },
+               tenant: { ...t, logo: /^https?:/.test(t.logo_url || '') ? t.logo_url : null } };
+    },
+
+    /** Vuelve a leer los permisos del usuario (por ejemplo, si un administrador cambió su rol). */
+    async refreshMe() {
+      try {
+        if (demo) { const { me } = demoContext(); this.me = { ...this.me, permissions: me.permissions, roleName: me.roleName }; return; }
+        const id = (await db.auth.getSession()).data.session?.user.id; if (!id) return;
+        const { me, tenant } = await this.loadContext(); this.me = me; this.tenant = { ...this.tenant, ...tenant };
+      } catch (_) { /* si falla se actualiza en la próxima carga */ }
+    },
+
+    /** Configuración propia de la agencia (idioma, monedas, zona horaria, módulos, alertas). Viene con current_context. */
+    async loadSettings() {
+      try { this.applySettings(demo ? demoSettings() : this.ctxSettings); } catch (_) { this.applySettings(null); }
+    },
+    applySettings(row) {
+      for (const [k, col] of [['LOCALE', 'locale'], ['CURRENCY', 'currency'], ['REPORT_CURRENCY', 'report_currency'], ['TIMEZONE', 'timezone']]) this.cfg[k] = row?.[col] || BASE_CFG[k];
+      applyLocale(); enabledIds = row?.enabled_modules || null; this.settings = row;
+      this.page = this.resolvePage();
+    },
+    isEnabled(id) { return isOn({ id }); },
+    /** ¿La persona puede abrir el módulo? (encendido, de desarrollo solo para devs, y con alguno de sus permisos). */
+    canOpen(m) { return !!m && isOn(m) && (!m.devOnly || this.isDev) && (!m.permission || this.hasAny(...[].concat(m.permission))); },
+    resolvePage() { return pageFromHash(m => this.canOpen(m)); },
+
+    /** ¿La cuenta es de un desarrollador? (is_app_developer en la base). Si la migración no está, nadie lo es. */
+    async loadDev() {
+      let dev = false;
+      try { dev = demo ? this.me?.id === DEMO_DEV : !!check(await db.rpc('is_app_developer')); } catch (_) { dev = false; }
+      devMode = this.isDev = dev;
+      this.page = this.resolvePage();
+    },
+    get serverDefaults() { return BASE_CFG; },
+
+    /** Avisa a los módulos que cambió la sesión o la agencia, para que recarguen sus datos. */
+    announce() { window.dispatchEvent(new CustomEvent('gf:context')); },
+
+    /** Mensaje para quien lee, no el del error técnico (sin conexión, credenciales). */
+    authMsg(e) {
+      const m = this.msg(e);
+      if (/failed to fetch|networkerror|network request|load failed|fetch/i.test(m)) return 'No hay conexión con el servidor. Revisá internet y volvé a intentar.';
+      if (/invalid login credentials/i.test(m)) return 'El email o la contraseña no son correctos. Revisalos y volvé a intentar.';
+      if (/already registered|already been registered/i.test(m)) return 'Ya hay una cuenta con ese email. Probá ingresar.';
+      return m;
+    },
+    async signIn() {
+      if (!db) return (this.login.error = 'Este entorno no tiene base de datos conectada. Podés explorar la demo.');
+      this.busy = true; this.login.error = ''; this.login.info = '';
+      try {
+        check(await db.auth.signInWithPassword({ email: this.login.email.trim(), password: this.login.password }));
+        this.login.password = '';
+        await this.enter((await db.auth.getSession()).data.session.user.id);
+      } catch (e) { this.login.error = this.authMsg(e); }
+      this.busy = false;
+    },
+
+    // ---- alta de una agencia nueva (SaaS): cuenta de Supabase Auth + create_agency
+    async signUp() {
+      const f = this.signup, agency = f.agency.trim(), name = f.name.trim(), email = f.email.trim();
+      f.error = ''; f.info = '';
+      if (!db) return (f.error = 'Este entorno no tiene base de datos conectada. Podés explorar la demo.');
+      if (agency.length < 2) return (f.error = 'Escribí el nombre de tu agencia.');
+      if (name.length < 2) return (f.error = 'Escribí tu nombre.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return (f.error = 'Revisá el email.');
+      if (f.password.length < 8) return (f.error = 'La contraseña necesita al menos 8 caracteres.');
+      this.busy = true;
+      try {
+        const res = check(await db.auth.signUp({ email, password: f.password, options: { data: { name, agency }, emailRedirectTo: location.origin + '/' } }));
+        f.password = '';
+        if (!res.session) { f.info = 'Te mandamos un email para confirmar la cuenta. Después entrá con tu email y contraseña y terminás de crear la agencia.'; this.busy = false; return; }
+        check(await db.rpc('create_agency', { p_name: agency, p_member_name: name }));
+        await this.enter(res.session.user.id);
+        this.toast('success', 'Agencia creada', 'Ya podés invitar a tu equipo desde Equipo.');
+      } catch (e) { f.error = this.authMsg(e); }
+      this.busy = false;
+    },
+    /** Cuenta confirmada sin agencia todavía (entró por login): crea la agencia con los datos que dejó al registrarse. */
+    async createAgency() {
+      const f = this.signup, agency = f.agency.trim(), name = f.name.trim();
+      f.error = '';
+      if (!db) return (f.error = 'Este entorno no tiene base de datos conectada. Podés explorar la demo.');
+      if (agency.length < 2) return (f.error = 'Escribí el nombre de tu agencia.');
+      if (name.length < 2) return (f.error = 'Escribí tu nombre.');
+      this.busy = true;
+      try {
+        check(await db.rpc('create_agency', { p_name: agency, p_member_name: name }));
+        await this.enter(this.authId);
+        this.toast('success', 'Agencia creada', 'Ya podés invitar a tu equipo desde Equipo.');
+      } catch (e) { f.error = this.authMsg(e); }
+      this.busy = false;
+    },
+    async prefillOnboard() {
+      try { const u = (await db.auth.getUser()).data.user; this.signup.agency ||= u?.user_metadata?.agency || ''; this.signup.name ||= u?.user_metadata?.name || ''; } catch (_) {}
+    },
+
+    async setPassword() {
+      const { a, b } = this.pw;
+      if (a.length < 8) return (this.pw.error = 'La contraseña necesita al menos 8 caracteres.');
+      if (a !== b) return (this.pw.error = 'Las contraseñas no coinciden.');
+      this.busy = true; this.pw.error = '';
+      try {
+        check(await db.auth.updateUser({ password: a }));
+        this.pw.a = this.pw.b = ''; history.replaceState(null, '', location.pathname);
+        await this.enter((await db.auth.getSession()).data.session.user.id);
+        this.toast('success', 'Contraseña guardada', 'Ya podés entrar a ' + (cfg.APP_NAME || 'la app') + ' con tu email y esa contraseña.');
+      } catch (e) { this.pw.error = this.msg(e); }
+      this.busy = false;
+    },
+    async forgotPassword() {
+      const email = this.login.email.trim();
+      if (!db) return (this.login.error = 'Este entorno no tiene base de datos conectada. Podés explorar la demo.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return (this.login.error = 'Escribí tu email arriba y volvé a tocar «¿Olvidaste tu contraseña?».');
+      this.busy = true; this.login.error = ''; this.login.info = '';
+      try { check(await db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/' })); } catch (e) { this.busy = false; return (this.login.error = this.authMsg(e)); }
+      this.login.info = 'Si ese email tiene cuenta, te mandamos un enlace para elegir una contraseña nueva.'; this.busy = false;
+    },
+    async signOut() {
+      if (demo) return location.assign(location.pathname);
+      setLogging(false); devMode = false;
+      await db.auth.signOut();
+      Object.assign(this, { me: null, tenant: null, view: 'login', isDev: false });
+      this.announce();
+    },
+
+    async switchPersona(id) {
+      setDemoPersona(id);
+      Object.assign(this, demoContext());
+      await this.loadDev();
+      this.fixRoute();
+      this.announce();
+      this.toast('info', 'Ahora ves la demo como ' + this.me.name, 'Los permisos cambian según el rol.');
+    },
+
+    // ---- permisos (solo para mostrar u ocultar: la base los vuelve a validar)
+    has(perm) { return includes(this.me?.permissions, perm); },
+    hasAny(...perms) { return perms.some(p => this.has(p)); },
+    get today() { return todayIn(cfg.TIMEZONE); },
+
+    // ---- navegación
+    get nav() {
+      const groups = [];
+      const dev = this.isDev;   // se lee primero: así Alpine vuelve a armar el menú cuando cambia
+      for (const m of modules.filter(x => !x.hidden && isOn(x) && (!x.devOnly || dev))) {
+        const allowed = m.soon || !m.permission || this.hasAny(...[].concat(m.permission));
+        if (!allowed) continue;
+        let g = groups.find(x => x.label === (m.soon ? 'Próximamente' : m.group));
+        if (!g) groups.push(g = { label: m.soon ? 'Próximamente' : m.group, items: [] });
+        const meta = BADGE_META[m.id], n = m.badge ? Number(m.badge()) || 0 : 0, show = m.badge && !meta?.hide && n > 0;
+        g.items.push({ ...m, label: this.modLabel(m), count: show ? n : null, tone: meta?.tone || 'mine', countTitle: show ? (meta?.title ? meta.title(n) : String(n)) : '' });
+      }
+      return groups.sort((a, b) => (a.label === 'Próximamente') - (b.label === 'Próximamente'));
+    },
+    /** Ir a un módulo. Si hay un panel abierto con cambios sin guardar, pregunta antes de irse (y cierra el panel si se confirma). */
+    async go(id) {
+      const m = modules.find(x => x.id === id); if (!this.canOpen(m)) return false;
+      if (id !== this.page && pageGuards.get(this.page)?.() && !(await this.confirmDiscard())) return false;
+      if (!(await this.leaveOpenDialogs())) return false;
+      location.hash = '#/' + m.path; this.page = id; return true;
+    },
+    /** Cierra los paneles abiertos; si alguno tiene cambios sin guardar (`guardDialog`), pregunta. Devuelve false si se decide quedarse. */
+    async leaveOpenDialogs() {
+      const open = [...document.querySelectorAll('dialog[open]')].filter(d => d.id !== 'confirm-discard');
+      const dirty = open.filter(d => d._gfDirty?.());
+      if (dirty.length && !(await this.confirmDiscard())) return false;
+      for (const d of open) { d._gfDirty = null; d.close(); }
+      return true;
+    },
+    /**
+     * «¿Descartar los cambios?». Devuelve una promesa: true = descartar, false = seguir editando.
+     * `opts`: { title, text, confirm, cancel }.
+     */
+    confirmDiscard(opts = {}) {
+      return new Promise(resolve => {
+        const d = document.getElementById('confirm-discard'); if (!d) return resolve(true);
+        this.discard = { title: opts.title || '¿Descartar los cambios?', text: opts.text || 'Hay cambios sin guardar. Si salís ahora, se pierden.',
+          confirm: opts.confirm || 'Descartar cambios', cancel: opts.cancel || 'Seguir editando' };
+        const done = ok => { d.removeEventListener('close', onClose); resolve(ok); };
+        const onClose = () => done(d.returnValue === 'discard');
+        d.returnValue = ''; d.addEventListener('close', onClose, { once: true }); d.showModal();
+      });
+    },
+    get pageLabel() { const m = modules.find(x => x.id === this.page); return m ? this.modLabel(m) : ''; },
+    modLabel(m) { return m.label; },
+
+    // ---- tema
+    setTheme(t) { this.theme = t; store.set('theme', t); this.applyTheme(); },
+    applyTheme() {
+      const dark = this.theme === 'dark' || (this.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.classList.toggle('dark', dark);
+      // Barra del navegador con el mismo fondo (las dos <meta theme-color> de index.html, por si el tema elegido no es el del sistema).
+      for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = dark ? '#070707' : '#ffffff';
+    },
+
+    // ---- paleta de comandos y atajos
+    /**
+     * Paleta ⌘K. Sin texto: «Recientes» (lo último que elegiste), «Acciones» (crear y atajos de cada módulo) e «Ir a» (pantallas).
+     * Con texto: primero los resultados de cada módulo (clientes, proyectos, tareas…) y después lo que coincida de esos mismos grupos.
+     */
+    get cmdGroups() {
+      const q = this.cmdQ.trim().toLowerCase();
+      const groups = [];
+      const dev = this.isDev;
+      if (q) for (const m of modules.filter(x => x.search && !x.soon && isOn(x) && (!x.devOnly || dev))) {
+        const items = (m.search(q) || []).slice(0, 7);
+        if (items.length) groups.push({ label: this.modLabel(m), items });
+      }
+      const act = it => ({ ...it, act: true });
+      const goTo = modules.filter(m => !m.soon && !m.hidden && isOn(m) && (!m.devOnly || dev) && (!m.permission || this.hasAny(...[].concat(m.permission))))
+        .map(m => act({ label: 'Ir a ' + this.modLabel(m), icon: m.icon, run: () => this.go(m.id) }));
+      const doing = modules.filter(m => m.commands && !m.soon && isOn(m)).flatMap(m => m.commands() || []).map(act);
+      const system = [
+        { label: 'Ver alertas', icon: 'bell', run: () => Alpine.store('alerts').openPanel?.() },
+        { label: 'Reportar un error', icon: 'bug', run: () => this.openReport() },
+        { label: 'Tema claro', icon: 'sun', run: () => this.setTheme('light') },
+        { label: 'Tema oscuro', icon: 'moon', run: () => this.setTheme('dark') },
+        { label: demo ? 'Salir de la demo' : 'Cerrar sesión', icon: 'logout', run: () => this.signOut() },
+      ].map(act);
+      const match = list => list.filter(a => !q || a.label.toLowerCase().includes(q));
+      if (!q) {
+        const all = [...goTo, ...doing, ...system];
+        const recent = readRecent().map(l => all.find(a => a.label === l)).filter(Boolean).slice(0, 4);
+        if (recent.length) groups.push({ label: 'Recientes', items: recent });
+        const taken = new Set(recent.map(a => a.label));
+        const pick = list => list.filter(a => !taken.has(a.label));
+        if (doing.length) groups.push({ label: 'Acciones', items: pick(doing).slice(0, 6) });
+        groups.push({ label: 'Ir a', items: pick(goTo) }, { label: 'Sistema', items: pick(system) });
+        return groups.filter(g => g.items.length);
+      }
+      for (const [label, list] of [['Acciones', doing], ['Ir a', goTo], ['Sistema', system]]) { const items = match(list); if (items.length) groups.push({ label, items }); }
+      return groups;
+    },
+    openCommand() {
+      this.cmdQ = ''; const d = document.getElementById('command'); d.showModal();
+      requestAnimationFrame(() => { document.getElementById('command-box')?.refresh?.(); document.getElementById('command-input')?.focus(); });
+    },
+    /** Ejecuta un ítem de la paleta (o una función suelta) y recuerda las acciones elegidas para «Recientes». */
+    runCmd(it) {
+      document.getElementById('command').close();
+      if (typeof it === 'function') return it();
+      if (it.act) { try { localStorage.setItem(CMD_RECENT_KEY, JSON.stringify([it.label, ...readRecent().filter(l => l !== it.label)].slice(0, 6))); } catch (_) {} }
+      it.run();
+    },
+    onKey(e) {
+      if (this.view !== 'app') return;
+      const cmd = document.getElementById('command');
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return cmd.open ? cmd.close() : this.openCommand(); }
+      window.dispatchEvent(new CustomEvent('gf:key', { detail: e }));
+    },
+
+    toast(category, title, description, duration) {
+      if (category === 'error') logEvent('warn', 'toast', title + (description ? ': ' + description : ''));
+      // El error se queda más (10 s) para que no se pierda; éxito e info, 5 s.
+      document.getElementById('toaster')?.toast?.({ category, title, description, duration: duration ?? (category === 'error' ? 10000 : 5000) });
+    },
+
+    // ---- reportar un error (lo ven solo los desarrolladores, en la consola)
+    openReport() {
+      this.report = { text: '', error: '', busy: false, done: false };
+      const d = document.getElementById('report-dialog'); d?.showModal();
+      requestAnimationFrame(() => document.getElementById('report-text')?.focus());
+    },
+    async sendReport() {
+      const text = this.report.text.trim();
+      if (text.length < 5) return (this.report.error = 'Contanos un poco más: qué hacías y qué pasó.');
+      if (text.length > 4000) return (this.report.error = 'El mensaje es demasiado largo (máximo 4000 caracteres).');
+      this.report.busy = true; this.report.error = '';
+      const context = { ...clientContext(), module: this.pageLabel, role: this.me?.roleName || '', app: cfg.APP_NAME || '', errors: recentEvents().slice(-10) };
+      try {
+        if (demo) await delay(400);
+        else check(await db.rpc('submit_bug_report', { p_message: text, p_page: this.page || '', p_context: context }));
+        this.report.done = true;
+        window.dispatchEvent(new CustomEvent('gf:bug-reported'));
+      } catch (e) {
+        this.report.error = this.missingFeature(e, 'dev_console') || this.msg(e);
+      }
+      this.report.busy = false;
+    },
+  };
+}

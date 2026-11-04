@@ -1,0 +1,402 @@
+<!-- ===== Equipo ===== -->
+<section class="page" x-show="$store.app.page === 'team'">
+  <div class="page-head">
+    <div>
+      <h1>Equipo</h1>
+      <p class="muted small">Quiénes trabajan en la agencia, cuántas horas tienen por semana, cuánto cuestan y qué pueden hacer según su rol.</p>
+    </div>
+    <div class="page-actions" x-show="canManage">
+      <button type="button" class="btn" data-size="sm" x-show="tab === 'people'" @click="openInvite()"><svg class="i"><use href="/ui/icons.svg#send"/></svg>Invitar persona <kbd class="kbd hide-sm">C</kbd></button>
+      <button type="button" class="btn" data-size="sm" x-show="tab !== 'people'" @click="openRole()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nuevo rol</button>
+    </div>
+  </div>
+
+  <div class="empty-state" data-kind="denied" x-show="!canView"><span class="ic"><svg class="i"><use href="/ui/icons.svg#lock"/></svg></span><strong>No tenés acceso al equipo</strong><span class="muted small">Pedile a quien administra la agencia el permiso «Ver el equipo».</span></div>
+
+  <template x-if="canView">
+  <div class="stack-lg">
+    <div class="alert" data-variant="destructive" x-show="loadError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="loadError"></p><button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" @click="load()">Reintentar</button></section></div>
+
+    <div class="stats tm-kpis">
+      <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#users"/></svg>Personas activas</span>
+        <span class="stat-value" x-text="loading && !members.length ? '—' : kpis.active"></span>
+        <span class="stat-foot" x-text="kpis.inactive ? plural(kpis.inactive, 'inactiva', 'inactivas') : 'Todas activas'"></span></div>
+      <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#clock"/></svg>Capacidad semanal</span>
+        <span class="stat-value" x-text="loading && !members.length ? '—' : hoursText(kpis.capacity, 0)"></span>
+        <span class="stat-foot">Personas activas que ya entraron (sin invitaciones pendientes)</span></div>
+      <div class="stat static" x-show="canSeeUtil"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#chart"/></svg>Utilización (30 días)</span>
+        <span class="stat-value" x-text="kpis.util ? pctText(kpis.util.utilization_pct, 0) : '—'"></span>
+        <span class="stat-foot" x-text="kpis.util ? 'Facturable: ' + pctText(kpis.util.billable_pct, 0) : ''"></span></div>
+      <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#mail"/></svg>Invitaciones pendientes</span>
+        <span class="stat-value" x-text="loading && !members.length ? '—' : kpis.pending"></span>
+        <span class="stat-foot">Todavía no eligieron su contraseña</span></div>
+    </div>
+
+    <div class="cl-tabs page-tabs" role="tablist" aria-label="Secciones del equipo">
+      <button type="button" role="tab" :aria-selected="tab === 'people'" @click="tab = 'people'">Personas</button>
+      <button type="button" role="tab" :aria-selected="tab === 'roles'" @click="tab = 'roles'">Roles <span class="tab-count" x-show="roles.length" x-text="roles.length"></span></button>
+      <button type="button" role="tab" :aria-selected="tab === 'matrix'" @click="tab = 'matrix'; $nextTick(() => mxCheck())">Permisos</button>
+    </div>
+
+    <!-- Personas -->
+    <div class="stack" x-show="tab === 'people'">
+      <div class="toolbar">
+        <label class="search-field"><span class="sr-only">Buscar persona</span><svg class="i"><use href="/ui/icons.svg#search"/></svg>
+          <input class="input" x-ref="search" type="search" placeholder="Nombre, email, puesto o rol…" x-model.debounce.150ms="q" @keydown.escape="q = ''; $el.blur()"><kbd class="kbd" x-show="!q">/</kbd></label>
+        <div class="segmented" role="group" aria-label="Mostrar">
+          <button type="button" :aria-pressed="show === 'active'" @click="show = 'active'">Activas</button>
+          <button type="button" :aria-pressed="show === 'inactive'" @click="show = 'inactive'">Inactivas</button>
+          <button type="button" :aria-pressed="show === 'all'" @click="show = 'all'">Todas</button>
+        </div>
+        <span class="grow"></span><span class="muted xs" x-show="members.length" x-text="plural(filtered.length, 'persona', 'personas')"></span>
+      </div>
+
+      <p class="muted xs" x-show="canSeeUtil && filtered.length" x-text="UTIL_LEGEND"></p>
+      <div class="stack-sm" x-show="loading && !members.length"><template x-for="k in 5"><div class="skeleton row"></div></template></div>
+
+      <div class="list-wrap" x-show="filtered.length">
+        <table class="tbl rows-stack tm-people">
+          <thead><tr><th>Persona</th><th>Rol</th><th class="num">Capacidad</th><th x-show="canSeeUtil" class="tm-util-h">Utilización 30 días</th>
+            <th class="num" x-show="canSeeCosts">Costo / h</th><th class="num" x-show="canSeeCosts">Tarifa / h</th><th class="actions"><span class="sr-only">Acciones</span></th></tr></thead>
+          <tbody>
+            <template x-for="m in filtered" :key="m.id">
+              <tr @click="openMember(m.id)" :class="{ 'tm-off': m.active === false }" tabindex="0" @keydown.enter="openMember(m.id)">
+                <td class="c-main"><div class="row"><span class="av lg" :style="'--h:' + hue(m.id)" x-text="initials(m.name)"></span>
+                  <div><div class="t-title row gap-sm wrap"><span x-text="m.name"></span>
+                    <span class="badge" data-variant="outline" x-show="m.id === meId">Vos</span>
+                    <span class="badge" data-variant="secondary" x-show="m.is_owner">Creó la agencia</span>
+                    <span class="badge warn" data-variant="outline" x-show="pending(m) && m.active !== false" title="Todavía no aceptó la invitación"><svg class="i sm"><use href="/ui/icons.svg#mail"/></svg>Invitación pendiente</span>
+                    <span class="badge" data-variant="outline" x-show="m.active === false">Inactiva</span></div>
+                    <div class="t-sub"><span x-text="m.title || 'Sin puesto'"></span> · <span x-text="m.email"></span></div></div></div></td>
+                <td data-label="Rol"><span x-text="roleName(m.role_id)"></span>
+                  <span class="badge tm-ov" data-variant="outline" x-show="ovText(m)" x-text="ovText(m)" :title="'Excepciones a su rol: ' + ovText(m)"></span></td>
+                <td class="num" data-label="Capacidad"><span x-text="hoursText(m.weekly_capacity_minutes, 1) + ' / sem'"></span></td>
+                <td x-show="canSeeUtil" class="tm-util-c" data-label="Utilización 30 días">
+                  <template x-if="utilVisible(m)">
+                    <div class="tm-util" :class="paceOf(utilOf(m).utilization_pct)" :title="hoursText(utilOf(m).logged) + ' cargadas de ' + hoursText(utilOf(m).capacity) + ' de capacidad · facturable ' + pctText(utilOf(m).billable_pct, 0)">
+                      <div class="burn" x-progress="utilOf(m).utilization_pct" :aria-label="'Utilización de ' + m.name"><span :style="'width:' + Math.min(100, utilOf(m).utilization_pct) + '%'"></span></div>
+                      <span class="money xs" x-text="pctText(utilOf(m).utilization_pct, 0)"></span></div>
+                  </template>
+                  <span class="muted" x-show="!utilVisible(m)">—</span></td>
+                <td class="num" x-show="canSeeCosts" data-label="Costo / h"><span class="money" x-text="m.cost_rate_cents != null ? fmtCents(m.cost_rate_cents, m.rate_currency) : '—'"></span></td>
+                <td class="num" x-show="canSeeCosts" data-label="Tarifa / h"><span class="money" x-text="m.bill_rate_cents ? fmtCents(m.bill_rate_cents, m.rate_currency) : '—'"></span></td>
+                <td class="actions"><div class="row-actions">
+                  <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="canManage ? 'Editar a ' + m.name : 'Ver a ' + m.name" :title="canManage ? 'Editar' : 'Ver'" @click.stop="openMember(m.id)">
+                    <svg class="i sm"><use :href="'/ui/icons.svg#' + (canManage ? 'pencil' : 'eye')"/></svg></button></div></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+      <div class="empty-state" :data-kind="q || show === 'inactive' ? 'filter' : 'never'" x-show="!loading && loaded && !filtered.length"><span class="ic"><svg class="i"><use href="/ui/icons.svg#users"/></svg></span>
+        <strong x-text="q ? 'No hay personas que coincidan' : show === 'inactive' ? 'No hay personas inactivas' : 'Todavía no hay nadie en el equipo'"></strong>
+        <span class="muted small" x-show="canManage && !q && show !== 'inactive'">Invitá a tu equipo con «Invitar persona»: les llega un email para entrar.</span></div>
+      <p class="muted xs row gap-sm" x-show="!canSeeCosts && members.length"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg> Los costos y tarifas por hora los ven solo quienes administran el equipo o las finanzas.</p>
+    </div>
+
+    <!-- Roles -->
+    <div class="stack" x-show="tab === 'roles'">
+      <div class="alert" role="note"><svg class="i"><use href="/ui/icons.svg#key"/></svg><section><p>Un rol es un conjunto de permisos. Un cambio vale <strong>al instante</strong> para todas las personas que lo tienen. A una persona puntual le podés agregar o quitar permisos desde su ficha.</p></section></div>
+      <div class="grid-cards">
+        <template x-for="r in roles" :key="r.id">
+          <div class="proj tm-role" role="button" tabindex="0" @click="openRole(r)" @keydown.enter="openRole(r)">
+            <div class="row"><span class="logo-mark sm neutral"><svg class="i"><use href="/ui/icons.svg#key"/></svg></span>
+              <h3 class="grow" x-text="r.name"></h3>
+              <span class="badge" data-variant="outline" x-show="r.preset" title="Rol de fábrica (se puede editar)">De fábrica</span></div>
+            <div class="proj-nums"><span><b x-text="membersOf(r.id).length"></b> <span class="muted" x-text="membersOf(r.id).length === 1 ? 'persona' : 'personas'"></span></span>
+              <span><b x-text="roleEffective(r).length"></b> <span class="muted" x-text="'de ' + TOTAL + ' permisos'"></span></span></div>
+            <div class="row xs muted wrap gap-sm">
+              <span class="badge ok" data-variant="outline" x-show="(r.perms || []).includes('*')">Todos los permisos</span>
+              <span class="badge" data-variant="outline" x-show="!(r.perms || []).includes('*') && roleEffective(r).includes('equipo:manage')">Administra el equipo</span>
+              <span class="badge" data-variant="outline" x-show="!(r.perms || []).includes('*') && roleEffective(r).includes('finanzas:view')">Ve finanzas</span>
+              <span class="grow"></span><span x-text="peek(r.id)"></span></div>
+            <div class="row gap-xs" x-show="canManage" @click.stop>
+              <button type="button" class="btn" data-variant="ghost" data-size="xs" @click="openRole(r)"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg>Editar</button>
+              <button type="button" class="btn" data-variant="ghost" data-size="xs" @click="openRole(r, true)"><svg class="i sm"><use href="/ui/icons.svg#copy"/></svg>Duplicar</button>
+              <span class="grow"></span>
+              <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Eliminar el rol ' + r.name" title="Eliminar" :disabled="membersOf(r.id).length > 0" @click="askDeleteRole(r)"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- Matriz de permisos -->
+    <div class="stack" x-show="tab === 'matrix'">
+      <p class="muted small"><span x-show="canManage">Tocá una celda para dar o quitar un permiso a un rol. Los cambios se guardan juntos con la barra de abajo. </span>
+        <span class="tm-legend"><span class="tm-cell on" aria-hidden="true"><svg class="i sm"><use href="/ui/icons.svg#check"/></svg></span>lo tiene el rol ·
+        <span class="tm-cell on via" aria-hidden="true"><svg class="i sm"><use href="/ui/icons.svg#check"/></svg><sup>*</sup></span>lo tiene por un permiso general (comodín): incluye también los que se agreguen en el futuro</span></p>
+      <div class="scroll-hint" :class="{ 'more-right': mxScroll.right, 'more-left': mxScroll.left }" @resize.window.debounce.100ms="mxCheck()">
+        <div class="list-wrap" x-ref="mxWrap" @scroll.passive="mxCheck()">
+          <table class="tbl static matrix tm-matrix">
+            <thead><tr><th>Permiso</th><template x-for="r in roles" :key="r.id"><th class="ctr nowrap"><span x-text="r.name"></span><div class="muted xs" x-text="plural(membersOf(r.id).length, 'persona', 'personas')"></div></th></template></tr></thead>
+            <template x-for="g in GROUPS" :key="g.module">
+              <tbody>
+                <tr class="group-row"><td :colspan="roles.length + 1"><strong x-text="g.label"></strong></td></tr>
+                <template x-for="it in g.items" :key="it.code">
+                  <tr><td><span x-text="it.label" :title="$store.app.isDev ? it.code : null"></span> <span class="muted xs mono" x-show="$store.app.isDev" x-text="it.code"></span></td>
+                    <template x-for="r in roles" :key="r.id">
+                      <td class="ctr">
+                        <button type="button" class="tm-cell" :class="{ on: mxHas(r, it.code), via: mxVia(r, it.code), chg: mxHas(r, it.code) !== roleEffective(r).includes(it.code) }" :disabled="!canManage || mxLocked(r, it.code)"
+                          :aria-pressed="mxHas(r, it.code)" :aria-label="it.label + ' — ' + r.name" :title="mxViaText(r, it.code)" @click="mxToggle(r, it.code)">
+                          <svg class="i sm" x-show="mxHas(r, it.code)"><use href="/ui/icons.svg#check"/></svg><sup class="tm-star" x-show="mxHas(r, it.code) && mxVia(r, it.code)" aria-label="por comodín">*</sup><span x-show="!mxHas(r, it.code)" aria-label="No lo tiene">—</span></button></td>
+                    </template></tr>
+                </template>
+              </tbody>
+            </template>
+          </table>
+        </div>
+      </div>
+      <div class="alert" data-variant="destructive" x-show="mxError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="mxError"></section></div>
+      <div class="savebar" x-show="canManage && mxChanged.length" :class="{ 'is-visible': canManage && mxChanged.length }" x-transition>
+        <span class="small"><b x-text="mxChanged.length"></b> <span x-text="mxChanged.length === 1 ? 'rol con cambios: ' : 'roles con cambios: '"></span><span x-text="mxChanged.map(r => r.name).join(', ')"></span></span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" @click="resetMatrix()" :disabled="busy">Descartar</button>
+        <button type="button" class="btn" data-size="sm" @click="saveMatrix()" :disabled="busy || !!mxProblem" :title="mxProblem" x-text="busy ? 'Guardando…' : 'Guardar permisos'"></button>
+      </div>
+      <p class="small danger" x-show="mxProblem && !mxError" x-text="mxProblem"></p>
+    </div>
+  </div>
+  </template>
+</section>
+
+<!-- Invitar persona -->
+<dialog class="dialog" x-ref="invite" aria-labelledby="tm-inv-title" aria-describedby="tm-inv-desc">
+  <form class="sm:max-w-md" @submit.prevent="saveInvite()" x-show="!invDone" novalidate>
+    <button type="button" aria-label="Cerrar" @click="closeInvite()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+    <header><h2 id="tm-inv-title">Invitar persona</h2><p id="tm-inv-desc">Le llega un email para elegir su contraseña y entrar a la agencia con el rol que elijas.</p></header>
+    <section class="stack">
+      <div class="field" :data-invalid="invTried && invErrors.name ? 'true' : null"><label class="label" for="tm-inv-name">Nombre</label>
+        <input class="input" id="tm-inv-name" x-ref="invName" maxlength="100" autocomplete="off" x-model="inv.name" placeholder="Ana Gómez" :aria-invalid="invTried && invErrors.name ? 'true' : null" aria-describedby="tm-inv-name-err">
+        <p class="field-error" id="tm-inv-name-err" x-show="invTried && invErrors.name" x-text="invErrors.name" role="alert"></p></div>
+      <div class="field" :data-invalid="invTried && invErrors.email ? 'true' : null"><label class="label" for="tm-inv-email">Email</label>
+        <input class="input" id="tm-inv-email" type="email" autocomplete="off" x-model="inv.email" placeholder="ana@tuagencia.com" :aria-invalid="invTried && invErrors.email ? 'true' : null" aria-describedby="tm-inv-email-err">
+        <p class="field-error" id="tm-inv-email-err" x-show="invTried && invErrors.email" x-text="invErrors.email" role="alert"></p></div>
+      <div class="grid2">
+        <div class="field" :data-invalid="invTried && invErrors.role_id ? 'true' : null"><label class="label" for="tm-inv-role">Rol</label>
+          <select class="select" id="tm-inv-role" x-model="inv.role_id" :aria-invalid="invTried && invErrors.role_id ? 'true' : null"><template x-for="r in roles" :key="r.id"><option :value="r.id" x-text="r.name" :selected="r.id === inv.role_id"></option></template></select>
+          <p class="field-error" x-show="invTried && invErrors.role_id" x-text="invErrors.role_id" role="alert"></p></div>
+        <div class="field"><label class="label" for="tm-inv-title">Puesto <span class="muted xs">(opcional)</span></label><input class="input" id="tm-inv-title" maxlength="80" x-model="inv.title" placeholder="Media buyer"></div>
+      </div>
+      <p class="muted xs">La capacidad semanal, el costo y la tarifa por hora se cargan después, desde su ficha. Por defecto: <span x-text="hoursText(($store.app.settings?.weekly_hours_default || 40) * 60, 0) + ' por semana'"></span>.</p>
+    </section>
+    <footer>
+      <span class="form-summary" :class="{ muted: !invTried }" x-show="invHint && !invError" x-text="invHint" :role="invTried ? 'alert' : null"></span>
+      <span class="form-summary" role="alert" x-show="invError"><span x-text="invError"></span></span>
+      <button type="button" class="btn" data-variant="outline" @click="closeInvite()">Cancelar</button>
+      <button type="submit" class="btn" :disabled="busy" x-text="busy ? 'Enviando…' : 'Enviar invitación'"></button></footer>
+  </form>
+  <div class="sm:max-w-md" x-show="invDone">
+    <button type="button" aria-label="Cerrar" @click="closeInvite()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+    <header><h2>Invitación enviada</h2><p><strong x-text="invDone?.name"></strong> ya figura en el equipo.</p></header>
+    <section class="stack-md">
+      <div class="alert" role="note"><svg class="i"><use href="/ui/icons.svg#mail"/></svg><section><p>Le mandamos un correo a <strong x-text="invDone?.email"></strong> para que <strong>elija su contraseña</strong>. Hasta que lo haga figura como «Invitación pendiente». Si no le llega, que revise el spam.</p></section></div>
+    </section>
+    <footer><button type="button" class="btn" data-variant="outline" @click="openInvite()">Invitar a otra persona</button><button type="button" class="btn" @click="closeInvite()">Listo</button></footer>
+  </div>
+</dialog>
+
+<!-- Ficha de una persona -->
+<dialog class="drawer" data-side="right" x-ref="member" aria-labelledby="tm-ed-title" @close="edError = ''; edTried = false">
+  <article>
+    <header>
+      <div class="row xs muted">
+        <svg class="i sm"><use href="/ui/icons.svg#user"/></svg><span id="tm-ed-title">Persona del equipo</span>
+        <span class="badge" data-variant="outline" x-show="!canManage"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="closeMember()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+    </header>
+    <template x-if="ed">
+    <section class="drawer-body">
+      <div class="row">
+        <span class="av lg" :style="'--h:' + hue(ed.id)" x-text="initials(ed.name)"></span>
+        <div class="grow stack-2xs">
+          <template x-if="canManage"><div class="field" :data-invalid="edShow('name') ? 'true' : null">
+            <input class="task-title-input" id="tm-ed-name" maxlength="100" x-model="ed.name" aria-label="Nombre" :aria-invalid="edShow('name') ? 'true' : null" aria-describedby="tm-ed-name-err">
+            <p class="field-error" id="tm-ed-name-err" x-show="edShow('name')" x-text="edErrors.name" role="alert"></p></div></template>
+          <template x-if="!canManage"><h2 class="t-title" x-text="ed.name"></h2></template>
+          <span class="muted xs row gap-sm wrap"><span x-text="ed.email"></span>
+            <span class="badge warn" data-variant="outline" x-show="edMember && !edMember.auth_user_id">Invitación pendiente</span>
+            <span class="badge" data-variant="secondary" x-show="ownerLock">Creó la agencia</span></span>
+        </div>
+      </div>
+
+      <template x-if="edMember && utilVisible(edMember)">
+        <div class="drawer-stats tm-stats">
+          <div><b x-text="hoursText(utilOf(edMember).logged, 0)"></b><span>cargadas (30 días)</span></div>
+          <div><b x-text="pctText(utilOf(edMember).utilization_pct, 0)"></b><span>utilización</span></div>
+          <div><b x-text="pctText(utilOf(edMember).billable_pct, 0)"></b><span>facturable</span></div>
+        </div>
+      </template>
+
+      <!-- Solo lectura: vista de documento -->
+      <template x-if="!canManage">
+        <div class="stack">
+          <dl class="kv">
+            <div><dt>Puesto</dt><dd x-text="ed.title || 'Sin puesto'"></dd></div>
+            <div><dt>Rol</dt><dd x-text="roleName(ed.role_id)"></dd></div>
+            <div><dt>Estado</dt><dd x-text="ed.active ? 'Activa' : 'Inactiva'"></dd></div>
+            <div><dt>Capacidad semanal</dt><dd x-text="hoursText(A_parse(ed.hours), 1) + ' por semana'"></dd></div>
+            <template x-if="canSeeCosts"><div><dt>Costo por hora</dt><dd class="money" x-text="edMember?.cost_rate_cents != null ? fmtCents(edMember.cost_rate_cents, ed.cur) : '—'"></dd></div></template>
+            <template x-if="canSeeCosts"><div><dt>Tarifa por hora</dt><dd class="money" x-text="edMember?.bill_rate_cents ? fmtCents(edMember.bill_rate_cents, ed.cur) : '—'"></dd></div></template>
+            <div><dt>Permisos</dt><dd><span x-text="edEffective.length + ' de ' + TOTAL"></span><span class="muted" x-show="edOvCount" x-text="' · ' + plural(edOvCount, 'excepción', 'excepciones') + ' sobre su rol'"></span></dd></div>
+          </dl>
+          <p class="muted xs row gap-sm" x-show="!canSeeCosts"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg> Los costos y tarifas por hora los ven solo quienes administran el equipo o las finanzas.</p>
+        </div>
+      </template>
+
+      <template x-if="canManage"><div class="stack-lg">
+      <fieldset class="stack fieldset-reset" :disabled="!canManage || busy">
+        <legend class="section-title">Puesto y rol</legend>
+        <div class="grid2">
+          <div class="field"><label class="label" for="tm-ed-job">Puesto</label><input class="input" id="tm-ed-job" maxlength="80" x-model="ed.title" placeholder="Diseñadora"></div>
+          <div class="field"><label class="label" for="tm-ed-role">Rol</label>
+            <select class="select" id="tm-ed-role" x-model="ed.role_id"><template x-for="r in edRoles" :key="r.id"><option :value="r.id" x-text="r.name" :selected="r.id === ed.role_id"></option></template></select>
+            <span class="muted xs" x-show="ownerLock">Quien creó la agencia conserva un rol con todos los permisos.</span></div>
+        </div>
+        <label class="row small check"><input class="input" type="checkbox" role="switch" x-model="ed.active" :disabled="ownerLock || ed.id === meId">
+          <span><strong x-text="ed.active ? 'Activa' : 'Inactiva'"></strong> <span class="muted xs" x-text="ownerLock ? '— quien creó la agencia no se puede desactivar' : ed.id === meId ? '— no podés desactivarte a vos' : '— una persona inactiva no entra a la agencia ni cuenta en la capacidad'"></span></span></label>
+      </fieldset>
+
+      <fieldset class="stack fieldset-reset" :disabled="!canManage || busy">
+        <legend class="section-title">Capacidad<span x-show="canSeeCosts"> y tarifas</span></legend>
+        <div class="field" :data-invalid="edShow('hours') ? 'true' : null"><label class="label" for="tm-ed-hours">Horas por semana</label>
+          <div class="row"><input class="input tm-num" id="tm-ed-hours" inputmode="decimal" x-model="ed.hours" placeholder="40" :aria-invalid="edShow('hours') ? 'true' : null" aria-describedby="tm-ed-hours-err"><span class="muted small">h / semana · <span x-text="monthlyHours + ' h por mes'"></span></span></div>
+          <p class="field-error" id="tm-ed-hours-err" x-show="edShow('hours')" x-text="edErrors.hours" role="alert"></p>
+          <span class="muted xs">Las horas que puede dedicar a clientes y tareas internas. Con esto se calcula la utilización.</span></div>
+        <template x-if="canSeeCosts">
+          <div class="stack">
+            <div class="grid2">
+              <div class="field" :data-invalid="edShow('cost') ? 'true' : null"><label class="label" for="tm-ed-cost">Costo por hora</label>
+                <div class="tm-money"><input class="input" id="tm-ed-cost" inputmode="decimal" x-model="ed.cost" placeholder="0" :aria-invalid="edShow('cost') ? 'true' : null" aria-describedby="tm-ed-cost-err"><span class="tm-cur-tag" x-text="ed.cur"></span></div>
+                <p class="field-error" id="tm-ed-cost-err" x-show="edShow('cost')" x-text="edErrors.cost" role="alert"></p></div>
+              <div class="field" :data-invalid="edShow('bill') ? 'true' : null"><label class="label" for="tm-ed-bill">Tarifa por hora</label>
+                <div class="tm-money"><input class="input" id="tm-ed-bill" inputmode="decimal" x-model="ed.bill" placeholder="0" :aria-invalid="edShow('bill') ? 'true' : null" aria-describedby="tm-ed-bill-err"><span class="tm-cur-tag" x-text="ed.cur"></span></div>
+                <p class="field-error" id="tm-ed-bill-err" x-show="edShow('bill')" x-text="edErrors.bill" role="alert"></p></div>
+            </div>
+            <div class="field tm-cur"><label class="label" for="tm-ed-cur">Moneda de las tarifas</label>
+              <select class="select" id="tm-ed-cur" x-model="ed.cur"><template x-for="c in CURRENCIES" :key="c"><option :value="c" x-text="c" :selected="c === ed.cur"></option></template></select></div>
+            <div class="alert" role="note"><svg class="i"><use href="/ui/icons.svg#coins"/></svg><section>
+              <p><strong>Costo por hora</strong> = (sueldo o honorarios + cargas sociales) ÷ horas trabajadas en el mes. Es lo que le cuesta a la agencia cada hora de esta persona y con él se calculan los <strong>márgenes</strong> de clientes y proyectos. Las horas ya cargadas guardan el costo del momento: un cambio vale para las próximas.</p>
+              <p class="mt-xs"><strong>Tarifa por hora</strong>: lo que se le cobra al cliente en proyectos por hora y como valor de referencia.</p></section></div>
+            <details class="tm-calc">
+              <summary class="small">Calcular el costo desde el sueldo</summary>
+              <div class="grid2 mt-sm">
+                <div class="field"><label class="label" for="tm-calc-s">Sueldo u honorarios mensuales</label><input class="input mono" id="tm-calc-s" inputmode="decimal" x-model="calc.salary" placeholder="1.500.000"></div>
+                <div class="field"><label class="label" for="tm-calc-c">Cargas sociales y extras (%)</label><input class="input mono" id="tm-calc-c" inputmode="decimal" x-model="calc.charges"></div>
+              </div>
+              <div class="row mt-sm small"><span class="grow muted" x-text="calcCost ? '= ' + fmtCents(calcCost, ed.cur) + ' por hora (' + monthlyHours + ' h por mes)' : 'Completá el sueldo y las horas por semana.'"></span>
+                <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="!calcCost" @click="applyCalc()">Usar este costo</button></div>
+            </details>
+            <p class="small" x-show="edMargin != null"><span class="muted">Margen por hora facturada a tarifa: </span><b :class="edMargin < 0 ? 'neg' : 'pos'" x-text="edMargin + ' %'"></b></p>
+          </div>
+        </template>
+      </fieldset>
+
+      <fieldset class="stack-sm fieldset-reset" :disabled="!canManage || busy">
+        <legend class="section-title row w-full"><span class="grow">Permisos</span>
+          <button type="button" class="btn" data-variant="ghost" data-size="xs" @click="ed.showPerms = !ed.showPerms" :aria-expanded="ed.showPerms" x-text="ed.showPerms ? 'Ocultar detalle' : (canManage ? 'Ver y ajustar' : 'Ver detalle')"></button></legend>
+        <p class="muted small">Tiene <b x-text="edEffective.length"></b> permisos: los de su rol <strong x-text="roleName(ed.role_id)"></strong><span x-show="edOvCount" x-text="' con ' + plural(edOvCount, 'excepción', 'excepciones')"></span>. Podés <strong>agregarle</strong> o <strong>quitarle</strong> uno solo a esta persona; si se quita, no lo tiene aunque el rol lo dé.</p>
+        <div class="stack" x-show="ed.showPerms">
+          <template x-for="g in GROUPS" :key="g.module">
+            <div class="stack-xs">
+              <div class="row small"><strong class="grow" x-text="g.label"></strong><span class="muted xs tnum" x-text="edGroupCount(g) + '/' + g.items.length"></span></div>
+              <template x-for="it in g.items" :key="it.code">
+                <div class="row small gap-sm tm-perm" :class="{ grant: ed.state[it.code] === 'grant', deny: ed.state[it.code] === 'deny' }">
+                  <svg class="i sm st-done" x-show="edEffective.includes(it.code)" aria-label="Lo tiene"><use href="/ui/icons.svg#check"/></svg><span class="muted tm-dot" x-show="!edEffective.includes(it.code)" aria-label="No lo tiene">—</span>
+                  <span class="grow"><span x-text="it.label"></span> <span class="muted xs" x-show="edRolePerms.includes(it.code)">(del rol)</span></span>
+                  <select class="select sm" x-model="ed.state[it.code]" :aria-label="'Excepción para ' + it.label">
+                    <option value="">Según el rol</option><option value="grant">Agregar</option><option value="deny">Quitar</option></select>
+                </div>
+              </template>
+            </div>
+          </template>
+          <div class="stack-xs" x-show="ed.extra.length">
+            <span class="small"><strong>Comodines</strong></span>
+            <template x-for="(x, i) in ed.extra" :key="x.p + x.effect"><div class="row small"><span class="badge" data-variant="outline" x-text="(x.effect === 'deny' ? 'Quitar ' : 'Agregar ') + ($store.app.isDev ? x.p : permLabel(x.p))"></span>
+              <span class="muted xs grow" x-text="$store.app.isDev ? permLabel(x.p) : ''"></span><button type="button" class="btn" data-variant="ghost" data-size="xs" x-show="canManage" @click="removeExtra(i)">Quitar</button></div></template>
+          </div>
+        </div>
+      </fieldset>
+
+      </div></template>
+    </section>
+    </template>
+    <footer>
+      <template x-if="canManage">
+        <span class="form-summary" :class="{ muted: !edTried && !edError }" :role="edTried || edError ? 'alert' : null">
+          <span x-text="edError || edHint"></span>
+          <button type="button" x-show="(edTried || edError) && Object.keys(edErrors).length" @click="focusFirst()">Ver</button></span>
+      </template>
+      <button type="button" class="btn" data-variant="outline" @click="closeMember()" x-text="canManage ? 'Cancelar' : 'Cerrar'"></button>
+      <button type="button" class="btn" x-show="canManage" :disabled="busy || !edDirty" @click="saveMember()" x-text="busy ? 'Guardando…' : 'Guardar'"></button>
+    </footer>
+  </article>
+</dialog>
+
+<!-- Rol: ver, crear, duplicar y editar -->
+<dialog class="drawer" data-side="right" x-ref="role" aria-labelledby="tm-rl-title" @close="rlError = ''; rlTried = false">
+  <article>
+    <header>
+      <div class="row xs muted">
+        <svg class="i sm"><use href="/ui/icons.svg#key"/></svg><span id="tm-rl-title" x-text="rl?.id ? 'Rol' : 'Nuevo rol'"></span>
+        <span class="badge" data-variant="outline" x-show="rlReadOnly"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="closeRole()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+    </header>
+    <template x-if="rl">
+    <section class="drawer-body">
+      <div class="stack-sm">
+        <div class="field" :data-invalid="rlShow('name') ? 'true' : null">
+          <input class="task-title-input" x-ref="rlName" maxlength="60" x-model="rl.name" :readonly="rlReadOnly" placeholder="Nombre del rol" aria-label="Nombre del rol" :aria-invalid="rlShow('name') ? 'true' : null" aria-describedby="tm-rl-name-err">
+          <p class="field-error" id="tm-rl-name-err" x-show="rlShow('name')" x-text="rlErrors.name" role="alert"></p></div>
+        <span class="muted xs" x-show="rl.id" x-text="plural(membersOf(rl.id).length, 'persona tiene', 'personas tienen') + ' este rol' + (membersOf(rl.id).length ? ': ' + peek(rl.id) : '')"></span>
+        <span class="muted xs" x-show="rl.preset">Rol de fábrica: lo podés ajustar a tu agencia.</span>
+      </div>
+      <div class="field" x-show="!rlReadOnly && !rl.id"><label class="label" for="tm-rl-from">Empezar desde</label>
+        <select class="select" id="tm-rl-from" x-model="rl.from" @change="applySource(rl.from)"><option value="">Lo que ya marqué</option>
+          <template x-for="s in rlSources" :key="s.key"><option :value="s.key" x-text="s.label" :selected="s.key === rl.from"></option></template></select></div>
+      <div class="stack-lg" :data-invalid="rlShow('perms') ? 'true' : null">
+        <p class="field-error" x-show="rlShow('perms')" x-text="rlErrors.perms" role="alert"></p>
+        <template x-for="g in GROUPS" :key="g.module">
+          <fieldset class="stack-xs fieldset-reset" :disabled="rlReadOnly || busy">
+            <legend class="row small w-full"><strong class="grow" x-text="g.label"></strong><span class="muted xs tnum" x-text="groupCount(g) + '/' + g.items.length"></span>
+              <button type="button" class="btn" data-variant="ghost" data-size="xs" x-show="!rlReadOnly" @click="toggleGroup(g)" x-text="groupCount(g) === g.items.length ? 'Ninguno' : 'Todos'"></button></legend>
+            <template x-for="it in g.items" :key="it.code">
+              <label class="row small check tm-check"><input class="input" type="checkbox" :checked="rlEffective.includes(it.code)"
+                  :disabled="it.code === 'horas:own' && rlEffective.includes('horas:view_all') && !rl.perms.includes('horas:own')" @change="toggleRolePerm(it.code)">
+                <span class="grow"><span x-text="it.label"></span> <span class="muted xs" x-show="viaWildcard(it.code)" x-text="it.code === 'horas:own' && !rl.perms.includes('*') && !rl.perms.includes('horas:*') ? '(incluido en «ver las de todos»)' : '(por comodín)'"></span></span>
+                <span class="muted xs mono hide-sm" x-show="$store.app.isDev" x-text="it.code"></span></label>
+            </template>
+          </fieldset>
+        </template>
+        <div class="stack-xs" x-show="rlWildcards.length">
+          <span class="small"><strong>Comodines</strong> <span class="muted xs">— incluyen también los permisos que se agreguen en el futuro</span></span>
+          <template x-for="p in rlWildcards" :key="p"><div class="row small"><span class="badge" data-variant="outline" x-text="$store.app.isDev ? p : permLabel(p)"></span><span class="muted xs grow" x-text="$store.app.isDev ? permLabel(p) : ''"></span>
+            <button type="button" class="btn" data-variant="ghost" data-size="xs" x-show="!rlReadOnly" @click="removeWildcard(p)">Quitar</button></div></template>
+        </div>
+      </div>
+    </section>
+    </template>
+    <footer>
+      <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="rl?.id && !rlReadOnly" :disabled="busy || (rl?.id && membersOf(rl.id).length > 0)" :title="rl?.id && membersOf(rl.id).length ? 'Tiene personas asignadas: reasignalas antes' : ''" @click="askDeleteRole(role(rl.id))"><svg class="i"><use href="/ui/icons.svg#trash"/></svg>Eliminar</button>
+      <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="rl?.id && !rlReadOnly" :disabled="busy" @click="openRole(role(rl.id), true)"><svg class="i"><use href="/ui/icons.svg#copy"/></svg>Duplicar</button>
+      <span class="grow"></span>
+      <span class="form-summary" x-show="!rlReadOnly && (rlHint || rlError)" :class="{ muted: !rlTried && !rlError }" :role="rlTried || rlError ? 'alert' : null">
+        <span x-text="rlError || rlHint"></span><button type="button" x-show="(rlTried || rlError) && Object.keys(rlErrors).length" @click="focusFirstError($refs.role)">Ver</button></span>
+      <button type="button" class="btn" data-variant="outline" @click="closeRole()" x-text="rlReadOnly ? 'Cerrar' : 'Cancelar'"></button>
+      <button type="button" class="btn" x-show="!rlReadOnly" :disabled="busy || (!!rl?.id && !rlDirty)" @click="saveRole()" x-text="busy ? 'Guardando…' : (rl?.id ? 'Guardar cambios' : 'Crear rol')"></button>
+    </footer>
+  </article>
+</dialog>
+
+<dialog class="alert-dialog" x-ref="confirm" aria-labelledby="tm-cf-title" aria-describedby="tm-cf-desc">
+  <div>
+    <header><h2 id="tm-cf-title" x-text="'¿Eliminar el rol «' + (delRole?.name || '') + '»?'"></h2>
+      <p id="tm-cf-desc">Nadie lo tiene asignado. Esta acción no se puede deshacer.</p></header>
+    <footer><button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" data-variant="destructive" @click="confirmDeleteRole()" :disabled="busy">Eliminar rol</button></footer>
+  </div>
+</dialog>

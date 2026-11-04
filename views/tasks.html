@@ -1,0 +1,548 @@
+    <!-- ===== Tareas ===== -->
+    <section class="page" x-show="$store.app.page === 'tasks'">
+      <div class="page-head">
+        <div>
+          <h1>Tareas</h1>
+          <p class="muted small" x-text="canViewAll ? 'El trabajo de todos los clientes en un lugar. Arrastrá las tarjetas para cambiar su estado o su orden.' : (tasks.some(x => canChangeStatus(x)) ? 'Tus tareas asignadas. Podés mover las tuyas; las demás son de solo lectura.' : 'Tus tareas asignadas.')"></p>
+        </div>
+        <div class="row">
+          <div class="segmented" role="group" aria-label="Vista" x-show="!noTasks">
+          <button type="button" :aria-pressed="mode === 'board'" @click="setMode('board')"><svg class="i sm"><use href="/ui/icons.svg#board"/></svg>Tablero</button>
+          <button type="button" :aria-pressed="mode === 'list'" @click="setMode('list')"><svg class="i sm"><use href="/ui/icons.svg#list"/></svg>Lista</button>
+          <button type="button" :aria-pressed="mode === 'gantt'" @click="setMode('gantt')"><svg class="i sm"><use href="/ui/icons.svg#gantt"/></svg>Gantt</button>
+        </div>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" @click="refresh()" :disabled="loading" aria-label="Actualizar">
+            <svg class="i"><use href="/ui/icons.svg#refresh"/></svg><span class="hide-md">Actualizar</span>
+          </button>
+          <button type="button" class="btn" data-size="sm" x-show="canManage" @click="openCreate()">
+            <svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nueva tarea <kbd class="kbd ml-xs">C</kbd>
+          </button>
+        </div>
+      </div>
+
+      <!-- Métricas (también filtran) -->
+      <div class="stats" x-show="!noTasks">
+        <button type="button" class="stat" data-tone="neutral" :aria-pressed="filters.quick === 'open'" @click="toggleQuick('open')">
+          <span class="stat-label"><svg class="i sm st-pending"><use href="/ui/icons.svg#st-pending"/></svg>Abiertas</span>
+          <span class="stat-value" x-text="stats.open"></span>
+          <span class="stat-foot" x-text="stats.unassigned ? stats.unassigned + ' sin asignar' : 'Todas están asignadas'"></span>
+        </button>
+        <button type="button" class="stat" data-tone="info" :aria-pressed="filters.quick === 'review'" @click="toggleQuick('review')">
+          <span class="stat-label"><svg class="i sm st-review"><use href="/ui/icons.svg#st-review"/></svg>En revisión</span>
+          <span class="stat-value" x-text="stats.review"></span>
+          <span class="stat-foot" x-text="stats.review ? 'Esperan aprobación' : 'Nada para revisar'"></span>
+        </button>
+        <button type="button" class="stat" data-tone="danger" :aria-pressed="filters.quick === 'overdue'" @click="toggleQuick('overdue')">
+          <span class="stat-label"><svg class="i sm" :class="stats.overdue ? 'danger' : 'muted'"><use href="/ui/icons.svg#alert"/></svg>Vencidas</span>
+          <span class="stat-value" :class="{ danger: stats.overdue }" x-text="stats.overdue"></span>
+          <span class="stat-foot" x-text="stats.oldestLate ? 'La más antigua, hace ' + plural(stats.oldestLate, 'día', 'días') : 'Todo al día'"></span>
+        </button>
+        <button type="button" class="stat" data-tone="warning" :aria-pressed="filters.oos" @click="filters.oos = !filters.oos">
+          <span class="stat-label"><svg class="i sm" :class="stats.oos ? 'warn' : 'muted'"><use href="/ui/icons.svg#target"/></svg>Fuera de alcance</span>
+          <span class="stat-value" x-text="stats.oos"></span>
+          <span class="stat-foot" x-text="stats.oos ? plural(stats.oosOpen, 'abierta', 'abiertas') + ' · sobreservicio' : 'Sin pedidos extra'"></span>
+        </button>
+      </div>
+
+      <!-- Filtros -->
+      <div class="toolbar" x-show="!noTasks">
+        <label class="search-field">
+          <span class="sr-only">Buscar tareas</span>
+          <svg class="i"><use href="/ui/icons.svg#search"/></svg>
+          <input class="input" x-ref="search" type="search" placeholder="Filtrar tareas…" x-model.debounce.150ms="filters.q" @keydown.escape="filters.q = ''; $el.blur()">
+          <kbd class="kbd" x-show="!filters.q">/</kbd>
+        </label>
+
+        <div class="popover" x-show="canViewAll">
+          <button type="button" class="chip-btn" :class="{ on: filters.clients.length }" aria-expanded="false" aria-controls="pop-tclient">
+            <svg class="i sm"><use href="/ui/icons.svg#building"/></svg>Cliente
+            <span class="n" x-show="filters.clients.length" x-text="filters.clients.length"></span>
+          </button>
+          <div class="flush" id="pop-tclient" data-popover aria-hidden="true" data-align="start">
+            <div class="options">
+              <template x-for="c in clientOptions" :key="c.id">
+                <div class="option" role="checkbox" :aria-checked="filters.clients.includes(c.id)" tabindex="0"
+                  @click="toggleIn(filters.clients, c.id)" @keydown.enter.prevent="toggleIn(filters.clients, c.id)">
+                  <span class="tick" :class="{ on: filters.clients.includes(c.id) }"><svg class="i sm xs" x-show="filters.clients.includes(c.id)"><use href="/ui/icons.svg#check"/></svg></span>
+                  <span x-text="c.name"></span><span class="cnt" x-text="c.count"></span>
+                </div>
+              </template>
+              <div class="muted xs pad-sm" x-show="!clientOptions.length">Todavía no hay clientes.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="popover">
+          <button type="button" class="chip-btn" :class="{ on: filters.projects.length }" aria-expanded="false" aria-controls="pop-tproject">
+            <svg class="i sm"><use href="/ui/icons.svg#folder"/></svg>Proyecto
+            <span class="n" x-show="filters.projects.length" x-text="filters.projects.length"></span>
+          </button>
+          <div class="flush" id="pop-tproject" data-popover aria-hidden="true" data-align="start">
+            <div class="options">
+              <template x-for="p in projectOptions" :key="p.id">
+                <div class="option" role="checkbox" :aria-checked="filters.projects.includes(p.id)" tabindex="0"
+                  @click="toggleIn(filters.projects, p.id)" @keydown.enter.prevent="toggleIn(filters.projects, p.id)">
+                  <span class="tick" :class="{ on: filters.projects.includes(p.id) }"><svg class="i sm xs" x-show="filters.projects.includes(p.id)"><use href="/ui/icons.svg#check"/></svg></span>
+                  <span class="opt-2l"><span x-text="p.name"></span><small class="muted" x-show="p.sub" x-text="p.sub"></small></span>
+                  <span class="cnt" x-text="p.count"></span>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <div class="popover" x-show="canViewAll">
+          <button type="button" class="chip-btn" :class="{ on: filters.assignees.length }" aria-expanded="false" aria-controls="pop-tassignee">
+            <svg class="i sm"><use href="/ui/icons.svg#user"/></svg>Responsable
+            <span class="n" x-show="filters.assignees.length" x-text="filters.assignees.length"></span>
+          </button>
+          <div class="flush" id="pop-tassignee" data-popover aria-hidden="true" data-align="start">
+            <div class="options">
+              <template x-for="u in assigneeOptions" :key="u.id">
+                <div class="option" role="checkbox" :aria-checked="filters.assignees.includes(u.id)" tabindex="0"
+                  @click="toggleIn(filters.assignees, u.id)" @keydown.enter.prevent="toggleIn(filters.assignees, u.id)">
+                  <span class="tick" :class="{ on: filters.assignees.includes(u.id) }"><svg class="i sm xs" x-show="filters.assignees.includes(u.id)"><use href="/ui/icons.svg#check"/></svg></span>
+                  <span class="av" :class="{ none: !u.id }" :style="'--h:' + hue(u.id)" x-text="u.id ? initials(u.name) : ''"></span>
+                  <span x-text="u.name"></span><span class="cnt" x-text="u.count"></span>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <div class="popover">
+          <button type="button" class="chip-btn" :class="{ on: filters.priorities.length }" aria-expanded="false" aria-controls="pop-tpriority">
+            <svg class="i sm"><use href="/ui/icons.svg#pr-high"/></svg>Prioridad
+            <span class="n" x-show="filters.priorities.length" x-text="filters.priorities.length"></span>
+          </button>
+          <div class="flush" id="pop-tpriority" data-popover aria-hidden="true" data-align="start">
+            <div class="options">
+              <template x-for="p in priorities" :key="p.key">
+                <div class="option" role="checkbox" :aria-checked="filters.priorities.includes(p.key)" tabindex="0"
+                  @click="toggleIn(filters.priorities, p.key)" @keydown.enter.prevent="toggleIn(filters.priorities, p.key)">
+                  <span class="tick" :class="{ on: filters.priorities.includes(p.key) }"><svg class="i sm xs" x-show="filters.priorities.includes(p.key)"><use href="/ui/icons.svg#check"/></svg></span>
+                  <svg class="i" :class="'pr-' + p.key"><use :href="'/ui/icons.svg#pr-' + p.key"/></svg>
+                  <span x-text="p.label"></span><span class="cnt" x-text="openOf(t => t.priority === p.key)"></span>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <div class="popover">
+          <button type="button" class="chip-btn" :class="{ on: filters.statuses.length }" aria-expanded="false" aria-controls="pop-tstatus">
+            <svg class="i sm"><use href="/ui/icons.svg#st-in_progress"/></svg>Estado
+            <span class="n" x-show="filters.statuses.length" x-text="filters.statuses.length"></span>
+          </button>
+          <div class="flush" id="pop-tstatus" data-popover aria-hidden="true" data-align="start">
+            <div class="options">
+              <template x-for="s in statusOptions" :key="s.key">
+                <div class="option" role="checkbox" :aria-checked="filters.statuses.includes(s.key)" tabindex="0"
+                  @click="toggleIn(filters.statuses, s.key)" @keydown.enter.prevent="toggleIn(filters.statuses, s.key)">
+                  <span class="tick" :class="{ on: filters.statuses.includes(s.key) }"><svg class="i sm xs" x-show="filters.statuses.includes(s.key)"><use href="/ui/icons.svg#check"/></svg></span>
+                  <svg class="i" :class="'st-' + s.key"><use :href="'/ui/icons.svg#st-' + s.key"/></svg>
+                  <span x-text="s.label"></span><span class="cnt" x-text="s.count"></span>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="chip-btn" :class="{ on: filters.oos }" @click="filters.oos = !filters.oos" :aria-pressed="filters.oos"
+          title="Pedidos fuera del alcance acordado">
+          <svg class="i sm"><use href="/ui/icons.svg#target"/></svg>Fuera de alcance
+        </button>
+        <button type="button" class="chip-btn" :class="{ on: filters.mine }" @click="filters.mine = !filters.mine" :aria-pressed="filters.mine" x-show="canViewAll">
+          <span class="av xs" :style="{ '--h': hue(me?.id) }" x-text="initials(me?.name)"></span>Mis tareas
+        </button>
+        <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="activeFilters" @click="clearFilters()">
+          Limpiar filtros <svg class="i sm"><use href="/ui/icons.svg#x"/></svg>
+        </button>
+
+        <span class="grow"></span>
+        <span class="muted xs hide-md" x-show="activeFilters" x-text="filtered.length + ' de ' + tasks.length + ' tareas'"></span>
+      </div>
+
+      <!-- Esqueleto de carga y tablero: .board-box es el contenedor que decide 1, 2 o 4 columnas según el ancho útil -->
+      <div class="empty-state" x-show="noTasks">
+        <span class="ic"><svg class="i"><use href="/ui/icons.svg#check"/></svg></span>
+        <strong x-text="canViewAll ? 'Todavía no hay tareas' : 'No tenés tareas asignadas'"></strong>
+        <span class="small" x-text="canViewAll ? 'Creá la primera con «Nueva tarea» o con la tecla C.' : 'Cuando alguien te asigne una, aparece acá.'"></span>
+      </div>
+      <div class="board-box" x-show="!noTasks && (mode === 'board' || (loading && !tasks.length))">
+      <div class="board" x-show="loading && !tasks.length">
+        <template x-for="c in 4"><div class="column loading">
+          <div class="skeleton line short"></div>
+          <template x-for="k in 3"><div class="skeleton h5"></div></template>
+        </div></template>
+      </div>
+
+      <!-- Tablero -->
+      <div class="board" x-show="mode === 'board' && !(loading && !tasks.length)">
+        <template x-for="col in columns" :key="col.key">
+          <section class="column" :class="{ drop: dropCol === col.key, 'drop-end': dropCol === col.key && !dropBefore }" :aria-label="col.label" :data-col="col.key">
+            <header class="column-head">
+              <svg class="i" :class="'st-' + col.key"><use :href="'/ui/icons.svg#st-' + col.key"/></svg>
+              <span x-text="col.label"></span><span class="count" x-text="byStatus(col.key).length"></span>
+              <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage" @click="openCreate({ status: col.key })"
+                :aria-label="'Nueva tarea en ' + col.label"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg></button>
+            </header>
+            <div class="column-body">
+              <template x-for="t in byStatus(col.key).slice(0, visible[col.key])" :key="t.id">
+                <!-- Arrastre propio con eventos de puntero (el drag & drop nativo de HTML falla según navegador y punto de agarre) -->
+                <div role="button" tabindex="0" class="card-task" :data-id="t.id"
+                  :class="{ dragging: dragId === t.id, 'can-drag': canChangeStatus(t), 'card-done': t.status === 'done', 'card-late': isOverdue(t), 'drop-before': dragId && dropBefore === t.id }"
+                  :aria-label="t.title + '. ' + statusLabel(t.status) + (taskWhere(t) ? '. ' + taskWhere(t) : '')"
+                  @pointerdown="dragStart($event, t)" @click="dragJustEnded ? (dragJustEnded = false) : openTask(t)"
+                  @keydown.enter.prevent="openTask(t)" @keydown.space.prevent="openTask(t)">
+                  <span class="card-top" x-show="taskWhere(t)">
+                    <svg class="i sm"><use href="/ui/icons.svg#folder"/></svg>
+                    <span class="card-where"><b x-text="clientName(clientOf(t))"></b><template x-if="clientOf(t) && t.project_id"><i> · </i></template><span x-text="projectName(t.project_id)"></span></span>
+                  </span>
+                  <span class="card-title" x-text="t.title"></span>
+                  <span class="card-tags" x-show="t.out_of_scope"><span class="badge tag-oos sm" data-variant="outline" title="Pedido fuera del alcance acordado">Fuera de alcance</span></span>
+                  <span class="card-foot">
+                    <svg class="i" :class="'pr-' + t.priority" :aria-label="'Prioridad ' + priorityLabel(t.priority)"><use :href="'/ui/icons.svg#pr-' + t.priority"/></svg><span class="pr-text" x-show="t.priority === 'urgent' && t.status !== 'done'">Urgente</span>
+                    <span class="due" :class="due(t).cls" x-show="t.end_date"><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg><span x-text="due(t).text"></span></span>
+                    <span class="grow"></span>
+                    <span class="av" :class="{ none: !t.assigned_to }" :style="'--h:' + hue(t.assigned_to)" :title="userName(t.assigned_to)"
+                      x-text="t.assigned_to ? initials(userName(t.assigned_to)) : ''"></span>
+                  </span>
+                </div>
+              </template>
+              <div class="empty-state compact" x-show="!byStatus(col.key).length">
+                <span class="ic"><svg class="i"><use :href="'/ui/icons.svg#st-' + col.key"/></svg></span>
+                <strong x-text="activeFilters ? 'Nada coincide con los filtros' : 'Sin tareas'"></strong>
+              </div>
+              <button type="button" class="btn more-btn" data-variant="ghost" data-size="sm" x-show="byStatus(col.key).length > visible[col.key]"
+                @click="visible[col.key] += 20" x-text="'Ver ' + Math.min(20, byStatus(col.key).length - visible[col.key]) + ' más'"></button>
+            </div>
+          </section>
+        </template>
+      </div>
+      </div>
+
+      <!-- Lista -->
+      <div x-show="!noTasks && mode === 'list' && !(loading && !tasks.length)">
+        <div class="list-wrap" x-show="filtered.length">
+          <table class="tbl tasks-tbl">
+            <thead>
+              <tr>
+                <th style="width: 2rem"><button type="button" @click="sortBy('status')" aria-label="Ordenar por estado"><svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+                <th><button type="button" @click="sortBy('title')">Tarea <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+                <th class="hide-md"><button type="button" @click="sortBy('project')">Cliente · proyecto <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+                <th class="hide-sm"><button type="button" @click="sortBy('assignee')">Responsable <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+                <th><button type="button" @click="sortBy('priority')">Prioridad <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+                <th class="hide-sm"><button type="button" @click="sortBy('due')">Vence <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-for="t in sortedList.slice(0, listVisible)" :key="t.id">
+                <tr @click="openTask(t)" tabindex="0" :aria-label="'Abrir tarea ' + t.title" @keydown.enter.self.prevent="openTask(t)" @keydown.space.self.prevent="openTask(t)">
+                  <td><svg class="i" :class="'st-' + t.status" :aria-label="statusLabel(t.status)"><use :href="'/ui/icons.svg#st-' + t.status"/></svg></td>
+                  <td>
+                    <div class="t-title"><span x-text="t.title"></span>
+                      <span class="badge tag-oos sm" data-variant="outline" x-show="t.out_of_scope">Fuera de alcance</span></div>
+                    <div class="t-sub show-md" x-text="taskWhere(t) || 'Sin proyecto'"></div>
+                    <div class="show-sm" x-show="t.end_date"><span class="due" :class="due(t).cls" x-text="due(t).text"></span></div>
+                  </td>
+                  <td class="hide-md"><span class="t-sub" x-text="taskWhere(t) || 'Sin proyecto'"></span></td>
+                  <td class="hide-sm"><span class="row"><span class="av" :class="{ none: !t.assigned_to }" :style="'--h:' + hue(t.assigned_to)"
+                    x-text="t.assigned_to ? initials(userName(t.assigned_to)) : ''"></span><span x-text="userName(t.assigned_to)"></span></span></td>
+                  <td><span class="row"><svg class="i" :class="'pr-' + t.priority"><use :href="'/ui/icons.svg#pr-' + t.priority"/></svg><span class="hide-sm" x-text="priorityLabel(t.priority)"></span></span></td>
+                  <td class="hide-sm"><span class="due" :class="due(t).cls" x-text="due(t).text"></span></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+        <button type="button" class="btn mt-sm" data-variant="ghost" data-size="sm" x-show="sortedList.length > listVisible"
+          @click="listVisible += 50" x-text="'Ver ' + Math.min(50, sortedList.length - listVisible) + ' más'"></button>
+        <div class="empty-state" x-show="!filtered.length">
+          <span class="ic"><svg class="i"><use :href="activeFilters ? '/ui/icons.svg#search' : '/ui/icons.svg#tasks'"/></svg></span>
+          <strong x-text="activeFilters ? 'Nada coincide con los filtros' : 'Todavía no hay tareas'"></strong>
+          <span class="small" x-text="activeFilters ? 'Probá con otros criterios.' : (canManage ? 'Creá la primera con «Nueva tarea».' : 'Cuando te asignen una tarea, aparece acá.')"></span>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="activeFilters" @click="clearFilters()">Limpiar filtros</button>
+        </div>
+      </div>
+
+      <!-- Gantt: x-effect recalcula la vista solo cuando cambian tareas, filtros, escala, agrupación o grupos plegados -->
+      <div x-effect="ganttRebuild()" hidden></div>
+      <template x-if="!noTasks && mode === 'gantt' && gv && !(loading && !tasks.length)">
+        <section class="gantt" :class="{ 'g-mini': gantt.mini }" aria-label="Diagrama de Gantt">
+          <header class="gantt-bar">
+            <div class="row gap-xs">
+              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="ganttToday()">Hoy</button>
+              <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Período anterior" title="Período anterior" @click="ganttPage(-1)">
+                <svg class="i rot-180"><use href="/ui/icons.svg#chevron-right"/></svg></button>
+              <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Período siguiente" title="Período siguiente" @click="ganttPage(1)">
+                <svg class="i"><use href="/ui/icons.svg#chevron-right"/></svg></button>
+            </div>
+            <span class="muted xs hide-sm" x-text="plural(gv.count, 'tarea', 'tareas') + ' · ' + gv.range"></span>
+            <span class="grow"></span>
+            <label class="row gap-sm xs muted">
+              <span class="hide-sm">Agrupar por</span>
+              <select class="select sm" aria-label="Agrupar por" :value="gantt.group" @change="setGroup($event.target.value)">
+                <option value="project" :selected="gantt.group === 'project'">Proyecto</option>
+                <option value="client" :selected="gantt.group === 'client'">Cliente</option>
+                <option value="assignee" :selected="gantt.group === 'assignee'">Responsable</option>
+                <option value="none" :selected="gantt.group === 'none'">Sin agrupar</option>
+              </select>
+            </label>
+            <div class="segmented" role="group" aria-label="Escala">
+              <template x-for="z in zooms" :key="z.key">
+                <button type="button" :aria-pressed="gantt.zoom === z.key" @click="setZoom(z.key)" x-text="z.label"></button>
+              </template>
+            </div>
+          </header>
+
+          <div class="gantt-scroll" x-ref="gscroll" x-show="gv.count" :class="'z-' + gv.zoom" :style="{ '--gw': gv.width + 'px', '--gpx': gv.px + 'px' }">
+            <div class="gantt-inner">
+              <!-- Encabezado (fijo arriba al desplazar) -->
+              <div class="g-head">
+                <div class="g-corner">
+                  <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="gantt.group !== 'none'" @click="toggleAllGroups()"
+                    :aria-label="allCollapsed ? 'Expandir todos los grupos' : 'Plegar todos los grupos'" :title="allCollapsed ? 'Expandir todo' : 'Plegar todo'">
+                    <svg class="i sm" :class="{ 'g-folded': allCollapsed }"><use href="/ui/icons.svg#chevron-down"/></svg></button>
+                  <span class="g-corner-label">Tarea</span>
+                  <button type="button" class="btn g-side-btn" data-variant="ghost" data-size="icon-xs" @click="toggleGanttSide()" :aria-pressed="gantt.mini"
+                    :aria-label="gantt.mini ? 'Mostrar la columna de tareas' : 'Ocultar la columna de tareas'" :title="gantt.mini ? 'Mostrar columna de tareas' : 'Ocultar columna de tareas'">
+                    <svg class="i sm"><use href="/ui/icons.svg#panel"/></svg></button>
+                </div>
+                <div class="g-scale" aria-hidden="true">
+                  <div class="g-scale-top">
+                    <template x-for="s in gv.top" :key="s.key"><span :style="`left:${s.x}px;width:${s.w}px`" :title="s.title || s.label"><b x-text="s.label"></b></span></template>
+                  </div>
+                  <div class="g-scale-bottom">
+                    <template x-for="s in gv.bottom" :key="s.key">
+                      <span :class="{ weekend: s.weekend, today: s.today }" :style="`left:${s.x}px;width:${s.w}px`">
+                        <i x-show="s.sub" x-text="s.sub"></i><b x-text="s.label"></b>
+                      </span>
+                    </template>
+                    <span class="g-today-pin" :style="`left:${gv.todayX}px`"></span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Cuerpo: cuadrícula, línea de hoy y filas -->
+              <div class="g-body">
+                <div class="g-grid" aria-hidden="true" :style="`background:${gv.weekend}`">
+                  <template x-for="l in gv.lines" :key="l.x"><span :class="{ strong: l.strong }" :style="`left:${l.x}px`"></span></template>
+                  <span class="g-today" :style="`left:${gv.todayX}px`"></span>
+                </div>
+
+                <template x-for="r in gv.rows" :key="r.key">
+                  <div class="g-row" :class="r.kind === 'group' ? 'g-group' : 'g-task'">
+                    <!-- Grupo: nombre, avance y barra resumen -->
+                    <template x-if="r.kind === 'group'">
+                      <div class="g-side">
+                        <button type="button" class="g-toggle" @click="toggleGroup(r.id)" :aria-expanded="!r.collapsed" :title="r.sub ? r.sub + ' · ' + r.label : r.label">
+                          <svg class="i sm" :class="{ 'g-folded': r.collapsed }"><use href="/ui/icons.svg#chevron-down"/></svg>
+                          <span class="av xs" x-show="r.group === 'assignee'" :class="{ none: !r.gid }" :style="{ '--h': hue(r.gid) }" x-text="r.gid ? initials(r.label) : ''"></span>
+                          <svg class="i sm muted" x-show="r.group === 'project'"><use href="/ui/icons.svg#folder"/></svg>
+                          <svg class="i sm muted" x-show="r.group === 'client'"><use href="/ui/icons.svg#building"/></svg>
+                          <span class="g-name" x-text="r.group === 'project' && r.sub ? r.sub + ' · ' + r.label : r.label"></span>
+                        </button>
+                        <span class="g-late" x-show="r.late" :title="plural(r.late, 'tarea vencida', 'tareas vencidas')"><svg class="i xs"><use href="/ui/icons.svg#alert"/></svg><span x-text="r.late"></span></span>
+                        <span class="g-count" :title="r.done + ' de ' + r.count + ' terminadas'" x-text="r.done + '/' + r.count"></span>
+                      </div>
+                    </template>
+                    <template x-if="r.kind === 'group'">
+                      <div class="g-track">
+                        <span class="g-summary" :style="`left:${r.x}px;width:${r.w}px;--done:${pct(r.done, r.count)}%`"
+                          :title="(r.sub ? r.sub + ' · ' : '') + r.label + ': ' + r.range + ' · ' + pct(r.done, r.count) + ' % terminado' + (r.late ? ' · ' + plural(r.late, 'vencida', 'vencidas') : '')"></span>
+                      </div>
+                    </template>
+
+                    <!-- Tarea: estado, título y responsable; barra con bordes para cambiar fechas -->
+                    <template x-if="r.kind === 'task'">
+                      <div class="g-side">
+                        <svg class="i sm" :class="'st-' + r.t.status" :aria-label="statusLabel(r.t.status)"><use :href="'/ui/icons.svg#st-' + r.t.status"/></svg>
+                        <button type="button" class="g-name g-link" :class="{ done: r.t.status === 'done' }" @click="openTask(r.t)" @dblclick="ganttReveal(r.t)"
+                          :title="r.t.title" x-text="r.t.title"></button>
+                        <span class="av xs" :class="{ none: !r.t.assigned_to }" :style="'--h:' + hue(r.t.assigned_to)" :title="userName(r.t.assigned_to)"
+                          x-text="r.t.assigned_to ? initials(userName(r.t.assigned_to)) : ''"></span>
+                      </div>
+                    </template>
+                    <template x-if="r.kind === 'task'">
+                      <div class="g-track" x-data="{ b: {} }" x-effect="b = bar(r.t)">
+                        <span class="g-over" x-show="b.over" :style="{ left: (b.x + b.w) + 'px', width: b.over + 'px' }"></span>
+                        <div class="g-bar" role="button" tabindex="0" :data-bar="r.t.id" :data-st="r.t.status"
+                          :class="{ late: b.late, narrow: b.narrow, editable: canManage, dragging: gDrag?.id === r.t.id, oos: r.t.out_of_scope }"
+                          :style="`left:${b.x}px;width:${b.w}px`" :aria-label="barLabel(r.t)" :title="barLabel(r.t)"
+                          @pointerdown="barDown($event, r.t)" @click="dragJustEnded ? (dragJustEnded = false) : openTask(r.t)" @keydown="barKey($event, r.t)">
+                          <span class="g-edge" data-edge="start" x-show="canManage"></span>
+                          <svg class="i xs pr-urgent" x-show="r.t.priority === 'urgent' && !b.narrow" aria-hidden="true"><use href="/ui/icons.svg#pr-urgent"/></svg>
+                          <span class="g-bar-label" x-show="!b.narrow" x-text="r.t.title"></span>
+                          <span class="g-edge" data-edge="end" x-show="canManage"></span>
+                          <span class="g-tip" x-show="gDrag?.id === r.t.id" x-text="dragTip()"></span>
+                        </div>
+                        <span class="g-out" x-show="b.narrow" :style="{ left: (b.x + b.w + b.over + 6) + 'px' }" x-text="r.t.title"></span>
+                      </div>
+                    </template>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+
+          <div class="empty-state bare" x-show="!gv.count">
+            <span class="ic"><svg class="i"><use href="/ui/icons.svg#gantt"/></svg></span>
+            <strong x-text="activeFilters ? 'Nada coincide con los filtros' : 'Todavía no hay tareas'"></strong>
+            <span class="small" x-text="activeFilters ? 'Probá con otros criterios.' : 'Cada tarea aparece como una barra entre su inicio y su finalización.'"></span>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="activeFilters" @click="clearFilters()">Limpiar filtros</button>
+            <button type="button" class="btn" data-size="sm" x-show="!activeFilters && canManage" @click="openCreate()">Nueva tarea</button>
+          </div>
+
+          <footer class="gantt-legend" x-show="gv.count">
+            <span class="g-key" data-st="pending">Pendiente</span>
+            <span class="g-key" data-st="in_progress">En curso</span>
+            <span class="g-key" data-st="review">En revisión</span>
+            <span class="g-key" data-st="done">Terminada</span>
+            <span class="g-key late">Atraso</span>
+            <span class="g-key today">Hoy</span>
+            <span class="grow"></span>
+            <span class="hide-md" x-show="canManage">Arrastrá una barra para moverla y sus bordes para cambiar inicio o fin. Con el teclado: ← → mueve, Mayús ← → cambia el fin.</span>
+            <span x-show="!canManage"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg> Solo lectura</span>
+          </footer>
+        </section>
+      </template>
+    </section>
+
+  <!-- ============ Panel de tarea ============ -->
+  <dialog id="task-drawer" class="drawer" data-side="right" x-ref="drawer" aria-labelledby="task-drawer-title" @close="draftError = ''; tried = false; loggedFor = null">
+    <article>
+      <header>
+        <div class="row xs muted">
+          <svg class="i sm" :class="'st-' + draft.status"><use :href="'/ui/icons.svg#st-' + draft.status"/></svg>
+          <span id="task-drawer-title" x-text="draft.id ? 'Tarea' : 'Nueva tarea'"></span>
+          <template x-if="draft.id && isOverdue(original)"><span class="badge danger" data-variant="outline">Vencida</span></template>
+          <span class="badge tag-oos" data-variant="outline" x-show="draft.out_of_scope">Fuera de alcance</span>
+          <span x-show="readOnly" class="badge" data-variant="outline"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span>
+          <span class="grow"></span>
+          <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="closeDrawer()">
+            <svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+        </div>
+      </header>
+      <section class="drawer-body">
+        <!-- Solo lectura: vista de documento -->
+        <div class="stack-sm" x-show="readOnly">
+          <h2 class="task-title-input task-doc-title" x-text="draft.title"></h2>
+          <p class="small task-doc-desc" x-show="draft.description" x-text="draft.description"></p>
+          <hr class="hr">
+          <dl class="props">
+            <dt><svg class="i sm"><use href="/ui/icons.svg#st-in_progress"/></svg>Estado</dt><dd x-text="lbl('taskStatus', draft.status)"></dd>
+            <dt><svg class="i sm"><use href="/ui/icons.svg#pr-high"/></svg>Prioridad</dt><dd x-text="lbl('priority', draft.priority)"></dd>
+            <dt><svg class="i sm"><use href="/ui/icons.svg#user"/></svg>Responsable</dt><dd x-text="userName(draft.assigned_to)"></dd>
+            <dt><svg class="i sm"><use href="/ui/icons.svg#folder"/></svg>Proyecto</dt><dd x-text="draft.project_id ? (projectChoices.find(p => p.id === draft.project_id)?.label || '—') : 'Sin proyecto'"></dd>
+            <dt><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg>Inicio</dt><dd x-text="fmtShort(draft.start_date)"></dd>
+            <dt><svg class="i sm"><use href="/ui/icons.svg#clock"/></svg>Finalización</dt><dd x-text="fmtShort(draft.end_date)"></dd>
+            <dt><svg class="i sm"><use href="/ui/icons.svg#timer"/></svg>Estimación</dt><dd x-text="original.estimate_minutes ? hoursText(original.estimate_minutes) : 'Sin estimación'"></dd>
+          </dl>
+          <p class="muted xs">Esta tarea es de otra persona: la podés ver, pero no editar.</p>
+        </div>
+        <div class="stack-sm" x-show="!readOnly">
+          <div class="field" :data-invalid="errs.title ? 'true' : null">
+            <input class="task-title-input" x-ref="titleInput" placeholder="Título de la tarea" maxlength="200" x-model="draft.title" :readonly="!canManage" aria-label="Título" :aria-invalid="errs.title ? 'true' : null" aria-describedby="tk-err-title">
+            <p class="field-error" id="tk-err-title" x-show="errs.title" x-text="errs.title" role="alert"></p>
+          </div>
+          <textarea class="task-desc-input" placeholder="Agregá una descripción…" maxlength="5000" x-model="draft.description" :readonly="!canManage" aria-label="Descripción"></textarea>
+        </div>
+        <hr class="hr" x-show="!readOnly">
+        <dl class="props" x-show="!readOnly">
+          <dt id="tp-st"><svg class="i sm"><use href="/ui/icons.svg#st-in_progress"/></svg>Estado</dt>
+          <dd><select class="select" aria-labelledby="tp-st" x-model="draft.status" :disabled="!(draft.id ? canChangeStatus(original) : canManage)">
+            <template x-for="c in columns" :key="c.key"><option :value="c.key" x-text="c.label" :selected="c.key === draft.status"></option></template>
+          </select></dd>
+
+          <dt id="tp-pr"><svg class="i sm"><use href="/ui/icons.svg#pr-high"/></svg>Prioridad</dt>
+          <dd><select class="select" aria-labelledby="tp-pr" x-model="draft.priority" :disabled="!canManage">
+            <template x-for="p in priorities" :key="p.key"><option :value="p.key" x-text="p.label" :selected="p.key === draft.priority"></option></template>
+          </select></dd>
+
+          <dt id="tp-as"><svg class="i sm"><use href="/ui/icons.svg#user"/></svg>Responsable</dt>
+          <dd><select class="select" aria-labelledby="tp-as" x-model="draft.assigned_to" :disabled="!canManage">
+            <option value="" :selected="!draft.assigned_to">Sin asignar</option>
+            <template x-for="u in assignable" :key="u.id"><option :value="u.id" x-text="u.name + (u.title ? ' · ' + u.title : '') + (u.active ? '' : ' (inactiva)')" :selected="u.id === draft.assigned_to"></option></template>
+          </select></dd>
+
+          <dt id="tp-pj"><svg class="i sm"><use href="/ui/icons.svg#folder"/></svg>Proyecto</dt>
+          <dd><select class="select" aria-labelledby="tp-pj" x-model="draft.project_id" :disabled="!canManage">
+            <option value="" :selected="!draft.project_id">Sin proyecto</option>
+            <template x-for="p in projectChoices" :key="p.id"><option :value="p.id" x-text="p.label" :selected="p.id === draft.project_id"></option></template>
+          </select></dd>
+
+          <dt id="tp-sd"><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg>Inicio</dt>
+          <dd :data-invalid="errs.start_date ? 'true' : null"><input class="input" aria-labelledby="tp-sd" type="date" x-model="draft.start_date" :disabled="!canManage" :aria-invalid="errs.start_date ? 'true' : null" aria-describedby="tk-err-sd">
+            <p class="field-error" id="tk-err-sd" x-show="errs.start_date" x-text="errs.start_date" role="alert"></p></dd>
+
+          <dt id="tp-ed"><svg class="i sm"><use href="/ui/icons.svg#clock"/></svg>Finalización</dt>
+          <dd :data-invalid="errs.end_date ? 'true' : null"><input class="input" aria-labelledby="tp-ed" type="date" x-model="draft.end_date" :disabled="!canManage" :aria-invalid="errs.end_date ? 'true' : null" aria-describedby="tk-err-ed">
+            <p class="field-error" id="tk-err-ed" x-show="errs.end_date" x-text="errs.end_date" role="alert"></p></dd>
+
+          <dt id="tp-es"><svg class="i sm"><use href="/ui/icons.svg#timer"/></svg>Estimación</dt>
+          <dd :data-invalid="errs.estimate ? 'true' : null"><input class="input" aria-labelledby="tp-es" type="text" inputmode="decimal" placeholder="Ej.: 1:30, 1,5 o 90m" x-model="estimateText" :disabled="!canManage" autocomplete="off" :aria-invalid="errs.estimate ? 'true' : null" aria-describedby="tk-err-es">
+            <span class="muted xs nowrap">horas</span>
+            <p class="field-error" id="tk-err-es" x-show="errs.estimate" x-text="errs.estimate" role="alert"></p></dd>
+        </dl>
+
+        <label class="oos-toggle" :class="{ on: draft.out_of_scope }" x-show="!readOnly">
+          <input type="checkbox" class="input" role="switch" x-model="draft.out_of_scope" :disabled="!canManage">
+          <span class="stack-2xs">
+            <span class="row gap-xs"><strong class="small">Fuera de alcance</strong><span class="badge tag-oos sm" data-variant="outline" x-show="draft.out_of_scope">Sobreservicio</span></span>
+            <span class="muted xs">Pedido fuera del alcance acordado: sirve para medir sobreservicio.</span>
+          </span>
+        </label>
+
+        <!-- Horas cargadas en la tarea contra la estimación -->
+        <div class="task-time" x-show="draft.id">
+          <div class="row">
+            <svg class="i sm muted"><use href="/ui/icons.svg#clock"/></svg>
+            <span class="small"><b class="money" x-text="logged == null ? '…' : hoursText(logged)"></b>
+              <span class="muted" x-text="timeInfo.est ? ' de ' + hoursText(timeInfo.est) + ' estimadas' : ' cargadas'"></span></span>
+            <span class="grow"></span>
+            <span class="xs pace-text" :class="timeInfo.pace" x-show="logged != null && timeInfo.est" x-text="timeInfo.text"></span>
+          </div>
+          <div class="burn" :class="timeInfo.pace" x-show="timeInfo.est" role="img" :aria-label="pct(timeInfo.used, timeInfo.est) + ' % de la estimación'"><span :style="'width:' + timeInfo.pct + '%'"></span></div>
+          <div class="row wrap gap-xs" x-show="canLogTime">
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="logHours()" :disabled="!original.project_id"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar horas</button>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="startTimer()" :disabled="!original.project_id"><svg class="i"><use href="/ui/icons.svg#play"/></svg>Iniciar cronómetro</button>
+            <span class="muted xs" x-show="!original.project_id">Asigná un proyecto para cargar horas.</span>
+          </div>
+        </div>
+
+        <div class="meta" x-show="draft.id">
+          <span x-show="original.created_at" x-text="'Creada ' + relTime(original.created_at) + (original.created_by ? ' por ' + userName(original.created_by) : '')"></span>
+          <span x-show="original.done_at" x-text="'Terminada ' + relTime(original.done_at)"></span>
+          <span x-show="original.id && !canManage && canChangeStatus(original)">Sos responsable: podés cambiar el estado.</span>
+        </div>
+      </section>
+      <footer>
+        <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="draft.id && canManage" @click="askDelete()">
+          <svg class="i"><use href="/ui/icons.svg#trash"/></svg>Eliminar</button>
+        <span class="grow"></span>
+        <div class="form-summary" role="alert" x-show="draftError || errCount"><span x-text="draftError || (errCount === 1 ? 'Hay 1 campo para corregir.' : 'Hay ' + errCount + ' campos para corregir.')"></span>
+          <button type="button" x-show="errCount" @click="focusErr()">Ver</button></div>
+        <span class="form-summary muted" x-show="canSaveDraft && !draftError && !errCount && saveHint" x-text="saveHint"></span>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" @click="closeDrawer()" x-text="readOnly ? 'Cerrar' : 'Cancelar'"></button>
+        <button type="button" class="btn" data-size="sm" x-show="!readOnly" @click="saveDraft()" :disabled="busy || (draft.id && !dirty)">
+          <span x-text="busy ? 'Guardando…' : (draft.id ? 'Guardar cambios' : 'Crear tarea')"></span>
+          <kbd class="kbd ml-xs" x-text="isMac ? '⌘↵' : 'Ctrl↵'"></kbd>
+        </button>
+      </footer>
+    </article>
+  </dialog>
+
+  <!-- ============ Confirmar eliminación ============ -->
+  <dialog class="alert-dialog" x-ref="confirm" aria-labelledby="task-confirm-title" aria-describedby="task-confirm-desc">
+    <div>
+      <header>
+        <h2 id="task-confirm-title">¿Eliminar esta tarea?</h2>
+        <p id="task-confirm-desc">Se va a eliminar «<span x-text="original.title"></span>». Las horas cargadas en ella quedan en el proyecto. No se puede deshacer.</p>
+      </header>
+      <footer>
+        <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+        <button type="button" class="btn" data-variant="destructive" @click="confirmDelete()" :disabled="busy">Eliminar</button>
+      </footer>
+    </div>
+  </dialog>

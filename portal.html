@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Portal del cliente</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#070707" media="(prefers-color-scheme: dark)">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/basecoat-css@1.1.0/dist/basecoat.cdn.min.css">
+  <link rel="stylesheet" href="/ui/theme.css">
+  <link rel="stylesheet" href="/ui/portal.css">
+  <script src="/js/portal/theme.js"></script>
+  <script src="/config.js"></script>
+  <script type="module" src="/js/portal/main.js"></script>
+</head>
+<body>
+<div class="pt" x-data="portal" x-cloak>
+  <a class="pt-skip" href="#pt-main">Ir al contenido</a>
+
+  <!-- Encabezado con el sello de la agencia (logo o monograma; el mismo en todo lo que se imprime) -->
+  <header class="pt-top" x-show="status === 'ready'">
+    <div class="pt-wrap pt-brand">
+      <template x-if="showLogo"><img class="pt-logo" :src="mark.url" :alt="'Logo de ' + agency.name" width="40" height="40" referrerpolicy="no-referrer" @error="logoFailed = true"></template>
+      <template x-if="!showLogo"><span class="pt-logo pt-mark" aria-hidden="true" :style="markStyle" x-text="mark.initials"></span></template>
+      <div class="pt-min0 pt-grow">
+        <div class="pt-agency" x-text="agency.name"></div>
+        <div class="pt-sub" x-text="subtitle"></div>
+      </div>
+      <a class="btn pt-hdr-contact pt-noprint" data-variant="outline" data-size="sm" x-show="contactMain" :href="contactMain?.href" :target="contactMain?.ext ? '_blank' : null" rel="noopener noreferrer">
+        <svg class="i"><use href="/ui/icons.svg#message"/></svg><span>Escribinos</span></a>
+    </div>
+    <nav class="pt-wrap pt-chips pt-noprint" aria-label="Secciones" x-show="kind === 'portal' && !invView">
+      <a href="#s-responder" :aria-current="activeSec === 's-responder' ? 'true' : null" @click.prevent="goto('s-responder')">Para responder <b x-show="pendingCount" x-text="pendingCount"><span class="sr-only"> pendientes</span></b></a>
+      <a href="#s-proyectos" :aria-current="activeSec === 's-proyectos' ? 'true' : null" @click.prevent="goto('s-proyectos')">Este mes</a>
+      <a href="#s-facturas" :aria-current="activeSec === 's-facturas' ? 'true' : null" @click.prevent="goto('s-facturas')">Facturas <b class="bad" x-show="overdueInvoices.length" x-text="overdueInvoices.length"></b></a>
+      <a href="#s-contenidos" :aria-current="activeSec === 's-contenidos' ? 'true' : null" @click.prevent="goto('s-contenidos')">Contenidos</a>
+      <a href="#s-resultados" :aria-current="activeSec === 's-resultados' ? 'true' : null" @click.prevent="goto('s-resultados')">Resultados</a>
+      <a href="#s-estrategia" x-show="strategy" :aria-current="activeSec === 's-estrategia' ? 'true' : null" @click.prevent="goto('s-estrategia')">Estrategia de marca</a>
+    </nav>
+  </header>
+
+  <main id="pt-main" class="pt-wrap pt-main" tabindex="-1">
+    <!-- Cargando -->
+    <div class="pt-stack" x-show="status === 'loading'" aria-busy="true" aria-live="polite">
+      <span class="sr-only">Cargando…</span>
+      <div class="pt-skel h1"></div><div class="pt-skel"></div><div class="pt-skel tall"></div><div class="pt-skel tall"></div>
+    </div>
+
+    <!-- Link inválido -->
+    <section class="pt-empty" x-show="status === 'error'" role="alert">
+      <span class="pt-empty-ic"><svg class="i"><use href="/ui/icons.svg#lock"/></svg></span>
+      <h1 x-text="fatal"></h1>
+      <p x-show="!fatalNetwork">Los links se pueden desactivar o vencer. Pedile a tu agencia un link nuevo.</p>
+      <button type="button" class="btn" data-variant="outline" x-show="fatalNetwork" @click="load()">Volver a intentar</button>
+    </section>
+
+    <!-- ===================================================== Propuesta -->
+    <template x-if="status === 'ready' && kind === 'proposal' && p">
+      <article class="pt-stack-lg pt-proposal" aria-labelledby="p-title">
+        <!-- Aceptada: comprobante -->
+        <section class="pt-banner ok" id="p-thanks" tabindex="-1" x-show="p.status === 'accepted'">
+          <svg class="i"><use href="/ui/icons.svg#check"/></svg>
+          <div class="pt-stack-sm">
+            <h2 x-text="justAccepted ? '¡Gracias' + (firstName ? ', ' + firstName : '') + '! Ya está aceptada.' : 'Propuesta aceptada'"></h2>
+            <p>Esta página es tu comprobante: guardala o imprimila con el botón de abajo. El link sigue mostrando la propuesta tal como la aceptaste.</p>
+            <dl class="pt-facts">
+              <div><dt>Fecha y hora</dt><dd x-text="p.accepted_at ? fullWhen(p.accepted_at) : '—'"></dd></div>
+              <div><dt>Aceptada por</dt><dd><span x-text="p.accepted_by_name || 'el cliente'"></span><span x-show="p.accepted_by_email" x-text="' (' + p.accepted_by_email + ')'"></span></dd></div>
+              <div><dt>Propuesta</dt><dd x-text="'N.º ' + p.number + ' · ' + p.title"></dd></div>
+              <div><dt>Monto aceptado</dt><dd x-text="totalsText + (tb.mode === 'added' ? ', con IVA' : ', sin IVA')"></dd></div>
+            </dl>
+            <div class="pt-stack-sm pt-noprint">
+              <strong>Qué sigue</strong>
+              <ol class="pt-steps">
+                <li>La agencia te va a contactar para coordinar el arranque.</li>
+                <li>Te van a pedir los accesos a tus cuentas (redes, anuncios, analítica) para empezar a trabajar.</li>
+                <li>Vas a recibir la primera factura según las condiciones de la propuesta.</li>
+              </ol>
+              <div class="pt-btns">
+                <button type="button" class="btn" @click="printDoc()"><svg class="i"><use href="/ui/icons.svg#file-text"/></svg>Imprimir / guardar PDF</button>
+              </div>
+              <div class="pt-btns pt-contact" x-show="contactLinks('').length">
+<template x-for="c in contactLinks('')" :key="c.key"><a class="btn" data-variant="outline" data-size="sm" :href="c.href" :target="c.ext ? '_blank' : null" rel="noopener noreferrer"><svg class="i"><use :href="'/ui/icons.svg#' + c.icon"/></svg><span x-text="c.label"></span><span class="sr-only" x-show="c.ext">(se abre en otra pestaña)</span></a></template>
+</div>
+            </div>
+          </div>
+        </section>
+        <section class="pt-banner ok" id="p-changed" tabindex="-1" x-show="pChanged">
+          <svg class="i"><use href="/ui/icons.svg#pencil"/></svg>
+          <div class="pt-stack-sm"><h2 x-text="justChanged ? 'Le pasamos tus cambios a la agencia' : 'Ya pediste cambios'"></h2>
+            <p x-text="'Los enviaste el ' + fullWhen(p.changes_requested_at) + '. La agencia te va a responder con una versión ajustada; mientras tanto la propuesta sigue abierta.'"></p></div>
+        </section>
+        <section class="pt-banner" id="p-rejected" tabindex="-1" x-show="p.status === 'rejected'">
+          <svg class="i"><use href="/ui/icons.svg#message"/></svg>
+          <div class="pt-stack-sm"><h2 x-text="justRejected ? 'Gracias por avisarnos' : 'Rechazaste esta propuesta'"></h2>
+            <p>Le avisamos a la agencia. La propuesta quedó cerrada: si más adelante querés retomarla, escribile a la agencia y te prepara una nueva.</p>
+            <div class="pt-btns pt-contact" x-show="contactLinks('').length">
+<template x-for="c in contactLinks('')" :key="c.key"><a class="btn" data-variant="outline" data-size="sm" :href="c.href" :target="c.ext ? '_blank' : null" rel="noopener noreferrer"><svg class="i"><use :href="'/ui/icons.svg#' + c.icon"/></svg><span x-text="c.label"></span><span class="sr-only" x-show="c.ext">(se abre en otra pestaña)</span></a></template>
+</div>
+          </div>
+        </section>
+        <section class="pt-banner warn" x-show="pSuperseded">
+          <svg class="i"><use href="/ui/icons.svg#refresh"/></svg>
+          <div class="pt-stack-sm"><h2>Esta propuesta fue reemplazada</h2><p>La agencia te mandó una versión nueva: usá el link más reciente o pedile que te lo vuelva a enviar.</p>
+            <div class="pt-btns pt-contact" x-show="contactLinks('').length">
+<template x-for="c in contactLinks('')" :key="c.key"><a class="btn" data-variant="outline" data-size="sm" :href="c.href" :target="c.ext ? '_blank' : null" rel="noopener noreferrer"><svg class="i"><use :href="'/ui/icons.svg#' + c.icon"/></svg><span x-text="c.label"></span></a></template>
+</div>
+          </div>
+        </section>
+        <section class="pt-banner warn" x-show="p.status === 'expired'">
+          <svg class="i"><use href="/ui/icons.svg#clock"/></svg>
+          <div class="pt-stack-sm"><h2>Esta propuesta venció</h2><p>Pedile a la agencia una nueva: te la mandan con precios y fechas actualizados.</p>
+            <div class="pt-btns pt-contact" x-show="contactLinks('').length">
+<template x-for="c in contactLinks('')" :key="c.key"><a class="btn" data-variant="outline" data-size="sm" :href="c.href" :target="c.ext ? '_blank' : null" rel="noopener noreferrer"><svg class="i"><use :href="'/ui/icons.svg#' + c.icon"/></svg><span x-text="c.label"></span><span class="sr-only" x-show="c.ext">(se abre en otra pestaña)</span></a></template>
+</div>
+          </div>
+        </section>
+
+        <header class="pt-hero">
+          <div class="pt-eyebrow"><span x-text="'Propuesta N.º ' + p.number"></span><span x-show="clientName" x-text="'· Para ' + clientName"></span></div>
+          <h1 id="p-title" x-text="p.title"></h1>
+          <p class="pt-validity" :class="{ warn: p.status === 'expired' }" x-show="validityText"><svg class="i"><use href="/ui/icons.svg#calendar"/></svg><span x-text="validityText"></span></p>
+          <div class="pt-total-hero">
+            <span class="pt-total-big money" x-text="totalsText"></span>
+            <span class="pt-tax" x-text="tb.mode === 'added' ? 'con IVA (' + num(tb.pct, 2) + ' %). Sin IVA: ' + netText : 'No incluye IVA: se suma al facturar si corresponde'"></span>
+          </div>
+        </header>
+
+        <section class="pt-prose" x-show="p.intro" x-html="md(p.intro)"></section>
+
+        <section class="pt-stack" aria-labelledby="p-items">
+          <h2 id="p-items" class="pt-h2">Qué incluye</h2>
+          <template x-for="group in [{ k: 'm', t: 'Servicios mensuales', list: monthlyItems }, { k: 'o', t: 'Por única vez', list: oneOffItems }]" :key="group.k">
+            <div class="pt-stack-sm" x-show="group.list.length">
+              <h3 class="pt-h3" x-text="group.t"></h3>
+              <template x-for="(i, ix) in group.list" :key="group.k + ix">
+                <div class="pt-card pt-item">
+                  <div class="pt-item-head">
+                    <strong class="pt-item-title" x-text="i.title"></strong>
+                    <span class="pt-price money" x-text="itemPrice(i)"></span>
+                  </div>
+                  <p class="pt-muted" x-show="i.description" x-text="i.description"></p>
+                  <ul class="pt-meta" x-show="itemMeta(i).length">
+                    <template x-for="m in itemMeta(i)" :key="m"><li x-text="m"></li></template>
+                  </ul>
+                </div>
+              </template>
+            </div>
+          </template>
+
+          <div class="pt-card pt-totals">
+            <template x-for="part in totalParts" :key="part.k">
+              <div class="pt-stack-xs pt-totalpart">
+                <template x-if="tb.mode === 'added'">
+                  <div class="pt-stack-xs">
+                    <div class="pt-row pt-muted"><span x-text="part.title.replace('Total', 'Subtotal')"></span><span class="money" x-text="money(part.v.net, p.currency) + part.sfx"></span></div>
+                    <div class="pt-row pt-muted"><span x-text="'IVA ' + num(tb.pct, 2) + ' %'"></span><span class="money" x-text="money(part.v.tax, p.currency) + part.sfx"></span></div>
+                    <div class="pt-row pt-grand"><span x-text="part.title + ' con IVA'"></span><b class="money" x-text="money(part.v.total, p.currency) + part.sfx"></b></div>
+                  </div>
+                </template>
+                <template x-if="tb.mode !== 'added'">
+                  <div class="pt-row pt-grand"><span x-text="part.title"></span><b class="money" x-text="money(part.v.net, p.currency) + part.sfx"></b></div>
+                </template>
+              </div>
+            </template>
+            <p class="pt-muted pt-small" x-text="tb.note"></p>
+          </div>
+        </section>
+
+        <section class="pt-stack-sm" x-show="p.terms" aria-labelledby="p-terms">
+          <h2 id="p-terms" class="pt-h2">Condiciones</h2>
+          <div class="pt-prose pt-terms" x-html="md(p.terms)"></div>
+        </section>
+
+        <!-- Cómo seguir -->
+        <section class="pt-stack-sm pt-noprint" x-show="pOpen" aria-labelledby="p-next">
+          <h2 id="p-next" class="pt-h2">¿Cómo seguimos?</h2>
+          <div class="pt-actions">
+            <button type="button" class="btn" data-size="lg" @click="openAccept()"><svg class="i"><use href="/ui/icons.svg#check"/></svg>Aceptar propuesta</button>
+          </div>
+          <div class="pt-card pt-stack-sm pt-help">
+            <p><b>¿Querés ajustar algo antes de aceptar?</b> Contanos qué cambiarías: la propuesta sigue abierta y la agencia te responde con una versión nueva.</p>
+            <div class="pt-btns">
+              <button type="button" class="btn" data-variant="outline" @click="openChanges()"><svg class="i"><use href="/ui/icons.svg#pencil"/></svg>Pedir cambios</button>
+              <button type="button" class="btn" data-variant="ghost" @click="openReject()">Rechazar propuesta</button>
+            </div>
+            <div class="pt-stack-xs" x-show="contactLinks().length">
+              <p class="pt-small"><b x-text="'¿Dudas? Hablá con ' + agency.name"></b></p>
+              <div class="pt-btns pt-contact" x-show="contactLinks('').length">
+<template x-for="c in contactLinks('')" :key="c.key"><a class="btn" data-variant="outline" data-size="sm" :href="c.href" :target="c.ext ? '_blank' : null" rel="noopener noreferrer"><svg class="i"><use :href="'/ui/icons.svg#' + c.icon"/></svg><span x-text="c.label"></span><span class="sr-only" x-show="c.ext">(se abre en otra pestaña)</span></a></template>
+</div>
+            </div>
+          </div>
+        </section>
+      </article>
+    </template>
+
+    <!-- ===================================================== Portal completo -->
+    <template x-if="status === 'ready' && kind === 'portal'">
+      <div class="pt-stack-lg" x-show="!invView">
+        <header class="pt-hero">
+          <div class="pt-eyebrow">Portal del cliente</div>
+          <h1 x-text="greeting"></h1>
+          <p class="pt-muted">Acá ves lo que necesita tu respuesta, el trabajo del mes, tus facturas y los resultados.</p>
+        </header>
+
+        <!-- 1. Para responder -->
+        <section class="pt-stack" id="s-responder" aria-labelledby="s-responder-h">
+          <h2 id="s-responder-h" class="pt-h2" tabindex="-1">Para responder <span class="pt-count" x-show="pendingCount" x-text="pendingCount"></span></h2>
+          <div class="pt-banner ok" x-show="!pendingCount && !reviewShown.length"><svg class="i"><use href="/ui/icons.svg#check"/></svg><div><b>Estás al día.</b> <span class="pt-muted">No hay nada esperando tu respuesta. ¡Gracias!</span></div></div>
+          <p class="pt-small pt-muted" x-show="signer">Firmás como <b x-text="signer"></b> · <button type="button" class="pt-link" @click="forgetName()">no soy yo</button></p>
+
+          <div class="pt-stack" x-show="reviewShown.length">
+            <h3 class="pt-h3"><span>Contenidos para revisar</span> <span class="pt-count" x-text="groups.review.length"></span></h3>
+            <p class="pt-muted">Revisá cada pieza: aprobala o contanos qué cambiarías. Tu respuesta le llega al equipo al instante.</p>
+            <template x-for="item in reviewShown" :key="item.id">
+              <article class="pt-card pt-piece" :class="'st-' + item.status" x-data="contentCard" :aria-labelledby="'ci-' + item.id" :data-piece="'review'">
+                <div class="pt-piece-top">
+                  <span class="pt-chip" x-text="channelText(item)"></span>
+                  <span class="pt-chip" :class="chip(item.status)" x-show="item.status !== 'client_review'" x-text="statusText(item.status)"></span>
+                </div>
+                <h4 class="pt-piece-title" :id="'ci-' + item.id" tabindex="-1" x-text="item.title"></h4>
+                <p class="pt-when"><svg class="i"><use href="/ui/icons.svg#calendar"/></svg><span x-text="publishText(item)"></span></p>
+                <p class="pt-validity warn" x-show="urgentText(item)"><svg class="i"><use href="/ui/icons.svg#clock"/></svg><span x-text="urgentText(item)"></span></p>
+                <blockquote class="pt-copy" x-show="item.copy" x-text="item.copy"></blockquote>
+                <a class="btn pt-asset" data-variant="outline" data-size="sm" x-show="item.asset_url" :href="item.asset_url" target="_blank" rel="noopener noreferrer"><svg class="i"><use href="/ui/icons.svg#image"/></svg><span x-text="assetLabel(item)"></span><svg class="i sm"><use href="/ui/icons.svg#external"/></svg><span class="sr-only">(se abre en otra pestaña)</span></a>
+                <p class="pt-small pt-muted" x-show="!item.asset_url && item.status === 'client_review'">Esta pieza todavía no tiene un diseño adjunto: pedile a la agencia que te lo pase antes de aprobar.</p>
+                <p class="pt-small pt-ok" x-show="item.approved_by_name && ['approved','scheduled','published'].includes(item.status)"><svg class="i"><use href="/ui/icons.svg#check"/></svg><span x-text="'Aprobada por ' + item.approved_by_name + (item.approved_at ? ' · ' + when(item.approved_at) : '')"></span></p>
+
+                <ol class="pt-thread" x-show="item.comments.length" :aria-label="'Comentarios de ' + item.title">
+                  <template x-for="(c, ci) in item.comments" :key="ci">
+                    <li :class="{ agency: c.from_agency, pending: c.pending }">
+                      <div class="pt-small"><b x-text="c.author"></b> <span class="pt-chip pt-team" x-show="c.from_agency" x-text="'Equipo de ' + agency.name"></span> <span class="pt-muted" x-show="commentLabel(c)" x-text="commentLabel(c)"></span> <span class="pt-muted" x-text="'· ' + (c.pending ? 'enviando…' : relTime(c.created_at))"></span></div>
+                      <p x-show="c.body" x-text="c.body"></p>
+                    </li>
+                  </template>
+                </ol>
+
+                <form class="pt-form" x-show="mode" @submit.prevent="send(item)" novalidate>
+                  <div class="pt-field" x-show="!signer"><label class="label" :for="'nm-' + item.id">Tu nombre</label>
+                    <input class="input" :id="'nm-' + item.id" autocomplete="name" :maxlength="MAX_NAME" placeholder="Para que el equipo sepa quién respondió" x-model="nameDraft"
+                      :aria-invalid="err.name ? 'true' : null" :aria-describedby="err.name ? 'nme-' + item.id : null">
+                    <p class="pt-err" :id="'nme-' + item.id" x-show="err.name" x-text="err.name"></p></div>
+                  <div class="pt-field" x-show="mode !== 'approve'"><label class="label" :for="'tx-' + item.id" x-text="mode === 'changes' ? '¿Qué cambiarías?' : 'Tu comentario'"></label>
+                    <textarea class="textarea" :id="'tx-' + item.id" rows="3" :maxlength="MAX_COMMENT" x-model="text" :placeholder="mode === 'changes' ? 'Por ejemplo: cambiar la foto de portada y acortar el texto' : 'Escribí lo que quieras contarle al equipo'"
+                      :aria-invalid="err.text ? 'true' : null" :aria-describedby="err.text ? 'txe-' + item.id : null"></textarea>
+                    <p class="pt-err" :id="'txe-' + item.id" x-show="err.text" x-text="err.text"></p></div>
+                  <p class="pt-small" x-show="mode === 'approve'">Al aprobarla, el equipo la deja lista para publicar en la fecha indicada.</p>
+                  <div class="alert" data-variant="destructive" role="alert" x-show="cardError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="cardError"></section></div>
+                  <div class="pt-btns">
+                    <button type="submit" class="btn pc-confirm" :disabled="busy" x-text="busy ? 'Enviando…' : mode === 'approve' ? 'Confirmar aprobación' : mode === 'changes' ? 'Enviar cambios' : 'Enviar comentario'"></button>
+                    <button type="button" class="btn" data-variant="ghost" @click="cancel()">Cancelar</button>
+                  </div>
+                </form>
+
+                <div class="pt-btns" x-show="!mode && !held[item.id]">
+                  <template x-if="item.status === 'client_review'">
+                    <div class="pt-btns">
+                      <button type="button" class="btn" @click="start('approve')"><svg class="i"><use href="/ui/icons.svg#thumbs-up"/></svg>Aprobar</button>
+                      <button type="button" class="btn" data-variant="outline" @click="start('changes')"><svg class="i"><use href="/ui/icons.svg#pencil"/></svg>Pedir cambios</button>
+                    </div>
+                  </template>
+                  <button type="button" class="btn" data-variant="ghost" @click="start('comment')"><svg class="i"><use href="/ui/icons.svg#message"/></svg>Comentar</button>
+                </div>
+                <p class="pt-small pt-muted" x-show="item.status === 'changes_requested' && !mode">El equipo está trabajando en tus cambios. Te avisan cuando esté lista para revisar de nuevo.</p>
+              </article>
+            </template>
+          </div>
+
+          <div class="pt-card pt-stack-sm pt-callout" x-show="strategy?.status === 'in_review'">
+            <h3 class="pt-h3">Estrategia de marca</h3>
+            <p><b>La estrategia de tu marca espera tu aprobación.</b> Revisala (está al final de esta página) y aprobala, o dejanos un comentario.</p>
+            <div class="pt-btns"><button type="button" class="btn" @click="goto('s-estrategia')">Revisar la estrategia</button><button type="button" class="btn" data-variant="outline" @click="openStrategyApprove()">Aprobar</button></div>
+          </div>
+
+          <div class="pt-stack-sm" x-show="overdueInvoices.length">
+            <h3 class="pt-h3"><span>Facturas vencidas</span> <span class="pt-count bad" x-text="overdueInvoices.length"></span></h3>
+            <ul class="pt-list">
+              <template x-for="inv in overdueInvoices" :key="inv.id">
+                <li class="pt-inv overdue">
+                  <div class="pt-min0"><div class="pt-inv-title" x-text="invTitle(inv)"></div><div class="pt-small pt-muted" x-text="'Venció el ' + fmtShort(inv.due_date)"></div></div>
+                  <div class="pt-inv-amt"><b class="money" x-text="money(inv.balance_cents, inv.currency)"></b>
+                    <button type="button" class="btn" data-size="sm" @click="openInvoice(inv, $event)">Ver y pagar</button></div>
+                </li>
+              </template>
+            </ul>
+          </div>
+        </section>
+
+        <!-- 2. Este mes -->
+        <section class="pt-stack" id="s-proyectos" aria-labelledby="s-proyectos-h">
+          <h2 id="s-proyectos-h" class="pt-h2" x-text="'Este mes · ' + monthName"></h2>
+          <p class="pt-small pt-muted" x-show="projects.length">Horas de trabajo del equipo incluidas en tu plan.</p>
+          <p class="pt-muted" x-show="!projects.length">No hay proyectos activos en este momento.</p>
+          <div class="pt-grid">
+            <template x-for="pr in projects" :key="pr.id">
+              <div class="pt-card pt-stack-sm">
+                <div class="pt-item-head"><strong x-text="pr.name"></strong><span class="pt-chip" x-text="kindText(pr)"></span></div>
+                <div class="pt-bar" :class="projPace(pr)" x-show="pr.available" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="projPct(pr)" :aria-label="'Horas usadas de ' + pr.name"><span :style="'width:' + projPct(pr) + '%'"></span></div>
+                <div class="pt-row pt-small"><span x-text="projText(pr)"></span><b x-show="pr.available" x-text="projPct(pr) + ' %'"></b></div>
+              </div>
+            </template>
+          </div>
+        </section>
+
+        <!-- 3. Facturas -->
+        <section class="pt-stack" id="s-facturas" aria-labelledby="s-facturas-h">
+          <div class="pt-item-head"><h2 id="s-facturas-h" class="pt-h2">Facturas</h2>
+            <span class="pt-small" x-show="openBalance">Saldo pendiente: <b class="money" x-text="openBalance"></b></span></div>
+          <p class="pt-muted" x-show="!invoices.length">No hay facturas de los últimos 6 meses.</p>
+          <ul class="pt-list" x-show="invoices.length">
+            <template x-for="inv in invoices" :key="inv.id">
+              <li class="pt-inv" :class="{ overdue: inv.status === 'overdue' }">
+                <div class="pt-min0">
+                  <div class="pt-inv-title" x-text="invTitle(inv)"></div>
+                  <div class="pt-small pt-muted"><span x-text="'Emitida el ' + fmtShort(inv.issue_date)"></span><span x-show="inv.due_date" x-text="' · vence el ' + fmtShort(inv.due_date)"></span></div>
+                  <button type="button" class="pt-link pt-small" @click="openInvoice(inv, $event)" x-text="invUnpaid(inv) ? 'Ver factura y cómo pagar' : 'Ver factura'"></button>
+                </div>
+                <div class="pt-inv-amt">
+                  <b class="money" x-text="money(inv.total_cents, inv.currency)"></b>
+                  <span class="pt-small money" x-show="inv.balance_cents && inv.balance_cents !== inv.total_cents" x-text="'Saldo ' + money(inv.balance_cents, inv.currency)"></span>
+                  <span class="pt-chip" :class="invChip(inv.status)" x-text="invLabel(inv.status)"></span>
+                </div>
+              </li>
+            </template>
+          </ul>
+        </section>
+
+        <!-- 4. Contenidos -->
+        <section class="pt-stack-lg" id="s-contenidos" aria-labelledby="s-contenidos-h2">
+          <div class="pt-stack-sm">
+            <h2 id="s-contenidos-h2" class="pt-h2">Contenidos</h2>
+            <p class="pt-muted" x-show="!lateSections.some(s => s.list.length)">Todavía no hay contenidos aprobados ni esperando a la agencia.</p>
+          </div>
+          <template x-for="sec in lateSections" :key="sec.k">
+            <div class="pt-stack" x-show="sec.list.length">
+              <h3 class="pt-h3"><span x-text="sec.t"></span> <span class="pt-count" x-text="sec.list.length"></span></h3>
+              <p class="pt-muted pt-small" x-show="sec.hint" x-text="sec.hint"></p>
+              <template x-for="item in sec.list" :key="item.id">
+                <article class="pt-card pt-piece" :class="'st-' + item.status" x-data="contentCard" :aria-labelledby="'ci-' + item.id" :data-piece="null">
+                <div class="pt-piece-top">
+                  <span class="pt-chip" x-text="channelText(item)"></span>
+                  <span class="pt-chip" :class="chip(item.status)" x-show="item.status !== 'client_review'" x-text="statusText(item.status)"></span>
+                </div>
+                <h4 class="pt-piece-title" :id="'ci-' + item.id" tabindex="-1" x-text="item.title"></h4>
+                <p class="pt-when"><svg class="i"><use href="/ui/icons.svg#calendar"/></svg><span x-text="publishText(item)"></span></p>
+                <p class="pt-validity warn" x-show="urgentText(item)"><svg class="i"><use href="/ui/icons.svg#clock"/></svg><span x-text="urgentText(item)"></span></p>
+                <blockquote class="pt-copy" x-show="item.copy" x-text="item.copy"></blockquote>
+                <a class="btn pt-asset" data-variant="outline" data-size="sm" x-show="item.asset_url" :href="item.asset_url" target="_blank" rel="noopener noreferrer"><svg class="i"><use href="/ui/icons.svg#image"/></svg><span x-text="assetLabel(item)"></span><svg class="i sm"><use href="/ui/icons.svg#external"/></svg><span class="sr-only">(se abre en otra pestaña)</span></a>
+                <p class="pt-small pt-muted" x-show="!item.asset_url && item.status === 'client_review'">Esta pieza todavía no tiene un diseño adjunto: pedile a la agencia que te lo pase antes de aprobar.</p>
+                <p class="pt-small pt-ok" x-show="item.approved_by_name && ['approved','scheduled','published'].includes(item.status)"><svg class="i"><use href="/ui/icons.svg#check"/></svg><span x-text="'Aprobada por ' + item.approved_by_name + (item.approved_at ? ' · ' + when(item.approved_at) : '')"></span></p>
+
+                <ol class="pt-thread" x-show="item.comments.length" :aria-label="'Comentarios de ' + item.title">
+                  <template x-for="(c, ci) in item.comments" :key="ci">
+                    <li :class="{ agency: c.from_agency, pending: c.pending }">
+                      <div class="pt-small"><b x-text="c.author"></b> <span class="pt-chip pt-team" x-show="c.from_agency" x-text="'Equipo de ' + agency.name"></span> <span class="pt-muted" x-show="commentLabel(c)" x-text="commentLabel(c)"></span> <span class="pt-muted" x-text="'· ' + (c.pending ? 'enviando…' : relTime(c.created_at))"></span></div>
+                      <p x-show="c.body" x-text="c.body"></p>
+                    </li>
+                  </template>
+                </ol>
+
+                <form class="pt-form" x-show="mode" @submit.prevent="send(item)" novalidate>
+                  <div class="pt-field" x-show="!signer"><label class="label" :for="'nm-' + item.id">Tu nombre</label>
+                    <input class="input" :id="'nm-' + item.id" autocomplete="name" :maxlength="MAX_NAME" placeholder="Para que el equipo sepa quién respondió" x-model="nameDraft"
+                      :aria-invalid="err.name ? 'true' : null" :aria-describedby="err.name ? 'nme-' + item.id : null">
+                    <p class="pt-err" :id="'nme-' + item.id" x-show="err.name" x-text="err.name"></p></div>
+                  <div class="pt-field" x-show="mode !== 'approve'"><label class="label" :for="'tx-' + item.id" x-text="mode === 'changes' ? '¿Qué cambiarías?' : 'Tu comentario'"></label>
+                    <textarea class="textarea" :id="'tx-' + item.id" rows="3" :maxlength="MAX_COMMENT" x-model="text" :placeholder="mode === 'changes' ? 'Por ejemplo: cambiar la foto de portada y acortar el texto' : 'Escribí lo que quieras contarle al equipo'"
+                      :aria-invalid="err.text ? 'true' : null" :aria-describedby="err.text ? 'txe-' + item.id : null"></textarea>
+                    <p class="pt-err" :id="'txe-' + item.id" x-show="err.text" x-text="err.text"></p></div>
+                  <p class="pt-small" x-show="mode === 'approve'">Al aprobarla, el equipo la deja lista para publicar en la fecha indicada.</p>
+                  <div class="alert" data-variant="destructive" role="alert" x-show="cardError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="cardError"></section></div>
+                  <div class="pt-btns">
+                    <button type="submit" class="btn pc-confirm" :disabled="busy" x-text="busy ? 'Enviando…' : mode === 'approve' ? 'Confirmar aprobación' : mode === 'changes' ? 'Enviar cambios' : 'Enviar comentario'"></button>
+                    <button type="button" class="btn" data-variant="ghost" @click="cancel()">Cancelar</button>
+                  </div>
+                </form>
+
+                <div class="pt-btns" x-show="!mode && !held[item.id]">
+                  <template x-if="item.status === 'client_review'">
+                    <div class="pt-btns">
+                      <button type="button" class="btn" @click="start('approve')"><svg class="i"><use href="/ui/icons.svg#thumbs-up"/></svg>Aprobar</button>
+                      <button type="button" class="btn" data-variant="outline" @click="start('changes')"><svg class="i"><use href="/ui/icons.svg#pencil"/></svg>Pedir cambios</button>
+                    </div>
+                  </template>
+                  <button type="button" class="btn" data-variant="ghost" @click="start('comment')"><svg class="i"><use href="/ui/icons.svg#message"/></svg>Comentar</button>
+                </div>
+                <p class="pt-small pt-muted" x-show="item.status === 'changes_requested' && !mode">El equipo está trabajando en tus cambios. Te avisan cuando esté lista para revisar de nuevo.</p>
+              </article>
+              </template>
+            </div>
+          </template>
+        </section>
+
+        <!-- 5. Resultados -->
+        <section class="pt-stack" id="s-resultados" aria-labelledby="s-resultados-h">
+          <h2 id="s-resultados-h" class="pt-h2" tabindex="-1">Resultados de los últimos meses</h2>
+          <p class="pt-muted" x-show="!kpiGroups.length">Todavía no cargamos resultados. Los vas a ver acá cada mes.</p>
+          <template x-for="g in kpiGroups" :key="g.channel + g.currency">
+            <div class="pt-card pt-stack">
+              <div class="pt-item-head"><h3 class="pt-h3" x-text="channelName(g.channel)"></h3><span class="pt-chip" x-text="g.currency"></span></div>
+              <figure class="pt-chart" x-data="{ c: chartOf(g) }">
+                <figcaption class="pt-small pt-muted"><span x-text="c.label"></span><span x-show="c.last" x-text="' · ' + c.last"></span></figcaption>
+                <div class="pt-cols" role="img" :aria-label="c.label + ': ' + c.bars.map(b => monthShort(b.period) + ' ' + b.text).join(', ')">
+                  <template x-for="b in c.bars" :key="b.period">
+                    <div class="pt-col" :title="monthShort(b.period) + ': ' + b.text">
+                      <span class="pt-col-v" x-text="b.text"></span>
+                      <span class="pt-col-bar"><i :style="'height:' + b.pct + '%'"></i></span>
+                      <span class="pt-col-l" x-text="monthShort(b.period)"></span>
+                    </div>
+                  </template>
+                </div>
+              </figure>
+              <div class="pt-table-wrap pt-only-wide" tabindex="0" :aria-label="'Tabla de resultados de ' + channelName(g.channel)">
+                <table class="pt-table">
+                  <thead><tr><th scope="col">Mes</th><template x-for="col in kpiCols(g)" :key="col.k"><th scope="col"><abbr :title="col.hint || null" x-text="col.label"></abbr></th></template></tr></thead>
+                  <tbody>
+                    <template x-for="r in g.rows" :key="r.period">
+                      <tr><th scope="row" x-text="monthShort(r.period) + ' ' + r.period.slice(2, 4)"></th><template x-for="col in kpiCols(g)" :key="col.k"><td x-text="col.f(r[col.k])"></td></template></tr>
+                    </template>
+                  </tbody>
+                  <tfoot><tr><th scope="row">Total</th><template x-for="col in kpiCols(g)" :key="col.k"><td x-text="col.f(g.total[col.k])"></td></template></tr></tfoot>
+                </table>
+              </div>
+              <div class="pt-kcards pt-only-narrow">
+                <template x-for="r in g.rows.concat([{ period: null, total: true }])" :key="r.period || 'total'">
+                  <div class="pt-kcard" :class="{ total: r.total }">
+                    <h4 class="pt-h4" x-text="r.total ? 'Total del período' : monthShort(r.period) + ' ' + r.period.slice(2, 4)"></h4>
+                    <dl><template x-for="col in kpiCols(g)" :key="col.k"><div><dt x-text="col.label"></dt><dd class="money" x-text="col.f((r.total ? g.total : r)[col.k])"></dd></div></template></dl>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </template>
+          <div class="pt-card pt-stack-sm pt-legend" x-show="kpiLegend.length">
+            <h3 class="pt-h3">Cómo leer estos números</h3>
+            <dl><template x-for="c in kpiLegend" :key="c.k"><div><dt x-text="c.label"></dt><dd x-text="c.hint.replace(/^[^:]*:\s*/, '').replace(/^./, m => m.toUpperCase())"></dd></div></template></dl>
+          </div>
+        </section>
+
+        <!-- 6. Estrategia de marca -->
+        <template x-if="strategy">
+        <!-- Estrategia de marca (solo si existe y se comparte) -->
+          <section class="pt-stack pt-strat" id="s-estrategia" aria-labelledby="s-estrategia-h">
+            <div class="pt-item-head"><h2 id="s-estrategia-h" class="pt-h2" tabindex="-1">Estrategia de marca</h2>
+              <span class="pt-chip" x-show="strategy.status !== 'approved' || !strategy.approved_at" :class="strategy.status === 'approved' ? 'ok' : strategy.status === 'in_review' ? 'warn' : ''"
+                x-text="strategy.status === 'approved' ? 'Aprobada' : strategy.status === 'in_review' ? 'Para aprobar' : 'En preparación'"></span></div>
+            <p class="pt-muted" x-show="strategy.status === 'in_review'">El equipo preparó la estrategia de tu marca. Revisala y aprobala, o dejanos un comentario si querés cambiar algo.</p>
+            <p class="pt-muted" x-show="strategy.status === 'draft'">El equipo todavía la está terminando: puede cambiar.</p>
+            <p class="pt-small pt-ok" x-show="strategy.status === 'approved' && strategy.approved_at"><svg class="i"><use href="/ui/icons.svg#check"/></svg><span x-text="'Aprobada el ' + fmtLong(dayIn(strategy.approved_at)) + ' · versión ' + strategy.version"></span></p>
+
+            <div class="pt-card pt-stack" x-show="sColors.length">
+              <h3 class="pt-h3">Colores</h3>
+              <div class="pt-swatches">
+                <template x-for="c in sColors" :key="c.hex + c.name">
+                  <button type="button" class="pt-swatch" :style="'background:' + c.hex + ';color:' + c.ink" @click="copyHex(c.hex)" :aria-label="'Copiar ' + c.hex + ' (' + c.name + ')'">
+                    <strong x-text="c.name"></strong><span class="pt-mono" x-text="c.hex"></span><small x-show="c.usage" x-text="c.usage"></small></button>
+                </template>
+              </div>
+              <p class="pt-small pt-muted" x-show="(strategy.typography || []).length" x-text="'Tipografías: ' + strategy.typography.map(t => t.name + (t.usage ? ' (' + t.usage + ')' : '')).join(' · ')"></p>
+            </div>
+
+            <div class="pt-grid">
+              <div class="pt-card pt-stack-sm" x-show="strategy.tone_of_voice"><h3 class="pt-h3">Tono de voz</h3><div class="pt-prose" x-html="md(strategy.tone_of_voice)"></div></div>
+              <div class="pt-card pt-stack-sm" x-show="(strategy.content_pillars || []).length"><h3 class="pt-h3">Pilares de contenido</h3>
+                <ul class="pt-pillars"><template x-for="(p, i) in strategy.content_pillars" :key="i">
+                  <li :style="'--h:' + pillarHue(i)"><div class="pt-row"><b x-text="p.name"></b><span class="pt-num" x-show="p.share_pct" x-text="num(p.share_pct, 0) + ' %'"></span></div>
+                    <span class="pt-small pt-muted" x-show="p.description" x-text="p.description"></span><i :style="'width:' + Math.min(100, Number(p.share_pct) || 0) + '%'"></i></li></template></ul></div>
+            </div>
+
+            <div class="pt-card pt-stack-sm" x-show="(strategy.channels || []).length"><h3 class="pt-h3">Canales y frecuencia</h3>
+              <ul class="pt-list"><template x-for="(c, i) in strategy.channels" :key="i">
+                <li class="pt-inv"><div class="pt-min0"><div class="pt-inv-title" x-text="sChannel(c.channel)"></div><div class="pt-small pt-muted" x-text="[sFormats(c), c.notes].filter(Boolean).join(' · ')"></div></div>
+                  <span class="pt-small pt-nowrap" x-show="c.frequency_per_week != null"><b class="pt-num" x-text="c.frequency_per_week"></b> por semana</span></li></template></ul></div>
+
+            <div class="pt-grid" x-show="sDos.length || sDonts.length">
+              <div class="pt-card pt-stack-sm" x-show="sDos.length"><h3 class="pt-h3">Qué sí</h3><ul class="pt-checks ok"><template x-for="(x, k) in sDos" :key="k"><li x-text="x"></li></template></ul></div>
+              <div class="pt-card pt-stack-sm" x-show="sDonts.length"><h3 class="pt-h3">Qué no</h3><ul class="pt-checks no"><template x-for="(x, k) in sDonts" :key="k"><li x-text="x"></li></template></ul></div>
+            </div>
+
+            <div class="pt-card pt-stack-sm" x-show="(strategy.assets || []).length"><h3 class="pt-h3">Archivos de marca</h3>
+              <div class="pt-btns"><template x-for="(a, i) in strategy.assets" :key="i">
+                <a class="btn" data-variant="outline" data-size="sm" :href="a.url" target="_blank" rel="noopener noreferrer"><svg class="i"><use href="/ui/icons.svg#file"/></svg><span x-text="a.label"></span><svg class="i sm"><use href="/ui/icons.svg#external"/></svg><span class="sr-only">(se abre en otra pestaña)</span></a>
+              </template></div></div>
+
+            <details class="pt-card pt-details" x-show="sHasDetails">
+              <summary>Ver la estrategia completa <span class="pt-muted pt-small">negocio, objetivos, público y mensajes</span></summary>
+              <div class="pt-stack">
+                <template x-for="sec in [{ k: 'summary', t: 'El negocio' }, { k: 'objectives', t: 'Objetivos y KPIs' }, { k: 'audience', t: 'Público objetivo' }, { k: 'value_proposition', t: 'Propuesta de valor y mensajes' }, { k: 'visual_style', t: 'Estilo visual' }, { k: 'hashtags', t: 'Hashtags' }]" :key="sec.k">
+                  <div class="pt-stack-xs" x-show="strategy[sec.k]"><h4 class="pt-h4" x-text="sec.t"></h4><div class="pt-prose" x-html="md(strategy[sec.k])"></div></div>
+                </template>
+                <div class="pt-stack-xs" x-show="(strategy.competitors || []).length"><h4 class="pt-h4">Competencia y referentes</h4>
+                  <ul class="pt-small"><template x-for="(c, i) in strategy.competitors" :key="i"><li><a x-show="c.url" :href="c.url" target="_blank" rel="noopener noreferrer" class="pt-link" x-text="c.name"></a><b x-show="!c.url" x-text="c.name"></b><span class="pt-muted" x-show="c.notes" x-text="' · ' + c.notes"></span></li></template></ul></div>
+              </div>
+            </details>
+
+            <div class="pt-actions pt-strat-actions">
+              <button type="button" class="btn" x-show="strategy.status === 'in_review'" @click="openStrategyApprove()"><svg class="i"><use href="/ui/icons.svg#thumbs-up"/></svg>Aprobar estrategia</button>
+              <button type="button" class="btn" data-variant="outline" @click="openStrategyComment()"><svg class="i"><use href="/ui/icons.svg#message"/></svg>Dejar un comentario</button>
+            </div>
+          </section>
+</template>
+      </div>
+    </template>
+
+    <!-- ===================================================== Solo contenidos -->
+    <template x-if="status === 'ready' && kind === 'content'">
+      <section class="pt-stack-lg" id="s-contenidos" aria-labelledby="s-contenidos-h">
+        <header class="pt-hero">
+          <div class="pt-eyebrow" x-text="clientName"></div>
+          <h1 id="s-contenidos-h" tabindex="-1">Contenidos para aprobar</h1>
+          <p class="pt-muted" x-text="groups.review.length ? 'Revisá cada pieza: aprobala o contanos qué cambiarías. Tu respuesta le llega al equipo al instante.' : 'No hay nada esperando tu revisión. ¡Gracias!'"></p>
+          <p class="pt-small pt-muted" x-show="signer">Firmás como <b x-text="signer"></b> · <button type="button" class="pt-link" @click="forgetName()">no soy yo</button></p>
+        </header>
+        <template x-for="sec in lateSections" :key="sec.k">
+          <div class="pt-stack" x-show="sec.list.length">
+            <h3 class="pt-h3"><span x-text="sec.t"></span> <span class="pt-count" x-text="sec.list.length"></span></h3>
+            <p class="pt-muted pt-small" x-show="sec.hint" x-text="sec.hint"></p>
+            <template x-for="item in sec.list" :key="item.id">
+              <article class="pt-card pt-piece" :class="'st-' + item.status" x-data="contentCard" :aria-labelledby="'ci-' + item.id" :data-piece="sec.k === 'review' ? 'review' : null">
+                <div class="pt-piece-top">
+                  <span class="pt-chip" x-text="channelText(item)"></span>
+                  <span class="pt-chip" :class="chip(item.status)" x-show="item.status !== 'client_review'" x-text="statusText(item.status)"></span>
+                </div>
+                <h4 class="pt-piece-title" :id="'ci-' + item.id" tabindex="-1" x-text="item.title"></h4>
+                <p class="pt-when"><svg class="i"><use href="/ui/icons.svg#calendar"/></svg><span x-text="publishText(item)"></span></p>
+                <p class="pt-validity warn" x-show="urgentText(item)"><svg class="i"><use href="/ui/icons.svg#clock"/></svg><span x-text="urgentText(item)"></span></p>
+                <blockquote class="pt-copy" x-show="item.copy" x-text="item.copy"></blockquote>
+                <a class="btn pt-asset" data-variant="outline" data-size="sm" x-show="item.asset_url" :href="item.asset_url" target="_blank" rel="noopener noreferrer"><svg class="i"><use href="/ui/icons.svg#image"/></svg><span x-text="assetLabel(item)"></span><svg class="i sm"><use href="/ui/icons.svg#external"/></svg><span class="sr-only">(se abre en otra pestaña)</span></a>
+                <p class="pt-small pt-muted" x-show="!item.asset_url && item.status === 'client_review'">Esta pieza todavía no tiene un diseño adjunto: pedile a la agencia que te lo pase antes de aprobar.</p>
+                <p class="pt-small pt-ok" x-show="item.approved_by_name && ['approved','scheduled','published'].includes(item.status)"><svg class="i"><use href="/ui/icons.svg#check"/></svg><span x-text="'Aprobada por ' + item.approved_by_name + (item.approved_at ? ' · ' + when(item.approved_at) : '')"></span></p>
+
+                <ol class="pt-thread" x-show="item.comments.length" :aria-label="'Comentarios de ' + item.title">
+                  <template x-for="(c, ci) in item.comments" :key="ci">
+                    <li :class="{ agency: c.from_agency, pending: c.pending }">
+                      <div class="pt-small"><b x-text="c.author"></b> <span class="pt-chip pt-team" x-show="c.from_agency" x-text="'Equipo de ' + agency.name"></span> <span class="pt-muted" x-show="commentLabel(c)" x-text="commentLabel(c)"></span> <span class="pt-muted" x-text="'· ' + (c.pending ? 'enviando…' : relTime(c.created_at))"></span></div>
+                      <p x-show="c.body" x-text="c.body"></p>
+                    </li>
+                  </template>
+                </ol>
+
+                <form class="pt-form" x-show="mode" @submit.prevent="send(item)" novalidate>
+                  <div class="pt-field" x-show="!signer"><label class="label" :for="'nm-' + item.id">Tu nombre</label>
+                    <input class="input" :id="'nm-' + item.id" autocomplete="name" :maxlength="MAX_NAME" placeholder="Para que el equipo sepa quién respondió" x-model="nameDraft"
+                      :aria-invalid="err.name ? 'true' : null" :aria-describedby="err.name ? 'nme-' + item.id : null">
+                    <p class="pt-err" :id="'nme-' + item.id" x-show="err.name" x-text="err.name"></p></div>
+                  <div class="pt-field" x-show="mode !== 'approve'"><label class="label" :for="'tx-' + item.id" x-text="mode === 'changes' ? '¿Qué cambiarías?' : 'Tu comentario'"></label>
+                    <textarea class="textarea" :id="'tx-' + item.id" rows="3" :maxlength="MAX_COMMENT" x-model="text" :placeholder="mode === 'changes' ? 'Por ejemplo: cambiar la foto de portada y acortar el texto' : 'Escribí lo que quieras contarle al equipo'"
+                      :aria-invalid="err.text ? 'true' : null" :aria-describedby="err.text ? 'txe-' + item.id : null"></textarea>
+                    <p class="pt-err" :id="'txe-' + item.id" x-show="err.text" x-text="err.text"></p></div>
+                  <p class="pt-small" x-show="mode === 'approve'">Al aprobarla, el equipo la deja lista para publicar en la fecha indicada.</p>
+                  <div class="alert" data-variant="destructive" role="alert" x-show="cardError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="cardError"></section></div>
+                  <div class="pt-btns">
+                    <button type="submit" class="btn pc-confirm" :disabled="busy" x-text="busy ? 'Enviando…' : mode === 'approve' ? 'Confirmar aprobación' : mode === 'changes' ? 'Enviar cambios' : 'Enviar comentario'"></button>
+                    <button type="button" class="btn" data-variant="ghost" @click="cancel()">Cancelar</button>
+                  </div>
+                </form>
+
+                <div class="pt-btns" x-show="!mode && !held[item.id]">
+                  <template x-if="item.status === 'client_review'">
+                    <div class="pt-btns">
+                      <button type="button" class="btn" @click="start('approve')"><svg class="i"><use href="/ui/icons.svg#thumbs-up"/></svg>Aprobar</button>
+                      <button type="button" class="btn" data-variant="outline" @click="start('changes')"><svg class="i"><use href="/ui/icons.svg#pencil"/></svg>Pedir cambios</button>
+                    </div>
+                  </template>
+                  <button type="button" class="btn" data-variant="ghost" @click="start('comment')"><svg class="i"><use href="/ui/icons.svg#message"/></svg>Comentar</button>
+                </div>
+                <p class="pt-small pt-muted" x-show="item.status === 'changes_requested' && !mode">El equipo está trabajando en tus cambios. Te avisan cuando esté lista para revisar de nuevo.</p>
+              </article>
+            </template>
+          </div>
+        </template>
+      </section>
+    </template>
+
+    <!-- ===================================================== Detalle de factura -->
+    <template x-if="status === 'ready' && kind === 'portal' && invView">
+      <article class="pt-stack-lg pt-sheet" aria-labelledby="inv-title">
+        <div class="pt-noprint"><button type="button" class="btn" data-variant="ghost" data-size="sm" @click="closeInvoice()">&larr; Volver a las facturas</button></div>
+        <header class="pt-hero">
+          <div class="pt-eyebrow"><span>Detalle de factura</span><span x-text="'· ' + clientName"></span></div>
+          <h1 id="inv-title" tabindex="-1" x-text="invTitle(invView)"></h1>
+          <div class="pt-btns"><span class="pt-chip" :class="invChip(invView.status)" x-text="invLabel(invView.status)"></span></div>
+        </header>
+        <div class="pt-banner warn" x-show="invView.status === 'overdue'"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><div><b>Esta factura está vencida.</b> <span x-text="'Venció el ' + fmtLong(invView.due_date) + '. Podés pagarla con los datos de más abajo.'"></span></div></div>
+        <dl class="pt-facts pt-card">
+          <div><dt>Emitida</dt><dd x-text="fmtLong(invView.issue_date)"></dd></div>
+          <div x-show="invView.due_date"><dt>Vence</dt><dd x-text="fmtLong(invView.due_date)"></dd></div>
+          <div x-show="invView.paid_at"><dt>Pagada</dt><dd x-text="fmtLong(dayIn(invView.paid_at))"></dd></div>
+          <div><dt>Emisor</dt><dd x-text="agency.legal_name || agency.name"></dd></div>
+          <div x-show="agency.cuit"><dt>CUIT del emisor</dt><dd x-text="String(agency.cuit).replace(/^(\d{2})(\d{8})(\d)$/, '$1-$2-$3')"></dd></div>
+        </dl>
+        <section class="pt-stack-sm" aria-labelledby="inv-lines">
+          <h2 id="inv-lines" class="pt-h2">Detalle</h2>
+          <ul class="pt-list">
+            <template x-for="(l, li) in invView.lines" :key="li">
+              <li class="pt-inv"><div class="pt-min0"><div x-text="lineText(l.description)"></div><div class="pt-small pt-muted" x-show="l.quantity !== 1" x-text="num(l.quantity, 2) + ' × ' + money(l.unit_cents, invView.currency)"></div></div>
+                <b class="money" x-text="money(l.amount_cents, invView.currency)"></b></li>
+            </template>
+          </ul>
+          <div class="pt-card pt-totals">
+            <div class="pt-row pt-muted"><span>Subtotal</span><span class="money" x-text="money(invView.subtotal_cents, invView.currency)"></span></div>
+            <div class="pt-row pt-muted" x-show="invView.tax_pct > 0"><span x-text="'IVA ' + num(invView.tax_pct, 2) + ' %'"></span><span class="money" x-text="money(invView.tax_cents, invView.currency)"></span></div>
+            <div class="pt-row pt-grand"><span>Total</span><b class="money" x-text="money(invView.total_cents, invView.currency)"></b></div>
+            <div class="pt-row" x-show="invView.status !== 'paid' && invView.balance_cents !== invView.total_cents"><span>Pagado hasta ahora</span><span class="money" x-text="money(invView.total_cents - invView.balance_cents, invView.currency)"></span></div>
+            <div class="pt-row pt-grand" x-show="invUnpaid(invView)"><span>Saldo a pagar</span><b class="money" x-text="money(invView.balance_cents, invView.currency)"></b></div>
+          </div>
+        </section>
+        <section class="pt-card pt-stack-sm" aria-labelledby="inv-pay" x-show="invUnpaid(invView)">
+          <h2 id="inv-pay" class="pt-h2">Cómo pagar</h2>
+          <p class="pt-pre" x-show="agency.payment_instructions" x-text="agency.payment_instructions"></p>
+          <p x-show="!agency.payment_instructions && !payLink">La agencia todavía no cargó los datos de pago acá: escribile y te los pasa.</p>
+          <div class="pt-btns pt-noprint" x-show="payLink"><a class="btn" :href="payLink" target="_blank" rel="noopener noreferrer"><svg class="i"><use href="/ui/icons.svg#dollar"/></svg>Pagar<span class="sr-only"> (se abre en otra pestaña)</span><svg class="i sm"><use href="/ui/icons.svg#external"/></svg></a></div>
+          <p class="pt-small pt-muted" x-show="payLink">Link de pago de la agencia: <span x-text="payLink"></span></p>
+        </section>
+        <section class="pt-stack-sm pt-noprint">
+          <p class="pt-small pt-muted">Este es el detalle de tu factura. Si necesitás el comprobante fiscal (PDF de ARCA) o tenés una duda, escribile a la agencia.</p>
+          <div class="pt-btns"><button type="button" class="btn" data-variant="outline" @click="printDoc()"><svg class="i"><use href="/ui/icons.svg#file-text"/></svg>Imprimir / guardar PDF</button></div>
+          <div class="pt-btns pt-contact" x-show="contactLinks('la factura ' + invTitle(invView)).length">
+<template x-for="c in contactLinks('la factura ' + invTitle(invView))" :key="c.key"><a class="btn" data-variant="outline" data-size="sm" :href="c.href" :target="c.ext ? '_blank' : null" rel="noopener noreferrer"><svg class="i"><use :href="'/ui/icons.svg#' + c.icon"/></svg><span x-text="c.label"></span><span class="sr-only" x-show="c.ext">(se abre en otra pestaña)</span></a></template>
+</div>
+        </section>
+      </article>
+    </template>
+  </main>
+
+  <footer class="pt-foot" x-show="status !== 'loading'" :class="{ 'pt-foot-center': status === 'error' }">
+    <div class="pt-wrap pt-stack-sm">
+      <div class="pt-btns pt-foot-contact pt-noprint" x-show="status === 'ready' && contactLinks().length">
+        <template x-for="c in contactLinks()" :key="c.key"><a class="pt-link" :href="c.href" :target="c.ext ? '_blank' : null" rel="noopener noreferrer"><svg class="i"><use :href="'/ui/icons.svg#' + c.icon"/></svg> <span x-text="c.label"></span></a></template>
+      </div>
+      <div class="pt-print-contact pt-small" x-show="status === 'ready' && contactLinks().length" x-text="contactLinks().map(c => c.label).join(' · ')"></div>
+      <template x-for="(l, li) in footerLine" :key="li"><span x-text="l"></span></template>
+      <span>Hecho con <b>Growthfy</b></span>
+    </div>
+  </footer>
+
+  <!-- Aceptar propuesta -->
+  <dialog class="dialog pt-dialog" x-ref="acceptDlg" aria-labelledby="pa-title">
+    <article>
+      <header><h2 id="pa-title">Aceptar la propuesta</h2><p>Con tu nombre y email dejamos registrada la aceptación y te mostramos un comprobante.</p></header>
+      <form class="pt-stack-sm" id="pa-form" @submit.prevent="submitAccept()" novalidate>
+        <p class="pt-amount" x-show="p"><span class="pt-small pt-muted">Vas a aceptar</span><br><b class="money pt-wrapok" x-text="p ? acceptAmount : ''"></b></p>
+        <div class="pt-field"><label class="label" for="pa-name">Nombre y apellido</label>
+          <input class="input" id="pa-name" autocomplete="name" :maxlength="MAX_NAME" x-model="accept.name" :aria-invalid="accept.err.name ? 'true' : null" :aria-describedby="accept.err.name ? 'pa-name-err' : null">
+          <p class="pt-err" id="pa-name-err" x-show="accept.err.name" x-text="accept.err.name"></p></div>
+        <div class="pt-field"><label class="label" for="pa-email">Email</label>
+          <input class="input" id="pa-email" type="email" autocomplete="email" inputmode="email" maxlength="200" x-model="accept.email" :aria-invalid="accept.err.email ? 'true' : null" :aria-describedby="accept.err.email ? 'pa-email-err' : null">
+          <p class="pt-err" id="pa-email-err" x-show="accept.err.email" x-text="accept.err.email"></p></div>
+        <details class="pt-small" x-show="p?.terms"><summary>Ver las condiciones</summary><div class="pt-prose pt-terms pt-dlg-terms" x-html="md(p?.terms)"></div></details>
+        <div class="pt-field">
+          <label class="label pt-check" for="pa-ok"><input type="checkbox" class="input" id="pa-ok" x-model="accept.ok" :aria-describedby="accept.ok ? null : 'pa-ok-hint'"><span>Leí y acepto las condiciones</span></label>
+          <p class="pt-small pt-muted" id="pa-ok-hint" x-show="!accept.ok && !accept.err.ok">Marcá la casilla para poder aceptar.</p>
+          <p class="pt-err" id="pa-ok-err" x-show="accept.err.ok" x-text="accept.err.ok"></p>
+        </div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="accept.error"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="accept.error"></section></div>
+      </form>
+      <footer>
+        <button type="button" class="btn" data-variant="outline" @click="$refs.acceptDlg.close()">Cancelar</button>
+        <button type="submit" form="pa-form" class="btn" :disabled="accept.busy || !accept.ok" x-text="accept.busy ? 'Enviando…' : 'Aceptar propuesta'"></button>
+      </footer>
+    </article>
+  </dialog>
+
+  <!-- Pedir cambios -->
+  <dialog class="dialog pt-dialog" x-ref="changesDlg" aria-labelledby="pc-title">
+    <article>
+      <header><h2 id="pc-title">Pedir cambios</h2><p>Contanos qué ajustarías. La propuesta sigue abierta y la agencia te responde con una versión nueva.</p></header>
+      <form class="pt-stack-sm" id="pc-form" @submit.prevent="submitChanges()" novalidate>
+        <div class="pt-field"><label class="label" for="pc-comment">¿Qué cambiarías?</label>
+          <textarea class="textarea" id="pc-comment" rows="4" :maxlength="MAX_COMMENT" placeholder="Por ejemplo: bajar el alcance del primer mes o separar el pago" x-model="changes.comment" :aria-invalid="changes.err.comment ? 'true' : null" :aria-describedby="changes.err.comment ? 'pc-comment-err' : null"></textarea>
+          <p class="pt-err" id="pc-comment-err" x-show="changes.err.comment" x-text="changes.err.comment"></p></div>
+        <div class="pt-field"><label class="label" for="pc-name">Tu nombre (opcional)</label>
+          <input class="input" id="pc-name" autocomplete="name" :maxlength="MAX_NAME" x-model="changes.name" :aria-invalid="changes.err.name ? 'true' : null" :aria-describedby="changes.err.name ? 'pc-name-err' : null">
+          <p class="pt-err" id="pc-name-err" x-show="changes.err.name" x-text="changes.err.name"></p></div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="changes.error"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="changes.error"></section></div>
+      </form>
+      <footer>
+        <button type="button" class="btn" data-variant="outline" @click="$refs.changesDlg.close()">Cancelar</button>
+        <button type="submit" form="pc-form" class="btn" :disabled="changes.busy" x-text="changes.busy ? 'Enviando…' : 'Enviar pedido de cambios'"></button>
+      </footer>
+    </article>
+  </dialog>
+
+  <!-- Rechazar propuesta -->
+  <dialog class="dialog pt-dialog" x-ref="rejectDlg" aria-labelledby="pr-title">
+    <article>
+      <header><h2 id="pr-title">¿Rechazar la propuesta?</h2><p><b>Si la rechazás, queda cerrada: para retomarla la agencia te manda una nueva.</b> Si solo querés ajustar algo, mejor pedí cambios.</p></header>
+      <form class="pt-stack-sm" id="pr-form" @submit.prevent="submitReject()" novalidate>
+        <div class="pt-field"><label class="label" for="pr-reason">¿Nos contás por qué? (opcional)</label>
+          <textarea class="textarea" id="pr-reason" rows="3" :maxlength="MAX_COMMENT" placeholder="Por ejemplo: el presupuesto, los tiempos…" x-model="reject.reason"></textarea></div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="reject.error"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="reject.error"></section></div>
+      </form>
+      <footer>
+        <button type="button" class="btn" data-variant="outline" @click="$refs.rejectDlg.close()">Volver</button>
+        <button type="button" class="btn" data-variant="ghost" @click="closeThen($refs.rejectDlg, () => openChanges())">Mejor pido cambios</button>
+        <button type="submit" form="pr-form" class="btn" data-variant="destructive" :disabled="reject.busy" x-text="reject.busy ? 'Enviando…' : 'Rechazar propuesta'"></button>
+      </footer>
+    </article>
+  </dialog>
+
+  <!-- Estrategia: aprobar / comentar -->
+  <dialog class="dialog pt-dialog" x-ref="sApproveDlg" aria-labelledby="sa-title">
+    <article>
+      <header><h2 id="sa-title">Aprobar la estrategia</h2><p>Con tu nombre dejamos registrado quién la aprobó. El equipo trabaja los contenidos a partir de esta versión.</p></header>
+      <form class="pt-stack-sm" id="sa-form" @submit.prevent="submitStrategyApprove()" novalidate>
+        <div class="pt-field"><label class="label" for="sa-name">Tu nombre</label>
+          <input class="input" id="sa-name" autocomplete="name" :maxlength="MAX_NAME" x-model="sApprove.name" :aria-invalid="sApprove.err.name ? 'true' : null" :aria-describedby="sApprove.err.name ? 'sa-name-err' : null">
+          <p class="pt-err" id="sa-name-err" x-show="sApprove.err.name" x-text="sApprove.err.name"></p></div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="sApprove.error"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="sApprove.error"></section></div>
+      </form>
+      <footer>
+        <button type="button" class="btn" data-variant="outline" @click="$refs.sApproveDlg.close()">Cancelar</button>
+        <button type="submit" form="sa-form" class="btn" :disabled="sApprove.busy" x-text="sApprove.busy ? 'Enviando…' : 'Aprobar estrategia'"></button>
+      </footer>
+    </article>
+  </dialog>
+  <dialog class="dialog pt-dialog" x-ref="sCommentDlg" aria-labelledby="sc-title">
+    <article>
+      <header><h2 id="sc-title">Comentar la estrategia</h2><p>Contanos qué cambiarías o qué te gustaría sumar. Le llega al equipo al instante.</p></header>
+      <form class="pt-stack-sm" id="sc-form" @submit.prevent="submitStrategyComment()" novalidate>
+        <div class="pt-field"><label class="label" for="sc-name">Tu nombre</label>
+          <input class="input" id="sc-name" autocomplete="name" :maxlength="MAX_NAME" x-model="sComment.name" :aria-invalid="sComment.err.name ? 'true' : null" :aria-describedby="sComment.err.name ? 'sc-name-err' : null">
+          <p class="pt-err" id="sc-name-err" x-show="sComment.err.name" x-text="sComment.err.name"></p></div>
+        <div class="pt-field"><label class="label" for="sc-text">Tu comentario</label>
+          <textarea class="textarea" id="sc-text" rows="4" :maxlength="MAX_COMMENT" x-model="sComment.text" placeholder="Por ejemplo: sumaría un pilar de recetas y bajaría las promos" :aria-invalid="sComment.err.text ? 'true' : null" :aria-describedby="sComment.err.text ? 'sc-text-err' : null"></textarea>
+          <p class="pt-err" id="sc-text-err" x-show="sComment.err.text" x-text="sComment.err.text"></p></div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="sComment.error"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="sComment.error"></section></div>
+      </form>
+      <footer>
+        <button type="button" class="btn" data-variant="outline" @click="$refs.sCommentDlg.close()">Cancelar</button>
+        <button type="submit" form="sc-form" class="btn" :disabled="sComment.busy" x-text="sComment.busy ? 'Enviando…' : 'Enviar comentario'"></button>
+      </footer>
+    </article>
+  </dialog>
+
+  <div class="pt-toast pt-noprint" role="status" aria-live="polite" x-show="toastText" x-transition.opacity><svg class="i"><use href="/ui/icons.svg#check"/></svg><span x-text="toastText"></span></div>
+</div>
+</body>
+</html>

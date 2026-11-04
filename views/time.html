@@ -1,0 +1,529 @@
+<!-- ===== Horas ===== -->
+<section class="page time-page" x-show="$store.app.page === 'time'">
+  <div class="page-head">
+    <div>
+      <h1>Horas</h1>
+      <p class="muted small">Cargá lo que hiciste: con el cronómetro o a mano. <span class="hide-sm">Atajos: <kbd class="kbd">T</kbd> cronómetro · <kbd class="kbd">N</kbd> cargar horas.</span></p>
+    </div>
+    <div class="tm-head-actions" x-show="canOwn">
+      <!-- Cronómetro: tiempo en vivo -->
+      <template x-if="timer">
+        <div class="timer-card" role="group" aria-label="Cronómetro en marcha">
+          <span class="timer-dot" aria-hidden="true"></span>
+          <button type="button" class="timer-info" @click="openTimerDialog(true)" title="Cambiar proyecto, tarea o nota">
+            <span class="timer-clock mono" role="timer" x-text="clock"></span>
+            <span class="timer-what"><span class="t-title" x-text="timerLabel"></span><span class="xs muted" x-text="timerSub"></span></span>
+          </button>
+          <button type="button" class="btn" data-variant="destructive" data-size="sm" @click="stopTimer()" :disabled="busy">
+            <svg class="i"><use href="/ui/icons.svg#stop"/></svg>Parar <kbd class="kbd">T</kbd></button>
+        </div>
+      </template>
+      <template x-if="!timer">
+        <button type="button" class="btn" data-variant="outline" data-size="sm" @click="startTimer({})">
+          <svg class="i"><use href="/ui/icons.svg#play"/></svg>Iniciar cronómetro <kbd class="kbd">T</kbd></button>
+      </template>
+      <button type="button" class="btn" data-size="sm" @click="openLog({})"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar horas <kbd class="kbd">N</kbd></button>
+    </div>
+  </div>
+
+  <div class="tabbar">
+    <div class="segmented" role="group" aria-label="Vista">
+      <button type="button" :aria-pressed="tab === 'week'" @click="tab = 'week'"><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg>Semana</button>
+      <button type="button" :aria-pressed="tab === 'list'" @click="tab = 'list'"><svg class="i sm"><use href="/ui/icons.svg#list"/></svg>Lista</button>
+      <button type="button" x-show="canViewAll" :aria-pressed="tab === 'team'" @click="tab = 'team'"><svg class="i sm"><use href="/ui/icons.svg#users"/></svg>Equipo</button>
+    </div>
+  </div>
+
+  <div class="alert" data-variant="destructive" x-show="loadError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+    <section><p x-text="loadError"></p><button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" @click="loaded = false; load()">Reintentar</button></section></div>
+
+  <div class="stack-sm" x-show="loading && !projects.length" aria-busy="true" aria-label="Cargando horas">
+    <div class="skeleton h4"></div><template x-for="k in 5" :key="k"><div class="skeleton row"></div></template>
+  </div>
+
+  <div class="empty-state" x-show="noProjects">
+    <span class="ic"><svg class="i"><use href="/ui/icons.svg#folder"/></svg></span>
+    <strong>No hay proyectos activos para cargar horas</strong>
+    <span class="small">Las horas siempre van a un proyecto. Creá uno en Proyectos o pedíselo a quien los administra.</span>
+  </div>
+
+  <!-- ================= Semana ================= -->
+  <div class="stack" x-show="tab === 'week' && loaded && !loading && !loadError">
+    <div class="toolbar">
+      <div class="week-nav">
+        <button type="button" class="btn" data-variant="outline" data-size="icon-sm" aria-label="Semana anterior" title="Semana anterior (←)" @click="goWeek(-1)"><svg class="i rot-180"><use href="/ui/icons.svg#chevron-right"/></svg></button>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" @click="goWeek(0)" :disabled="isThisWeek">Hoy</button>
+        <button type="button" class="btn" data-variant="outline" data-size="icon-sm" aria-label="Semana siguiente" title="Semana siguiente (→)" @click="goWeek(1)" :disabled="!canNextWeek"><svg class="i"><use href="/ui/icons.svg#chevron-right"/></svg></button>
+        <strong class="week-label" x-text="weekLabel" aria-live="polite"></strong>
+        <span class="badge" data-variant="secondary" x-show="isThisWeek">Esta semana</span>
+      </div>
+      <span class="grow"></span>
+      <select class="select sm" x-show="canViewAll" aria-label="Persona" @change="setWeekMember($event.target.value)">
+        <template x-for="m in activeMembers" :key="m.id"><option :value="m.id" :selected="m.id === weekMember" x-text="m.id === meId ? m.name + ' (vos)' : m.name"></option></template>
+      </select>
+      <span class="badge" data-variant="outline" x-show="!weekEditable"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span>
+    </div>
+
+    <div class="alert" data-variant="destructive" x-show="weekError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+      <section><p x-text="weekError"></p><button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" @click="loadWeek()">Reintentar</button></section></div>
+
+    <!-- Capacidad de la semana -->
+    <div class="cap-strip">
+      <div class="cap-nums">
+        <span><b x-text="hoursText(grid.total)"></b> <span class="muted">de</span> <span x-text="hoursText(capacity)"></span> <span class="muted">de capacidad</span></span>
+        <span class="pace-text" :class="'pace-' + capPace" x-show="capacity" x-text="pctText(capPct, 0)"></span>
+      </div>
+      <div class="burn" :class="'pace-' + capPace" x-progress="capPct" aria-label="Horas cargadas contra la capacidad semanal">
+        <span :style="'width:' + Math.min(100, capPct) + '%'"></span><i x-show="capExpected > 0 && capExpected < 100" :style="'left:' + capExpected + '%'"></i></div>
+      <p class="xs muted" x-text="capNote"></p>
+    </div>
+
+    <!-- Escritorio: planilla de 7 días -->
+    <div class="list-wrap week-wrap hide-sm" data-grid="d" :class="{ dim: weekLoading }" x-show="grid.rows.length">
+      <table class="tbl static week-grid">
+        <thead><tr>
+          <th scope="col">Proyecto</th>
+          <template x-for="(d, i) in grid.days" :key="d"><th scope="col" class="num wk-day" :class="{ today: isToday(d), weekend: i > 4 }" x-text="dayHead(d, i)"></th></template>
+          <th scope="col" class="num">Total</th><th class="actions"><span class="sr-only">Acciones</span></th>
+        </tr></thead>
+        <tbody>
+          <template x-for="(r, ri) in grid.rows" :key="r.key">
+            <tr>
+              <th scope="row" class="wk-proj">
+                <div class="t-title" x-text="projectName(r.project_id)"></div>
+                <div class="t-sub"><span x-text="clientLabel(r.project_id)"></span><span x-show="r.task_id" x-text="' · ' + taskTitle(r.task_id)"></span></div>
+              </th>
+              <template x-for="(c, i) in r.cells" :key="c.date">
+                <td class="num wk-cell" :class="{ today: isToday(c.date), weekend: i > 4 }">
+                  <template x-if="cellMulti(c)">
+                    <button type="button" class="cell-btn mono" :data-r="ri" :data-d="i" @click="openDay(r, i)" :aria-label="cellLabel(r, c) + ': ' + fmtHours(c.minutes) + ' h en ' + c.entries.length + ' entradas. Abrir'" title="Varias entradas: tocá para verlas">
+                      <span x-text="cellText(c)"></span><span class="cell-n" x-text="c.entries.length"></span></button>
+                  </template>
+                  <template x-if="!cellMulti(c)">
+                    <input class="cell-in mono" type="text" inputmode="text" autocomplete="off" enterkeyhint="next" placeholder="–" :value="cellText(c)" :data-r="ri" :data-d="i"
+                      :disabled="!weekEditable || isFuture(c.date) || cellLocked(c) || weekLoading" :aria-label="cellLabel(r, c)" :title="cellLocked(c) ? 'Esta hora ya se facturó.' : isFuture(c.date) ? 'No se pueden cargar horas a futuro.' : ''"
+                      :class="{ saving: savingCell === r.key + '@' + i, locked: cellLocked(c), future: isFuture(c.date) }" @focus="$event.target.dataset.orig = $event.target.value; $event.target.select()"
+                      @change="editCell(r, i, $event.target)" @keydown="cellKey($event, ri, i)">
+                  </template>
+                </td>
+              </template>
+              <td class="num mono wk-total" x-text="fmtHours(r.total)"></td>
+              <td class="actions"><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="isExtra(r)" aria-label="Quitar fila" title="Quitar fila" @click="removeExtra(r)"><svg class="i sm"><use href="/ui/icons.svg#x"/></svg></button></td>
+            </tr>
+          </template>
+        </tbody>
+        <tfoot><tr>
+          <th scope="row">Total</th>
+          <template x-for="(t, i) in grid.dayTotals" :key="i"><td class="num mono" :class="{ today: isToday(grid.days[i]), weekend: i > 4, muted: !t }" x-text="t ? fmtHours(t) : '–'"></td></template>
+          <td class="num mono wk-total" x-text="fmtHours(grid.total)"></td><td></td>
+        </tr></tfoot>
+      </table>
+    </div>
+
+    <!-- Móvil: un día por vez -->
+    <div class="show-sm" data-grid="m" :class="{ dim: weekLoading }">
+      <div class="day-strip" role="group" aria-label="Día">
+        <template x-for="(d, i) in grid.days" :key="d">
+          <button type="button" :aria-pressed="mDay === i" :class="{ today: isToday(d) }" @click="mDay = i">
+            <span class="xs" x-text="DOW[i]"></span><b x-text="Number(d.slice(8))"></b><span class="xs mono" x-text="grid.dayTotals[i] ? fmtHours(grid.dayTotals[i]) : '·'"></span></button>
+        </template>
+      </div>
+      <div class="list-wrap m-day" x-show="grid.rows.length">
+        <template x-for="(r, ri) in grid.rows" :key="r.key">
+          <div class="m-row">
+            <div class="grow minw-0"><div class="t-title" x-text="projectName(r.project_id)"></div>
+              <div class="t-sub"><span x-text="clientLabel(r.project_id)"></span><span x-show="r.task_id" x-text="' · ' + taskTitle(r.task_id)"></span></div></div>
+            <template x-if="cellMulti(r.cells[mDay])">
+              <button type="button" class="cell-btn mono" :data-r="ri" :data-d="mDay" @click="openDay(r, mDay)" :aria-label="cellLabel(r, r.cells[mDay]) + ': varias entradas. Abrir'">
+                <span x-text="cellText(r.cells[mDay])"></span><span class="cell-n" x-text="r.cells[mDay].entries.length"></span></button>
+            </template>
+            <template x-if="!cellMulti(r.cells[mDay])">
+              <input class="cell-in mono" type="text" inputmode="text" autocomplete="off" enterkeyhint="next" placeholder="–" :value="cellText(r.cells[mDay])" :data-r="ri" :data-d="mDay"
+                :disabled="!weekEditable || isFuture(r.cells[mDay].date) || cellLocked(r.cells[mDay]) || weekLoading" :aria-label="cellLabel(r, r.cells[mDay])"
+                :class="{ saving: savingCell === r.key + '@' + mDay, locked: cellLocked(r.cells[mDay]), future: isFuture(r.cells[mDay].date) }" @focus="$event.target.dataset.orig = $event.target.value; $event.target.select()"
+                @change="editCell(r, mDay, $event.target)" @keydown="cellKey($event, ri, mDay)">
+            </template>
+          </div>
+        </template>
+        <div class="m-row m-total"><span class="grow">Total del día</span><b class="mono" x-text="fmtHours(grid.dayTotals[mDay] || 0)"></b></div>
+      </div>
+    </div>
+
+    <div class="empty-state" x-show="!grid.rows.length && !weekLoading">
+      <span class="ic"><svg class="i"><use href="/ui/icons.svg#timer"/></svg></span>
+      <strong x-text="weekMember === meId ? 'Todavía no cargaste horas esta semana' : weekMemberObj.name + ' no cargó horas esta semana'"></strong>
+      <span class="small" x-show="weekEditable">Agregá un proyecto abajo y escribí las horas de cada día, o apretá <kbd class="kbd">N</kbd> para la carga rápida.</span>
+    </div>
+    <div class="stack-sm" x-show="!grid.rows.length && weekLoading"><template x-for="k in 3" :key="k"><div class="skeleton row"></div></template></div>
+
+    <!-- Agregar una fila -->
+    <div class="add-row" x-show="weekEditable && !isFuture(week)">
+      <select class="select sm" aria-label="Proyecto de la fila nueva" @change="addRow.project_id = $event.target.value; addRow.task_id = ''">
+        <option value="" :selected="!addRow.project_id">Agregar un proyecto…</option>
+        <template x-for="g in groupsFor()" :key="g.key"><optgroup :label="g.label"><template x-for="p in g.projects" :key="p.id"><option :value="p.id" :selected="p.id === addRow.project_id" x-text="g.internal ? p.name : g.label + ' · ' + p.name"></option></template></optgroup></template>
+      </select>
+      <select class="select sm" aria-label="Tarea de la fila nueva" x-show="addRow.project_id && tasksFor(addRow.project_id).length" @change="addRow.task_id = $event.target.value">
+        <option value="" :selected="!addRow.task_id">Sin tarea</option>
+        <template x-for="t in tasksFor(addRow.project_id)" :key="t.id"><option :value="t.id" :selected="t.id === addRow.task_id" x-text="t.title"></option></template>
+      </select>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="!addRow.project_id" @click="addGridRow()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Agregar fila</button>
+      <span class="grow"></span>
+      <button type="button" class="btn" data-variant="ghost" data-size="sm" @click="copyLastWeek()"><svg class="i"><use href="/ui/icons.svg#copy"/></svg>Copiar filas de la semana pasada</button>
+    </div>
+    <p class="xs muted hide-sm" x-show="weekEditable && grid.rows.length">Escribí el total del día (1:30, 1,5, 90m o 2h) y apretá Enter. Vaciá la celda para borrar. Las celdas con varias entradas se abren para editarlas una por una.</p>
+  </div>
+
+  <!-- ================= Lista ================= -->
+  <div class="stack" x-show="tab === 'list' && loaded && !loading && !loadError">
+    <div class="toolbar">
+      <label class="search-field"><span class="sr-only">Buscar horas</span>
+        <svg class="i"><use href="/ui/icons.svg#search"/></svg>
+        <input class="input" type="search" placeholder="Nota, proyecto o tarea" x-ref="search" x-model.debounce.250ms="f.q"><kbd class="kbd hide-sm">/</kbd></label>
+      <button type="button" class="chip-btn show-sm-flex" :class="{ on: showFilters }" :aria-expanded="showFilters" aria-controls="tm-filters" @click="showFilters = !showFilters">
+        <svg class="i sm"><use href="/ui/icons.svg#filter"/></svg>Filtros <span class="n" x-show="filterCount" x-text="filterCount"></span></button>
+      <div class="tm-filters" id="tm-filters" :class="{ open: showFilters }">
+        <div class="popover" x-show="canViewAll">
+          <button type="button" class="chip-btn" :class="{ on: f.member !== 'me' }" aria-expanded="false" aria-controls="pop-tm-member">
+            <svg class="i sm"><use href="/ui/icons.svg#user"/></svg><span class="tm-chip-t" x-text="memberChip"></span></button>
+          <div class="flush" id="pop-tm-member" data-popover aria-hidden="true" data-align="start">
+            <div class="options">
+              <div class="option" role="option" :aria-selected="f.member === 'me'" tabindex="0" @click="f.member = 'me'; closePop($el)" @keydown.enter.prevent="f.member = 'me'; closePop($el)">
+                <span class="tick" :class="{ on: f.member === 'me' }"><svg class="i sm xs" x-show="f.member === 'me'"><use href="/ui/icons.svg#check"/></svg></span><span>Mis horas</span></div>
+              <div class="option" role="option" :aria-selected="f.member === ''" tabindex="0" @click="f.member = ''; closePop($el)" @keydown.enter.prevent="f.member = ''; closePop($el)">
+                <span class="tick" :class="{ on: f.member === '' }"><svg class="i sm xs" x-show="f.member === ''"><use href="/ui/icons.svg#check"/></svg></span><span>Todo el equipo</span></div>
+              <template x-for="m in members.filter(m => m.id !== meId)" :key="m.id">
+              <div class="option" role="option" :aria-selected="f.member === m.id" tabindex="0" @click="f.member = m.id; closePop($el)" @keydown.enter.prevent="f.member = m.id; closePop($el)">
+                <span class="tick" :class="{ on: f.member === m.id }"><svg class="i sm xs" x-show="f.member === m.id"><use href="/ui/icons.svg#check"/></svg></span><span x-text="m.name + (m.active === false ? ' (inactiva)' : '')"></span></div>
+              </template>
+            </div>
+          </div>
+        </div>
+        <div class="popover">
+          <button type="button" class="chip-btn" :class="{ on: f.client }" aria-expanded="false" aria-controls="pop-tm-client">
+            <svg class="i sm"><use href="/ui/icons.svg#building"/></svg><span class="tm-chip-t" x-text="f.client ? (listClients.find(c => c.id === f.client)?.is_internal ? 'Interno' : listClients.find(c => c.id === f.client)?.name || 'Cliente') : 'Cliente'"></span></button>
+          <div class="flush" id="pop-tm-client" data-popover aria-hidden="true" data-align="start">
+            <div class="options">
+              <div class="option" role="option" :aria-selected="f.client === ''" tabindex="0" @click="f.client = ''; closePop($el)" @keydown.enter.prevent="f.client = ''; closePop($el)">
+                <span class="tick" :class="{ on: f.client === '' }"><svg class="i sm xs" x-show="f.client === ''"><use href="/ui/icons.svg#check"/></svg></span><span>Todos los clientes</span></div>
+              <template x-for="c in listClients" :key="c.id">
+              <div class="option" role="option" :aria-selected="f.client === c.id" tabindex="0" @click="f.client = c.id; closePop($el)" @keydown.enter.prevent="f.client = c.id; closePop($el)">
+                <span class="tick" :class="{ on: f.client === c.id }"><svg class="i sm xs" x-show="f.client === c.id"><use href="/ui/icons.svg#check"/></svg></span><span x-text="c.is_internal ? 'Interno' : c.name"></span></div>
+              </template>
+            </div>
+          </div>
+        </div>
+        <div class="popover">
+          <button type="button" class="chip-btn" :class="{ on: f.project }" aria-expanded="false" aria-controls="pop-tm-project">
+            <svg class="i sm"><use href="/ui/icons.svg#folder"/></svg><span class="tm-chip-t" x-text="f.project ? (projectName(f.project) || 'Proyecto') : 'Proyecto'"></span></button>
+          <div class="flush" id="pop-tm-project" data-popover aria-hidden="true" data-align="start">
+            <div class="options">
+              <div class="option" role="option" :aria-selected="f.project === ''" tabindex="0" @click="f.project = ''; closePop($el)" @keydown.enter.prevent="f.project = ''; closePop($el)">
+                <span class="tick" :class="{ on: f.project === '' }"><svg class="i sm xs" x-show="f.project === ''"><use href="/ui/icons.svg#check"/></svg></span><span>Todos los proyectos</span></div>
+              <template x-for="p in listProjects" :key="p.id">
+              <div class="option" role="option" :aria-selected="f.project === p.id" tabindex="0" @click="f.project = p.id; closePop($el)" @keydown.enter.prevent="f.project = p.id; closePop($el)">
+                <span class="tick" :class="{ on: f.project === p.id }"><svg class="i sm xs" x-show="f.project === p.id"><use href="/ui/icons.svg#check"/></svg></span><span class="opt-2l"><span x-text="p.name"></span><small class="muted" x-show="!f.client" x-text="clientLabel(p.id)"></small></span></div>
+              </template>
+            </div>
+          </div>
+        </div>
+        <div class="segmented" role="group" aria-label="Facturable">
+          <button type="button" :aria-pressed="f.billable === ''" @click="f.billable = ''">Todas</button>
+          <button type="button" :aria-pressed="f.billable === 'yes'" @click="f.billable = 'yes'">Facturables</button>
+          <button type="button" :aria-pressed="f.billable === 'no'" @click="f.billable = 'no'">No facturables</button>
+        </div>
+        <div class="popover">
+          <button type="button" class="chip-btn" :class="{ on: f.range !== 'week' }" aria-expanded="false" aria-controls="pop-tm-range">
+            <svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg><span class="tm-chip-t" x-text="(RANGES.find(r => r[0] === f.range) || [])[1] || 'Período'"></span></button>
+          <div class="flush" id="pop-tm-range" data-popover aria-hidden="true" data-align="start">
+            <div class="options">
+              <template x-for="[k, l] in RANGES" :key="k">
+              <div class="option" role="option" :aria-selected="f.range === k" tabindex="0" @click="f.range = k; closePop($el)" @keydown.enter.prevent="f.range = k; closePop($el)">
+                <span class="tick" :class="{ on: f.range === k }"><svg class="i sm xs" x-show="f.range === k"><use href="/ui/icons.svg#check"/></svg></span><span x-text="l"></span></div>
+              </template>
+            </div>
+          </div>
+        </div>
+        <template x-if="f.range === 'custom'">
+          <span class="row small gap-sm wrap"><label class="row gap-sm">Desde <input class="input" type="date" :max="$store.app.today" x-model="f.from" aria-label="Desde"></label>
+            <label class="row gap-sm">Hasta <input class="input" type="date" :max="$store.app.today" x-model="f.to" aria-label="Hasta"></label></span>
+        </template>
+      </div>
+      <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="filtersActive" @click="clearFilters()">Limpiar filtros <svg class="i sm"><use href="/ui/icons.svg#x"/></svg></button>
+      <span class="grow"></span>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="exportCsv()" :disabled="!filtered.length"><svg class="i"><use href="/ui/icons.svg#download"/></svg>Exportar CSV</button>
+    </div>
+
+    <div class="alert" data-variant="destructive" x-show="listError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="listError"></section></div>
+
+    <div class="pay-line" :class="{ dim: listLoading }" x-show="!listError">
+      <span><span class="muted">Horas cargadas</span> <b x-text="hoursText(totals.minutes)"></b></span>
+      <span><span class="muted">Horas facturables</span> <b x-text="hoursText(totals.billable)"></b> <span class="muted" x-show="totals.billable_pct != null" x-text="'(' + pctText(totals.billable_pct, 0) + ')'"></span></span>
+      <span class="xs muted" x-text="plural(totals.count, 'entrada', 'entradas') + ' · ' + rangeText"></span>
+    </div>
+
+    <div class="list-wrap" x-show="shown.length" :class="{ dim: listLoading }">
+      <table class="tbl rows-card tm-list">
+        <thead><tr><th>Fecha</th><th>Detalle</th><th class="hide-sm" x-show="showPerson">Persona</th><th class="hide-sm">Facturable</th><th class="num">Horas</th><th class="actions"><span class="sr-only">Acciones</span></th></tr></thead>
+        <tbody>
+          <template x-for="e in shown" :key="e.id">
+            <tr @click="openEdit(e)" tabindex="0" :aria-label="'Abrir horas de ' + projectName(e.project_id) + ', ' + fmtShort(e.date)" @keydown.enter.self.prevent="openEdit(e)">
+              <td class="c-date nowrap" x-text="fmtShort(e.date)"></td>
+              <td class="c-concept">
+                <div class="row gap-sm wrap"><span class="t-title" x-text="projectName(e.project_id)"></span><span class="t-sub" x-text="clientLabel(e.project_id)"></span>
+                  <span class="badge show-sm-inline" data-variant="outline" x-show="e.billable === false">No facturable</span></div>
+                <div class="t-sub" x-show="e.task_id || e.note" x-text="[taskTitle(e.task_id), e.note].filter(Boolean).join(' · ')"></div>
+                <div class="t-sub show-sm" x-show="showPerson" x-text="memberName(e.member_id)"></div>
+              </td>
+              <td class="hide-sm" x-show="showPerson" x-text="memberName(e.member_id)"></td>
+              <td class="hide-sm"><span class="badge" :data-variant="e.billable === false ? 'outline' : 'secondary'" x-text="e.billable === false ? 'No' : 'Sí'"></span></td>
+              <td class="num mono c-amount" x-text="fmtHours(e.minutes)"></td>
+              <td class="actions" @click.stop>
+                <div class="row-actions">
+                  <span class="lock-mark" x-show="e.invoice_id" title="Esta hora ya se facturó." aria-label="Facturada"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg></span>
+                  <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canEdit(e)" aria-label="Editar horas" title="Editar horas" @click="openEdit(e)"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
+                  <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canEdit(e)" aria-label="Eliminar horas" title="Eliminar horas" @click="askDelete(e)"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
+                </div>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+    <div class="stack-sm" x-show="listLoading && !listEntries.length"><template x-for="k in 6" :key="k"><div class="skeleton row"></div></template></div>
+    <div class="empty-state" x-show="!listLoading && !listError && !filtered.length">
+      <span class="ic"><svg class="i"><use href="/ui/icons.svg#search"/></svg></span>
+      <strong x-text="listEntries.length ? 'Nada coincide con los filtros' : 'No hay horas en este período'"></strong>
+      <span class="small" x-text="listEntries.length ? 'Probá con otro cliente, proyecto o texto.' : 'Elegí otro período o cargá horas con N.'"></span>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="filtersActive" @click="clearFilters()">Limpiar filtros</button>
+    </div>
+    <div x-show="filtered.length > shown.length"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="listLimit += 200" x-text="'Mostrar más (' + num(filtered.length - shown.length, 0) + ' restantes)'"></button></div>
+  </div>
+
+  <!-- ================= Equipo ================= -->
+  <div class="stack" x-show="tab === 'team' && canViewAll && loaded && !loading && !loadError">
+    <div class="toolbar">
+      <div class="segmented" role="group" aria-label="Período">
+        <template x-for="[k, l] in TEAM_RANGES" :key="k"><button type="button" :aria-pressed="teamRange === k" @click="teamRange = k" x-text="l"></button></template>
+      </div>
+      <span class="xs muted" x-text="fmtShort(team.range.from) + ' – ' + fmtShort(team.range.to) + (team.partial ? ' · las barras comparan con la capacidad esperable a hoy (días hábiles transcurridos)' : '')"></span>
+    </div>
+    <div class="alert" data-variant="destructive" x-show="teamError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="teamError"></section></div>
+
+    <div class="stats" :class="{ dim: teamLoading }">
+      <div class="stat static"><span class="stat-label" x-text="team.partial ? 'Capacidad del período' : 'Capacidad'"></span><span class="stat-value md" x-text="hoursText(team.total.full_capacity)"></span><span class="stat-foot" x-text="plural(team.rows.length, 'persona', 'personas') + (team.partial ? ' · ' + fmtShort(team.full.from) + ' – ' + fmtShort(team.full.to) : '')"></span></div>
+      <div class="stat static"><span class="stat-label">Cargadas</span><span class="stat-value md" x-text="hoursText(team.total.logged)"></span><span class="stat-foot" x-text="hoursText(team.total.billable) + ' facturables'"></span></div>
+      <div class="stat static"><span class="stat-label" x-text="team.partial ? 'Utilización a hoy' : 'Utilización'"></span><span class="stat-value md" x-text="pctText(team.total.utilization_pct, 0)"></span><span class="stat-foot" x-text="team.partial ? 'cargadas ÷ esperable a hoy (' + hoursText(team.total.capacity) + ')' : 'cargadas ÷ capacidad'"></span></div>
+      <div class="stat static"><span class="stat-label">Utilización facturable</span><span class="stat-value md" x-text="pctText(team.total.billable_pct, 0)"></span><span class="stat-foot">facturables ÷ <span x-text="team.partial ? 'esperable a hoy' : 'capacidad'"></span> · meta típica 70–85 %</span></div>
+    </div>
+
+    <div class="alert" role="note" x-show="!teamLoading && (team.low || team.over || team.ahead)"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+      <section><p><span x-show="team.low" x-text="plural(team.low, 'persona cargó', 'personas cargaron') + ' menos de la mitad de lo esperable' + (team.partial ? ' a hoy' : '') + ': probablemente faltan horas. '"></span>
+        <span x-show="team.over" x-text="plural(team.over, 'persona superó', 'personas superaron') + ' la capacidad del período. '"></span>
+        <span x-show="team.ahead" x-text="plural(team.ahead, 'persona va', 'personas van') + ' por encima del ritmo esperable a hoy, dentro de su capacidad.'"></span></p></section></div>
+
+    <div class="list-wrap" :class="{ dim: teamLoading }">
+      <table class="tbl tm-team">
+        <thead><tr><th>Persona</th><th class="num hide-sm" x-text="team.partial ? 'Capacidad del período' : 'Capacidad'"></th><th class="num hide-sm" x-show="team.partial">Esperable a hoy</th><th class="num">Cargadas</th><th class="num hide-sm">Horas facturables</th><th class="util-col" x-text="team.partial ? 'Utilización a hoy' : 'Utilización'"></th><th class="num hide-sm" title="Horas facturables ÷ capacidad: puede superar 100 %">Util. facturable</th></tr></thead>
+        <tbody>
+          <template x-for="x in team.rows" :key="x.member_id">
+            <tr @click="openPerson(x.member_id)" @keydown.enter="openPerson(x.member_id)" tabindex="0" :class="'st-' + x.state" title="Ver su semana">
+              <td><div class="row gap-sm wrap"><span class="t-title" x-text="x.name"></span>
+                  <span class="badge tm-flag" data-variant="outline" x-show="x.state === 'low'">Faltan horas</span>
+                  <span class="badge tm-flag ahead" data-variant="outline" x-show="x.state === 'ahead'" title="Cargó más de lo esperable a hoy, pero dentro de su capacidad del período">Por encima del ritmo</span>
+                  <span class="badge tm-flag over" data-variant="outline" x-show="x.state === 'over'">Sobrecarga</span></div>
+                <div class="t-sub" x-text="x.title"></div></td>
+              <td class="num mono hide-sm" x-text="fmtHours(x.full_capacity)"></td>
+              <td class="num mono hide-sm" x-show="team.partial" x-text="fmtHours(x.capacity)"></td>
+              <td class="num mono" x-text="fmtHours(x.logged)"></td>
+              <td class="num mono hide-sm" x-text="fmtHours(x.billable)"></td>
+              <td class="util-col"><div class="util" :class="teamPace(x)">
+                <div class="burn" x-progress="x.utilization_pct" :aria-label="'Utilización de ' + x.name"><span :style="'width:' + Math.min(100, x.utilization_pct) + '%'"></span></div>
+                <span class="pace-text mono" x-text="pctText(x.utilization_pct, 0)"></span></div></td>
+              <td class="num hide-sm" x-text="pctText(x.billable_pct, 0)"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+    <div class="empty-state" x-show="!team.rows.length && !teamLoading"><span class="ic"><svg class="i"><use href="/ui/icons.svg#users"/></svg></span><strong>No hay personas activas</strong></div>
+    <p class="xs muted tm-note" x-show="team.rows.length"><b>Utilización</b> = horas cargadas ÷ capacidad. <b>Utilización facturable</b> = horas facturables ÷ capacidad: puede superar 100 % si la persona cargó más horas que su capacidad del período.</p>
+  </div>
+</section>
+
+<!-- Cronómetro: elegir proyecto / editar el que corre -->
+<dialog class="dialog" x-ref="timerDlg" aria-labelledby="tm-title" aria-describedby="tm-desc">
+  <form class="sm:max-w-md" @submit.prevent="submitTimer()">
+    <button type="button" aria-label="Cerrar" @click="$el.closest('dialog').close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+    <header><h2 id="tm-title" x-text="tm.editing ? 'Cronómetro en marcha' : 'Iniciar cronómetro'"></h2>
+      <p id="tm-desc" x-text="tm.editing ? 'Cambiá el proyecto, la tarea o la nota: el tiempo sigue corriendo.' : 'Elegí en qué trabajás. Cuando lo pares, se guardan las horas en ese proyecto.'"></p></header>
+    <section class="stack">
+      <div class="field" :data-invalid="tm.error ? 'true' : null"><label class="label" for="tm-project">Proyecto</label>
+        <select class="select" id="tm-project" x-ref="tmProject" :aria-invalid="tm.error ? 'true' : null" aria-describedby="tm-err" @change="tm.project_id = $event.target.value; tm.task_id = ''; tm.error = ''">
+          <option value="" :selected="!tm.project_id">Elegí un proyecto…</option>
+          <template x-for="g in groupsFor()" :key="g.key"><optgroup :label="g.label"><template x-for="p in g.projects" :key="p.id"><option :value="p.id" :selected="p.id === tm.project_id" x-text="g.internal ? p.name : g.label + ' · ' + p.name"></option></template></optgroup></template>
+        </select>
+        <p class="field-error" id="tm-err" x-show="tm.error" x-text="tm.error" role="alert"></p></div>
+      <div class="field" x-show="tm.project_id && tasksFor(tm.project_id, tm.task_id).length"><label class="label" for="tm-task">Tarea <span class="muted">(opcional)</span></label>
+        <select class="select" id="tm-task" @change="tm.task_id = $event.target.value">
+          <option value="" :selected="!tm.task_id">Sin tarea</option>
+          <template x-for="t in tasksFor(tm.project_id, tm.task_id)" :key="t.id"><option :value="t.id" :selected="t.id === tm.task_id" x-text="t.title"></option></template>
+        </select></div>
+      <div class="field"><label class="label" for="tm-note">Nota <span class="muted">(opcional)</span></label>
+        <input class="input" id="tm-note" x-ref="tmNote" maxlength="1000" autocomplete="off" placeholder="Qué estás haciendo" x-model="tm.note"></div>
+      <p class="xs muted" x-show="tm.project_id && isInternal(tm.project_id)">Proyecto interno: las horas se guardan como no facturables.</p>
+    </section>
+    <footer>
+      <button type="button" class="btn mr-auto" data-variant="ghost" x-show="tm.editing" @click="$el.closest('dialog').close(); discardTimer()"><svg class="i"><use href="/ui/icons.svg#trash"/></svg>Descartar</button>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="submit" class="btn"><svg class="i" x-show="!tm.editing"><use href="/ui/icons.svg#play"/></svg><span x-text="tm.editing ? 'Guardar cambios' : 'Iniciar'"></span></button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- Ya hay un cronómetro corriendo -->
+<dialog class="alert-dialog" x-ref="conflict" aria-labelledby="tc-title" aria-describedby="tc-desc">
+  <div>
+    <header><h2 id="tc-title">Ya hay un cronómetro en marcha</h2>
+      <p id="tc-desc">Lleva <strong class="mono" x-text="clock"></strong> en <strong x-text="timerLabel"></strong>. ¿Qué hacés con ese tiempo antes de empezar otro?</p></header>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="resolveConflict('cancel')">Cancelar</button>
+      <button type="button" class="btn" data-variant="outline" @click="resolveConflict('replace')">Descartarlo</button>
+      <button type="button" class="btn" @click="resolveConflict('save')" :disabled="busy">Guardarlo y empezar otro</button>
+    </footer>
+  </div>
+</dialog>
+
+<!-- Cronómetro de más de 10 h -->
+<dialog class="alert-dialog" x-ref="longDlg" aria-labelledby="tl-title" aria-describedby="tl-desc">
+  <div>
+    <header><h2 id="tl-title" x-text="'¿Guardar ' + fmtHours(longMin) + ' h?'"></h2>
+      <p id="tl-desc" x-text="longMin > 1440 ? 'El cronómetro estuvo andando más de 24 horas y una entrada no puede pasar de 24 h. Corregí la duración antes de guardar.' : 'El cronómetro estuvo andando más de 10 horas. Si te lo olvidaste prendido, corregí la duración antes de guardar.'"></p></header>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" :data-variant="longMin > 1440 ? null : 'outline'" @click="editTimerEntry()">Corregir duración</button>
+      <button type="button" class="btn" x-show="longMin <= 1440" @click="stopTimer(true)" :disabled="busy">Guardar igual</button>
+    </footer>
+  </div>
+</dialog>
+
+<!-- Carga rápida y edición -->
+<dialog class="drawer" data-side="right" x-ref="logDrawer" aria-labelledby="log-title" @close="logError = ''; logSaved = ''; logTried = false">
+  <article @keydown="onLogKey($event)">
+    <header>
+      <div class="row">
+        <svg class="i"><use href="/ui/icons.svg#timer"/></svg>
+        <h2 id="log-title" class="title-md" x-text="log.id ? (logReadonly ? 'Horas' : 'Editar horas') : 'Cargar horas'"></h2>
+        <span class="badge" data-variant="outline" x-show="logReadonly"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="closeLog()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+      <p class="xs muted" x-show="!log.id && !logReadonly">Enter guarda y deja el formulario listo para la siguiente. <span class="hide-sm"><kbd class="kbd" x-text="$store.app.isMac ? '⌘' : 'Ctrl'"></kbd> + Enter guarda y cierra.</span></p>
+    </header>
+    <section class="drawer-body">
+      <!-- Solo lectura: vista de documento -->
+      <div class="stack-sm" x-show="logReadonly">
+        <p class="muted small" x-text="logWhy"></p>
+        <dl class="props">
+          <dt>Persona</dt><dd x-text="memberName(log.member_id)"></dd>
+          <dt>Proyecto</dt><dd x-text="clientLabel(log.project_id) + ' · ' + projectName(log.project_id)"></dd>
+          <dt>Tarea</dt><dd x-text="log.task_id ? taskTitle(log.task_id) : 'Sin tarea'"></dd>
+          <dt>Fecha</dt><dd x-text="log.date ? fmtLong(log.date) : ''"></dd>
+          <dt>Duración</dt><dd class="mono" x-text="log.orig ? fmtHours(log.orig.minutes) + ' h' : ''"></dd>
+          <dt>Facturable</dt><dd x-text="log.billable ? 'Sí' : 'No'"></dd>
+          <dt>Nota</dt><dd x-text="log.note || 'Sin nota'"></dd>
+        </dl>
+      </div>
+      <div class="stack-sm" x-show="!logReadonly">
+      <div class="field" x-show="!log.id && canManageAll"><label class="label" for="log-member">Persona</label>
+        <select class="select" id="log-member" @change="log.member_id = $event.target.value">
+          <template x-for="m in activeMembers" :key="m.id"><option :value="m.id" :selected="m.id === log.member_id" x-text="m.id === meId ? m.name + ' (vos)' : m.name"></option></template>
+        </select></div>
+      <p class="small" x-show="log.id && log.member_id !== meId"><span class="muted">Persona:</span> <strong x-text="memberName(log.member_id)"></strong></p>
+      <div class="field" :data-invalid="logErrs.project ? 'true' : null"><label class="label" for="log-project">Proyecto</label>
+        <select class="select" id="log-project" x-ref="logProject" :aria-invalid="logErrs.project ? 'true' : null" aria-describedby="log-err-project" @change="log.project_id = $event.target.value; onLogProject()">
+          <option value="" :selected="!log.project_id">Elegí un proyecto…</option>
+          <template x-for="g in groupsFor(log.orig?.project_id)" :key="g.key"><optgroup :label="g.label"><template x-for="p in g.projects" :key="p.id"><option :value="p.id" :selected="p.id === log.project_id" x-text="g.internal ? p.name : g.label + ' · ' + p.name"></option></template></optgroup></template>
+        </select>
+        <p class="field-error" id="log-err-project" x-show="logErrs.project" x-text="logErrs.project" role="alert"></p></div>
+      <div class="field" x-show="log.project_id && tasksFor(log.project_id, log.task_id).length"><label class="label" for="log-task">Tarea <span class="muted">(opcional)</span></label>
+        <select class="select" id="log-task" @change="log.task_id = $event.target.value">
+          <option value="" :selected="!log.task_id">Sin tarea</option>
+          <template x-for="t in tasksFor(log.project_id, log.task_id)" :key="t.id"><option :value="t.id" :selected="t.id === log.task_id" x-text="t.title"></option></template>
+        </select></div>
+      <div class="grid2 log-grid">
+        <div class="field" :data-invalid="logErrs.date ? 'true' : null"><label class="label" for="log-date">Fecha</label>
+          <input class="input" id="log-date" type="date" :max="$store.app.today" x-model="log.date" :aria-invalid="logErrs.date ? 'true' : null" aria-describedby="log-err-date">
+          <p class="field-error" id="log-err-date" x-show="logErrs.date" x-text="logErrs.date" role="alert"></p></div>
+        <div class="field" :data-invalid="logErrs.duration ? 'true' : null"><label class="label" for="log-dur">Duración</label>
+          <input class="input mono log-dur" id="log-dur" x-ref="logDuration" type="text" inputmode="text" autocomplete="off" enterkeyhint="done" placeholder="h:mm"
+            x-model="log.duration" :aria-invalid="(logHintBad || logErrs.duration) ? 'true' : null" aria-describedby="log-dur-hint log-err-dur">
+          <span id="log-dur-hint" class="xs" :class="logHintBad ? 'danger' : 'muted'" x-show="!logErrs.duration" x-text="logHint" aria-live="polite"></span>
+          <p class="field-error" id="log-err-dur" x-show="logErrs.duration" x-text="logErrs.duration" role="alert"></p></div>
+      </div>
+      <div class="dur-chips" role="group" aria-label="Duraciones rápidas">
+        <template x-for="v in ['0:15', '0:30', '0:45', '1:00', '1:30', '2:00', '4:00']" :key="v"><button type="button" class="chip-btn mono" :class="{ on: logMinutes === A_parse(v) }" @click="setDuration(v)" x-text="v"></button></template>
+      </div>
+      <label class="row small check"><input class="input" type="checkbox" x-model="log.billable" :disabled="logInternal"><span>Facturable</span></label>
+      <p class="xs muted log-note-internal" x-show="logInternal">Proyecto interno: las horas no se facturan (cuentan para la utilización).</p>
+      <div class="field"><label class="label" for="log-note">Nota <span class="muted">(opcional)</span></label>
+        <input class="input" id="log-note" maxlength="1000" autocomplete="off" placeholder="Qué hiciste" x-model="log.note"></div>
+      <div class="alert log-ok" x-show="logSaved" role="status"><svg class="i"><use href="/ui/icons.svg#check"/></svg><section x-text="logSaved"></section></div>
+      </div>
+    </section>
+    <footer class="log-foot">
+      <button type="button" class="btn" data-variant="ghost" x-show="log.id && canEdit(log.orig)" @click="askDelete(log.orig)"><svg class="i"><use href="/ui/icons.svg#trash"/></svg>Eliminar</button>
+      <span class="grow"></span>
+      <div class="form-summary" role="alert" x-show="logError || logErrCount"><span x-text="logError || (logErrCount === 1 ? 'Hay 1 campo para corregir.' : 'Hay ' + logErrCount + ' campos para corregir.')"></span>
+        <button type="button" x-show="logErrCount" @click="focusLogErr()">Ver</button></div>
+      <span class="form-summary muted" x-show="log.id && !logReadonly && !logDirty && !logError && !logErrCount">Sin cambios</span>
+      <button type="button" class="btn" data-variant="outline" @click="closeLog()" x-text="logReadonly || logCount ? 'Cerrar' : 'Cancelar'"></button>
+      <template x-if="!log.id">
+        <span class="row gap-sm">
+          <button type="button" class="btn" data-variant="outline" @click="saveLog(false)" :disabled="busy">Guardar y cerrar</button>
+          <button type="button" class="btn" @click="saveLog(true)" :disabled="busy"><span x-text="busy ? 'Guardando…' : 'Guardar y otra'"></span> <kbd class="kbd hide-sm">↵</kbd></button>
+        </span>
+      </template>
+      <button type="button" class="btn" x-show="log.id && !logReadonly" @click="saveLog(false)" :disabled="busy || !logDirty" x-text="busy ? 'Guardando…' : 'Guardar cambios'"></button>
+    </footer>
+  </article>
+</dialog>
+
+<!-- Celda con varias entradas -->
+<dialog class="dialog" x-ref="dayDlg" aria-labelledby="day-title" aria-describedby="day-desc" @close="day = null">
+  <div class="sm:max-w-md">
+    <button type="button" aria-label="Cerrar" @click="$el.closest('dialog').close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+    <header><h2 id="day-title" x-text="day ? projectName(day.row.project_id) + (day.row.task_id ? ' · ' + taskTitle(day.row.task_id) : '') : ''"></h2>
+      <p id="day-desc" x-text="day ? fmtLong(day.date) + ' · ' + fmtHours(day.entries.reduce((n, e) => n + e.minutes, 0)) + ' h en ' + day.entries.length + ' entradas' : ''"></p></header>
+    <section>
+      <div class="mini-list">
+        <template x-for="e in (day?.entries || [])" :key="e.id">
+          <div class="mini-row">
+            <b class="mono" x-text="fmtHours(e.minutes)"></b>
+            <span class="grow" :class="{ muted: !e.note }" x-text="e.note || 'Sin nota'"></span>
+            <span class="badge" data-variant="outline" x-show="e.billable === false">No facturable</span>
+            <span class="lock-mark" x-show="e.invoice_id" title="Esta hora ya se facturó." aria-label="Facturada"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg></span>
+            <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canEdit(e)" aria-label="Editar horas" title="Editar horas" @click="openEdit(e)"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
+            <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canEdit(e)" aria-label="Eliminar horas" title="Eliminar horas" @click="askDelete(e)"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
+          </div>
+        </template>
+      </div>
+    </section>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cerrar</button>
+      <button type="button" class="btn" x-show="weekEditable" @click="addDayEntry()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Agregar otra</button>
+    </footer>
+  </div>
+</dialog>
+
+<!-- Borrar horas -->
+<dialog class="alert-dialog" x-ref="delDlg" aria-labelledby="td-title" aria-describedby="td-desc" @close="del = null">
+  <div>
+    <header><h2 id="td-title">¿Eliminar estas horas?</h2>
+      <p id="td-desc"><strong class="mono" x-text="del ? fmtHours(del.minutes) + ' h' : ''"></strong> en <span x-text="del ? projectName(del.project_id) : ''"></span>,
+        <span x-text="del ? fmtLong(del.date) : ''"></span>. No se puede deshacer.</p></header>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" data-variant="destructive" @click="confirmDelete()" :disabled="busy" x-text="busy ? 'Eliminando…' : 'Eliminar'"></button>
+    </footer>
+  </div>
+</dialog>

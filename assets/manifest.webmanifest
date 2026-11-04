@@ -1,0 +1,14 @@
+{
+  "name": "Growthfy",
+  "short_name": "Growthfy",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "/assets/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/assets/favicon.svg", "sizes": "32x32", "type": "image/svg+xml" }
+  ]
+}

@@ -1,0 +1,667 @@
+<!-- ===== Contenidos ===== -->
+<section class="page" x-show="$store.app.page === 'content'">
+  <div class="page-head cc-pagehead">
+    <div>
+      <h1>Contenidos</h1>
+      <p class="muted small" x-text="canManage ? 'El calendario editorial de todos los clientes. Arrastrá una pieza a otro día para cambiar la fecha.' : 'El calendario editorial de todos los clientes.'"></p>
+    </div>
+    <div class="row cc-head-actions">
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="refresh()" :disabled="loading" aria-label="Actualizar">
+        <svg class="i"><use href="/ui/icons.svg#refresh"/></svg><span class="hide-md">Actualizar</span></button>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage" @click="openShare()">
+        <svg class="i"><use href="/ui/icons.svg#share"/></svg>Link de aprobación</button>
+      <button type="button" class="btn" data-size="sm" x-show="canManage" @click="openCreate()">
+        <svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nuevo contenido <kbd class="kbd ml-xs">C</kbd></button>
+    </div>
+  </div>
+
+  <div class="alert" data-variant="destructive" role="alert" x-show="error && !items.length">
+    <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+    <section><span x-text="'No se pudieron cargar los contenidos: ' + error"></span> <button type="button" class="link-btn link-u" @click="refresh()">Reintentar</button></section>
+  </div>
+
+  <!-- Métricas (también filtran) -->
+  <div class="stats">
+    <button type="button" class="stat" :aria-pressed="filters.quick === 'waiting'" @click="toggleQuick('waiting')">
+      <span class="stat-label"><span class="cs-dot cs-client_review"></span>Esperando al cliente</span>
+      <span class="stat-value" x-text="loading && !items.length ? '…' : stats.waiting"></span>
+      <span class="stat-foot" x-text="stats.waiting ? (stats.waitingDays ? 'La más vieja, hace ' + plural(stats.waitingDays, 'día', 'días') : 'Enviadas hoy') : 'Nada pendiente de aprobación'"></span>
+    </button>
+    <button type="button" class="stat" :aria-pressed="filters.quick === 'changes'" @click="toggleQuick('changes')">
+      <span class="stat-label"><span class="cs-dot cs-changes_requested"></span>Con cambios pedidos</span>
+      <span class="stat-value" :class="{ warning: stats.changes }" x-text="loading && !items.length ? '…' : stats.changes"></span>
+      <span class="stat-foot" x-text="stats.changes ? 'Revisá los comentarios del cliente' : 'Sin cambios pendientes'"></span>
+    </button>
+    <button type="button" class="stat" :aria-pressed="filters.quick === 'due'" @click="toggleQuick('due')">
+      <span class="stat-label"><svg class="i sm" :class="stats.due ? 'danger' : 'muted'"><use href="/ui/icons.svg#alert"/></svg>Esta semana sin aprobar</span>
+      <span class="stat-value" :class="{ danger: stats.due }" x-text="loading && !items.length ? '…' : stats.due"></span>
+      <span class="stat-foot" x-text="stats.due ? 'Se publican hasta el domingo' : 'Todo lo de la semana está aprobado'"></span>
+    </button>
+    <button type="button" class="stat" :aria-pressed="filters.quick === 'published'" @click="toggleQuick('published')">
+      <span class="stat-label"><span class="cs-dot cs-published"></span>Publicadas este mes</span>
+      <span class="stat-value" x-text="loading && !items.length ? '…' : stats.published"></span>
+      <span class="stat-foot" x-text="'De ' + plural(stats.monthPlanned, 'programada', 'programadas') + ' este mes'"></span>
+    </button>
+  </div>
+
+  <!-- Filtros -->
+  <div class="toolbar">
+    <label class="search-field">
+      <span class="sr-only">Buscar contenidos</span>
+      <svg class="i"><use href="/ui/icons.svg#search"/></svg>
+      <input class="input" x-ref="search" type="search" placeholder="Filtrar contenidos…" x-model.debounce.150ms="filters.q" @keydown.escape="filters.q = ''; $el.blur()">
+      <kbd class="kbd" x-show="!filters.q">/</kbd>
+    </label>
+
+    <div class="popover">
+      <button type="button" class="chip-btn" :class="{ on: filters.clients.length }" aria-expanded="false" aria-controls="pop-cc-client">
+        <svg class="i sm"><use href="/ui/icons.svg#building"/></svg>Cliente<span class="n" x-show="filters.clients.length" x-text="filters.clients.length"></span></button>
+      <div class="flush" id="pop-cc-client" data-popover aria-hidden="true" data-align="start">
+        <div class="options">
+          <template x-for="c in clientOptions" :key="c.id">
+            <div class="option" role="checkbox" :aria-checked="filters.clients.includes(c.id)" tabindex="0" @click="toggleIn(filters.clients, c.id)" @keydown.enter.prevent="toggleIn(filters.clients, c.id)">
+              <span class="tick" :class="{ on: filters.clients.includes(c.id) }"><svg class="i sm xs" x-show="filters.clients.includes(c.id)"><use href="/ui/icons.svg#check"/></svg></span>
+              <span x-text="c.name"></span><span class="cnt" x-text="c.count"></span></div>
+          </template>
+          <div class="muted xs cc-pad" x-show="!clientOptions.length">Todavía no hay clientes.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="popover">
+      <button type="button" class="chip-btn" :class="{ on: filters.channels.length }" aria-expanded="false" aria-controls="pop-cc-channel">
+        <svg class="i sm"><use href="/ui/icons.svg#megaphone"/></svg>Canal<span class="n" x-show="filters.channels.length" x-text="filters.channels.length"></span></button>
+      <div class="flush" id="pop-cc-channel" data-popover aria-hidden="true" data-align="start">
+        <div class="options">
+          <template x-for="ch in CHANNELS" :key="ch">
+            <div class="option" role="checkbox" :aria-checked="filters.channels.includes(ch)" tabindex="0" @click="toggleIn(filters.channels, ch)" @keydown.enter.prevent="toggleIn(filters.channels, ch)">
+              <span class="tick" :class="{ on: filters.channels.includes(ch) }"><svg class="i sm xs" x-show="filters.channels.includes(ch)"><use href="/ui/icons.svg#check"/></svg></span>
+              <span class="cc-ch" :data-ch="ch" x-text="CHANNEL_SHORT[ch]" aria-hidden="true"></span><span x-text="channelLabel(ch)"></span><span class="cnt" x-text="countBy('channel', ch)"></span></div>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <div class="popover">
+      <button type="button" class="chip-btn" :class="{ on: filters.formats.length }" aria-expanded="false" aria-controls="pop-cc-format">
+        <svg class="i sm"><use href="/ui/icons.svg#image"/></svg>Formato<span class="n" x-show="filters.formats.length" x-text="filters.formats.length"></span></button>
+      <div class="flush" id="pop-cc-format" data-popover aria-hidden="true" data-align="start">
+        <div class="options">
+          <template x-for="f in FORMATS" :key="f">
+            <div class="option" role="checkbox" :aria-checked="filters.formats.includes(f)" tabindex="0" @click="toggleIn(filters.formats, f)" @keydown.enter.prevent="toggleIn(filters.formats, f)">
+              <span class="tick" :class="{ on: filters.formats.includes(f) }"><svg class="i sm xs" x-show="filters.formats.includes(f)"><use href="/ui/icons.svg#check"/></svg></span>
+              <span x-text="formatLabel(f)"></span><span class="cnt" x-text="countBy('format', f)"></span></div>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <div class="popover">
+      <button type="button" class="chip-btn" :class="{ on: filters.statuses.length }" aria-expanded="false" aria-controls="pop-cc-status">
+        <span class="cs-dot cs-in_progress"></span>Estado<span class="n" x-show="filters.statuses.length" x-text="filters.statuses.length"></span></button>
+      <div class="flush" id="pop-cc-status" data-popover aria-hidden="true" data-align="start">
+        <div class="options">
+          <template x-for="s in STATUSES" :key="s">
+            <div class="option" role="checkbox" :aria-checked="filters.statuses.includes(s)" tabindex="0" @click="toggleIn(filters.statuses, s)" @keydown.enter.prevent="toggleIn(filters.statuses, s)">
+              <span class="tick" :class="{ on: filters.statuses.includes(s) }"><svg class="i sm xs" x-show="filters.statuses.includes(s)"><use href="/ui/icons.svg#check"/></svg></span>
+              <span class="cs-dot" :class="'cs-' + s"></span><span x-text="statusLabel(s)"></span><span class="cnt" x-text="countBy('status', s)"></span></div>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <div class="popover">
+      <button type="button" class="chip-btn" :class="{ on: filters.assignees.length }" aria-expanded="false" aria-controls="pop-cc-assignee">
+        <svg class="i sm"><use href="/ui/icons.svg#user"/></svg>Responsable<span class="n" x-show="filters.assignees.length" x-text="filters.assignees.length"></span></button>
+      <div class="flush" id="pop-cc-assignee" data-popover aria-hidden="true" data-align="start">
+        <div class="options">
+          <template x-for="u in assigneeOptions" :key="u.id">
+            <div class="option" role="checkbox" :aria-checked="filters.assignees.includes(u.id)" tabindex="0" @click="toggleIn(filters.assignees, u.id)" @keydown.enter.prevent="toggleIn(filters.assignees, u.id)">
+              <span class="tick" :class="{ on: filters.assignees.includes(u.id) }"><svg class="i sm xs" x-show="filters.assignees.includes(u.id)"><use href="/ui/icons.svg#check"/></svg></span>
+              <span class="av xs" :class="{ none: !u.id }" :style="'--h:' + hue(u.id)" x-text="u.id ? initials(u.name) : ''"></span>
+              <span x-text="u.name"></span><span class="cnt" x-text="u.count"></span></div>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="chip-btn" :class="{ on: filters.quick === 'waiting' }" :aria-pressed="filters.quick === 'waiting'" @click="toggleQuick('waiting')">
+      <span class="cs-dot cs-client_review"></span>Esperando al cliente</button>
+    <button type="button" class="chip-btn" :class="{ on: filters.mine }" :aria-pressed="filters.mine" @click="filters.mine = !filters.mine">
+      <span class="av xs" :style="{ '--h': hue(me?.id) }" x-text="initials(me?.name)"></span>Mías</button>
+    <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="activeFilters" @click="clearFilters()">Limpiar filtros <svg class="i sm"><use href="/ui/icons.svg#x"/></svg></button>
+
+    <span class="grow"></span>
+    <span class="muted xs hide-md" x-show="activeFilters" x-text="filtered.length + ' de ' + items.length + ' piezas'"></span>
+    <div class="segmented cc-modes" role="group" aria-label="Vista">
+      <button type="button" :aria-pressed="mode === 'calendar'" @click="setMode('calendar')"><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg>Calendario</button>
+      <button type="button" :aria-pressed="mode === 'week'" @click="setMode('week')"><svg class="i sm"><use href="/ui/icons.svg#layout"/></svg>Semana</button>
+      <button type="button" :aria-pressed="mode === 'board'" @click="setMode('board')"><svg class="i sm"><use href="/ui/icons.svg#board"/></svg>Tablero</button>
+      <button type="button" :aria-pressed="mode === 'list'" @click="setMode('list')"><svg class="i sm"><use href="/ui/icons.svg#list"/></svg>Lista</button>
+    </div>
+  </div>
+
+  <!-- Esqueleto -->
+  <div class="stack-sm" x-show="loading && !items.length" aria-busy="true" aria-label="Cargando contenidos">
+    <div class="skeleton line short"></div>
+    <div class="cc-skel"><template x-for="k in 35"><div class="skeleton"></div></template></div>
+  </div>
+
+  <!-- Barra de período (calendario y semana) -->
+  <div class="cc-periodbar" x-show="(mode === 'calendar' || mode === 'week') && !(loading && !items.length)">
+    <button type="button" class="btn" data-variant="outline" data-size="sm" @click="goToday()" title="Ir a hoy (T)">Hoy</button>
+    <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :aria-label="mode === 'week' ? 'Semana anterior' : 'Mes anterior'" @click="shiftPeriod(-1)">
+      <svg class="i rot-180"><use href="/ui/icons.svg#chevron-right"/></svg></button>
+    <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :aria-label="mode === 'week' ? 'Semana siguiente' : 'Mes siguiente'" @click="shiftPeriod(1)">
+      <svg class="i"><use href="/ui/icons.svg#chevron-right"/></svg></button>
+    <h2 class="cc-period" aria-live="polite" x-text="mode === 'week' ? weekLabel : monthLabel"></h2>
+    <span class="grow"></span>
+    <span class="cc-legend hide-md">
+      <template x-for="s in STATUSES" :key="s"><span :class="'cs-' + s"><svg class="i xs cc-si"><use :href="'/ui/icons.svg#' + statusIcon(s)"/></svg><span x-text="statusLabel(s)"></span></span></template>
+    </span>
+  </div>
+
+  <!-- ===== Calendario (mes) ===== -->
+  <template x-if="mode === 'calendar' && !(loading && !items.length)">
+    <div class="stack-md">
+      <div class="cc-month" role="grid" :aria-label="'Calendario de ' + monthLabel">
+        <div class="cc-row cc-head" role="row">
+          <template x-for="n in weekdayNames"><div role="columnheader" x-text="n"></div></template>
+        </div>
+        <template x-for="(wk, wi) in grid" :key="wk[0].date">
+          <div class="cc-row" role="row">
+            <template x-for="d in wk" :key="d.date">
+              <div class="cc-day" role="gridcell" :data-day="d.date" :aria-label="dayTitle(d.date)"
+                :class="{ out: !d.inMonth, today: d.isToday, weekend: d.weekend, past: d.past, drop: dropKey === d.date, creatable: canManage }"
+                @click="dayClick($event, d.date)">
+                <div class="cc-dayhead">
+                  <span class="cc-num" x-text="d.day"></span>
+                  <button type="button" class="btn cc-add" data-variant="ghost" data-size="icon-xs" x-show="canManage" @click.stop="openCreate({ publish_on: d.date })"
+                    :aria-label="'Nuevo contenido el ' + dayTitle(d.date)"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg></button>
+                </div>
+                <template x-for="ci in dayItems(d.date).slice(0, 3)" :key="ci.id">
+                  <div role="button" tabindex="0" class="cc-chip" :class="{ ['cs-' + ci.status]: true, dragging: dragId === ci.id, 'can-drag': canManage }" :data-id="ci.id"
+                    :aria-label="chipLabel(ci)" :title="chipLabel(ci)"
+                    @pointerdown="dragStart($event, ci)" @click.stop="itemClick(ci)" @keydown.enter.prevent="openItem(ci.id)" @keydown.space.prevent="openItem(ci.id)">
+                    <svg class="i xs cc-si"><use :href="'/ui/icons.svg#' + statusIcon(ci.status)"/></svg>
+                    <span class="cc-ch" :data-ch="ci.channel" x-text="CHANNEL_SHORT[ci.channel]"></span>
+                    <span class="cc-cl" :style="'--h:' + hue(ci.client_id)" x-text="clientInitials(ci.client_id)" aria-hidden="true"></span>
+                    <span class="cc-title" x-text="ci.title"></span>
+                  </div>
+                </template>
+                <button type="button" class="cc-more" x-show="dayItems(d.date).length > 3" @click.stop="showWeekOf(d.date)"
+                  x-text="'+' + (dayItems(d.date).length - 3) + ' más'" :aria-label="'Ver las ' + dayItems(d.date).length + ' piezas de la semana'"></button>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+
+      <!-- Agenda (móvil): días con piezas -->
+      <div class="cc-agenda" :aria-label="'Agenda de ' + monthLabel">
+        <template x-for="g in agenda" :key="g.date">
+          <section class="cc-aday" :class="{ today: g.isToday, past: g.past }">
+            <header class="row"><strong class="small" x-text="dayTitle(g.date)"></strong><span class="badge" data-variant="secondary" x-show="g.isToday">Hoy</span>
+              <span class="grow"></span>
+              <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage" @click="openCreate({ publish_on: g.date })" :aria-label="'Nuevo contenido el ' + dayTitle(g.date)">
+                <svg class="i sm"><use href="/ui/icons.svg#plus"/></svg></button></header>
+            <template x-for="ci in g.items" :key="ci.id">
+              <button type="button" class="cc-arow" :class="'cs-' + ci.status" @click="openItem(ci.id)" :aria-label="chipLabel(ci)">
+                <span class="cc-ch" :data-ch="ci.channel" x-text="CHANNEL_SHORT[ci.channel]"></span>
+                <span class="cc-cl" :style="'--h:' + hue(ci.client_id)" x-text="clientInitials(ci.client_id)" aria-hidden="true"></span>
+                <span class="cc-arow-main"><span class="cc-title" x-text="ci.title"></span>
+                  <span class="muted xs" x-text="clientName(ci.client_id) + (ci.publish_time ? ' · ' + timeText(ci.publish_time) : '')"></span></span>
+                <span class="cs-pill" :class="'cs-' + ci.status"><svg class="i xs cc-si"><use :href="'/ui/icons.svg#' + statusIcon(ci.status)"/></svg><span x-text="statusLabel(ci.status)"></span></span>
+              </button>
+            </template>
+            <p class="muted xs" x-show="!g.items.length">Nada programado para hoy.</p>
+          </section>
+        </template>
+        <div class="empty-state compact" x-show="!agenda.length">
+          <span class="ic"><svg class="i"><use href="/ui/icons.svg#calendar"/></svg></span>
+          <strong x-text="activeFilters ? 'Nada coincide con los filtros este mes' : 'No hay piezas este mes'"></strong>
+          <span class="small" x-text="canManage ? 'Usá «Nuevo contenido» o el + de un día.' : 'Cuando se planifiquen piezas, aparecen acá.'"></span>
+        </div>
+      </div>
+
+      <!-- Sin fecha -->
+      <section class="cc-undated" data-day="none" :class="{ drop: dropKey === 'none' }" x-show="undated.length || dragId" aria-label="Piezas sin fecha">
+        <header class="row xs muted"><svg class="i sm"><use href="/ui/icons.svg#inbox"/></svg><span x-text="'Sin fecha (' + undated.length + ')'"></span>
+          <span class="hide-md" x-show="canManage">· Arrastrá una pieza a un día para programarla.</span></header>
+        <div class="row wrap gap-xs">
+          <template x-for="ci in undated" :key="ci.id">
+            <div role="button" tabindex="0" class="cc-chip" :class="{ ['cs-' + ci.status]: true, dragging: dragId === ci.id, 'can-drag': canManage }" :data-id="ci.id"
+              :aria-label="chipLabel(ci)" @pointerdown="dragStart($event, ci)" @click="itemClick(ci)" @keydown.enter.prevent="openItem(ci.id)">
+              <svg class="i xs cc-si"><use :href="'/ui/icons.svg#' + statusIcon(ci.status)"/></svg><span class="cc-ch" :data-ch="ci.channel" x-text="CHANNEL_SHORT[ci.channel]"></span><span class="cc-cl" :style="'--h:' + hue(ci.client_id)" x-text="clientInitials(ci.client_id)" :title="clientName(ci.client_id)"></span><span class="cc-title" x-text="ci.title"></span></div>
+          </template>
+        </div>
+      </section>
+    </div>
+  </template>
+
+  <!-- ===== Semana ===== -->
+  <template x-if="mode === 'week' && !(loading && !items.length)">
+    <div class="cc-week">
+      <template x-for="d in weekList" :key="d">
+        <section class="cc-wcol" :data-day="d" :class="{ today: d === today, past: d < today, drop: dropKey === d }" :aria-label="dayTitle(d)" @click="dayClick($event, d)">
+          <header class="cc-whead">
+            <span class="cc-wdow" x-text="dayShort(d)"></span><span class="cc-wnum" x-text="Number(d.slice(8))"></span>
+            <span class="count muted xs" x-show="dayItems(d).length" x-text="dayItems(d).length"></span>
+            <span class="grow"></span>
+            <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage" @click.stop="openCreate({ publish_on: d })" :aria-label="'Nuevo contenido el ' + dayTitle(d)">
+              <svg class="i sm"><use href="/ui/icons.svg#plus"/></svg></button>
+          </header>
+          <div class="cc-wbody">
+            <template x-for="ci in dayItems(d)" :key="ci.id">
+              <div role="button" tabindex="0" class="cc-card" :class="{ ['cs-' + ci.status]: true, dragging: dragId === ci.id, 'can-drag': canManage }" :data-id="ci.id"
+                :aria-label="chipLabel(ci)" @pointerdown="dragStart($event, ci)" @click.stop="itemClick(ci)" @keydown.enter.prevent="openItem(ci.id)" @keydown.space.prevent="openItem(ci.id)">
+                <span class="cc-card-top"><span class="cc-ch" :data-ch="ci.channel" x-text="CHANNEL_SHORT[ci.channel]"></span>
+                  <span x-text="formatLabel(ci.format)"></span><span class="grow"></span><span class="mono" x-show="ci.publish_time" x-text="timeText(ci.publish_time)"></span></span>
+                <span class="cc-card-title" x-text="ci.title"></span>
+                <span class="cc-cname"><span class="cc-cl" :style="'--h:' + hue(ci.client_id)" x-text="clientInitials(ci.client_id)" aria-hidden="true"></span><span class="muted xs cc-ellipsis" x-text="clientName(ci.client_id)"></span></span>
+                <span class="cc-card-foot"><span class="cs-pill" :class="'cs-' + ci.status"><svg class="i xs cc-si"><use :href="'/ui/icons.svg#' + statusIcon(ci.status)"/></svg><span x-text="statusShort(ci.status)" :title="statusLabel(ci.status)"></span></span><span class="grow"></span>
+                  <span class="av xs" :class="{ none: !ci.assigned_to }" :style="'--h:' + hue(ci.assigned_to)" :title="userName(ci.assigned_to)" x-text="ci.assigned_to ? initials(userName(ci.assigned_to)) : ''"></span></span>
+              </div>
+            </template>
+            <p class="cc-wempty muted xs" x-show="!dayItems(d).length" x-text="canManage ? 'Sin piezas · clic para crear' : 'Sin piezas'"></p>
+          </div>
+        </section>
+      </template>
+    </div>
+  </template>
+
+  <!-- ===== Tablero: 4 carriles, el estado exacto va en cada tarjeta ===== -->
+  <div class="cc-boardwrap" x-show="mode === 'board' && !(loading && !items.length)">
+    <div class="cc-board">
+      <template x-for="(l, li) in LANES" :key="l.id">
+        <section class="column" :class="{ drop: dropKey === l.id }" :data-col="l.id" :aria-label="'Carril ' + l.label + ': ' + l.statuses.map(statusLabel).join(', ')">
+          <header class="column-head">
+            <span x-text="l.label"></span><span class="count" x-text="byLane(l).length"></span>
+            <span class="cc-lane-sub"><template x-for="s in l.statuses" :key="s"><span :class="'cs-' + s" :title="statusLabel(s)">
+              <svg class="i xs cc-si"><use :href="'/ui/icons.svg#' + statusIcon(s)"/></svg><span x-text="laneCount(l, s)"></span></span></template></span>
+            <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage && li === 0" @click="openCreate()" :aria-label="'Nuevo contenido (empieza en «' + statusLabel('idea') + '»)'" title="Nuevo contenido">
+              <svg class="i sm"><use href="/ui/icons.svg#plus"/></svg></button>
+          </header>
+          <div class="column-body">
+            <template x-for="ci in byLane(l)" :key="ci.id">
+              <div role="button" tabindex="0" class="card-task cc-bcard" :data-id="ci.id" :class="{ ['cs-' + ci.status]: true, dragging: dragId === ci.id, 'can-drag': canMove(ci) }"
+                :aria-label="chipLabel(ci)" @pointerdown="dragStart($event, ci)" @click="itemClick(ci)" @keydown.enter.prevent="openItem(ci.id)" @keydown.space.prevent="openItem(ci.id)">
+                <span class="cs-pill cc-bstate" :class="'cs-' + ci.status"><svg class="i xs cc-si"><use :href="'/ui/icons.svg#' + statusIcon(ci.status)"/></svg><span x-text="statusLabel(ci.status)"></span></span>
+                <span class="card-top"><span class="cc-ch" :data-ch="ci.channel" x-text="CHANNEL_SHORT[ci.channel]"></span><span class="cc-cl" :style="'--h:' + hue(ci.client_id)" x-text="clientInitials(ci.client_id)" aria-hidden="true"></span><span x-text="clientName(ci.client_id)"></span></span>
+                <span class="card-title" x-text="ci.title"></span>
+                <span class="card-foot">
+                  <span class="due" :class="when(ci).cls"><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg><span x-text="when(ci).text"></span></span>
+                  <span class="grow"></span>
+                  <span class="av" :class="{ none: !ci.assigned_to }" :style="'--h:' + hue(ci.assigned_to)" :title="userName(ci.assigned_to)" x-text="ci.assigned_to ? initials(userName(ci.assigned_to)) : ''"></span>
+                </span>
+              </div>
+            </template>
+            <div class="empty-state compact" x-show="!byLane(l).length"><strong x-text="activeFilters ? 'Nada con los filtros' : 'Vacío'"></strong></div>
+          </div>
+        </section>
+      </template>
+    </div>
+    <p class="muted xs cc-hint" x-show="items.length" x-text="canManage ? 'Arrastrá una pieza a otro carril: si hay un solo estado posible lo aplica; si hay varios, te pregunta. Con el teclado: abrí la pieza y usá sus botones de estado.' : 'Abrí una pieza para ver o cambiar su estado.'"></p>
+  </div>
+
+  <!-- ===== Lista ===== -->
+  <div x-show="mode === 'list' && !(loading && !items.length)">
+    <div class="list-wrap" x-show="filtered.length">
+      <table class="tbl cc-tbl">
+        <thead><tr>
+          <th><button type="button" @click="sortBy('title')">Pieza <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+          <th class="hide-sm"><button type="button" @click="sortBy('channel')">Canal <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+          <th><button type="button" @click="sortBy('date')">Publica <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+          <th class="hide-sm"><button type="button" @click="sortBy('status')">Estado <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+          <th class="hide-md"><button type="button" @click="sortBy('assignee')">Responsable <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+        </tr></thead>
+        <tbody>
+          <template x-for="ci in sortedList.slice(0, listVisible)" :key="ci.id">
+            <tr tabindex="0" @click="openItem(ci.id)" @keydown.enter.self.prevent="openItem(ci.id)" :aria-label="'Abrir ' + ci.title">
+              <td><div class="t-title" x-text="ci.title"></div><div class="t-sub" x-text="clientName(ci.client_id) + ' · ' + formatLabel(ci.format)"></div>
+                <div class="show-sm mt-xs"><span class="cs-pill" :class="'cs-' + ci.status"><svg class="i xs cc-si"><use :href="'/ui/icons.svg#' + statusIcon(ci.status)"/></svg><span x-text="statusLabel(ci.status)"></span></span></div></td>
+              <td class="hide-sm"><span class="row gap-sm"><span class="cc-ch" :data-ch="ci.channel" x-text="CHANNEL_SHORT[ci.channel]"></span><span x-text="channelLabel(ci.channel)"></span></span></td>
+              <td><span class="due" :class="when(ci).cls" x-text="when(ci).text"></span></td>
+              <td class="hide-sm"><span class="cs-pill" :class="'cs-' + ci.status"><svg class="i xs cc-si"><use :href="'/ui/icons.svg#' + statusIcon(ci.status)"/></svg><span x-text="statusLabel(ci.status)"></span></span></td>
+              <td class="hide-md"><span class="row"><span class="av xs" :class="{ none: !ci.assigned_to }" :style="'--h:' + hue(ci.assigned_to)" x-text="ci.assigned_to ? initials(userName(ci.assigned_to)) : ''"></span><span x-text="userName(ci.assigned_to)"></span></span></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+    <button type="button" class="btn mt-sm" data-variant="ghost" data-size="sm" x-show="sortedList.length > listVisible" @click="listVisible += 60" x-text="'Ver ' + Math.min(60, sortedList.length - listVisible) + ' más'"></button>
+    <div class="empty-state" x-show="!filtered.length">
+      <span class="ic"><svg class="i"><use :href="activeFilters ? '/ui/icons.svg#search' : '/ui/icons.svg#calendar-check'"/></svg></span>
+      <strong x-text="activeFilters ? 'Nada coincide con los filtros' : 'Todavía no hay contenidos'"></strong>
+      <span class="small" x-text="activeFilters ? 'Probá con otros criterios.' : (canManage ? 'Planificá la primera pieza con «Nuevo contenido».' : 'Cuando se planifiquen piezas, aparecen acá.')"></span>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="activeFilters" @click="clearFilters()">Limpiar filtros</button>
+    </div>
+  </div>
+
+  <p class="muted xs hide-md cc-hint" x-show="!loading && items.length">
+    <kbd class="kbd">/</kbd> buscar · <span x-show="canManage"><kbd class="kbd">C</kbd> crear · </span><kbd class="kbd">V</kbd> cambiar de vista · <kbd class="kbd">T</kbd> hoy · <kbd class="kbd">←</kbd><kbd class="kbd">→</kbd> período</p>
+</section>
+
+<!-- ============ Panel de la pieza ============ -->
+<dialog class="drawer cc-drawer" data-side="right" x-ref="drawer" aria-labelledby="cc-drawer-title" @close="draftError = ''; tried = false; commentsFor = null">
+  <article>
+    <header>
+      <div class="row xs muted">
+        <span class="cs-dot" :class="'cs-' + draft.status"></span>
+        <span id="cc-drawer-title" x-text="draft.id ? statusLabel(original.status) : 'Nuevo contenido'"></span>
+        <span x-show="draft.id && readOnly" class="badge" data-variant="outline"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="closeDrawer()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+    </header>
+    <section class="drawer-body">
+      <h2 class="task-title-input cc-doc-title" x-show="readOnly" x-text="draft.title"></h2>
+      <div class="field" x-show="!readOnly" :data-invalid="errs.title ? 'true' : null">
+        <input class="task-title-input" x-ref="titleInput" placeholder="Título de la pieza" maxlength="200" x-model="draft.title" aria-label="Título" :aria-invalid="errs.title ? 'true' : null" aria-describedby="cc-err-title">
+        <p class="field-error" id="cc-err-title" x-show="errs.title" x-text="errs.title" role="alert"></p>
+      </div>
+
+      <!-- Acciones de estado -->
+      <div class="cc-actions" x-show="draft.id && draftTargets.length">
+        <template x-for="to in draftTargets" :key="to">
+          <button type="button" class="btn" data-size="sm" :data-variant="actionVariant(to) || null" :disabled="busy" @click="drawerStatus(to)">
+            <svg class="i"><use :href="'/ui/icons.svg#' + actionIcon(to)"/></svg><span x-text="actionLabel(to)"></span></button>
+        </template>
+      </div>
+      <p class="muted xs" x-show="draft.id && readOnly && isAssignee && draftTargets.length">Sos responsable: podés pasarla a producción o a revisión interna.</p>
+      <p class="muted xs" x-show="draft.id && readOnly && !draftTargets.length">Solo quien gestiona los contenidos puede editar esta pieza.</p>
+
+      <div class="cc-approval" x-show="draft.id && (original.sent_to_client_at || original.approved_at)">
+        <span x-show="original.sent_to_client_at" class="row gap-sm"><svg class="i sm"><use href="/ui/icons.svg#send"/></svg><span x-text="'Enviada al cliente ' + relTime(original.sent_to_client_at)"></span></span>
+        <span x-show="original.approved_at" class="row gap-sm success"><svg class="i sm"><use href="/ui/icons.svg#thumbs-up"/></svg><span x-text="'Aprobada por ' + (original.approved_by_name || 'el cliente') + ' ' + relTime(original.approved_at)"></span></span>
+      </div>
+
+      <!-- Solo lectura: vista de documento -->
+      <div x-show="readOnly" class="stack-sm">
+        <dl class="props">
+          <dt><svg class="i sm"><use href="/ui/icons.svg#building"/></svg>Cliente</dt><dd x-text="clientName(draft.client_id) || '—'"></dd>
+          <dt><svg class="i sm"><use href="/ui/icons.svg#folder"/></svg>Proyecto</dt><dd x-text="projectName(draft.project_id) || 'Sin proyecto'"></dd>
+          <dt><svg class="i sm"><use href="/ui/icons.svg#megaphone"/></svg>Canal</dt><dd x-text="channelLabel(draft.channel)"></dd>
+          <dt><svg class="i sm"><use href="/ui/icons.svg#image"/></svg>Formato</dt><dd x-text="formatLabel(draft.format)"></dd>
+          <dt><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg>Publica</dt><dd x-text="draft.publish_on ? fmtShort(draft.publish_on) + (draft.publish_time ? ' · ' + draft.publish_time : '') : 'Sin fecha'"></dd>
+          <dt><svg class="i sm"><use href="/ui/icons.svg#user"/></svg>Responsable</dt><dd x-text="userName(draft.assigned_to)"></dd>
+          <dt><svg class="i sm"><use href="/ui/icons.svg#tasks"/></svg>Tarea</dt>
+          <dd class="cc-task"><span x-text="draft.task_id ? taskTitle(draft.task_id) : 'Sin tarea'"></span>
+            <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="draft.task_id && canOpenTasks" @click="openTask()">Abrir</button></dd>
+        </dl>
+        <div x-show="draft.copy"><div class="cc-brand-k">Texto</div><p class="small cc-doc-copy" x-text="draft.copy"></p></div>
+        <div x-show="draft.asset_url"><div class="cc-brand-k">Material</div>
+          <a class="link-btn link-u small" :href="assetOk ? draft.asset_url : null" target="_blank" rel="noopener noreferrer" x-text="draft.asset_url"></a></div>
+        <div x-show="draft.published_url"><div class="cc-brand-k">Link de la publicación</div>
+          <a class="link-btn link-u small" :href="/^https:\/\//.test(draft.published_url) ? draft.published_url : null" target="_blank" rel="noopener noreferrer" x-text="draft.published_url"></a></div>
+      </div>
+
+      <div x-show="!readOnly" class="stack-sm">
+      <dl class="props">
+        <dt id="cc-p-cl"><svg class="i sm"><use href="/ui/icons.svg#building"/></svg>Cliente</dt>
+        <dd :data-invalid="errs.client_id ? 'true' : null"><select class="select" aria-labelledby="cc-p-cl" x-model="draft.client_id" @change="onClientChange()" :aria-invalid="errs.client_id ? 'true' : null" aria-describedby="cc-err-client">
+          <option value="" :selected="!draft.client_id">Elegí un cliente</option>
+          <template x-for="c in draftClients" :key="c.id"><option :value="c.id" x-text="c.name" :selected="c.id === draft.client_id"></option></template></select>
+          <p class="field-error" id="cc-err-client" x-show="errs.client_id" x-text="errs.client_id" role="alert"></p></dd>
+
+        <dt id="cc-p-pj"><svg class="i sm"><use href="/ui/icons.svg#folder"/></svg>Proyecto</dt>
+        <dd><select class="select" aria-labelledby="cc-p-pj" x-model="draft.project_id" :disabled="!draft.client_id">
+          <option value="" :selected="!draft.project_id">Sin proyecto</option>
+          <template x-for="p in projectsOf(draft.client_id)" :key="p.id"><option :value="p.id" x-text="p.name" :selected="p.id === draft.project_id"></option></template></select></dd>
+
+        <dt id="cc-p-ch"><svg class="i sm"><use href="/ui/icons.svg#megaphone"/></svg>Canal</dt>
+        <dd><select class="select" aria-labelledby="cc-p-ch" x-model="draft.channel">
+          <template x-for="ch in CHANNELS" :key="ch"><option :value="ch" x-text="channelLabel(ch)" :selected="ch === draft.channel"></option></template></select></dd>
+
+        <dt id="cc-p-fm"><svg class="i sm"><use href="/ui/icons.svg#image"/></svg>Formato</dt>
+        <dd><select class="select" aria-labelledby="cc-p-fm" x-model="draft.format">
+          <template x-for="f in FORMATS" :key="f"><option :value="f" x-text="formatLabel(f)" :selected="f === draft.format"></option></template></select></dd>
+
+        <dt id="cc-p-dt"><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg>Publica</dt>
+        <dd :data-invalid="errs.publish_on || errs.publish_time ? 'true' : null"><div class="cc-when"><input class="input" type="date" aria-labelledby="cc-p-dt" x-model="draft.publish_on" :aria-invalid="errs.publish_on ? 'true' : null" aria-describedby="cc-err-when">
+          <input class="input cc-time" type="time" aria-label="Hora de publicación" x-model="draft.publish_time" :disabled="!draft.publish_on" :aria-invalid="errs.publish_time ? 'true' : null" aria-describedby="cc-err-when"></div>
+          <p class="field-error" id="cc-err-when" x-show="errs.publish_on || errs.publish_time" x-text="errs.publish_on || errs.publish_time" role="alert"></p></dd>
+
+        <dt id="cc-p-as"><svg class="i sm"><use href="/ui/icons.svg#user"/></svg>Responsable</dt>
+        <dd><select class="select" aria-labelledby="cc-p-as" x-model="draft.assigned_to">
+          <option value="" :selected="!draft.assigned_to">Sin asignar</option>
+          <template x-for="u in assignable" :key="u.id"><option :value="u.id" x-text="u.name + (u.title ? ' · ' + u.title : '') + (u.active ? '' : ' (inactiva)')" :selected="u.id === draft.assigned_to"></option></template></select></dd>
+
+        <template x-if="!draft.id">
+          <dt id="cc-p-st"><svg class="i sm"><use href="/ui/icons.svg#list-check"/></svg>Estado</dt>
+        </template>
+        <template x-if="!draft.id">
+          <dd><select class="select" aria-labelledby="cc-p-st" x-model="draft.status">
+            <option value="idea" :selected="draft.status === 'idea'">Idea</option><option value="in_progress" :selected="draft.status === 'in_progress'">En producción</option></select></dd>
+        </template>
+
+        <dt id="cc-p-tk"><svg class="i sm"><use href="/ui/icons.svg#tasks"/></svg>Tarea</dt>
+        <dd class="cc-task">
+          <select class="select" aria-labelledby="cc-p-tk" x-model="draft.task_id" x-show="tasks.length || draft.task_id">
+            <option value="" :selected="!draft.task_id" x-text="draft.project_id ? 'Sin tarea' : 'Elegí un proyecto para vincular'"></option>
+            <template x-for="t in draftTasks" :key="t.id"><option :value="t.id" x-text="t.title" :selected="t.id === draft.task_id"></option></template>
+            <template x-if="draft.task_id && !draftTasks.length"><option :value="draft.task_id" selected x-text="taskTitle(draft.task_id)"></option></template></select>
+          <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="draft.task_id && canOpenTasks" @click="openTask()">Abrir</button>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="!draft.task_id && canManage && $store.app.has('tareas:manage')" :disabled="!draft.project_id"
+            :title="draft.project_id ? 'Crear una tarea en el proyecto (te pregunta si hay cambios sin guardar)' : 'Elegí un proyecto primero'" @click="createTask()"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Crear tarea</button>
+        </dd>
+      </dl>
+
+      <!-- Copy -->
+      <div class="field" :data-invalid="errs.copy ? 'true' : null">
+        <div class="row"><label class="label" for="cc-copy">Texto</label><span class="grow"></span>
+          <span class="xs mono" :class="copyOver ? (limit.soft ? 'warning' : 'danger') : 'muted'" aria-live="polite"
+            x-text="num(copyLen, 0) + (limit.max ? ' / ' + num(limit.max, 0) : '') + ' caracteres'"></span></div>
+        <textarea class="textarea cc-copy" id="cc-copy" rows="5" maxlength="10000" x-model="draft.copy" placeholder="El copy de la pieza, con hashtags y menciones." aria-describedby="cc-copy-hint cc-err-copy" :aria-invalid="errs.copy ? 'true' : null"></textarea>
+        <span class="muted xs" id="cc-copy-hint" x-text="limit.hint"></span>
+        <p class="field-error" id="cc-err-copy" x-show="errs.copy" x-text="errs.copy" role="alert"></p>
+      </div>
+
+      <!-- Material -->
+      <div class="field" :data-invalid="errs.asset_url ? 'true' : null">
+        <label class="label" for="cc-asset">Material <span class="muted">(link a Drive, Canva o Figma)</span></label>
+        <div class="row"><input class="input grow" id="cc-asset" type="url" inputmode="url" placeholder="https://…" x-model.trim="draft.asset_url" :aria-invalid="(!!draft.asset_url && !assetOk) ? 'true' : null" aria-describedby="cc-err-asset">
+          <a class="btn" data-variant="outline" data-size="sm" :href="assetOk ? draft.asset_url : null" target="_blank" rel="noopener noreferrer" x-show="assetOk"><svg class="i sm"><use href="/ui/icons.svg#external"/></svg>Abrir</a></div>
+        <p class="field-error" id="cc-err-asset" x-show="draft.asset_url && !assetOk" x-text="errs.asset_url || 'Tiene que ser un link https://.'" role="alert"></p>
+      </div>
+
+      <div class="field" x-show="original.status === 'published' || draft.published_url" :data-invalid="errs.published_url ? 'true' : null">
+        <label class="label" for="cc-pub">Link de la publicación</label>
+        <div class="row"><input class="input grow" id="cc-pub" type="url" inputmode="url" placeholder="https://instagram.com/p/…" x-model.trim="draft.published_url" :aria-invalid="errs.published_url ? 'true' : null" aria-describedby="cc-err-pub">
+          <a class="btn" data-variant="outline" data-size="sm" x-show="draft.published_url && /^https:\/\//.test(draft.published_url)" :href="/^https:\/\//.test(draft.published_url) ? draft.published_url : null" target="_blank" rel="noopener noreferrer"><svg class="i sm"><use href="/ui/icons.svg#external"/></svg>Ver</a></div>
+        <p class="field-error" id="cc-err-pub" x-show="errs.published_url" x-text="errs.published_url" role="alert"></p>
+      </div>
+      </div>
+
+      <!-- Guía de marca: la estrategia del cliente (solo lectura; se edita en Estrategia) -->
+      <details class="cc-brand" x-show="draft.client_id && canOpenStrategy" :open="brandOpen && !comments.length" @toggle="toggleBrand($el.open)">
+        <summary><svg class="i sm"><use href="/ui/icons.svg#target"/></svg><strong class="grow">Guía de marca</strong>
+          <span class="cc-brand-sw" x-show="brand?.colors.length" aria-hidden="true"><template x-for="c in (brand?.colors || []).slice(0, 5)" :key="c.hex + c.name"><i :style="'background:' + c.hex"></i></template></span>
+          <svg class="i sm cc-brand-chev"><use href="/ui/icons.svg#chevron-down"/></svg></summary>
+        <div class="cc-brand-body">
+          <div class="stack-xs" x-show="brandLoading && !brand"><div class="skeleton line"></div><div class="skeleton line short"></div></div>
+          <p class="xs danger" x-show="brandError" x-text="brandError"></p>
+          <template x-if="!brandLoading && !brandError && !brand">
+            <div class="cc-brand-empty">
+              <span class="small"><strong>Este cliente todavía no tiene estrategia.</strong> Con el tono, los colores y los pilares a mano, las piezas salen más rápido y con menos cambios.</span>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canEditStrategy" @click="openStrategy()"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Crearla</button>
+            </div>
+          </template>
+          <template x-if="brand">
+            <div class="stack-sm">
+              <p class="muted xs" x-show="brand.empty">La estrategia todavía no tiene tono, colores ni pilares cargados.</p>
+              <div x-show="brand.tone"><div class="cc-brand-k">Tono de voz</div><p class="small cc-brand-tone" x-text="brand.tone"></p></div>
+              <div x-show="brand.colors.length"><div class="cc-brand-k">Colores <span class="muted">· clic para copiar</span></div>
+                <div class="cc-brand-colors"><template x-for="c in brand.colors" :key="c.hex + c.name">
+                  <button type="button" class="cc-brand-color" @click="copyBrandHex(c.hex)" :aria-label="'Copiar ' + c.hex + ' (' + c.name + ')'" :title="c.usage || c.name">
+                    <span class="cc-brand-chip" :style="'background:' + c.hex + ';color:' + c.ink"><svg class="i sm" x-show="brandCopied === c.hex"><use href="/ui/icons.svg#check"/></svg></span>
+                    <span class="cc-brand-cl"><span class="xs" x-text="c.name"></span><span class="xs mono muted" x-text="c.hex"></span></span></button>
+                </template></div></div>
+              <div x-show="brand.fonts.length"><div class="cc-brand-k">Tipografías</div>
+                <p class="small" x-text="brand.fonts.map(f => f.name + (f.usage ? ' (' + f.usage + ')' : '')).join(' · ')"></p></div>
+              <div x-show="brand.pillars.length"><div class="cc-brand-k">Pilares</div>
+                <div class="row wrap gap-xs"><template x-for="p in brand.pillars" :key="p.name"><span class="badge" data-variant="outline" :title="p.description" x-text="p.name + (p.share_pct ? ' · ' + p.share_pct + ' %' : '')"></span></template></div></div>
+              <div class="cc-brand-dd" x-show="brand.dos.length || brand.donts.length">
+                <div x-show="brand.dos.length"><div class="cc-brand-k success">Qué sí</div><ul class="xs"><template x-for="(x, k) in brand.dos" :key="k"><li x-text="x"></li></template></ul></div>
+                <div x-show="brand.donts.length"><div class="cc-brand-k danger">Qué no</div><ul class="xs"><template x-for="(x, k) in brand.donts" :key="k"><li x-text="x"></li></template></ul></div>
+              </div>
+              <p class="xs mono muted" x-show="brand.hashtags" x-text="brand.hashtags"></p>
+              <div class="row xs"><span class="muted" x-text="(brand.status === 'approved' ? 'Aprobada' : brand.status === 'in_review' ? 'Enviada al cliente' : 'Borrador') + ' · ' + brand.completeness + ' % completa'"></span><span class="grow"></span>
+                <button type="button" class="link-btn link-u" @click="openStrategy()">Ver estrategia completa</button></div>
+            </div>
+          </template>
+        </div>
+      </details>
+
+      <div class="alert" x-show="willResetApproval" role="status"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+        <section><strong>Esta pieza ya está aprobada.</strong> Si cambiás el texto o el material, vuelve a «Revisión interna» y se borra la aprobación.</section></div>
+
+      <!-- Comentarios -->
+      <section class="cc-thread" x-show="draft.id" aria-labelledby="cc-thread-title">
+        <h3 class="section-title" id="cc-thread-title">Comentarios <span class="muted small" x-text="comments.length ? '(' + comments.length + ')' : ''"></span></h3>
+        <template x-for="c in comments" :key="c.id">
+          <article class="cc-comment" :class="(c.member_id ? 'agency' : 'client') + ' ' + 'k-' + c.kind">
+            <header class="row xs">
+              <span class="av xs" :style="'--h:' + hue(c.member_id || c.author_name)" x-text="initials(commentAuthor(c))"></span>
+              <strong x-text="commentAuthor(c)"></strong>
+              <span class="badge" data-variant="outline" x-text="c.member_id ? 'Agencia' : 'Cliente'"></span>
+              <span class="cs-pill cs-approved" x-show="c.kind === 'approval'">Aprobó</span>
+              <span class="cs-pill cs-changes_requested" x-show="c.kind === 'changes'">Pidió cambios</span>
+              <span class="grow"></span><span class="muted" :title="c.created_at" x-text="relTime(c.created_at)"></span>
+            </header>
+            <p class="small" x-show="c.body" x-text="c.body"></p>
+          </article>
+        </template>
+        <p class="muted xs" x-show="!comments.length && commentsFor">Sin comentarios. Los tuyos y los del cliente (desde su link) aparecen acá, y el cliente los ve todos.</p>
+        <form class="stack-xs" x-show="canComment" @submit.prevent="addComment()">
+          <label class="sr-only" for="cc-new-comment">Nuevo comentario</label>
+          <textarea class="textarea" id="cc-new-comment" rows="2" maxlength="2000" placeholder="Escribí un comentario…" aria-describedby="cc-comment-vis" x-model="commentText"
+            @keydown.ctrl.enter.prevent.stop="addComment()" @keydown.meta.enter.prevent.stop="addComment()"></textarea>
+          <p class="muted xs row gap-sm" id="cc-comment-vis"><svg class="i sm"><use href="/ui/icons.svg#eye"/></svg>Los comentarios son visibles para el cliente en su link de aprobación (si ya se la enviaste). No hay comentarios internos: para algo del equipo, usá la tarea.</p>
+          <div class="row"><span class="xs danger" x-text="commentsError"></span><span class="grow"></span>
+            <button type="submit" class="btn" data-variant="outline" data-size="sm" :disabled="commentBusy || !commentText.trim()"><svg class="i sm"><use href="/ui/icons.svg#message"/></svg>Comentar</button></div>
+        </form>
+      </section>
+
+      <div class="meta" x-show="draft.id"><span x-show="original.created_at" x-text="'Creada ' + relTime(original.created_at)"></span></div>
+    </section>
+    <footer>
+      <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="draft.id && canManage" @click="askDelete()"><svg class="i"><use href="/ui/icons.svg#trash"/></svg>Eliminar</button>
+      <span class="grow"></span>
+      <div class="form-summary" role="alert" x-show="draftError || errCount"><span x-text="draftError || (errCount === 1 ? 'Hay 1 campo para corregir.' : 'Hay ' + errCount + ' campos para corregir.')"></span>
+        <button type="button" x-show="errCount" @click="focusErr()">Ver</button></div>
+      <span class="form-summary muted" x-show="canManage && !draftError && !errCount && saveHint" x-text="saveHint"></span>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="closeDrawer()" x-text="readOnly ? 'Cerrar' : 'Cancelar'"></button>
+      <button type="button" class="btn" data-size="sm" x-show="canManage" @click="saveDraft()" :disabled="busy || (draft.id && !dirty)">
+        <span x-text="busy ? 'Guardando…' : (draft.id ? 'Guardar cambios' : 'Crear contenido')"></span><kbd class="kbd ml-xs" x-text="isMac ? '⌘↵' : 'Ctrl↵'"></kbd></button>
+    </footer>
+  </article>
+</dialog>
+
+<!-- ============ Elegir el estado al soltar en un carril ============ -->
+<dialog class="dialog" x-ref="pick" aria-labelledby="cc-pick-title" aria-describedby="cc-pick-desc" @close="pick = null">
+  <form class="sm:max-w-sm" @submit.prevent>
+    <button type="button" aria-label="Cerrar" @click="$el.closest('dialog').close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+    <header><h2 id="cc-pick-title" x-text="pick ? 'Pasar a ' + pick.lane : ''"></h2>
+      <p id="cc-pick-desc" x-text="pick ? '«' + pick.title + '» está en «' + statusLabel(pick.from) + '». ¿A cuál de estos estados?' : ''"></p></header>
+    <section class="stack-xs">
+      <template x-for="to in (pick?.options || [])" :key="to">
+        <button type="button" class="btn cc-pick-opt" data-variant="outline" @click="choose(to)" x-init="$nextTick(() => { if ($el === $el.parentElement.querySelector('button.cc-pick-opt')) $el.focus() })">
+          <svg class="i"><use :href="'/ui/icons.svg#' + statusIcon(to)"/></svg><span x-text="statusLabel(to)"></span></button>
+      </template>
+    </section>
+    <footer><button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button></footer>
+  </form>
+</dialog>
+
+<!-- ============ Pedir cambios / Publicado ============ -->
+<dialog class="dialog" x-ref="ask" aria-labelledby="cc-ask-title" aria-describedby="cc-ask-desc">
+  <form class="sm:max-w-md" @submit.prevent="confirmAsk()">
+    <button type="button" aria-label="Cerrar" @click="$el.closest('dialog').close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+    <header><h2 id="cc-ask-title" x-text="ask?.mode === 'changes' ? 'Pedir cambios' : 'Marcar como publicada'"></h2>
+      <p id="cc-ask-desc" x-text="ask ? '«' + ask.title + '» · ' + (ask.mode === 'changes' ? 'contá qué hay que cambiar: lo ve la persona asignada.' : 'pegá el link de la publicación (opcional).') : ''"></p></header>
+    <template x-if="ask">
+      <section class="stack-sm">
+        <template x-if="ask.mode === 'changes'">
+          <div class="field"><label class="label" for="cc-ask-text">Qué hay que cambiar</label>
+            <textarea class="textarea" id="cc-ask-text" x-ref="askInput" rows="4" maxlength="2000" x-model="ask.text" placeholder="Ej.: usar el logo nuevo y acortar el video a 30 segundos." :aria-invalid="ask.error ? 'true' : null" aria-describedby="cc-ask-err" @input="ask.error = ''"></textarea>
+            <p class="field-error" id="cc-ask-err" x-show="ask.error" x-text="ask.error" role="alert"></p></div>
+        </template>
+        <template x-if="ask.mode === 'publish'">
+          <div class="field"><label class="label" for="cc-ask-url">Link de la publicación</label>
+            <input class="input" id="cc-ask-url" x-ref="askInput" type="url" inputmode="url" placeholder="https://instagram.com/p/…" x-model.trim="ask.text" :aria-invalid="ask.error ? 'true' : null" aria-describedby="cc-ask-err" @input="ask.error = ''">
+            <p class="field-error" id="cc-ask-err" x-show="ask.error" x-text="ask.error" role="alert"></p></div>
+        </template>
+      </section>
+    </template>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="submit" class="btn" :disabled="busy" x-text="busy ? 'Guardando…' : (ask?.mode === 'changes' ? 'Pedir cambios' : 'Marcar publicada')"></button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- ============ Link de aprobación para el cliente ============ -->
+<dialog class="dialog" x-ref="share" aria-labelledby="cc-share-title" aria-describedby="cc-share-desc">
+  <div class="sm:max-w-lg cc-share">
+    <button type="button" aria-label="Cerrar" @click="$el.closest('dialog').close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+    <header><h2 id="cc-share-title">Link de aprobación</h2>
+      <p id="cc-share-desc">El cliente ve las piezas que le enviaste, aprueba o pide cambios sin crear una cuenta.</p></header>
+    <section class="stack">
+      <div class="field"><label class="label" for="cc-share-client">Cliente</label>
+        <select class="select" id="cc-share-client" x-model="share.client_id" @change="share.error = ''; share.copied = false">
+          <template x-for="c in shareClients" :key="c.id"><option :value="c.id" :selected="c.id === share.client_id" x-text="c.name + (linkOf(c.id) ? ' · con link' : '')"></option></template></select>
+        <span class="muted xs" x-show="share.client_id" x-text="sharePending ? plural(sharePending, 'pieza esperando su aprobación', 'piezas esperando su aprobación') : 'No hay piezas en «Esperando al cliente»: usá «Enviar al cliente» en cada una.'"></span>
+      </div>
+
+      <template x-if="shareLink">
+        <div class="stack-sm">
+          <div class="row"><label class="sr-only" for="cc-share-url">Link</label>
+            <input class="input mono grow cc-url" id="cc-share-url" x-ref="shareInput" readonly :value="shareHref" @focus="$el.select()">
+            <button type="button" class="btn" data-size="sm" @click="copyLink()"><svg class="i sm"><use :href="share.copied ? '/ui/icons.svg#check' : '/ui/icons.svg#copy'"/></svg><span x-text="share.copied ? 'Copiado' : 'Copiar'"></span></button></div>
+          <div class="row wrap gap-sm">
+            <a class="btn" data-variant="outline" data-size="sm" :href="shareHref" target="_blank" rel="noopener noreferrer"><svg class="i sm"><use href="/ui/icons.svg#external"/></svg>Abrir vista del cliente</a>
+            <a class="btn" data-variant="outline" data-size="sm" :href="waHref" target="_blank" rel="noopener noreferrer"><svg class="i sm"><use href="/ui/icons.svg#message"/></svg>WhatsApp</a>
+            <a class="btn" data-variant="outline" data-size="sm" :href="mailHref"><svg class="i sm"><use href="/ui/icons.svg#mail"/></svg>Email</a>
+          </div>
+          <p class="muted xs row gap-sm"><svg class="i sm"><use href="/ui/icons.svg#eye"/></svg>
+            <span x-text="shareLink.view_count ? 'Abierto ' + plural(shareLink.view_count, 'vez', 'veces') + (shareLink.last_viewed_at ? ' · la última ' + relTime(shareLink.last_viewed_at) : '') : 'Todavía nadie lo abrió'"></span>
+            <span x-text="'· creado ' + relTime(shareLink.created_at)"></span></p>
+          <div class="row wrap gap-sm">
+            <button type="button" class="btn" data-variant="ghost" data-size="sm" :disabled="share.busy" @click="askRevoke('regenerate')"><svg class="i sm"><use href="/ui/icons.svg#refresh"/></svg>Regenerar</button>
+            <button type="button" class="btn" data-variant="ghost" data-size="sm" :disabled="share.busy" @click="askRevoke('revoke')"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Revocar</button>
+          </div>
+        </div>
+      </template>
+
+      <template x-if="share.client_id && !shareLink">
+        <div class="empty-state compact">
+          <span class="ic"><svg class="i"><use href="/ui/icons.svg#link"/></svg></span>
+          <strong>Este cliente todavía no tiene link</strong>
+          <span class="small">Creá uno y mandáselo por WhatsApp o email. No vence: lo podés revocar cuando quieras.</span>
+          <button type="button" class="btn" data-size="sm" :disabled="share.busy" @click="createLink()"><svg class="i sm"><use href="/ui/icons.svg#link"/></svg><span x-text="share.busy ? 'Creando…' : 'Crear link'"></span></button>
+        </div>
+      </template>
+      <div class="alert" data-variant="destructive" x-show="share.error" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="share.error"></section></div>
+    </section>
+    <footer><button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Listo</button></footer>
+  </div>
+</dialog>
+
+<dialog class="alert-dialog" x-ref="revoke" aria-labelledby="cc-rv-title" aria-describedby="cc-rv-desc">
+  <div>
+    <header><h2 id="cc-rv-title" x-text="revokeMode === 'regenerate' ? '¿Regenerar el link?' : '¿Revocar el link?'"></h2>
+      <p id="cc-rv-desc" x-text="revokeMode === 'regenerate' ? 'El link actual deja de funcionar y se crea uno nuevo. Vas a tener que mandárselo de nuevo al cliente.' : 'El cliente ya no va a poder ver ni aprobar piezas con este link. Podés crear otro cuando quieras.'"></p></header>
+    <footer><button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" data-variant="destructive" :disabled="share.busy" @click="confirmRevoke()" x-text="revokeMode === 'regenerate' ? 'Regenerar' : 'Revocar'"></button></footer>
+  </div>
+</dialog>
+
+<dialog class="alert-dialog" x-ref="confirm" aria-labelledby="cc-del-title" aria-describedby="cc-del-desc">
+  <div>
+    <header><h2 id="cc-del-title">¿Eliminar este contenido?</h2>
+      <p id="cc-del-desc">Se van a eliminar «<span x-text="original.title"></span>» y sus comentarios. No se puede deshacer.</p></header>
+    <footer><button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" data-variant="destructive" @click="confirmDelete()" :disabled="busy">Eliminar</button></footer>
+  </div>
+</dialog>

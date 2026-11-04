@@ -1,0 +1,634 @@
+<!-- ===== Clientes ===== -->
+<section class="page cl-page" x-show="$store.app.page === 'clients'">
+  <div class="page-head">
+    <div>
+      <h1>Clientes</h1>
+      <p class="muted small">La ficha de cada cliente: datos fiscales, contactos, accesos, onboarding e historial, con su fee mensual y lo que debe.</p>
+    </div>
+    <div class="row">
+      <button type="button" class="btn" data-size="sm" x-show="canManage" @click="openCreate()">
+        <svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nuevo cliente <kbd class="kbd ml-xs">C</kbd>
+      </button>
+    </div>
+  </div>
+
+  <div class="stats cl-stats" x-show="!loadError">
+    <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#building"/></svg>Activos</span>
+      <span class="stat-value md" x-text="loading && !clients.length ? '…' : num(counts.active, 0)"></span>
+      <span class="stat-foot" x-text="counts.onboarding ? plural(counts.onboarding, 'en onboarding', 'en onboarding') : 'Ninguno en onboarding'"></span></div>
+    <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#heart"/></svg>En riesgo</span>
+      <span class="stat-value md" :class="{ danger: counts.risk }" x-text="loading && !clients.length ? '…' : num(counts.risk, 0)"></span>
+      <span class="stat-foot">Salud marcada «En riesgo»</span></div>
+    <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#pause"/></svg>En pausa</span>
+      <span class="stat-value md" x-text="loading && !clients.length ? '…' : num(counts.paused, 0)"></span>
+      <span class="stat-foot" x-text="counts.paused ? 'Servicio detenido por ahora' : 'Ninguno en pausa'"></span></div>
+    <div class="stat static" x-show="canBilling"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg>Con deuda vencida</span>
+      <span class="stat-value md" :class="{ danger: counts.overdue }" x-text="loading && !clients.length ? '…' : num(counts.overdue, 0)"></span>
+      <span class="stat-foot">Facturas emitidas sin cobrar</span></div>
+    <div class="stat static" x-show="!canBilling"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#inbox"/></svg>Archivados</span>
+      <span class="stat-value md" x-text="num(counts.archived, 0)"></span><span class="stat-foot">Fuera de la lista</span></div>
+  </div>
+
+  <div class="alert" data-variant="destructive" role="alert" x-show="loadError">
+    <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+    <section><strong>No se pudo cargar la lista de clientes.</strong> <span x-text="loadError"></span>
+      <div class="mt-xs"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="load()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg>Reintentar</button></div></section>
+  </div>
+
+  <div class="toolbar">
+    <label class="search-field"><span class="sr-only">Buscar cliente</span><svg class="i"><use href="/ui/icons.svg#search"/></svg>
+      <input class="input" x-ref="search" type="search" placeholder="Nombre, razón social o CUIT…" x-model.debounce.120ms="q" @keydown.escape="q = ''; $el.blur()">
+      <kbd class="kbd" x-show="!q">/</kbd></label>
+    <div class="segmented seg-scroll" role="group" aria-label="Estado" :class="{ 'is-off': archived }">
+      <button type="button" :aria-pressed="!archived && show === 'active'" @click="show = 'active'; archived = false">Activos <span class="muted mono" x-text="counts.active"></span></button>
+      <button type="button" :aria-pressed="!archived && show === 'paused'" @click="show = 'paused'; archived = false">En pausa <span class="muted mono" x-text="counts.paused"></span></button>
+      <button type="button" :aria-pressed="!archived && show === 'churned'" @click="show = 'churned'; archived = false">Perdidos <span class="muted mono" x-text="counts.churned"></span></button>
+      <button type="button" :aria-pressed="!archived && show === 'all'" @click="show = 'all'; archived = false">Todos <span class="muted mono" x-text="counts.all"></span></button>
+    </div>
+    <div class="dropdown-menu cl-owner">
+      <button type="button" class="chip-btn" :class="{ on: owner }" id="cl-owner-trigger" aria-haspopup="menu" aria-controls="cl-owner-list" aria-expanded="false" aria-label="Filtrar por responsable">
+        <svg class="i sm"><use href="/ui/icons.svg#user"/></svg><span x-text="ownerLabel"></span><svg class="i sm"><use href="/ui/icons.svg#chevron-down"/></svg></button>
+      <div data-popover aria-hidden="true" data-align="start">
+        <div role="menu" id="cl-owner-list" aria-labelledby="cl-owner-trigger">
+          <div role="menuitemradio" :aria-checked="!owner" @click="owner = ''">Todos los responsables</div>
+          <div role="menuitemradio" :aria-checked="owner === 'me'" x-show="owners.some(m => m.id === $store.app.me?.id)" @click="owner = 'me'">Mis clientes</div>
+          <template x-for="m in owners" :key="m.id"><div role="menuitemradio" :aria-checked="owner === m.id" @click="owner = m.id" x-text="m.name"></div></template>
+          <div role="menuitemradio" :aria-checked="owner === 'none'" @click="owner = 'none'">Sin asignar</div>
+        </div>
+      </div>
+    </div>
+    <button type="button" class="chip-btn" :class="{ on: archived }" :aria-pressed="archived" x-show="counts.archived || archived" @click="archived = !archived">
+      <svg class="i sm"><use href="/ui/icons.svg#inbox"/></svg>Archivados <span class="n" x-text="counts.archived"></span></button>
+    <button type="button" class="link-btn link-u xs" x-show="filtered" @click="clearFilters()">Limpiar filtros</button>
+    <span class="grow"></span>
+    <span class="muted xs" x-show="clients.length" x-text="num(shown.length, 0) + ' de ' + plural(clients.length, 'cliente', 'clientes')"></span>
+  </div>
+
+  <div class="list-wrap" x-show="loading && !clients.length" aria-busy="true" aria-label="Cargando clientes">
+    <div class="stack-xs cl-skel"><template x-for="k in 5" :key="k"><div class="skeleton row"></div></template></div>
+  </div>
+
+  <div class="list-wrap" x-show="shown.length">
+    <table class="tbl cl-tbl">
+      <thead><tr><th>Cliente</th><th>Estado</th><th class="hide-sm">Salud</th><th class="hide-sm">Responsable</th><th class="num">Fee mensual</th><th class="num" x-show="canBilling">Saldo</th></tr></thead>
+      <tbody>
+        <template x-for="c in shown" :key="c.id">
+          <tr tabindex="0" @click="openClient(c.id)" @keydown.enter.prevent="openClient(c.id)" :aria-label="'Abrir ' + c.name" :class="{ 'is-archived': c.archived_at }">
+            <td class="c-main"><div class="row">
+              <span class="cl-mark" :style="'--h:' + hue(c.id)" x-text="initials(c.name)" aria-hidden="true"></span>
+              <div class="cl-min0"><div class="t-title cl-name" x-text="c.name"></div>
+                <div class="t-sub"><span x-text="c.industry || lbl('taxCondition', c.tax_condition)"></span><span class="cl-sm-inline" x-show="c.owner_id" x-text="' · ' + memberName(c.owner_id)"></span></div></div></div></td>
+            <td class="c-status"><div class="cl-status">
+              <span class="badge" data-variant="outline" :class="statusClass(c.status)" x-text="lbl('clientStatus', c.status)"></span>
+              <span class="badge" data-variant="outline" x-show="c.archived_at">Archivado</span></div></td>
+            <td class="hide-sm c-health"><span class="row gap-xs small" x-show="c.status !== 'churned'"><span class="pace-dot" :class="healthPace(c.health)" aria-hidden="true"></span><span x-text="lbl('health', c.health)"></span></span>
+              <span class="muted" x-show="c.status === 'churned'">—</span></td>
+            <td class="hide-sm"><div class="row gap-sm" x-show="c.owner_id"><span class="av" :style="'--h:' + hue(c.owner_id)" x-text="initials(memberName(c.owner_id))" aria-hidden="true"></span><span class="small" x-text="memberName(c.owner_id)"></span></div>
+              <span class="muted" x-show="!c.owner_id">Sin asignar</span></td>
+            <td class="num c-fee" data-label="Fee mensual">
+              <template x-for="m in c.fees" :key="m.currency"><div class="money" x-text="fmtCentsShort(m.cents, m.currency)"></div></template>
+              <span class="muted" x-show="!c.fees.length">—</span></td>
+            <td class="num c-bal" data-label="Saldo" x-show="canBilling">
+              <template x-for="m in c.bal.open" :key="m.currency"><div class="money" x-text="fmtCentsShort(m.cents, m.currency)"></div></template>
+              <span class="muted" x-show="!c.bal.open.length">Al día</span>
+              <div class="cl-overdue" x-show="c.bal.overdueCount" :title="'Vencido: ' + moneyText(c.bal.overdue, false)">
+                <svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span x-text="c.bal.overdueCount === 1 ? '1 vencida' : c.bal.overdueCount + ' vencidas'"></span></div></td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="empty-state" x-show="!loading && !loadError && !shown.length">
+    <span class="ic"><svg class="i"><use href="/ui/icons.svg#building"/></svg></span>
+    <strong x-text="!clients.length ? 'Todavía no hay clientes' : (archived && !counts.archived ? 'No hay clientes archivados' : 'Ningún cliente coincide')"></strong>
+    <span class="small" x-show="!clients.length && canManage">Creá el primero: se arma solo su checklist de onboarding.</span>
+    <span class="small" x-show="!clients.length && !canManage">Cuando la agencia cargue clientes, los vas a ver acá.</span>
+    <span class="small" x-show="clients.length && archived && !counts.archived">Cuando archives uno, lo vas a encontrar acá.</span>
+    <span class="small" x-show="clients.length && !(archived && !counts.archived)">Probá con otra búsqueda o sacá algún filtro.</span>
+    <button type="button" class="btn" data-size="sm" x-show="!clients.length && canManage" @click="openCreate()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nuevo cliente</button>
+    <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="clients.length && filtered" @click="clearFilters()">Limpiar filtros</button>
+  </div>
+</section>
+
+<!-- ===== Panel del cliente ===== -->
+<dialog class="drawer cl-drawer" data-side="right" x-ref="drawer" aria-labelledby="cl-drawer-title" @close="ct = null; ac = null; editItem = null">
+  <article>
+    <header>
+      <div class="row cl-head">
+        <span class="cl-mark lg" :style="'--h:' + hue(cid || 'nuevo')" x-text="mode === 'create' ? '+' : initials(current?.name)" aria-hidden="true"></span>
+        <div class="grow cl-min0">
+          <div class="cl-title-row"><h2 id="cl-drawer-title" class="title-md cl-title" x-text="mode === 'create' ? 'Nuevo cliente' : current?.name"></h2>
+            <span class="badge" data-variant="outline" x-show="mode === 'view' && !canManage"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span></div>
+          <div class="row xs muted gap-sm wrap" x-show="mode === 'view' && current">
+            <span class="badge" data-variant="outline" :class="statusClass(current?.status)" x-text="lbl('clientStatus', current?.status)"></span>
+            <span class="row gap-xs"><span class="pace-dot" :class="healthPace(current?.health)" aria-hidden="true"></span><span x-text="'Salud: ' + lbl('health', current?.health)"></span></span>
+            <span class="badge" data-variant="outline" x-show="current?.archived_at"><svg class="i sm"><use href="/ui/icons.svg#inbox"/></svg>Archivado</span>
+          </div>
+          <p class="muted xs" x-show="mode === 'create'">Al crearlo se arma su checklist de onboarding.</p>
+        </div>
+        <button type="button" class="btn cl-close" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="closeDrawer()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+      <div class="cl-tabs" role="tablist" aria-label="Secciones del cliente" x-show="mode === 'view'" @keydown="tabKey($event)">
+        <template x-for="t in tabs" :key="t.id">
+          <button type="button" role="tab" :id="'cl-tab-' + t.id" :aria-selected="tab === t.id" :aria-controls="'cl-panel-' + t.id" :tabindex="tab === t.id ? 0 : -1" @click="setTab(t.id)">
+            <span x-text="t.label"></span><span class="cl-tab-n" x-show="t.n != null && t.n !== 0" x-text="t.n"></span></button>
+        </template>
+      </div>
+    </header>
+
+    <section class="drawer-body">
+      <div class="alert" data-variant="destructive" role="alert" x-show="detailError && mode === 'view'"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+        <section><span x-text="'No se pudo cargar la ficha: ' + detailError"></span> <button type="button" class="link-btn link-u" @click="loadDetail()">Reintentar</button></section></div>
+
+      <!-- Resumen y datos -->
+      <div class="stack-lg" role="tabpanel" id="cl-panel-resumen" aria-labelledby="cl-tab-resumen" x-show="tab === 'resumen'">
+        <template x-if="mode === 'view' && current">
+          <div class="stack-md">
+            <div class="drawer-stats cl-dstats">
+              <div><b class="money" x-text="current.fees.length ? moneyText(current.fees) : '—'"></b><span>Fee mensual</span></div>
+              <div x-show="canBilling" :class="{ danger: current.bal.overdueCount }"><b class="money" x-text="current.bal.open.length ? moneyText(current.bal.open) : 'Al día'"></b>
+                <span x-text="current.bal.overdueCount ? 'Saldo · ' + plural(current.bal.overdueCount, 'vencida', 'vencidas') : 'Saldo abierto'"></span></div>
+              <div><b x-text="detail ? (items.length ? itemsDone + '/' + items.length : '—') : '…'"></b><span>Onboarding</span></div>
+            </div>
+            <div class="mini-list" x-show="primary">
+              <div class="mini-row cl-primary">
+                <span class="av" :style="'--h:' + hue(primary?.id)" x-text="initials(primary?.name)" aria-hidden="true"></span>
+                <div class="grow cl-min0"><div class="small"><strong x-text="primary?.name"></strong> <span class="muted" x-text="primary?.role ? '· ' + primary.role : ''"></span></div>
+                  <div class="muted xs">Contacto principal</div></div>
+                <a class="btn" data-variant="ghost" data-size="icon-sm" x-show="primary?.email" :href="'mailto:' + primary?.email" :aria-label="'Escribir a ' + primary?.email" :title="primary?.email"><svg class="i"><use href="/ui/icons.svg#mail"/></svg></a>
+                <a class="btn" data-variant="ghost" data-size="icon-sm" x-show="primary?.phone" :href="telHref(primary?.phone)" :aria-label="'Llamar al ' + primary?.phone" :title="primary?.phone"><svg class="i"><use href="/ui/icons.svg#phone"/></svg></a>
+                <a class="btn" data-variant="ghost" data-size="icon-sm" x-show="primary?.whatsapp && waLink(primary?.phone)" :href="waLink(primary?.phone)" target="_blank" rel="noopener noreferrer" :aria-label="'WhatsApp a ' + primary?.name" title="WhatsApp"><svg class="i"><use href="/ui/icons.svg#message"/></svg></a>
+              </div>
+            </div>
+            <div class="stack-xs">
+            <div class="row small"><strong class="grow">Ficha</strong>
+              <button type="button" class="btn" data-variant="ghost" data-size="sm" @click="setTab('datos')" x-text="canEdit ? 'Editar datos' : 'Ver todos los datos'"></button></div>
+            <dl class="cl-doc cl-doc-sm">
+              <div><dt>Razón social</dt><dd x-text="current.legal_name || '—'"></dd></div>
+              <div><dt>CUIT</dt><dd class="mono" x-text="current.cuit ? A_fmtCuit(current.cuit) : '—'"></dd></div>
+              <div><dt>Condición fiscal</dt><dd x-text="lbl('taxCondition', current.tax_condition)"></dd></div>
+              <div><dt>Responsable</dt><dd x-text="memberName(current.owner_id) || 'Sin asignar'"></dd></div>
+              <div><dt>Cliente desde</dt><dd x-text="current.started_on ? fmtLong(current.started_on) : '—'"></dd></div>
+              <div><dt>Facturación en</dt><dd x-text="current.currency"></dd></div>
+            </dl>
+          </div>
+            <!-- Portal del cliente (link privado sin login) y KPIs -->
+            <div class="mini-list form-box cl-portal" x-show="canManage">
+              <div class="row small"><svg class="i"><use href="/ui/icons.svg#share"/></svg><strong class="grow">Portal del cliente</strong>
+                <span class="muted xs" x-show="portal" x-text="portal?.view_count ? plural(portal.view_count, 'visita', 'visitas') + (portal.last_viewed_at ? ' · última ' + relTime(portal.last_viewed_at) : '') : 'Todavía no lo abrió'"></span></div>
+              <p class="muted xs">Un link privado, sin usuario ni contraseña: ve el trabajo del mes, los contenidos para aprobar, sus facturas y los resultados. Nunca costos ni horas por persona.</p>
+              <div class="stack-xs" x-show="!portalLoaded && !portalError"><div class="skeleton row"></div></div>
+              <template x-if="portalLoaded && !portal && !portalError">
+                <div class="row gap-sm wrap"><button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="portalBusy || !canEdit" @click="createPortal()"><svg class="i"><use href="/ui/icons.svg#link"/></svg><span x-text="portalBusy ? 'Creando…' : 'Crear link del portal'"></span></button>
+                  <span class="muted xs" x-show="current?.archived_at">Restauralo para crear el portal.</span></div>
+              </template>
+              <template x-if="portal">
+                <div class="stack-sm">
+                  <div class="row gap-sm"><input class="input grow mono xs" x-ref="portalUrl" readonly :value="portalUrl" aria-label="Link del portal del cliente" @focus="$event.target.select()">
+                    <button type="button" class="btn" data-variant="outline" data-size="icon" aria-label="Copiar el link" title="Copiar" @click="copyPortal()"><svg class="i"><use href="/ui/icons.svg#copy"/></svg></button></div>
+                  <div class="row wrap gap-sm">
+                    <a class="btn" data-variant="outline" data-size="sm" :href="portalUrl" target="_blank" rel="noopener noreferrer"><svg class="i"><use href="/ui/icons.svg#eye"/></svg>Abrir como lo ve el cliente</a>
+                    <a class="btn" data-variant="ghost" data-size="sm" :href="portalWa" target="_blank" rel="noopener noreferrer"><svg class="i"><use href="/ui/icons.svg#message"/></svg>WhatsApp</a>
+                    <a class="btn" data-variant="ghost" data-size="sm" :href="portalMail"><svg class="i"><use href="/ui/icons.svg#mail"/></svg>Email</a>
+                  </div>
+                  <div class="row wrap gap-sm" x-show="canEdit">
+                    <button type="button" class="btn" data-variant="ghost" data-size="sm" :disabled="portalBusy" @click="regeneratePortal()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg>Generar link nuevo</button>
+                    <button type="button" class="btn" data-variant="ghost" data-size="sm" :disabled="portalBusy" @click="revokePortal()"><svg class="i"><use href="/ui/icons.svg#lock"/></svg>Desactivar</button>
+                  </div>
+                </div>
+              </template>
+              <div class="alert" data-variant="destructive" role="alert" x-show="portalError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="portalError"></section></div>
+            </div>
+            <!-- Estrategia del cliente (resumen; se edita en Estrategia) -->
+            <div class="mini-list form-box cl-strat" x-show="canStrategy">
+              <div class="row small"><svg class="i"><use href="/ui/icons.svg#target"/></svg><strong class="grow">Estrategia</strong>
+                <span class="badge" data-variant="outline" x-show="stratLoaded && !stratError" :class="stratClass(strat?.status)" x-text="stratLabel(strat?.status)"></span></div>
+              <div class="stack-xs" x-show="!stratLoaded"><div class="skeleton line"></div></div>
+              <template x-if="stratLoaded && strat">
+                <div class="stack-xs">
+                  <div class="row gap-sm xs"><div class="progress grow cl-strat-bar" x-progress="stratPct" aria-label="Completitud de la estrategia"><span :style="'width:' + stratPct + '%'"></span></div>
+                    <span class="mono" x-text="stratPct + ' %'"></span>
+                    <span class="cl-strat-sw" aria-hidden="true"><template x-for="c in (strat.brand_colors || []).slice(0, 5)" :key="c.hex + c.name"><i :style="/^#[0-9a-f]{6}$/i.test(c.hex) ? 'background:' + c.hex : ''"></i></template></span></div>
+                  <span class="muted xs" x-text="(stratMissing.length ? 'Falta: ' + stratMissing.join(', ') : 'Todas las secciones completas') + ' · versión ' + strat.version + ' · ' + relTime(strat.updated_at)"></span>
+                </div>
+              </template>
+              <p class="muted xs" x-show="stratLoaded && !strat && !stratError">Todavía no tiene estrategia: el tono, la identidad visual y los pilares con los que trabaja el equipo de contenidos.</p>
+              <p class="xs danger" x-show="stratError" x-text="stratError"></p>
+              <div><button type="button" class="btn" data-variant="outline" data-size="sm" @click="openStrategy()" x-show="strat || (!current?.archived_at && $store.app.hasAny('clientes:manage', 'contenidos:manage'))">
+                <svg class="i"><use href="/ui/icons.svg#target"/></svg><span x-text="strat ? 'Abrir estrategia' : 'Crear estrategia'"></span></button></div>
+            </div>
+            <div><button type="button" class="btn" data-variant="outline" data-size="sm" @click="openKpis()"><svg class="i"><use href="/ui/icons.svg#bar-chart"/></svg>KPIs de performance</button></div>
+          </div>
+        </template>
+
+      </div>
+
+      <!-- Datos del cliente -->
+      <div class="stack-lg" role="tabpanel" id="cl-panel-datos" aria-labelledby="cl-tab-datos" x-show="tab === 'datos'">
+        <!-- Solo lectura: la ficha como lista de datos -->
+        <template x-if="mode === 'view' && readOnly && current">
+          <dl class="cl-doc">
+            <div><dt>Nombre comercial</dt><dd x-text="current.name"></dd></div>
+            <div><dt>Razón social</dt><dd x-text="current.legal_name || '—'"></dd></div>
+            <div><dt>Industria</dt><dd x-text="current.industry || '—'"></dd></div>
+            <div><dt>Condición fiscal</dt><dd x-text="lbl('taxCondition', current.tax_condition)"></dd></div>
+            <div><dt>CUIT</dt><dd class="mono" x-text="current.cuit ? A_fmtCuit(current.cuit) : '—'"></dd></div>
+            <div><dt>País</dt><dd x-text="countryName(current.country)"></dd></div>
+            <div><dt>Moneda de facturación</dt><dd x-text="current.currency"></dd></div>
+            <div><dt>Estado</dt><dd x-text="lbl('clientStatus', current.status)"></dd></div>
+            <div><dt>Salud</dt><dd><span class="row gap-xs"><span class="pace-dot" :class="healthPace(current.health)" aria-hidden="true"></span><span x-text="lbl('health', current.health)"></span></span></dd></div>
+            <div><dt>Responsable (account)</dt><dd x-text="memberName(current.owner_id) || 'Sin asignar'"></dd></div>
+            <div><dt>Cliente desde</dt><dd x-text="current.started_on ? fmtLong(current.started_on) : '—'"></dd></div>
+            <div x-show="current.status === 'churned'"><dt>Se perdió el</dt><dd x-text="current.churned_on ? fmtLong(current.churned_on) : '—'"></dd></div>
+            <div class="wide"><dt>Web</dt><dd><a class="link-u" x-show="safeHttps(current.website)" :href="safeHttps(current.website)" target="_blank" rel="noopener noreferrer" x-text="current.website"></a><span x-show="!safeHttps(current.website)" x-text="current.website || '—'"></span></dd></div>
+            <div class="wide"><dt>Notas</dt><dd x-text="current.notes || 'Sin notas'"></dd></div>
+          </dl>
+        </template>
+        <p class="muted xs" x-show="mode === 'view' && readOnly && canManage && current?.archived_at">Está archivado: restauralo para editarlo.</p>
+
+        <form class="stack-md" @submit.prevent="save()" novalidate x-show="mode === 'create' || !readOnly">
+          <fieldset class="fieldset-reset stack-md">
+            <legend class="sr-only">Datos del cliente</legend>
+            <div class="field" :data-invalid="invalid('name')"><label class="label" for="cl-f-name">Nombre comercial <span class="muted">(obligatorio)</span></label>
+              <input class="input" id="cl-f-name" maxlength="120" required autocomplete="off" placeholder="Por ejemplo: Panadería López" x-model="draft.name" :aria-invalid="invalid('name')" aria-describedby="cl-f-name-err">
+              <p class="field-error" id="cl-f-name-err" x-show="errMap.name" x-text="errMap.name" role="alert"></p></div>
+            <div class="grid2">
+              <div class="field" :data-invalid="invalid('legal_name')"><label class="label" for="cl-f-legal_name">Razón social</label>
+                <input class="input" id="cl-f-legal_name" maxlength="200" autocomplete="off" x-model="draft.legal_name" :aria-invalid="invalid('legal_name')" aria-describedby="cl-f-legal_name-err">
+                <p class="field-error" id="cl-f-legal_name-err" x-show="errMap.legal_name" x-text="errMap.legal_name" role="alert"></p></div>
+              <div class="field"><label class="label" for="cl-f-industry">Industria</label>
+                <input class="input" id="cl-f-industry" maxlength="80" autocomplete="off" placeholder="Gastronomía, salud…" x-model="draft.industry"></div>
+            </div>
+            <div class="grid2">
+              <div class="field" :data-invalid="invalid('tax_condition')"><label class="label" for="cl-f-tax_condition">Condición fiscal</label>
+                <select class="select" id="cl-f-tax_condition" x-model="draft.tax_condition" :aria-invalid="invalid('tax_condition')">
+                  <template x-for="t in TAX" :key="t"><option :value="t" x-text="lbl('taxCondition', t)" :selected="t === draft.tax_condition"></option></template></select></div>
+              <div class="field" :data-invalid="invalid('cuit')"><label class="label" for="cl-f-cuit">CUIT <span class="muted" x-show="!['EXTERIOR', 'CF'].includes(draft.tax_condition)">(obligatorio)</span><span class="muted" x-show="['EXTERIOR', 'CF'].includes(draft.tax_condition)">(opcional)</span></label>
+                <input class="input mono" id="cl-f-cuit" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="11 dígitos" x-model="draft.cuit" @blur="fmtCuitField()" :aria-invalid="invalid('cuit')" aria-describedby="cl-f-cuit-hint cl-f-cuit-err">
+                <span class="muted xs" id="cl-f-cuit-hint" x-text="['EXTERIOR', 'CF'].includes(draft.tax_condition) ? 'No hace falta para clientes del exterior ni consumidor final.' : '11 dígitos; se valida el dígito verificador.'"></span>
+                <p class="field-error" id="cl-f-cuit-err" x-show="errMap.cuit" x-text="errMap.cuit" role="alert"></p></div>
+            </div>
+            <div class="grid2">
+              <div class="field" :data-invalid="invalid('country')"><label class="label" for="cl-f-country">País</label>
+                <select class="select" id="cl-f-country" x-model="draft.country" @change="onCountry()" :aria-invalid="invalid('country')">
+                  <template x-for="k in countryOptions" :key="k"><option :value="k" x-text="countryName(k)" :selected="k === draft.country"></option></template></select></div>
+              <div class="field" :data-invalid="invalid('currency')"><label class="label" for="cl-f-currency">Moneda de facturación</label>
+                <select class="select" id="cl-f-currency" x-model="draft.currency" :aria-invalid="invalid('currency')">
+                  <template x-for="k in currencyOptions" :key="k"><option :value="k" x-text="k" :selected="k === draft.currency"></option></template></select></div>
+            </div>
+            <div class="grid2">
+              <div class="field" :data-invalid="invalid('status')"><label class="label" for="cl-f-status">Estado</label>
+                <select class="select" id="cl-f-status" x-model="draft.status" :aria-invalid="invalid('status')">
+                  <template x-for="s in STATUSES" :key="s"><option :value="s" x-text="lbl('clientStatus', s)" :selected="s === draft.status"></option></template></select></div>
+              <div class="field"><span class="label" id="cl-f-health-l">Salud</span>
+                <div class="segmented cl-health" role="radiogroup" aria-labelledby="cl-f-health-l" id="cl-f-health">
+                  <template x-for="h in HEALTH" :key="h">
+                    <button type="button" role="radio" :aria-checked="draft.health === h" :aria-pressed="draft.health === h" @click="draft.health = h">
+                      <span class="pace-dot" :class="healthPace(h)" aria-hidden="true"></span><span x-text="lbl('health', h)"></span></button>
+                  </template></div></div>
+            </div>
+            <div class="grid2">
+              <div class="field"><label class="label" for="cl-f-started_on">Cliente desde</label>
+                <input class="input" type="date" id="cl-f-started_on" x-model="draft.started_on" aria-describedby="cl-f-started-hint">
+                <span class="muted xs" id="cl-f-started-hint" x-show="!draft.started_on">Si queda vacío, se completa al pasarlo a «Activo».</span></div>
+              <div class="field" x-show="draft.status === 'churned'" :data-invalid="invalid('churned_on')"><label class="label" for="cl-f-churned_on">Se perdió el</label>
+                <input class="input" type="date" id="cl-f-churned_on" x-model="draft.churned_on" :max="$store.app.today" :aria-invalid="invalid('churned_on')" aria-describedby="cl-f-churned_on-err">
+                <p class="field-error" id="cl-f-churned_on-err" x-show="errMap.churned_on" x-text="errMap.churned_on" role="alert"></p></div>
+              <div class="field" x-show="draft.status !== 'churned'"><label class="label" for="cl-f-owner_id">Responsable (account)</label>
+                <select class="select" id="cl-f-owner_id" x-model="draft.owner_id">
+                  <option value="">Sin asignar</option>
+                  <template x-for="m in ownerOptions" :key="m.id"><option :value="m.id" x-text="m.name" :selected="m.id === draft.owner_id"></option></template></select></div>
+            </div>
+            <div class="field" x-show="draft.status === 'churned'"><label class="label" for="cl-f-owner_id2">Responsable (account)</label>
+              <select class="select" id="cl-f-owner_id2" x-model="draft.owner_id">
+                <option value="">Sin asignar</option>
+                <template x-for="m in ownerOptions" :key="m.id"><option :value="m.id" x-text="m.name" :selected="m.id === draft.owner_id"></option></template></select></div>
+            <div class="field" :data-invalid="invalid('website')"><label class="label" for="cl-f-website">Web</label>
+              <div class="row gap-sm"><input class="input grow" type="url" id="cl-f-website" maxlength="300" autocomplete="off" placeholder="https://…" x-model="draft.website" :aria-invalid="invalid('website')" aria-describedby="cl-f-website-err">
+                <a class="btn" data-variant="outline" data-size="icon" x-show="safeHttps(draft.website)" :href="safeHttps(draft.website)" target="_blank" rel="noopener noreferrer" aria-label="Abrir la web en otra pestaña" title="Abrir la web"><svg class="i"><use href="/ui/icons.svg#globe"/></svg></a></div>
+              <p class="field-error" id="cl-f-website-err" x-show="errMap.website" x-text="errMap.website" role="alert"></p></div>
+            <div class="field" :data-invalid="invalid('notes')"><label class="label" for="cl-f-notes">Notas</label>
+              <textarea class="textarea" id="cl-f-notes" rows="3" maxlength="4000" placeholder="Cómo trabajar con este cliente, acuerdos, cosas a tener en cuenta…" x-model="draft.notes" :aria-invalid="invalid('notes')" aria-describedby="cl-f-notes-err"></textarea>
+              <p class="field-error" id="cl-f-notes-err" x-show="errMap.notes" x-text="errMap.notes" role="alert"></p></div>
+          </fieldset>
+        </form>
+        <div class="meta" x-show="mode === 'view' && current">
+          <span x-text="'Se creó ' + relTime(current?.created_at)"></span>
+          <span x-show="current?.archived_at" x-text="'Se archivó ' + relTime(current?.archived_at)"></span>
+        </div>
+      </div>
+
+      <!-- Contactos -->
+      <div class="stack-md" role="tabpanel" id="cl-panel-contactos" aria-labelledby="cl-tab-contactos" x-show="mode === 'view' && tab === 'contactos'">
+        <div class="row small"><strong class="grow">Contactos</strong>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canEdit && !ct" @click="editContact()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Agregar contacto</button></div>
+        <form class="mini-list form-box cl-form" x-show="ct" @submit.prevent="saveContact()" novalidate>
+          <template x-if="ct">
+            <div class="stack-sm">
+              <strong class="small" x-text="ct.id ? 'Editar contacto' : 'Nuevo contacto'"></strong>
+              <div class="grid2">
+                <div class="field"><label class="label" for="cl-ct-name">Nombre</label><input class="input" id="cl-ct-name" maxlength="120" required autocomplete="off" x-model="ct.name" :aria-invalid="ctField === 'name'"></div>
+                <div class="field"><label class="label" for="cl-ct-role">Cargo</label><input class="input" id="cl-ct-role" maxlength="80" autocomplete="off" placeholder="Dueño, marketing…" x-model="ct.role"></div>
+                <div class="field"><label class="label" for="cl-ct-email">Email</label><input class="input" type="email" id="cl-ct-email" maxlength="200" autocomplete="off" x-model="ct.email" :aria-invalid="ctField === 'email'"></div>
+                <div class="field"><label class="label" for="cl-ct-phone">Teléfono</label><input class="input" type="tel" id="cl-ct-phone" maxlength="40" autocomplete="off" placeholder="+54 9 11 5555-1234" x-model="ct.phone" :aria-invalid="ctField === 'phone'"></div>
+              </div>
+              <div class="row wrap gap-sm">
+                <label class="label check small"><input type="checkbox" class="input" x-model="ct.whatsapp" :disabled="!ct.phone">Usa WhatsApp en ese número</label>
+                <label class="label check small"><input type="checkbox" class="input" x-model="ct.is_primary">Contacto principal</label>
+              </div>
+              <div class="field"><label class="label" for="cl-ct-notes">Notas</label><input class="input" id="cl-ct-notes" maxlength="1000" autocomplete="off" x-model="ct.notes"></div>
+              <div class="alert" data-variant="destructive" role="alert" x-show="ctError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="ctError"></section></div>
+              <div class="row end"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="ct = null; ctError = ''">Cancelar</button>
+                <button type="submit" class="btn" data-size="sm" :disabled="itemBusy" x-text="itemBusy ? 'Guardando…' : (ct.id ? 'Guardar' : 'Agregar')"></button></div>
+            </div>
+          </template>
+        </form>
+        <div class="alert" data-variant="destructive" role="alert" x-show="ctError && !ct"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="ctError"></section></div>
+        <div class="stack-xs" x-show="!detail && !detailError"><div class="skeleton row"></div><div class="skeleton row"></div></div>
+        <div class="mini-list" x-show="contacts.length">
+          <template x-for="p in contacts" :key="p.id">
+            <div class="cl-contact">
+              <span class="av lg" :style="'--h:' + hue(p.id)" x-text="initials(p.name)" aria-hidden="true"></span>
+              <div class="grow cl-min0 stack-2xs">
+                <div class="small"><strong x-text="p.name"></strong> <span class="badge ok" data-variant="outline" x-show="p.is_primary">Principal</span></div>
+                <div class="muted xs" x-show="p.role" x-text="p.role"></div>
+                <div class="cl-links xs">
+                  <a class="link-u" x-show="p.email" :href="'mailto:' + p.email" x-text="p.email"></a>
+                  <a class="link-u" x-show="p.phone" :href="telHref(p.phone)" x-text="p.phone"></a>
+                  <a class="link-u cl-wa" x-show="p.whatsapp && waLink(p.phone)" :href="waLink(p.phone)" target="_blank" rel="noopener noreferrer" :aria-label="'Abrir WhatsApp con ' + p.name"><svg class="i xs"><use href="/ui/icons.svg#message"/></svg>WhatsApp</a>
+                </div>
+                <div class="muted xs" x-show="p.notes" x-text="p.notes"></div>
+              </div>
+              <div class="row-actions" x-show="canEdit">
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Editar a ' + p.name" title="Editar" @click="editContact(p)"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Eliminar a ' + p.name" title="Eliminar" @click="askRemoveContact(p)"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
+              </div>
+            </div>
+          </template>
+        </div>
+        <div class="empty-state compact" x-show="detail && !contacts.length && !ct"><span class="ic"><svg class="i"><use href="/ui/icons.svg#user"/></svg></span>
+          <strong>Todavía no hay contactos</strong><span x-show="canEdit">Sumá al menos uno y marcalo como principal.</span></div>
+      </div>
+
+      <!-- Accesos -->
+      <div class="stack-md" role="tabpanel" id="cl-panel-accesos" aria-labelledby="cl-tab-accesos" x-show="mode === 'view' && tab === 'accesos'">
+        <div class="alert" role="note"><svg class="i"><use href="/ui/icons.svg#lock"/></svg>
+          <section><p>Acá se registra <strong>a qué cuentas tenemos acceso</strong> (el ID o la URL), <strong>nunca contraseñas</strong>. Las claves van en el gestor de contraseñas de la agencia (1Password, Bitwarden…).</p></section></div>
+        <div class="row small"><strong class="grow" x-text="detail?.access.length ? accessGranted + ' de ' + plural(detail.access.length, 'acceso otorgado', 'accesos otorgados') : 'Accesos'"></strong>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canEdit && !ac" @click="editAccess()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Registrar acceso</button></div>
+        <form class="mini-list form-box cl-form" x-show="ac" @submit.prevent="saveAccess()" novalidate>
+          <template x-if="ac">
+            <div class="stack-sm">
+              <strong class="small" x-text="ac.id ? 'Editar acceso' : 'Nuevo acceso'"></strong>
+              <div class="grid2">
+                <div class="field"><label class="label" for="cl-ac-platform">Plataforma</label>
+                  <select class="select" id="cl-ac-platform" x-model="ac.platform" :aria-invalid="acField === 'platform'">
+                    <template x-for="k in PLATFORMS" :key="k"><option :value="k" x-text="lbl('accessPlatform', k)" :selected="k === ac.platform"></option></template></select></div>
+                <div class="field"><label class="label" for="cl-ac-status">Estado</label>
+                  <select class="select" id="cl-ac-status" x-model="ac.status" :aria-invalid="acField === 'status'">
+                    <template x-for="k in ACCESS_STATUS" :key="k"><option :value="k" x-text="lbl('accessStatus', k)" :selected="k === ac.status"></option></template></select></div>
+                <div class="field"><label class="label" for="cl-ac-account_ref">Cuenta (ID o URL)</label>
+                  <input class="input mono" id="cl-ac-account_ref" maxlength="300" autocomplete="off" placeholder="act_123…, BM 123…, https://…" x-model="ac.account_ref" :aria-invalid="acField === 'account_ref'"></div>
+                <div class="field" x-show="ac.status !== 'requested'"><label class="label" for="cl-ac-granted_on">Otorgado el</label>
+                  <input class="input" type="date" id="cl-ac-granted_on" :max="$store.app.today" x-model="ac.granted_on"></div>
+              </div>
+              <div class="field"><label class="label" for="cl-ac-notes">Notas</label>
+                <input class="input" id="cl-ac-notes" maxlength="1000" autocomplete="off" placeholder="Con qué usuario o rol, a quién pedirlo… (sin contraseñas)" x-model="ac.notes" :aria-invalid="acField === 'notes'"></div>
+              <div class="alert" data-variant="destructive" role="alert" x-show="acError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="acError"></section></div>
+              <div class="row end"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="ac = null; acError = ''">Cancelar</button>
+                <button type="submit" class="btn" data-size="sm" :disabled="itemBusy" x-text="itemBusy ? 'Guardando…' : (ac.id ? 'Guardar' : 'Registrar')"></button></div>
+            </div>
+          </template>
+        </form>
+        <div class="alert" data-variant="destructive" role="alert" x-show="acError && !ac"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="acError"></section></div>
+        <div class="stack-xs" x-show="!detail && !detailError"><div class="skeleton row"></div><div class="skeleton row"></div></div>
+        <div class="mini-list" x-show="accessList.length">
+          <template x-for="a in accessList" :key="a.id">
+            <div class="cl-access">
+              <span class="cl-plat" aria-hidden="true"><svg class="i"><use href="/ui/icons.svg#key"/></svg></span>
+              <div class="grow cl-min0 stack-2xs">
+                <div class="small row gap-sm wrap"><strong x-text="lbl('accessPlatform', a.platform)"></strong>
+                  <span class="badge" data-variant="outline" :class="accessClass(a.status)" x-text="lbl('accessStatus', a.status)"></span></div>
+                <div class="xs mono cl-ref" x-show="a.account_ref">
+                  <template x-if="refHref(a.account_ref)"><a class="link-u" :href="refHref(a.account_ref)" target="_blank" rel="noopener noreferrer" x-text="a.account_ref"></a></template>
+                  <template x-if="!refHref(a.account_ref)"><span x-text="a.account_ref"></span></template></div>
+                <div class="muted xs" x-show="!a.account_ref">Sin cuenta anotada</div>
+                <div class="muted xs" x-show="a.granted_on" x-text="(a.status === 'revoked' ? 'Otorgado el ' : 'Desde el ') + fmtShort(a.granted_on)"></div>
+                <div class="muted xs" x-show="a.notes" x-text="a.notes"></div>
+              </div>
+              <div class="row-actions" x-show="canEdit">
+                <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="a.status === 'requested'" :disabled="itemBusy" @click="grant(a)" :aria-label="'Marcar otorgado el acceso a ' + lbl('accessPlatform', a.platform)"><svg class="i sm"><use href="/ui/icons.svg#check"/></svg>Marcar otorgado</button>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Editar acceso a ' + lbl('accessPlatform', a.platform)" title="Editar" @click="editAccess(a)"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Eliminar acceso a ' + lbl('accessPlatform', a.platform)" title="Eliminar" @click="askRemoveAccess(a)"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
+              </div>
+            </div>
+          </template>
+        </div>
+        <div class="empty-state compact" x-show="detail && !accessList.length && !ac"><span class="ic"><svg class="i"><use href="/ui/icons.svg#key"/></svg></span>
+          <strong>No hay accesos registrados</strong><span x-show="canEdit">Anotá los que pediste (Meta BM, Google Ads, GA4…) y marcalos cuando te los den.</span></div>
+      </div>
+
+      <!-- Onboarding -->
+      <div class="stack-md" role="tabpanel" id="cl-panel-onboarding" aria-labelledby="cl-tab-onboarding" x-show="mode === 'view' && tab === 'onboarding'">
+        <div class="stack-xs" x-show="items.length">
+          <div class="row small"><strong class="grow">Checklist de onboarding</strong><span class="mono" x-text="itemsDone + ' de ' + items.length"></span></div>
+          <div class="progress" x-progress="itemsPct" aria-label="Avance del onboarding"><span :style="'width:' + itemsPct + '%; background: var(--status-done)'"></span></div>
+          <span class="muted xs" x-show="itemsDone === items.length">Onboarding completo.</span>
+        </div>
+        <div class="stack-xs" x-show="!detail && !detailError"><div class="skeleton row"></div><div class="skeleton row"></div><div class="skeleton row"></div></div>
+        <ul class="mini-list cl-checklist" x-show="items.length" aria-label="Ítems del onboarding">
+          <template x-for="(i, k) in items" :key="i.id">
+            <li class="cl-item" :class="{ done: i.done_at }">
+              <input type="checkbox" class="input" :id="'cl-item-' + i.id" :checked="!!i.done_at" :disabled="!canEdit || itemBusy" @change="toggleItem(i)">
+              <div class="grow cl-min0">
+                <template x-if="editItem?.id !== i.id"><label class="cl-item-title" :for="'cl-item-' + i.id" x-text="i.title"></label></template>
+                <template x-if="editItem?.id === i.id">
+                  <form class="row gap-xs" @submit.prevent="saveRename()"><input class="input sm grow" id="cl-item-edit" maxlength="200" aria-label="Nuevo nombre del ítem" x-model="editItem.title" @keydown.escape.stop.prevent="editItem = null">
+                    <button type="submit" class="btn" data-size="xs" :disabled="itemBusy">Guardar</button></form></template>
+                <div class="muted xs" x-show="i.done_at" x-text="'Listo el ' + fmtShort(dayIn(i.done_at)) + (memberName(i.done_by) ? ' · ' + memberName(i.done_by) : '')"></div>
+              </div>
+              <div class="row-actions" x-show="canEdit && editItem?.id !== i.id">
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :id="'cl-item-' + i.id + '-up'" :disabled="k === 0 || itemBusy" :aria-label="'Subir «' + i.title + '»'" title="Subir" @click="moveItem(i, -1)"><svg class="i sm rot-180"><use href="/ui/icons.svg#chevron-down"/></svg></button>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :id="'cl-item-' + i.id + '-down'" :disabled="k === items.length - 1 || itemBusy" :aria-label="'Bajar «' + i.title + '»'" title="Bajar" @click="moveItem(i, 1)"><svg class="i sm"><use href="/ui/icons.svg#chevron-down"/></svg></button>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Renombrar «' + i.title + '»'" title="Renombrar" @click="startRename(i)"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :disabled="itemBusy" :aria-label="'Eliminar «' + i.title + '»'" title="Eliminar" @click="askRemoveItem(i)"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
+              </div>
+            </li>
+          </template>
+        </ul>
+        <div class="empty-state compact" x-show="detail && !items.length"><span class="ic"><svg class="i"><use href="/ui/icons.svg#list-check"/></svg></span>
+          <strong>El checklist está vacío</strong><span x-show="canEdit">Agregá los pasos para arrancar con este cliente.</span></div>
+        <form class="row gap-sm" x-show="canEdit && detail" @submit.prevent="addItem()">
+          <label class="sr-only" for="cl-new-item">Nuevo ítem del checklist</label>
+          <input class="input grow" id="cl-new-item" maxlength="200" autocomplete="off" placeholder="Nuevo ítem: «Acceso a TikTok Ads»…" x-model="newItem" @input="itemError = ''">
+          <button type="submit" class="btn" data-variant="outline" :disabled="itemBusy || !newItem.trim()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Agregar</button>
+        </form>
+        <div class="alert" data-variant="destructive" role="alert" x-show="itemError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="itemError"></section></div>
+      </div>
+
+      <!-- Actividad -->
+      <div class="stack-md" role="tabpanel" id="cl-panel-actividad" aria-labelledby="cl-tab-actividad" x-show="mode === 'view' && tab === 'actividad'">
+        <form class="mini-list form-box cl-form" x-show="canEdit" @submit.prevent="addActivity()" novalidate>
+          <div class="grid2">
+            <div class="field"><label class="label" for="cl-act-kind">Tipo</label>
+              <select class="select" id="cl-act-kind" x-model="act.kind"><template x-for="k in KINDS" :key="k"><option :value="k" x-text="lbl('activityKind', k)" :selected="k === act.kind"></option></template></select></div>
+            <div class="field"><label class="label" for="cl-act-when">Cuándo</label>
+              <input class="input" type="datetime-local" id="cl-act-when" x-model="act.happened_at"></div>
+          </div>
+          <div class="field"><label class="label" for="cl-act-body">Qué pasó</label>
+            <textarea class="textarea" id="cl-act-body" rows="2" maxlength="4000" placeholder="Resumen de la llamada, acuerdos, próximos pasos…" x-model="act.body" @input="actError = ''" @keydown.ctrl.enter.prevent.stop="addActivity()" @keydown.meta.enter.prevent.stop="addActivity()"></textarea></div>
+          <div class="alert" data-variant="destructive" role="alert" x-show="actError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="actError"></section></div>
+          <div class="row end"><button type="submit" class="btn" data-size="sm" :disabled="itemBusy || !act.body.trim()" x-text="itemBusy ? 'Guardando…' : 'Agregar al historial'"></button></div>
+        </form>
+        <div class="stack-xs" x-show="!detail && !detailError"><div class="skeleton row"></div><div class="skeleton row"></div></div>
+        <ol class="cl-timeline" x-show="activity.length" aria-label="Historial del cliente">
+          <template x-for="a in activity" :key="a.id">
+            <li>
+              <span class="cl-tl-ic" aria-hidden="true"><svg class="i sm"><use :href="'/ui/icons.svg#' + actIcon(a.kind)"/></svg></span>
+              <div class="stack-2xs cl-min0">
+                <div class="xs muted"><strong class="cl-tl-kind" x-text="lbl('activityKind', a.kind)"></strong> · <span x-text="memberName(a.author_id) || 'Alguien del equipo'"></span> ·
+                  <time :datetime="a.happened_at" :title="when(a.happened_at)" x-text="when(a.happened_at)"></time></div>
+                <p class="small cl-tl-body" x-text="a.body"></p>
+              </div>
+            </li>
+          </template>
+        </ol>
+        <div class="empty-state compact" x-show="detail && !activity.length"><span class="ic"><svg class="i"><use href="/ui/icons.svg#message"/></svg></span>
+          <strong>Sin historial todavía</strong><span>Anotá llamadas, reuniones y acuerdos: así cualquiera del equipo sabe en qué está el cliente.</span></div>
+      </div>
+
+      <!-- Proyectos -->
+      <div class="stack-md" role="tabpanel" id="cl-panel-proyectos" aria-labelledby="cl-tab-proyectos" x-show="mode === 'view' && tab === 'proyectos'">
+        <div class="row small"><strong class="grow">Proyectos mensuales y puntuales</strong>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canNewProject && !current?.archived_at" @click="newProject()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nuevo proyecto</button></div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="workError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+          <section><span x-text="'No se pudieron cargar las horas: ' + workError"></span> <button type="button" class="link-btn link-u" @click="loadWork(true)">Reintentar</button></section></div>
+        <div class="stack-sm" x-show="burns.length">
+          <template x-for="p in burns" :key="p.id">
+            <button type="button" class="cl-proj" @click="openProject(p.id)" :aria-label="'Abrir el proyecto ' + p.name">
+              <div class="row gap-sm">
+                <svg class="i muted"><use :href="'/ui/icons.svg#' + (p.kind === 'retainer' ? 'repeat' : 'briefcase')"/></svg>
+                <strong class="grow small cl-ellipsis" x-text="p.name"></strong>
+                <span class="badge" data-variant="outline" :class="{ muted: !['active'].includes(p.status) }" x-text="p.status === 'active' ? lbl('projectKind', p.kind) : lbl('projectStatus', p.status)"></span>
+              </div>
+              <div class="row xs muted gap-sm wrap">
+                <span class="money" x-show="p.fee" x-text="fmtCentsShort(p.fee, p.currency) + (isMonthly(p) ? ' por mes' : ' en total')"></span>
+                <span x-show="p.kind === 'one_off' && p.pricing !== 'fixed'" x-text="lbl('pricing', p.pricing)"></span>
+                <span x-show="p.end_on" x-text="(isMonthly(p) ? 'Contrato hasta ' : 'Entrega ') + fmtShort(p.end_on)"></span>
+              </div>
+              <template x-if="p.burn">
+                <div class="stack-2xs" :class="'pace-' + p.burn.pace">
+                  <div class="burn" x-progress="burnWidth(p.burn)" :aria-label="(isMonthly(p) ? 'Consumo del mes' : 'Consumo del presupuesto') + ' de ' + p.name">
+                    <span :style="'width:' + burnWidth(p.burn) + '%'"></span><i x-show="p.burn.elapsed != null" :style="'left:' + p.burn.elapsed + '%'"></i></div>
+                  <div class="row xs gap-sm"><span class="pace-dot" aria-hidden="true"></span><span class="pace-text" x-text="paceLabel(p.burn.pace)"></span>
+                    <span class="muted grow" x-text="burnText(p.burn)"></span>
+                    <span class="muted" x-show="p.burn.rollover" x-text="'+' + fmtHours(p.burn.rollover) + ' h de arrastre'"></span></div>
+                </div>
+              </template>
+              <div class="skeleton line" x-show="!p.burn && workLoading && ['active', 'paused'].includes(p.status)"></div>
+            </button>
+          </template>
+        </div>
+        <p class="muted xs" x-show="burns.some(p => p.kind === 'retainer' && p.burn)">La barra es el consumo de horas del mes; la marca vertical, cuánto del mes pasó.</p>
+        <div class="empty-state compact" x-show="!burns.length"><span class="ic"><svg class="i"><use href="/ui/icons.svg#briefcase"/></svg></span>
+          <strong>Sin proyectos todavía</strong><span x-show="canNewProject">Creá un proyecto mensual o uno puntual para empezar a cargar horas.</span></div>
+      </div>
+
+      <!-- Rentabilidad -->
+      <div class="stack-md" role="tabpanel" id="cl-panel-rentabilidad" aria-labelledby="cl-tab-rentabilidad" x-show="mode === 'view' && tab === 'rentabilidad' && canFinance">
+        <div class="stack-xs" x-show="workLoading && !profit"><div class="skeleton h5"></div><div class="skeleton row"></div><div class="skeleton row"></div></div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="workError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+          <section><span x-text="'No se pudo calcular la rentabilidad: ' + workError"></span> <button type="button" class="link-btn link-u" @click="loadWork(true)">Reintentar</button></section></div>
+        <template x-if="profit">
+          <div class="stack-md">
+            <div class="alert" role="alert" x-show="profit.rows.some(r => r.missing_fx) || profit.closed.missing_fx"><svg class="i warn"><use href="/ui/icons.svg#alert"/></svg>
+              <section><p x-text="profit.missing.length ? 'Falta el tipo de cambio de ' + profit.missing.join(', ') + ' en algún mes: esos montos no se suman. Cargalo en Configuración → Tipos de cambio.' : 'Falta algún tipo de cambio: hay montos que no se pudieron convertir.'"></p></section></div>
+            <div class="stack-xs">
+              <strong class="small">Últimos 3 meses cerrados <span class="muted" x-text="'· en ' + (profit.currency === 'USD' ? 'dólares (US$)' : profit.currency)"></span></strong>
+              <div class="drawer-stats cl-dstats4">
+                <div><b class="money" x-text="approx(profit) + fmtCentsShort(profit.closed.revenue, profit.currency)"></b><span>Ingreso</span></div>
+                <div><b class="money" x-text="approx(profit) + fmtCentsShort(profit.closed.cost, profit.currency)"></b><span>Costo</span></div>
+                <div :class="{ danger: profit.closed.margin < 0 }"><b x-text="pctOrDash(profit.closed.margin_pct)"></b><span x-text="'Margen · ' + approx(profit) + fmtCentsShort(profit.closed.margin, profit.currency)"></span></div>
+                <div><b class="money" x-text="approx(profit) + rateText(profit.closed.effective_rate, profit.currency)"></b><span x-text="'Tarifa efectiva · ' + hoursText(profit.closed.minutes, 0)"></span></div>
+              </div>
+            </div>
+            <div class="list-wrap">
+              <table class="tbl static cl-profit">
+                <thead><tr><th>Mes</th><th class="num">Ingreso</th><th class="num hide-sm">Costo</th><th class="num">Margen</th><th class="num">%</th><th class="num hide-sm">Tarifa ef.</th></tr></thead>
+                <tbody>
+                  <template x-for="r in profit.rows" :key="r.period">
+                    <tr :class="{ 'cl-partial': r.current }">
+                      <td><span class="cl-month" x-text="monthName(r.period)"></span> <span class="badge" data-variant="outline" x-show="r.current" title="El mes todavía no terminó: se mide a la fecha">a la fecha</span>
+                        <div class="muted xs show-sm" x-text="'Costo ' + fmtCentsShort(r.cost, profit.currency)"></div></td>
+                      <td class="num money" x-text="approx(profit) + fmtCentsShort(r.current ? r.revenue_to_date : r.revenue, profit.currency)"></td>
+                      <td class="num money hide-sm" x-text="approx(profit) + fmtCentsShort(r.cost, profit.currency)" :title="'Horas: ' + fmtCentsShort(r.labor, profit.currency) + ' · Gastos: ' + fmtCentsShort(r.expenses, profit.currency)"></td>
+                      <td class="num money" :class="r.current ? '' : (r.margin < 0 ? 'neg' : (r.margin > 0 ? 'pos' : ''))" x-text="approx(profit) + fmtCentsShort(r.current ? r.margin_to_date : r.margin, profit.currency)"></td>
+                      <td class="num" :class="{ neg: !r.current && r.margin_pct != null && r.margin_pct < 0 }" x-text="pctOrDash(r.current ? r.margin_to_date_pct : r.margin_pct)"></td>
+                      <td class="num money hide-sm" x-text="approx(profit) + rateText(r.current ? r.rate_to_date : r.effective_rate, profit.currency)"></td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+            <p class="muted xs" x-show="profit.rows.some(r => r.current)">El mes en curso se mide «a la fecha»: prorratea el fee por lo que pasó del mes y no es comparable con los meses cerrados. <span x-show="profit.converted">Los montos con «≈» están convertidos a <span x-text="profit.currency"></span> con la cotización de cada mes (</span><a class="link-u" href="#/agencia" x-show="profit.converted">Tipos de cambio</a><span x-show="profit.converted">).</span></p>
+            <p class="muted xs">Ingreso: fee de los proyectos mensuales y la parte del mes de los puntuales. Costo: horas cargadas × costo por hora de cada persona, más gastos del cliente (sin la pauta que se le re-factura).</p>
+            <div class="empty-state compact" x-show="!profit.any"><span class="ic"><svg class="i"><use href="/ui/icons.svg#chart"/></svg></span><strong>Sin ingresos ni costos en estos meses</strong></div>
+          </div>
+        </template>
+      </div>
+
+      <!-- Facturación -->
+      <div class="stack-md" role="tabpanel" id="cl-panel-facturacion" aria-labelledby="cl-tab-facturacion" x-show="mode === 'view' && tab === 'facturacion' && canBilling">
+        <template x-if="current">
+          <div class="drawer-stats cl-dstats">
+            <div><b class="money" x-text="current.bal.open.length ? moneyText(current.bal.open) : '$ 0'"></b><span x-text="current.bal.openCount ? 'Saldo abierto · ' + plural(current.bal.openCount, 'factura', 'facturas') : 'Sin saldo abierto'"></span></div>
+            <div :class="{ danger: current.bal.overdueCount }"><b class="money" x-text="current.bal.overdue.length ? moneyText(current.bal.overdue) : 'Nada vencido'"></b><span x-text="current.bal.overdueCount ? 'Vencido · ' + plural(current.bal.overdueCount, 'factura', 'facturas') : 'Al día'"></span></div>
+            <div><b x-text="num(clientInvoices.filter(i => i.status !== 'void' && i.status !== 'draft').length, 0)"></b><span>Emitidas</span></div>
+          </div>
+        </template>
+        <div class="row small"><strong class="grow" x-text="clientInvoices.length > 8 ? 'Últimas facturas · 8 de ' + clientInvoices.length : 'Últimas facturas'"></strong>
+          <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="clientInvoices.length" @click="goInvoices()">Ver todas <svg class="i sm"><use href="/ui/icons.svg#arrow-right"/></svg></button>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canInvoice" @click="newInvoice()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nueva factura</button></div>
+        <div class="mini-list" x-show="clientInvoices.length">
+          <template x-for="i in clientInvoices.slice(0, 8)" :key="i.id">
+            <button type="button" class="mini-row cl-inv" @click="openInvoice(i.id)" :aria-label="'Abrir la factura ' + (i.number ? 'número ' + i.number : 'en borrador')">
+              <svg class="i muted"><use href="/ui/icons.svg#receipt"/></svg>
+              <div class="grow cl-min0"><div class="small"><strong x-text="i.number ? 'N.º ' + i.number : 'Borrador'"></strong></div>
+                <div class="muted xs" x-text="i.issue_date ? 'Emitida ' + fmtShort(i.issue_date) + (i.due_date ? ' · vence ' + fmtShort(i.due_date) : '') : 'Sin emitir'"></div></div>
+              <div class="cl-inv-amt"><div class="money small" x-text="fmtCents(i.total_cents, i.currency)"></div>
+                <div class="xs muted money" x-show="i.balance && i.status === 'issued' && i.balance !== i.total_cents" x-text="'Debe ' + fmtCentsShort(i.balance, i.currency)"></div></div>
+              <span class="badge" data-variant="outline" :class="invClass(i.shown)" x-text="lbl('invoiceStatus', i.shown)"></span>
+            </button>
+          </template>
+        </div>
+        <div class="empty-state compact" x-show="!clientInvoices.length"><span class="ic"><svg class="i"><use href="/ui/icons.svg#receipt"/></svg></span>
+          <strong>Todavía no hay facturas</strong><span x-show="canInvoice">Creá la primera desde acá o desde el proyecto mensual.</span></div>
+      </div>
+    </section>
+
+    <footer>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="mode === 'view' && canManage && (tab === 'resumen' || current?.archived_at)" @click="askArchive()" :disabled="busy">
+        <svg class="i"><use href="/ui/icons.svg#inbox"/></svg><span x-text="current?.archived_at ? 'Restaurar' : 'Archivar'"></span></button>
+      <div class="form-summary" role="alert" x-show="error"><span x-text="error"></span><button type="button" @click="seeError()" x-show="errField">Ver</button></div>
+      <span class="form-summary muted" x-show="!error && !readOnly && formSummary" x-text="formSummary"></span>
+      <span class="grow"></span>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="dirty && mode === 'view' ? discard() : closeDrawer()"
+        x-text="mode === 'create' ? 'Cancelar' : (dirty && !readOnly ? 'Descartar' : 'Cerrar')"></button>
+      <button type="button" class="btn" data-size="sm" x-show="!readOnly" @click="save()" :disabled="busy || (mode === 'view' && !dirty)">
+        <span x-text="busy ? 'Guardando…' : (mode === 'create' ? 'Crear cliente' : 'Guardar')"></span>
+        <kbd class="kbd ml-xs hide-sm" x-text="isMac ? '⌘↵' : 'Ctrl↵'"></kbd></button>
+    </footer>
+  </article>
+</dialog>
+
+<!-- Confirmación de acciones que borran -->
+<dialog class="alert-dialog" x-ref="confirm" aria-labelledby="cl-confirm-title" aria-describedby="cl-confirm-desc">
+  <div>
+    <header><h2 id="cl-confirm-title" x-text="confirmBox.title"></h2><p id="cl-confirm-desc" x-text="confirmBox.desc"></p></header>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" :data-variant="confirmBox.destructive ? 'destructive' : null" @click="confirmRun()" x-text="confirmBox.label"></button>
+    </footer>
+  </div>
+</dialog>

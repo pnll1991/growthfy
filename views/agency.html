@@ -1,0 +1,311 @@
+<!-- ===== Configuración de la agencia ===== -->
+<section class="page" x-show="$store.app.page === 'agency'">
+  <div class="page-head">
+    <div>
+      <h1>Configuración</h1>
+      <p class="muted small">Datos de la agencia, monedas y tipos de cambio, alertas, onboarding de clientes y módulos. Vale para todo el equipo.</p>
+    </div>
+  </div>
+
+  <div class="empty-state" data-kind="denied" x-show="!canManage"><span class="ic"><svg class="i"><use href="/ui/icons.svg#lock"/></svg></span><strong>No tenés acceso a la configuración</strong><span class="muted small">La cambia quien tiene el permiso «Configurar la agencia».</span></div>
+  <div class="alert" data-variant="destructive" x-show="canManage && loadError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="loadError"></p><button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" @click="load()">Reintentar</button></section></div>
+  <div class="ag-layout" x-show="canManage && loading && !f"><template x-for="k in 3"><div class="skeleton panel"></div></template></div>
+
+  <template x-if="canManage && f">
+  <div class="stack-lg ag-root">
+    <div class="cl-tabs page-tabs" role="tablist" aria-label="Secciones de la configuración">
+      <template x-for="t in [['agency', 'Datos'], ['contact', 'Contacto y cobros'], ['money', 'Monedas y cambio'], ['alerts', 'Alertas'], ['onboarding', 'Onboarding'], ['modules', 'Módulos']]" :key="t[0]">
+        <button type="button" role="tab" :aria-selected="tab === t[0]" @click="tab = t[0]"><span x-text="t[1]"></span>
+          <span class="pace-dot pace-over" x-show="problemTab === t[0]" role="img" aria-label="Tiene un error"></span>
+          <span class="pace-dot pace-warn" x-show="t[0] === 'money' && problemTab !== 'money' && fxWarnings.length" role="img" aria-label="Tiene avisos"></span></button>
+      </template>
+    </div>
+
+    <form class="ag-layout" @submit.prevent="save()" autocomplete="off" novalidate>
+      <!-- Lista de pendientes: documentos profesionales -->
+      <div class="ag-check" x-show="tab === 'agency' || tab === 'contact'" role="group" aria-label="Qué falta para que tus documentos se vean profesionales">
+        <span class="small" x-text="checklistMissing ? 'Para que tus documentos se vean profesionales:' : 'Tus documentos ya tienen lo básico:'"></span>
+        <template x-for="c in checklist" :key="c.key">
+          <button type="button" class="ag-check-item" :class="c.ok ? 'ok' : 'todo'" @click="jump(c)" :aria-label="(c.ok ? 'Listo: ' : 'Falta: ') + c.label + '. Ir al campo'">
+            <svg class="i sm"><use :href="'/ui/icons.svg#' + (c.ok ? 'check' : 'x')"/></svg><span x-text="c.label"></span></button>
+        </template>
+      </div>
+      <!-- Agencia -->
+      <div class="stack-lg" data-tab="agency" x-show="tab === 'agency'">
+        <fieldset class="ag-card fieldset-reset" :disabled="busy">
+          <header><h2>Datos de la agencia</h2><p class="muted small">El nombre se ve en el menú y en los avisos. Los datos fiscales salen en las facturas.</p></header>
+          <div class="field" :data-invalid="err('name') ? 'true' : null"><label class="label" for="ag-name">Nombre</label><input class="input" id="ag-name" maxlength="120" x-model="f.name" placeholder="Impulso Digital" :aria-invalid="err('name') ? 'true' : null" aria-describedby="ag-name-err">
+            <p class="field-error" id="ag-name-err" x-show="err('name')" x-text="err('name')" role="alert"></p></div>
+          <div class="field" :data-invalid="err('logo_url') ? 'true' : null"><label class="label" for="ag-logo">Logo <span class="muted xs">(dirección https de una imagen)</span></label>
+            <input class="input" id="ag-logo" type="url" x-model="f.logo_url" placeholder="https://…/logo.png" :aria-invalid="err('logo_url') ? 'true' : null" aria-describedby="ag-logo-err ag-logo-hint">
+            <p class="field-error" id="ag-logo-err" x-show="err('logo_url')" x-text="err('logo_url')" role="alert"></p>
+            <span class="muted xs" id="ag-logo-hint" x-show="!err('logo_url')">Cuadrado y de fondo claro queda mejor. Si no cargás un logo, usamos tus iniciales.</span>
+            <span class="xs warning" x-show="logoBroken && !err('logo_url')" role="status">No pudimos cargar esa imagen: revisá la dirección. Mientras tanto se usan tus iniciales.</span></div>
+        </fieldset>
+        <section class="ag-card" aria-labelledby="ag-seal-t">
+          <header><h2 id="ag-seal-t">Sello de la agencia</h2><p class="muted small">Es uno solo: aparece igual en las propuestas, las facturas y el portal de tus clientes. Si no cargás un logo, usamos tus iniciales.</p></header>
+          <div class="ag-seal-row">
+            <template x-for="d in [['Propuesta', 'Nº 12 · Para Panadería López'], ['Factura', 'A 0001-00000042'], ['Portal del cliente', 'Hola, Ana']]" :key="d[0]">
+              <div class="ag-doc"><div class="ag-doc-head">
+                <span class="ag-mark" :style="showLogo ? '' : `background: hsl(${mark.hue} 55% 42%)`"><img :src="mark.url" alt="" x-show="showLogo" @error="logoFailed = mark.url"><b x-show="!showLogo" x-text="mark.initials"></b></span>
+                <span class="grow"><strong class="small" x-text="mark.name"></strong><span class="muted xs ag-doc-kind" x-text="d[0]"></span></span></div>
+                <span class="ag-doc-line w70"></span><span class="ag-doc-line"></span><span class="ag-doc-line w50"></span>
+                <span class="muted xs" x-text="d[1]"></span></div>
+            </template>
+          </div>
+        </section>
+        <fieldset class="ag-card fieldset-reset" :disabled="busy">
+          <header><h2>Datos fiscales</h2></header>
+          <div class="field"><label class="label" for="ag-legal">Razón social</label><input class="input" id="ag-legal" maxlength="160" x-model="f.legal_name" placeholder="Impulso Digital S.R.L."></div>
+          <div class="grid2">
+            <div class="field" :data-invalid="err('cuit') ? 'true' : null"><label class="label" for="ag-cuit">CUIT</label>
+              <input class="input mono" id="ag-cuit" inputmode="numeric" maxlength="13" x-model="f.cuit" @blur="formatCuit()" placeholder="30-12345678-9" :aria-invalid="err('cuit') ? 'true' : null" aria-describedby="ag-cuit-err">
+              <p class="field-error" id="ag-cuit-err" x-show="err('cuit')" x-text="cuitState === 'bad' ? 'El dígito verificador no coincide: revisá los números.' : err('cuit')" role="alert"></p>
+              <span class="muted xs" :class="{ warning: cuitState === 'bad' && !err('cuit'), success: cuitState === 'ok' }" x-show="!err('cuit')"
+                x-text="cuitState === 'ok' ? 'CUIT válido' : cuitState === 'bad' ? 'El dígito verificador no coincide: revisá los números.' : cuitState === 'short' ? 'Son 11 números.' : 'Opcional.'"></span></div>
+            <div class="field"><label class="label" for="ag-tax">Condición frente al IVA</label>
+              <select class="select" id="ag-tax" x-model="f.tax_condition"><option value="">Sin definir</option>
+                <template x-for="t in TAX" :key="t"><option :value="t" x-text="lbl('taxCondition', t)" :selected="t === f.tax_condition"></option></template></select></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label class="label" for="ag-addr">Domicilio</label><input class="input" id="ag-addr" maxlength="200" x-model="f.address" placeholder="Av. Corrientes 1234, piso 5"></div>
+            <div class="field"><label class="label" for="ag-city">Ciudad</label><input class="input" id="ag-city" maxlength="120" x-model="f.city" placeholder="CABA"></div>
+          </div>
+        </fieldset>
+      </div>
+
+      <!-- Contacto y cobros -->
+      <div class="stack-lg" data-tab="contact" x-show="tab === 'contact'">
+        <fieldset class="ag-card fieldset-reset" :disabled="busy">
+          <header><h2>Contacto</h2><p class="muted small">Sale al pie de las propuestas, facturas y recibos, y en el portal de tus clientes. Todo es opcional.</p></header>
+          <div class="grid2">
+            <div class="field" :data-invalid="err('contact_email') ? 'true' : null"><label class="label" for="ag-email">Email de contacto</label>
+              <input class="input" id="ag-email" type="email" maxlength="160" x-model="f.contact_email" placeholder="hola@tuagencia.com" :aria-invalid="err('contact_email') ? 'true' : null" aria-describedby="ag-email-err">
+              <p class="field-error" id="ag-email-err" x-show="err('contact_email')" x-text="err('contact_email')" role="alert"></p></div>
+            <div class="field" :data-invalid="err('contact_whatsapp') ? 'true' : null"><label class="label" for="ag-wa">WhatsApp</label>
+              <input class="input" id="ag-wa" inputmode="tel" maxlength="30" x-model="f.contact_whatsapp" placeholder="+54 9 11 5555-0100" :aria-invalid="err('contact_whatsapp') ? 'true' : null" aria-describedby="ag-wa-err ag-wa-h">
+              <p class="field-error" id="ag-wa-err" x-show="err('contact_whatsapp')" x-text="err('contact_whatsapp')" role="alert"></p>
+              <span class="muted xs" id="ag-wa-h" x-show="!err('contact_whatsapp')">Con código de país: +54 9 11…</span></div>
+          </div>
+          <div class="grid2">
+            <div class="field" :data-invalid="err('contact_phone') ? 'true' : null"><label class="label" for="ag-phone">Teléfono</label>
+              <input class="input" id="ag-phone" inputmode="tel" maxlength="30" x-model="f.contact_phone" placeholder="+54 11 5555-0100" :aria-invalid="err('contact_phone') ? 'true' : null" aria-describedby="ag-phone-err">
+              <p class="field-error" id="ag-phone-err" x-show="err('contact_phone')" x-text="err('contact_phone')" role="alert"></p></div>
+            <div class="field" :data-invalid="err('website') ? 'true' : null"><label class="label" for="ag-web">Sitio web</label>
+              <input class="input" id="ag-web" type="url" maxlength="200" x-model="f.website" placeholder="https://tuagencia.com" :aria-invalid="err('website') ? 'true' : null" aria-describedby="ag-web-err">
+              <p class="field-error" id="ag-web-err" x-show="err('website')" x-text="err('website')" role="alert"></p></div>
+          </div>
+        </fieldset>
+        <fieldset class="ag-card fieldset-reset" :disabled="busy">
+          <header><h2>Cómo te pagan</h2><p class="muted small">Tus clientes lo ven junto a cada factura, en el portal y en el PDF.</p></header>
+          <div class="field" :data-invalid="err('payment_instructions') ? 'true' : null"><label class="label" for="ag-pay">Instrucciones de pago</label>
+            <textarea class="textarea" id="ag-pay" rows="5" x-model="f.payment_instructions" placeholder="Transferencia a Impulso Digital S.R.L. (CUIT 30-71654987-5)&#10;Banco Río · CBU 0720000000000012345678 · Alias: IMPULSO.DIGITAL&#10;Enviá el comprobante a hola@tuagencia.com indicando el número de factura." :aria-invalid="err('payment_instructions') ? 'true' : null" aria-describedby="ag-pay-err ag-pay-h"></textarea>
+            <p class="field-error" id="ag-pay-err" x-show="err('payment_instructions')" x-text="err('payment_instructions')" role="alert"></p>
+            <span class="muted xs" id="ag-pay-h"><span x-text="'Titular, CBU o alias y a dónde mandar el comprobante. ' + f.payment_instructions.trim().length + ' de 1000.'"></span></span></div>
+          <div class="field" :data-invalid="err('payment_link') ? 'true' : null"><label class="label" for="ag-plink">Link de cobro <span class="muted xs">(opcional)</span></label>
+            <input class="input" id="ag-plink" type="url" maxlength="300" x-model="f.payment_link" placeholder="https://mpago.la/…" :aria-invalid="err('payment_link') ? 'true' : null" aria-describedby="ag-plink-err ag-plink-h">
+            <p class="field-error" id="ag-plink-err" x-show="err('payment_link')" x-text="err('payment_link')" role="alert"></p>
+            <span class="muted xs" id="ag-plink-h" x-show="!err('payment_link')">Mercado Pago u otro link de cobro.</span></div>
+          <div class="field" :data-invalid="err('document_footer') ? 'true' : null"><label class="label" for="ag-foot">Pie de los documentos</label>
+            <input class="input" id="ag-foot" maxlength="260" x-model="f.document_footer" placeholder="Impulso Digital S.R.L. · Av. Corrientes 1234, CABA · CUIT 30-71654987-5" :aria-invalid="err('document_footer') ? 'true' : null" aria-describedby="ag-foot-err ag-foot-h">
+            <p class="field-error" id="ag-foot-err" x-show="err('document_footer')" x-text="err('document_footer')" role="alert"></p>
+            <span class="muted xs" id="ag-foot-h">Una línea legal al pie de propuestas, facturas y recibos. <span x-text="f.document_footer.trim().length + ' de 200.'"></span></span></div>
+        </fieldset>
+        <section class="ag-card" aria-labelledby="ag-prev-t">
+          <header><h2 id="ag-prev-t">Así lo ve tu cliente</h2><p class="muted small">Se actualiza mientras escribís, con lo que está en pantalla (guardá para publicarlo).</p></header>
+          <div class="ag-preview">
+            <div class="ag-doc-head">
+              <span class="ag-mark" :style="showLogo ? '' : `background: hsl(${mark.hue} 55% 42%)`"><img :src="mark.url" alt="" x-show="showLogo" @error="logoFailed = mark.url"><b x-show="!showLogo" x-text="mark.initials"></b></span>
+              <strong x-text="mark.name"></strong></div>
+            <div class="ag-prev-block" x-show="live.payment_instructions || live.payment_link"><span class="muted xs">Cómo pagar</span>
+              <p class="small" x-show="live.payment_instructions" x-text="live.payment_instructions"></p>
+              <span class="btn ag-fake-btn" data-size="sm" x-show="live.payment_link"><svg class="i"><use href="/ui/icons.svg#external"/></svg>Pagar online</span></div>
+            <p class="muted xs" x-show="!live.payment_instructions && !live.payment_link">Todavía no cargaste cómo cobrar: tus clientes no van a ver instrucciones de pago.</p>
+            <ul class="ag-prev-contact" x-show="previewContact.length"><template x-for="l in previewContact" :key="l"><li class="small" x-text="l"></li></template></ul>
+            <p class="muted xs" x-show="!previewContact.length">Sin datos de contacto: el pie va a salir vacío.</p>
+            <p class="muted xs ag-prev-foot" x-show="live.document_footer" x-text="live.document_footer"></p>
+          </div>
+        </section>
+      </div>
+
+      <!-- Monedas y cambio -->
+      <div class="stack-lg" data-tab="money" x-show="tab === 'money'">
+        <fieldset class="ag-card fieldset-reset" :disabled="busy">
+          <header><h2>Monedas, idioma y zona horaria</h2></header>
+          <div class="alert" role="note"><svg class="i"><use href="/ui/icons.svg#coins"/></svg><section>
+            <p>La <strong>moneda base</strong> es la de tu contabilidad: los tipos de cambio se cargan contra ella y los gastos y cobros se convierten a ella. La <strong>moneda de reporte</strong> es en la que ves el MRR, los márgenes y la rentabilidad (por ejemplo, dólares para comparar meses con inflación).</p></section></div>
+          <div class="grid2">
+            <div class="field"><label class="label" for="ag-cur">Moneda base</label>
+              <select class="select" id="ag-cur" x-model="f.currency"><template x-for="c in CURRENCIES" :key="c"><option :value="c" x-text="c" :selected="c === f.currency"></option></template></select></div>
+            <div class="field"><label class="label" for="ag-rcur">Moneda de reporte</label>
+              <select class="select" id="ag-rcur" x-model="f.report_currency"><template x-for="c in CURRENCIES" :key="c"><option :value="c" x-text="c" :selected="c === f.report_currency"></option></template></select></div>
+          </div>
+          <div class="alert" data-variant="destructive" role="alert" x-show="baseChanged"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <section>Cambiar la moneda base <strong>no convierte</strong> nada de lo guardado: los tipos de cambio cargados siguen expresados en <span x-text="base"></span>. Hacelo solo al empezar o cargá las cotizaciones de nuevo.</section></div>
+          <div class="grid2">
+            <div class="field"><label class="label" for="ag-loc">Idioma y formato de números</label>
+              <select class="select" id="ag-loc" x-model="f.locale"><template x-for="l in LOCALES" :key="l[0]"><option :value="l[0]" x-text="l[1]" :selected="l[0] === f.locale"></option></template></select></div>
+            <div class="field"><label class="label" for="ag-tz">Zona horaria</label>
+              <select class="select" id="ag-tz" x-model="f.timezone"><template x-for="z in TIMEZONES" :key="z"><option :value="z" x-text="z.replace(/_/g, ' ')" :selected="z === f.timezone"></option></template></select>
+              <span class="muted xs">Define qué es «hoy» para las horas, los vencimientos y las alertas.</span></div>
+          </div>
+          <div class="field" :data-invalid="err('weekly_hours_default') ? 'true' : null"><label class="label" for="ag-wh">Horas semanales por defecto</label>
+            <div class="row"><input class="input ag-num" id="ag-wh" inputmode="numeric" x-model="f.weekly_hours_default" :aria-invalid="err('weekly_hours_default') ? 'true' : null" aria-describedby="ag-wh-err"><span class="muted small">h por semana para cada persona nueva del equipo</span></div>
+            <p class="field-error" id="ag-wh-err" x-show="err('weekly_hours_default')" x-text="err('weekly_hours_default')" role="alert"></p></div>
+        </fieldset>
+
+        <section class="ag-card">
+          <header class="row wrap"><div class="grow stack-2xs ag-head-text"><h2>Tipos de cambio</h2>
+            <p class="muted small" x-text="'Cuántos ' + base + ' vale 1 unidad de cada moneda. Para convertir un monto de una fecha se usa la última cotización hasta ese día.'"></p></div>
+            <button type="button" class="btn" data-size="sm" @click="openFx()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar cotización de hoy</button></header>
+
+          <template x-for="w in fxWarnings" :key="w.cur">
+            <div class="alert" :data-variant="w.kind === 'missing' ? 'destructive' : null" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+              <section><p x-text="w.text"></p><button type="button" class="btn mt-sm" data-variant="outline" data-size="xs" @click="openFx(null, w.cur)" x-text="'Cargar ' + w.cur + ' de hoy'"></button></section></div>
+          </template>
+
+          <div class="ag-fx-latest" x-show="fxCurrencies.length">
+            <template x-for="c in fxCurrencies" :key="c">
+              <button type="button" class="ag-fx-card link-btn" :class="{ stale: latest[c] && ageOf(latest[c]) > 7, missing: !latest[c] }" @click="fxCur = fxCur === c ? 'all' : c" :aria-pressed="fxCur === c">
+                <span class="muted xs" x-text="'1 ' + c"></span>
+                <b x-text="latest[c] ? fmtRate(latest[c].rate) + ' ' + base : 'Sin cotización'"></b>
+                <span class="muted xs" x-text="latest[c] ? fmtShort(latest[c].on_date, true) + ' · ' + latest[c].source + (ageOf(latest[c]) > 7 ? ' · hace ' + ageOf(latest[c]) + ' días' : '') : (needed.includes(c) ? 'La usan clientes o proyectos' : '')"></span>
+              </button>
+            </template>
+          </div>
+
+          <div class="toolbar" x-show="fx.length">
+            <div class="segmented seg-scroll" role="group" aria-label="Moneda">
+              <button type="button" :aria-pressed="fxCur === 'all'" @click="fxCur = 'all'">Todas</button>
+              <template x-for="c in fxCurrencies" :key="c"><button type="button" :aria-pressed="fxCur === c" @click="fxCur = c" x-text="c"></button></template>
+            </div>
+            <span class="grow"></span><span class="muted xs" x-text="plural(fxAllRows.length, 'cotización', 'cotizaciones')"></span>
+          </div>
+          <div class="list-wrap" x-show="fxRows.length">
+            <table class="tbl rows-card ag-fx">
+              <thead><tr><th>Fecha</th><th>Moneda</th><th class="num">1 unidad =</th><th class="num hide-sm">Variación</th><th class="hide-sm">Fuente</th><th class="actions"><span class="sr-only">Acciones</span></th></tr></thead>
+              <tbody>
+                <template x-for="r in fxRows" :key="r.id">
+                  <tr @click="openFx(r)">
+                    <td class="c-date" x-text="fmtShort(r.on_date, true)"></td>
+                    <td class="c-concept"><strong x-text="r.currency"></strong> <span class="muted xs show-sm" x-text="r.source"></span></td>
+                    <td class="num c-amount"><span class="money" x-text="fmtRate(r.rate) + ' ' + base"></span></td>
+                    <td class="num hide-sm"><span class="xs money muted" x-text="fxDelta(r) == null ? '—' : (fxDelta(r) > 0 ? '+' : '') + pctText(fxDelta(r), 1)"></span></td>
+                    <td class="hide-sm"><span class="badge" data-variant="outline" x-text="r.source"></span></td>
+                    <td class="actions"><div class="row-actions">
+                      <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" aria-label="Editar cotización" title="Editar cotización" @click.stop="openFx(r)"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
+                      <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" aria-label="Eliminar cotización" title="Eliminar cotización" @click.stop="askDeleteFx(r)"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button></div></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <button type="button" class="btn self-start" data-variant="ghost" data-size="sm" x-show="fxAllRows.length > 12" @click="fxAll = !fxAll" x-text="fxAll ? 'Ver solo las últimas' : 'Ver las ' + fxAllRows.length + ' cotizaciones'"></button>
+          <div class="empty-state compact" x-show="!fx.length"><span class="ic"><svg class="i"><use href="/ui/icons.svg#coins"/></svg></span><strong>Todavía no cargaste tipos de cambio</strong>
+            <span class="muted small">Sin cotizaciones solo se pueden mostrar montos en <span x-text="base"></span>. Cargá la de hoy del BNA o el MEP.</span></div>
+        </section>
+      </div>
+
+      <!-- Alertas -->
+      <fieldset class="ag-card fieldset-reset" data-tab="alerts" x-show="tab === 'alerts'" :disabled="busy">
+        <header><h2>Umbrales de las alertas</h2><p class="muted small">Cuándo avisa la campana. Cada persona ve solo las alertas de lo que le toca.</p></header>
+        <template x-for="r in ALERT_RULES" :key="r.key">
+          <div class="ag-threshold" :data-invalid="err('alert_' + r.key) ? 'true' : null">
+            <label class="label" :for="'ag-al-' + r.key" x-text="r.label"></label>
+            <div class="row gap-sm"><input class="input ag-num" :id="'ag-al-' + r.key" inputmode="numeric" x-model="f.alert[r.key]" :aria-invalid="err('alert_' + r.key) ? 'true' : null" :aria-describedby="'ag-al-h-' + r.key + ' ag-al-e-' + r.key"><span class="muted small nowrap ag-unit" x-text="r.unit"></span></div>
+            <p class="field-error" :id="'ag-al-e-' + r.key" x-show="err('alert_' + r.key)" x-text="err('alert_' + r.key)" role="alert"></p>
+            <span class="muted xs" :id="'ag-al-h-' + r.key" x-text="r.hint + ' (' + r.min + ' a ' + r.max + ')'"></span>
+          </div>
+        </template>
+      </fieldset>
+
+      <!-- Onboarding -->
+      <fieldset class="ag-card fieldset-reset" data-tab="onboarding" x-show="tab === 'onboarding'" :disabled="busy">
+        <header class="row wrap"><div class="grow stack-2xs ag-head-text"><h2>Plantilla de onboarding</h2>
+          <p class="muted small">Los pasos que se copian a cada cliente nuevo. Cambiarla no toca los clientes que ya existen.</p></div>
+          <span class="badge" data-variant="outline" x-text="onbIsFactory ? 'De fábrica' : 'Propia'"></span></header>
+        <div :data-invalid="err('onboarding') ? 'true' : null"><p class="field-error" x-show="err('onboarding')" x-text="err('onboarding')" role="alert"></p></div>
+        <ol class="ag-onb">
+          <template x-for="(s, i) in f.onb" :key="s.k">
+            <li>
+              <input class="input sm" maxlength="120" x-model="s.title" @input="f.onbCustom = true" :aria-label="'Paso ' + (i + 1)">
+              <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Subir el paso ' + (i + 1)" title="Subir" :disabled="i === 0" @click="moveStep(i, -1)"><svg class="i sm rot-180"><use href="/ui/icons.svg#chevron-down"/></svg></button>
+              <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Bajar el paso ' + (i + 1)" title="Bajar" :disabled="i === f.onb.length - 1" @click="moveStep(i, 1)"><svg class="i sm"><use href="/ui/icons.svg#chevron-down"/></svg></button>
+              <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Quitar el paso ' + (i + 1)" title="Quitar" @click="removeStep(i)"><svg class="i sm"><use href="/ui/icons.svg#x"/></svg></button>
+            </li>
+          </template>
+        </ol>
+        <div class="row"><input class="input sm grow" maxlength="120" x-model="newStep" placeholder="Nuevo paso, por ejemplo «Acceso a TikTok Ads»" aria-label="Nuevo paso" @keydown.enter.prevent="addStep()">
+          <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="!newStep.trim()" @click="addStep()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Agregar</button></div>
+        <div class="row"><button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="!onbIsFactory" @click="resetOnboarding()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg>Volver a la de fábrica</button></div>
+      </fieldset>
+
+      <!-- Módulos -->
+      <fieldset class="ag-card fieldset-reset" data-tab="modules" x-show="tab === 'modules'" :disabled="busy">
+        <header><h2>Módulos activos</h2><p class="muted small">Los que apagues desaparecen del menú para todo el equipo; los datos no se borran. Inicio, Equipo y Configuración siempre están activos.</p></header>
+        <div class="ag-mods">
+          <template x-for="t in toggles" :key="t.id">
+            <label class="ag-mod" :class="{ off: f.off.includes(t.id), locked: t.locked }">
+              <svg class="i"><use :href="'/ui/icons.svg#' + t.icon"/></svg>
+              <span class="stack-2xs"><span class="small" x-text="t.label"></span><span class="muted xs" x-text="t.locked ? 'Siempre activo' : t.group"></span></span>
+              <input class="input" type="checkbox" role="switch" :checked="!f.off.includes(t.id)" :disabled="t.locked" @change="toggleModule(t)" :aria-label="t.label">
+            </label>
+          </template>
+        </div>
+      </fieldset>
+
+      <div class="savebar" x-show="dirty" :class="{ 'is-visible': dirty }" x-transition>
+        <span class="small form-summary" :class="{ muted: !problem && !error }" :role="error || tried ? 'alert' : null"><span x-text="error || savebarText"></span>
+          <button type="button" x-show="(tried && problem) && !error" @click="focusProblem()">Ver</button></span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" @click="discard()" :disabled="busy">Descartar cambios</button>
+        <button type="submit" class="btn" data-size="sm" :disabled="busy" x-text="busy ? 'Guardando…' : 'Guardar'"></button>
+      </div>
+    </form>
+  </div>
+  </template>
+</section>
+
+<!-- Tipo de cambio: cargar o editar -->
+<dialog class="dialog" x-ref="fx" aria-labelledby="ag-fx-title" aria-describedby="ag-fx-desc">
+  <form class="sm:max-w-md" @submit.prevent="saveFx()" novalidate>
+    <button type="button" aria-label="Cerrar" @click="closeFx()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+    <header><h2 id="ag-fx-title" x-text="fxEd?.id ? 'Editar cotización' : 'Cargar cotización'"></h2>
+      <p id="ag-fx-desc" x-text="'Cuántos ' + base + ' vale 1 unidad de la moneda ese día.'"></p></header>
+    <template x-if="fxEd">
+    <section class="stack">
+      <div class="grid2">
+        <div class="field"><label class="label" for="ag-fx-cur">Moneda</label>
+          <select class="select" id="ag-fx-cur" x-model="fxEd.currency" @change="fxCurChanged()" :disabled="!!fxEd.id">
+            <template x-for="c in CURRENCIES.filter(c => c !== base)" :key="c"><option :value="c" x-text="c" :selected="c === fxEd.currency"></option></template></select></div>
+        <div class="field" :data-invalid="fxShow('on_date') ? 'true' : null"><label class="label" for="ag-fx-date">Fecha</label><input class="input" id="ag-fx-date" type="date" :max="today" x-model="fxEd.on_date" :aria-invalid="fxShow('on_date') ? 'true' : null" aria-describedby="ag-fx-date-err">
+          <p class="field-error" id="ag-fx-date-err" x-show="fxShow('on_date')" x-text="fxErrors.on_date" role="alert"></p></div>
+      </div>
+      <div class="field" :data-invalid="fxShow('rate') ? 'true' : null"><label class="label" for="ag-fx-rate" x-text="'1 ' + fxEd.currency + ' ='"></label>
+        <div class="row"><input class="input mono grow" id="ag-fx-rate" x-ref="fxRate" inputmode="decimal" x-model="fxEd.rate" placeholder="1.250,50" :aria-invalid="fxShow('rate') ? 'true' : null" aria-describedby="ag-fx-rate-err"><span class="muted" x-text="base"></span></div>
+        <p class="field-error" id="ag-fx-rate-err" x-show="fxShow('rate')" x-text="fxErrors.rate" role="alert"></p>
+        <span class="muted xs" x-show="latest[fxEd.currency] && latest[fxEd.currency].id !== fxEd.id" x-text="'La última: ' + fmtRate(latest[fxEd.currency]?.rate) + ' ' + base + ' (' + fmtShort(latest[fxEd.currency]?.on_date, true) + ')'"></span>
+        <span class="xs warning" x-show="fxJump != null" x-text="'Es ' + pctText(Math.abs(fxJump), 0) + (fxJump > 0 ? ' más' : ' menos') + ' que la última: revisá que no falte o sobre un cero.'"></span></div>
+      <div class="field"><span class="label">Fuente</span>
+        <div class="segmented" role="group" aria-label="Fuente">
+          <template x-for="s in SOURCES" :key="s"><button type="button" :aria-pressed="fxEd.source === s" @click="fxEd.source = s" x-text="s === 'manual' ? 'Manual' : s"></button></template></div>
+        <span class="muted xs">BNA: Banco Nación (oficial). MEP: dólar bolsa. Manual: otra fuente.</span></div>
+    </section>
+    </template>
+    <footer>
+      <button type="button" class="btn" data-variant="ghost" x-show="fxEd?.id" @click="askDeleteFx(fx.find(x => x.id === fxEd.id))"><svg class="i"><use href="/ui/icons.svg#trash"/></svg>Eliminar</button>
+      <span class="grow"></span>
+      <span class="form-summary" :class="{ muted: !fxTried && !fxError }" :role="fxTried || fxError ? 'alert' : null" x-show="fxHint || fxError"><span x-text="fxError || fxHint"></span></span>
+      <button type="button" class="btn" data-variant="outline" @click="closeFx()">Cancelar</button>
+      <button type="submit" class="btn" :data-variant="fxJump != null && Math.abs(fxJump) >= 50 ? 'destructive' : null" :disabled="busy" x-text="busy ? 'Guardando…' : (fxJump != null && Math.abs(fxJump) >= 50 ? 'Guardar igual' : 'Guardar')"></button></footer>
+  </form>
+</dialog>
+
+<dialog class="alert-dialog" x-ref="fxConfirm" aria-labelledby="ag-fxd-title" aria-describedby="ag-fxd-desc">
+  <div>
+    <header><h2 id="ag-fxd-title" x-text="'¿Eliminar la cotización de ' + (fxDel?.currency || '') + ' del ' + (fxDel ? fmtShort(fxDel.on_date, true) : '') + '?'"></h2>
+      <p id="ag-fxd-desc">Las conversiones de esa fecha van a usar la cotización anterior. Las facturas y cobros ya registrados guardan su propio tipo de cambio y no cambian.</p></header>
+    <footer><button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" data-variant="destructive" @click="confirmDeleteFx()" :disabled="busy">Eliminar</button></footer>
+  </div>
+</dialog>

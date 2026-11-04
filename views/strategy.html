@@ -1,0 +1,554 @@
+<!-- ===== Estrategia ===== -->
+<section class="page st-page" x-show="$store.app.page === 'strategy'">
+
+  <!-- ============ Lista ============ -->
+  <div class="stack-lg st-list" x-show="!cid">
+    <div class="page-head">
+      <div>
+        <h1>Estrategia</h1>
+        <p class="muted small">El brief vivo de cada cliente: negocio, objetivos, tono, identidad visual, pilares y canales. De acá trabaja el equipo de contenidos.</p>
+      </div>
+      <div class="row">
+        <button type="button" class="btn" data-variant="outline" data-size="sm" @click="load()" :disabled="loading" aria-label="Actualizar">
+          <svg class="i"><use href="/ui/icons.svg#refresh"/></svg><span class="hide-md">Actualizar</span></button>
+      </div>
+    </div>
+
+    <div class="alert" data-variant="destructive" role="alert" x-show="error">
+      <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+      <section><strong>No se pudieron cargar las estrategias.</strong> <span x-text="error"></span>
+        <button type="button" class="link-btn link-u" @click="load()">Reintentar</button></section>
+    </div>
+
+    <!-- KPIs (también filtran) -->
+    <div class="stats st-stats" x-show="!error">
+      <button type="button" class="stat" :aria-pressed="f.status === 'approved'" @click="toggleStatus('approved')">
+        <span class="stat-label"><span class="st-dot st-approved" aria-hidden="true"></span>Con estrategia aprobada</span>
+        <span class="stat-value md" x-text="loading && !clients.length ? '…' : kpis.approved"></span>
+        <span class="stat-foot" x-text="'de ' + plural(kpis.total, 'cliente activo', 'clientes activos')"></span>
+      </button>
+      <button type="button" class="stat" :aria-pressed="f.status === 'in_review'" @click="toggleStatus('in_review')">
+        <span class="stat-label"><span class="st-dot st-in_review" aria-hidden="true"></span>En revisión del cliente</span>
+        <span class="stat-value md" :class="{ warning: kpis.in_review }" x-text="loading && !clients.length ? '…' : kpis.in_review"></span>
+        <span class="stat-foot" x-text="kpis.in_review ? 'Esperan la aprobación en el portal' : 'Nada esperando al cliente'"></span>
+      </button>
+      <button type="button" class="stat" :aria-pressed="f.status === 'none'" @click="toggleStatus('none')">
+        <span class="stat-label"><span class="st-dot st-none" aria-hidden="true"></span>Sin estrategia</span>
+        <span class="stat-value md" :class="{ danger: kpis.none }" x-text="loading && !clients.length ? '…' : kpis.none"></span>
+        <span class="stat-foot" x-text="kpis.none ? 'Conviene armarla antes de producir' : 'Todos tienen la suya'"></span>
+      </button>
+      <div class="stat static">
+        <span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#gauge"/></svg>Completitud promedio</span>
+        <span class="stat-value md" x-text="loading && !clients.length ? '…' : (kpis.withCount ? kpis.avg + ' %' : '—')"></span>
+        <span class="stat-foot" x-text="kpis.draft ? plural(kpis.draft, 'en borrador', 'en borrador') : 'De las estrategias cargadas'"></span>
+      </div>
+    </div>
+
+    <!-- Filtros -->
+    <div class="toolbar">
+      <label class="search-field"><span class="sr-only">Buscar estrategia</span><svg class="i"><use href="/ui/icons.svg#search"/></svg>
+        <input class="input" x-ref="search" type="search" placeholder="Cliente, tono, color…" x-model.debounce.120ms="f.q" @keydown.escape="f.q = ''; $el.blur()">
+        <kbd class="kbd" x-show="!f.q">/</kbd></label>
+      <div class="segmented seg-scroll" role="group" aria-label="Estado de la estrategia">
+        <button type="button" :aria-pressed="!f.status" @click="f.status = ''">Todas</button>
+        <template x-for="st in ['approved', 'in_review', 'draft', 'none']" :key="st">
+          <button type="button" :aria-pressed="f.status === st" @click="f.status = st"><span x-text="st === 'in_review' ? 'Enviada' : STATUS_LABEL[st]"></span> <span class="muted mono" x-text="statusCount(st)"></span></button>
+        </template>
+      </div>
+      <div class="dropdown-menu st-owner">
+        <button type="button" class="chip-btn" :class="{ on: f.owner }" id="st-owner-trigger" aria-haspopup="menu" aria-controls="st-owner-list" aria-expanded="false" aria-label="Filtrar por responsable">
+          <svg class="i sm"><use href="/ui/icons.svg#user"/></svg><span x-text="ownerLabel"></span><svg class="i sm"><use href="/ui/icons.svg#chevron-down"/></svg></button>
+        <div data-popover aria-hidden="true" data-align="start">
+          <div role="menu" id="st-owner-list" aria-labelledby="st-owner-trigger">
+            <div role="menuitemradio" :aria-checked="!f.owner" @click="f.owner = ''">Todos los responsables</div>
+            <div role="menuitemradio" :aria-checked="f.owner === 'me'" x-show="owners.some(m => m.id === $store.app.me?.id)" @click="f.owner = 'me'">Mis clientes</div>
+            <template x-for="m in owners" :key="m.id"><div role="menuitemradio" :aria-checked="f.owner === m.id" @click="f.owner = m.id" x-text="m.name"></div></template>
+          </div>
+        </div>
+      </div>
+      <div class="dropdown-menu">
+        <button type="button" class="chip-btn" :class="{ on: f.content || f.churned }" id="st-more-trigger" aria-haspopup="menu" aria-controls="st-more-list" aria-expanded="false">
+          <svg class="i sm"><use href="/ui/icons.svg#list-check"/></svg>Más filtros<span class="n" x-show="f.content || f.churned" x-text="(f.content ? 1 : 0) + (f.churned ? 1 : 0)"></span></button>
+        <div data-popover aria-hidden="true" data-align="start">
+          <div role="menu" id="st-more-list" aria-labelledby="st-more-trigger">
+            <div role="menuitemcheckbox" :aria-checked="f.content" x-show="contentClients.length" @click="f.content = !f.content"
+              title="Solo clientes con un proyecto mensual activo y piezas en el calendario de contenidos">Con contenidos mensuales</div>
+            <div role="menuitemcheckbox" :aria-checked="f.churned" @click="f.churned = !f.churned">Incluir clientes perdidos</div>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="link-btn link-u xs" x-show="filtered" @click="clearFilters()">Limpiar filtros</button>
+      <span class="grow"></span>
+      <span class="muted xs" x-show="clients.length" x-text="num(shown.length, 0) + ' de ' + plural(clients.length, 'cliente', 'clientes')"></span>
+    </div>
+
+    <div class="list-wrap" x-show="loading && !clients.length" aria-busy="true" aria-label="Cargando estrategias">
+      <div class="stack-xs st-skel"><template x-for="k in 5" :key="k"><div class="skeleton row"></div></template></div>
+    </div>
+
+    <div class="list-wrap" x-show="shown.length">
+      <table class="tbl st-tbl">
+        <thead><tr><th>Cliente</th><th>Estado</th><th>Completitud</th><th class="hide-sm">Colores</th><th class="hide-sm">Actualizada</th><th class="num hide-sm">Versión</th></tr></thead>
+        <tbody>
+          <template x-for="r in shown" :key="r.id">
+            <tr tabindex="0" :data-cid="r.id" :class="{ 'st-nostrat': !r.s }" @click="openStrategy(r.id)" @keydown.enter.prevent="openStrategy(r.id)" :aria-label="'Abrir la estrategia de ' + r.name">
+              <td class="c-main"><div class="row st-cl">
+                <span class="st-mark" :style="'--h:' + hue(r.id)" x-text="initials(r.name)" aria-hidden="true"></span>
+                <div class="st-min0"><div class="t-title st-name" x-text="r.name"></div>
+                  <div class="t-sub"><span x-text="r.industry || lbl('clientStatus', r.status)"></span><span x-show="r.status === 'churned'"> · Perdido</span>
+                    <span x-show="r.contentRetainer" title="Proyecto mensual activo con contenidos"> · Contenidos</span></div></div></div></td>
+              <td class="c-status"><span class="badge" data-variant="outline" :class="statusClass(r.st)">
+                <svg class="i sm"><use :href="'/ui/icons.svg#' + statusIcon(r.st)"/></svg><span x-text="STATUS_LABEL[r.st]"></span></span></td>
+              <td class="c-pct" :title="missingText(r)">
+                <div class="st-pct">
+                  <div class="progress st-bar" x-show="r.s" x-progress="r.pct" :aria-label="'Completitud de la estrategia de ' + r.name"><span :style="'width:' + r.pct + '%'" :class="r.pct === 100 ? 'full' : ''"></span></div>
+                  <span class="mono xs" x-text="r.s ? r.pct + ' %' : '—'"></span>
+                </div>
+                <span class="sr-only" x-text="missingText(r)"></span></td>
+              <td class="hide-sm c-sw"><div class="st-swatches" x-show="r.colors.length" :aria-label="'Colores: ' + r.colors.map(c => c.name).join(', ')" role="img">
+                  <template x-for="c in r.colors" :key="c.hex + c.name"><span :style="'background:' + c.hex" :title="c.name + ' · ' + c.hex"></span></template></div>
+                <span class="muted xs" x-show="!r.colors.length">—</span></td>
+              <td class="hide-sm"><span class="small" x-show="r.s" x-text="updatedText(r.s)" :title="r.s?.updated_at"></span><span class="muted" x-show="!r.s">—</span></td>
+              <td class="num hide-sm"><span class="mono small" x-show="r.s" x-text="'v' + r.s?.version"></span></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="empty-state" x-show="!loading && !error && !shown.length">
+      <span class="ic"><svg class="i"><use href="/ui/icons.svg#target"/></svg></span>
+      <strong x-text="!clients.length ? 'Todavía no hay clientes' : 'Ninguna estrategia coincide'"></strong>
+      <span class="small" x-show="!clients.length">Cuando la agencia cargue clientes, acá armás la estrategia de cada uno.</span>
+      <span class="small" x-show="clients.length">Probá con otra búsqueda o sacá algún filtro.</span>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="clients.length && filtered" @click="clearFilters()">Limpiar filtros</button>
+    </div>
+
+    <p class="muted xs hide-md"><kbd class="kbd">/</kbd> buscar · <kbd class="kbd">↵</kbd> abrir · en la estrategia: <kbd class="kbd" x-text="isMac ? '⌘↵' : 'Ctrl↵'"></kbd> guardar · <kbd class="kbd">H</kbd> historial · <kbd class="kbd">P</kbd> imprimir · <kbd class="kbd">Esc</kbd> volver</p>
+  </div>
+
+  <!-- ============ Editor ============ -->
+  <template x-if="cid && form">
+    <div class="st-editor">
+      <header class="st-ed-head">
+        <button type="button" class="link-btn small st-back" @click="closeEditor()"><svg class="i sm rot-180"><use href="/ui/icons.svg#arrow-right"/></svg>Estrategias</button>
+        <div class="st-ed-top">
+          <span class="st-mark lg" :style="'--h:' + hue(cid)" x-text="initials(client?.name)" aria-hidden="true"></span>
+          <div class="st-min0 grow">
+            <h1 id="st-ed-title" class="st-ed-title" tabindex="-1" x-text="client?.name"></h1>
+            <div class="row xs muted gap-sm wrap">
+              <span class="badge" data-variant="outline" :class="statusClass(st)"><svg class="i sm"><use :href="'/ui/icons.svg#' + statusIcon(st)"/></svg><span x-text="STATUS_LABEL[st]"></span></span>
+              <span x-text="metaText"></span>
+              <span x-show="approvedText" class="success" x-text="'· ' + approvedText"></span>
+              <span class="badge" data-variant="outline" x-show="!canEdit"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span>
+            </div>
+          </div>
+        </div>
+        <div class="st-ed-actions">
+          <template x-for="to in statusActions" :key="to">
+            <button type="button" class="btn" data-size="sm" :data-variant="to === 'draft' || (to === 'approved' && statusActions.includes('in_review')) ? 'outline' : null" :disabled="busy" @click="requestStatus(to)">
+              <svg class="i"><use :href="'/ui/icons.svg#' + actionIcon(to)"/></svg><span x-text="actionLabel(to)"></span></button>
+          </template>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="base" @click="openHistory()"><svg class="i"><use href="/ui/icons.svg#clock"/></svg>Historial <kbd class="kbd ml-xs">H</kbd></button>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" @click="printDoc()" :disabled="!pct" :title="pct ? '' : 'Completá al menos una sección para imprimir'"><svg class="i"><use href="/ui/icons.svg#file-text"/></svg>Imprimir / PDF <kbd class="kbd ml-xs">P</kbd></button>
+        </div>
+        <p class="muted xs" x-show="!canEdit">No tenés permiso para editar la estrategia.</p>
+        <p class="muted xs" x-show="canEdit && base?.status === 'in_review'"><svg class="i sm"><use href="/ui/icons.svg#send"/></svg> Enviada al cliente: la puede aprobar desde su portal<span x-show="!form.share_in_portal"> (activá «Mostrar en el portal» para que la vea)</span>.</p>
+      </header>
+
+      <template x-if="!base && !canEdit">
+        <div class="empty-state">
+          <span class="ic"><svg class="i"><use href="/ui/icons.svg#target"/></svg></span>
+          <strong>Este cliente todavía no tiene estrategia</strong>
+          <span class="small">Cuando alguien del equipo la cargue, la vas a ver acá.</span>
+        </div>
+      </template>
+
+      <div class="st-layout" x-show="base || canEdit">
+        <!-- Índice de secciones -->
+        <nav class="st-index" aria-label="Secciones de la estrategia">
+          <div class="st-meter">
+            <div class="row xs"><strong class="grow">Completitud</strong><span class="mono" x-text="pct + ' %'"></span></div>
+            <div class="progress st-bar" x-progress="pct" aria-label="Completitud de la estrategia"><span :style="'width:' + pct + '%'" :class="pct === 100 ? 'full' : ''"></span></div>
+            <span class="muted xs" x-text="missing.length ? 'Faltan ' + plural(missing.length, 'sección', 'secciones') : 'Todas las secciones completas'"></span>
+          </div>
+          <ol class="st-toc">
+            <template x-for="s in index" :key="s.key">
+              <li :class="{ 'st-toc-sep': s.key === 'dos_donts' }"><button type="button" :class="{ on: active === s.key, done: s.done, bad: errs[s.key], extra: !s.counts }" :aria-current="active === s.key ? 'true' : null" @click="goSection(s.key)">
+                <span class="st-toc-n" aria-hidden="true">
+                  <svg class="i" x-show="errs[s.key]"><use href="/ui/icons.svg#alert"/></svg>
+                  <svg class="i" x-show="!errs[s.key] && s.done"><use href="/ui/icons.svg#check"/></svg>
+                  <span x-show="!errs[s.key] && !s.done" x-text="s.n"></span></span>
+                <span class="st-toc-l" x-text="s.label"></span>
+                <span class="sr-only" x-text="errs[s.key] ? '(con error)' : s.done ? '(completa)' : '(vacía)'"></span></button></li>
+            </template>
+          </ol>
+          <label class="st-share" :class="{ off: !form.share_in_portal }">
+            <input type="checkbox" role="switch" class="input" x-model="form.share_in_portal" :disabled="!canEdit">
+            <span><strong>Mostrar en el portal</strong><span class="muted xs">El cliente la ve (sin las notas internas) y la puede aprobar.</span></span>
+          </label>
+        </nav>
+
+        <!-- Documento -->
+        <div class="st-doc">
+          <template x-for="t in TEXTS" :key="t.key">
+            <section class="st-sec" :id="'st-sec-' + t.key" :data-sec="t.key" :aria-labelledby="'st-h-' + t.key" :class="{ bad: errs[t.key] }">
+              <header class="st-sec-head">
+                <h2 class="st-h2" :id="'st-h-' + t.key"><span class="st-num" x-text="secNum(t.key)"></span><span x-text="t.label"></span></h2>
+                <button type="button" class="link-btn xs muted st-prev" x-show="canEdit" :aria-pressed="!!preview[t.key]" @click="preview[t.key] = !preview[t.key]" x-text="preview[t.key] ? 'Editar' : 'Vista previa'"></button>
+              </header>
+              <p class="muted xs st-hint" :id="'st-hint-' + t.key" x-text="t.hint"></p>
+              <textarea class="textarea st-text" x-show="canEdit && !preview[t.key]" :rows="t.rows" :maxlength="LIMITS.text" x-model="form[t.key]" :placeholder="t.ph"
+                :aria-labelledby="'st-h-' + t.key" :aria-describedby="'st-hint-' + t.key" :aria-invalid="!!errs[t.key]"></textarea>
+              <div class="st-md" x-show="!canEdit || preview[t.key]">
+                <template x-for="(b, bi) in blocks(form[t.key])" :key="bi"><div>
+                  <p x-show="b.type === 'p'" x-text="b.text"></p>
+                  <ul x-show="b.type === 'ul'"><template x-for="(li, k) in b.items || []" :key="k"><li x-text="li"></li></template></ul></div></template>
+                <span class="muted small" x-show="!blocks(form[t.key]).length">Sin completar.</span>
+              </div>
+              <div class="row xs st-sec-foot" x-show="canEdit && !preview[t.key]">
+                <span class="muted">Párrafos separados por una línea en blanco; listas con «- ».</span><span class="grow"></span>
+                <span class="mono" :class="(form[t.key] || '').length > LIMITS.text * 0.9 ? 'warning' : 'muted'" x-show="(form[t.key] || '').length > LIMITS.text * 0.6" x-text="num((form[t.key] || '').length, 0) + ' / ' + num(LIMITS.text, 0)"></span>
+              </div>
+              <p class="st-err" role="alert" x-show="errs[t.key]"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span x-text="errs[t.key]"></span></p>
+            </section>
+          </template>
+
+          <!-- 7. Colores -->
+          <section class="st-sec" id="st-sec-brand_colors" data-sec="brand_colors" aria-labelledby="st-h-brand_colors" :class="{ bad: errs.brand_colors }">
+            <header class="st-sec-head"><h2 class="st-h2" id="st-h-brand_colors"><span class="st-num" x-text="secNum('brand_colors')"></span>Colores</h2>
+              <span class="muted xs" x-text="form.brand_colors.length + ' / ' + LIMITS.brand_colors"></span></header>
+            <p class="muted xs st-hint">La paleta de la marca. Tocá un color para copiar el hex. El contraste indica si un texto blanco o negro se lee bien encima.</p>
+            <div class="st-colors" data-list="brand_colors">
+              <template x-for="(c, i) in form.brand_colors" :key="c._k">
+                <div class="st-color" data-row>
+                  <button type="button" class="st-swatch" :style="validHex(c.hex) ? 'background:' + c.hex + ';color:' + contrastInfo(c.hex).ink : ''" :class="{ invalid: !validHex(c.hex) }"
+                    @click="copyHex(c.hex)" :aria-label="validHex(c.hex) ? 'Copiar ' + c.hex + (c.name ? ' (' + c.name + ')' : '') : 'Color sin hex válido'">
+                    <span class="st-sw-name" x-text="c.name || 'Sin nombre'"></span>
+                    <span class="st-sw-hex mono" x-text="validHex(c.hex) ? c.hex.toUpperCase() : 'Hex inválido'"></span>
+                    <span class="st-sw-copy" aria-hidden="true"><svg class="i sm"><use :href="'/ui/icons.svg#' + (copied === (c.hex || '').toUpperCase() ? 'check' : 'copy')"/></svg></span>
+                  </button>
+                  <div class="st-contrast" x-show="validHex(c.hex)">
+                    <span class="st-ct" :style="'background:' + c.hex + ';color:#FFFFFF'" :title="'Texto blanco: ' + ratioText(contrastInfo(c.hex)?.white)">Aa</span>
+                    <span class="xs"><span x-text="ratioText(contrastInfo(c.hex)?.white)"></span> <b :class="contrastInfo(c.hex)?.whiteLevel ? 'success' : 'danger'" x-text="contrastInfo(c.hex)?.whiteLevel || 'No'"></b></span>
+                    <span class="st-ct" :style="'background:' + c.hex + ';color:#111111'" :title="'Texto negro: ' + ratioText(contrastInfo(c.hex)?.black)">Aa</span>
+                    <span class="xs"><span x-text="ratioText(contrastInfo(c.hex)?.black)"></span> <b :class="contrastInfo(c.hex)?.blackLevel ? 'success' : 'danger'" x-text="contrastInfo(c.hex)?.blackLevel || 'No'"></b></span>
+                  </div>
+                  <template x-if="canEdit">
+                    <div class="st-color-fields">
+                      <div class="row gap-sm">
+                        <input type="color" class="st-picker" :value="validHex(c.hex) ? c.hex.toLowerCase() : '#000000'" @input="setHex(c, $event.target.value)" :aria-label="'Elegir el color ' + (c.name || (i + 1))">
+                        <label class="st-lab grow"><span>Hex</span><input class="input mono st-hex" maxlength="7" placeholder="#15803D" :value="c.hex" @input="hexInput(c, $event.target.value)" :aria-invalid="!!c.hex && !validHex(c.hex)" :aria-label="'Hex del color ' + (c.name || (i + 1))"></label>
+                      </div>
+                      <label class="st-lab grow"><span>Nombre del color</span><input class="input" maxlength="60" placeholder="Nombre (Verde marca)" x-model="c.name" :aria-label="'Nombre del color ' + (i + 1)" :aria-invalid="tried && !(c.name || '').trim()"></label>
+                      <label class="st-lab grow"><span>Uso</span><input class="input" maxlength="120" placeholder="Uso (fondos, botones…)" x-model="c.usage" :aria-label="'Uso del color ' + (c.name || (i + 1))"></label>
+                      <div class="row gap-xs st-row-tools">
+                        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :disabled="i === 0" @click="moveRow('brand_colors', i, -1)" aria-label="Mover antes"><svg class="i rot-180"><use href="/ui/icons.svg#arrow-right"/></svg></button>
+                        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :disabled="i === form.brand_colors.length - 1" @click="moveRow('brand_colors', i, 1)" aria-label="Mover después"><svg class="i"><use href="/ui/icons.svg#arrow-right"/></svg></button>
+                        <span class="grow"></span>
+                        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" @click="removeRow('brand_colors', i)" :aria-label="'Quitar el color ' + (c.name || (i + 1))"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
+                      </div>
+                    </div>
+                  </template>
+                  <p class="xs muted st-usage" x-show="!canEdit && c.usage" x-text="c.usage"></p>
+                </div>
+              </template>
+              <button type="button" class="st-add st-add-color" x-show="canEdit && form.brand_colors.length < LIMITS.brand_colors" @click="addRow('brand_colors')"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Agregar color</button>
+            </div>
+            <p class="muted small" x-show="!canEdit && !form.brand_colors.length">Sin completar.</p>
+            <p class="st-err" role="alert" x-show="errs.brand_colors"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span x-text="errs.brand_colors"></span></p>
+          </section>
+
+          <!-- 8. Tipografías y archivos -->
+          <section class="st-sec" id="st-sec-brand_assets" data-sec="brand_assets" aria-labelledby="st-h-brand_assets" :class="{ bad: errs.brand_assets }">
+            <header class="st-sec-head"><h2 class="st-h2" id="st-h-brand_assets"><span class="st-num" x-text="secNum('brand_assets')"></span>Tipografías y archivos de marca</h2></header>
+            <h3 class="st-h3">Tipografías</h3>
+            <div class="st-rows" data-list="typography">
+              <template x-for="(t, i) in form.typography" :key="t._k">
+                <div class="st-font" data-row>
+                  <p class="st-font-sample" :style="'font-family:' + fontStack(t.name)" x-text="(t.name || 'Tipografía') + ' · Aa Bb Cc 0123'"></p>
+                  <template x-if="canEdit">
+                    <div class="st-grid3">
+                      <label class="st-lab grow"><span>Tipografía</span><input class="input" maxlength="80" placeholder="Nombre (Montserrat)" x-model="t.name" :aria-label="'Nombre de la tipografía ' + (i + 1)" :aria-invalid="tried && !(t.name || '').trim()"></label>
+                      <label class="st-lab grow"><span>Uso</span><input class="input" maxlength="120" placeholder="Uso (títulos, textos…)" x-model="t.usage" :aria-label="'Uso de ' + (t.name || 'la tipografía')"></label>
+                      <div class="row gap-xs">
+                        <label class="st-lab grow"><span>Link</span><input class="input grow" type="url" inputmode="url" maxlength="500" placeholder="https://fonts.google.com/…" x-model.trim="t.url" :aria-invalid="!!t.url && !httpsUrl(t.url)" :aria-label="'Link de ' + (t.name || 'la tipografía')"></label>
+                        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" @click="removeRow('typography', i)" :aria-label="'Quitar ' + (t.name || 'la tipografía')"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
+                      </div>
+                    </div>
+                  </template>
+                  <div class="row xs muted gap-sm" x-show="!canEdit"><span x-text="t.usage"></span>
+                    <a x-show="httpsUrl(t.url)" :href="httpsUrl(t.url) ? t.url : null" target="_blank" rel="noopener noreferrer" class="link-u">Ver la tipografía<span class="sr-only"> (se abre en otra pestaña)</span></a></div>
+                </div>
+              </template>
+              <p class="muted small" x-show="!form.typography.length && !canEdit">Sin tipografías.</p>
+              <button type="button" class="st-add" x-show="canEdit && form.typography.length < LIMITS.typography" @click="addRow('typography')"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Agregar tipografía</button>
+              <p class="muted xs" x-show="form.typography.length">La muestra usa la letra real solo si está instalada en esta computadora.</p>
+            </div>
+            <h3 class="st-h3">Archivos de marca <span class="muted xs">logos, manual, banco de fotos, plantillas</span></h3>
+            <div class="st-rows" data-list="assets">
+              <template x-for="(a, i) in form.assets" :key="a._k">
+                <div class="st-asset" data-row>
+                  <template x-if="canEdit">
+                    <div class="st-grid2">
+                      <label class="st-lab grow"><span>Nombre del archivo</span><input class="input" maxlength="120" placeholder="Nombre (Logo principal en SVG)" x-model="a.label" :aria-label="'Nombre del archivo ' + (i + 1)" :aria-invalid="tried && !(a.label || '').trim()"></label>
+                      <div class="row gap-xs">
+                        <label class="st-lab grow"><span>Link</span><input class="input grow" type="url" inputmode="url" maxlength="500" placeholder="https://drive.google.com/…" x-model.trim="a.url" :aria-invalid="!!a.url && !httpsUrl(a.url)" :aria-label="'Link de ' + (a.label || 'el archivo')"></label>
+                        <a class="btn" data-variant="outline" data-size="icon-sm" x-show="httpsUrl(a.url)" :href="httpsUrl(a.url) ? a.url : null" target="_blank" rel="noopener noreferrer" :aria-label="'Abrir ' + (a.label || 'el archivo') + ' en otra pestaña'"><svg class="i"><use href="/ui/icons.svg#external"/></svg></a>
+                        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" @click="removeRow('assets', i)" :aria-label="'Quitar ' + (a.label || 'el archivo')"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
+                      </div>
+                    </div>
+                  </template>
+                  <a class="st-asset-link" x-show="!canEdit" :href="httpsUrl(a.url) ? a.url : null" target="_blank" rel="noopener noreferrer">
+                    <svg class="i sm"><use href="/ui/icons.svg#file"/></svg><span x-text="a.label"></span><svg class="i sm muted"><use href="/ui/icons.svg#external"/></svg><span class="sr-only"> (se abre en otra pestaña)</span></a>
+                </div>
+              </template>
+              <p class="muted small" x-show="!form.assets.length && !canEdit">Sin archivos.</p>
+              <button type="button" class="st-add" x-show="canEdit && form.assets.length < LIMITS.assets" @click="addRow('assets')"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Agregar archivo</button>
+            </div>
+            <p class="st-err" role="alert" x-show="errs.brand_assets"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span x-text="errs.brand_assets"></span></p>
+          </section>
+
+          <!-- 9. Pilares -->
+          <section class="st-sec" id="st-sec-content_pillars" data-sec="content_pillars" aria-labelledby="st-h-content_pillars" :class="{ bad: errs.content_pillars }">
+            <header class="st-sec-head"><h2 class="st-h2" id="st-h-content_pillars"><span class="st-num" x-text="secNum('content_pillars')"></span>Pilares de contenido</h2></header>
+            <p class="muted xs st-hint">Los grandes temas de la marca y qué parte del contenido ocupa cada uno.</p>
+            <div class="st-pillbar" x-show="form.content_pillars.length" role="img" :aria-label="'Reparto: ' + form.content_pillars.map(p => (p.name || 'Sin nombre') + ' ' + (Number(p.share_pct) || 0) + ' %').join(', ')">
+              <template x-for="(p, i) in form.content_pillars" :key="p._k"><span :style="'--h:' + pillarHue(i) + ';width:' + Math.min(100, Number(p.share_pct) || 0) + '%'" :title="(p.name || 'Sin nombre') + ': ' + (Number(p.share_pct) || 0) + ' %'"></span></template>
+            </div>
+            <p class="xs" x-show="form.content_pillars.length" :class="pillarTotal > 100 ? 'danger' : pillarTotal === 100 ? 'success' : 'muted'"
+              x-text="pillarTotal > 100 ? 'Suman ' + pillarTotal + ' %: no pueden pasar de 100 %.' : pillarTotal === 100 ? 'Suman 100 %.' : 'Suman ' + pillarTotal + ' % · quedan ' + (100 - pillarTotal) + ' % sin asignar.'" aria-live="polite"></p>
+            <div class="st-rows" data-list="content_pillars">
+              <template x-for="(p, i) in form.content_pillars" :key="p._k">
+                <div class="st-pillar" data-row :style="'--h:' + pillarHue(i)">
+                  <template x-if="canEdit">
+                    <div class="st-pillar-fields">
+                      <label class="st-lab grow"><span>Nombre del pilar</span><input class="input" maxlength="80" placeholder="Nombre (Producto del día)" x-model="p.name" :aria-label="'Nombre del pilar ' + (i + 1)" :aria-invalid="tried && !(p.name || '').trim()"></label>
+                      <label class="st-pct-in st-lab"><span>Porcentaje</span><span class="st-pct-w"><input class="input mono" type="number" min="0" max="100" step="5" inputmode="numeric" x-model="p.share_pct" :aria-label="'Porcentaje de ' + (p.name || 'el pilar')"><span>%</span></span></label>
+                      <label class="st-lab grow st-span2"><span>Descripción</span><input class="input" maxlength="300" placeholder="De qué se trata" x-model="p.description" :aria-label="'Descripción de ' + (p.name || 'el pilar')"></label>
+                      <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" @click="removeRow('content_pillars', i)" :aria-label="'Quitar ' + (p.name || 'el pilar')"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
+                    </div>
+                  </template>
+                  <div class="st-pillar-ro" x-show="!canEdit"><div><strong x-text="p.name"></strong><span class="muted small" x-show="p.description" x-text="' · ' + p.description"></span></div><b class="mono" x-text="(Number(p.share_pct) || 0) + ' %'"></b></div>
+                </div>
+              </template>
+              <p class="muted small" x-show="!form.content_pillars.length && !canEdit">Sin completar.</p>
+              <button type="button" class="st-add" x-show="canEdit && form.content_pillars.length < LIMITS.content_pillars" @click="addRow('content_pillars')"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Agregar pilar</button>
+            </div>
+            <p class="st-err" role="alert" x-show="errs.content_pillars"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span x-text="errs.content_pillars"></span></p>
+          </section>
+
+          <!-- 10. Canales -->
+          <section class="st-sec" id="st-sec-channels" data-sec="channels" aria-labelledby="st-h-channels" :class="{ bad: errs.channels }">
+            <header class="st-sec-head"><h2 class="st-h2" id="st-h-channels"><span class="st-num" x-text="secNum('channels')"></span>Canales y frecuencia</h2>
+              <span class="muted xs" x-show="postsPerWeek" x-text="num(postsPerWeek, 1) + ' publicaciones por semana'"></span></header>
+            <div class="st-channels" data-list="channels">
+              <div class="st-ch-head hide-sm" x-show="form.channels.length" aria-hidden="true"><span>Canal</span><span>Por semana</span><span>Formatos</span><span>Notas</span><span></span></div>
+              <template x-for="(c, i) in form.channels" :key="c._k">
+                <div class="st-ch" data-row>
+                  <select class="select" x-model="c.channel" :disabled="!canEdit" :aria-label="'Canal de la fila ' + (i + 1)">
+                    <option value="">Elegí el canal</option>
+                    <template x-for="x in CHANNELS" :key="x"><option :value="x" x-text="lbl('contentChannel', x)" :selected="x === c.channel"></option></template></select>
+                  <input class="input mono" type="number" min="0" max="100" step="1" inputmode="decimal" placeholder="0" x-model="c.frequency_per_week" :disabled="!canEdit" :aria-label="'Publicaciones por semana en ' + lbl('contentChannel', c.channel)">
+                  <div class="st-formats" role="group" :aria-label="'Formatos de ' + lbl('contentChannel', c.channel)">
+                    <template x-for="x in FORMATS" :key="x">
+                      <button type="button" class="st-fmt" :aria-pressed="c.formats.includes(x)" x-show="canEdit || c.formats.includes(x)" :disabled="!canEdit" @click="toggleFormat(c, x)" x-text="lbl('contentFormat', x)"></button>
+                    </template>
+                  </div>
+                  <input class="input" maxlength="300" placeholder="Notas" x-model="c.notes" :disabled="!canEdit" :aria-label="'Notas de ' + lbl('contentChannel', c.channel)">
+                  <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" x-show="canEdit" @click="removeRow('channels', i)" :aria-label="'Quitar ' + lbl('contentChannel', c.channel)"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
+                </div>
+              </template>
+              <p class="muted small" x-show="!form.channels.length && !canEdit">Sin completar.</p>
+              <button type="button" class="st-add" x-show="canEdit && form.channels.length < LIMITS.channels" @click="addRow('channels')"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Agregar canal</button>
+            </div>
+            <p class="st-err" role="alert" x-show="errs.channels"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span x-text="errs.channels"></span></p>
+          </section>
+
+          <!-- 11. Qué sí / qué no -->
+          <section class="st-sec" id="st-sec-dos_donts" data-sec="dos_donts" aria-labelledby="st-h-dos_donts" :class="{ bad: errs.dos_donts }">
+            <header class="st-sec-head"><h2 class="st-h2" id="st-h-dos_donts"><span class="st-num" x-text="secNum('dos_donts')"></span>Qué sí y qué no</h2>
+              <button type="button" class="link-btn xs muted st-prev" x-show="canEdit" :aria-pressed="!!preview.dos_donts" @click="preview.dos_donts = !preview.dos_donts" x-text="preview.dos_donts ? 'Editar' : 'Vista previa'"></button></header>
+            <p class="muted xs st-hint">Una idea por línea.</p>
+            <div class="st-dd">
+              <div class="field st-do"><label class="label" for="st-dos"><svg class="i sm success"><use href="/ui/icons.svg#check"/></svg>Qué sí</label>
+                <textarea class="textarea" id="st-dos" rows="4" :maxlength="LIMITS.text" x-show="canEdit && !preview.dos_donts" x-model="form.dos" placeholder="- Mostrar las manos que amasan&#10;- Precios claros en las promos"></textarea>
+                <ul class="st-checks ok" x-show="!canEdit || preview.dos_donts"><template x-for="(x, k) in lines(form.dos)" :key="k"><li x-text="x"></li></template></ul>
+                <span class="muted small" x-show="(!canEdit || preview.dos_donts) && !lines(form.dos).length">Sin completar.</span></div>
+              <div class="field st-dont"><label class="label" for="st-donts"><svg class="i sm danger"><use href="/ui/icons.svg#x"/></svg>Qué no</label>
+                <textarea class="textarea" id="st-donts" rows="4" :maxlength="LIMITS.text" x-show="canEdit && !preview.dos_donts" x-model="form.donts" placeholder="- Fotos de stock&#10;- Hablar de dietas"></textarea>
+                <ul class="st-checks no" x-show="!canEdit || preview.dos_donts"><template x-for="(x, k) in lines(form.donts)" :key="k"><li x-text="x"></li></template></ul>
+                <span class="muted small" x-show="(!canEdit || preview.dos_donts) && !lines(form.donts).length">Sin completar.</span></div>
+            </div>
+            <p class="st-err" role="alert" x-show="errs.dos_donts"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span x-text="errs.dos_donts"></span></p>
+          </section>
+
+          <!-- 12. Competencia y referentes -->
+          <section class="st-sec" id="st-sec-competitors" data-sec="competitors" aria-labelledby="st-h-competitors" :class="{ bad: errs.competitors }">
+            <header class="st-sec-head"><h2 class="st-h2" id="st-h-competitors"><span class="st-num" x-text="secNum('competitors')"></span>Competencia y referentes</h2></header>
+            <p class="muted xs st-hint">Marcas que miramos: qué hacen bien y qué no.</p>
+            <div class="st-rows" data-list="competitors">
+              <template x-for="(c, i) in form.competitors" :key="c._k">
+                <div class="st-comp" data-row>
+                  <template x-if="canEdit">
+                    <div class="st-grid3">
+                      <label class="st-lab grow"><span>Referente</span><input class="input" maxlength="120" placeholder="Nombre" x-model="c.name" :aria-label="'Nombre del referente ' + (i + 1)" :aria-invalid="tried && !(c.name || '').trim()"></label>
+                      <label class="st-lab grow"><span>Link</span><input class="input" type="url" inputmode="url" maxlength="500" placeholder="https://instagram.com/…" x-model.trim="c.url" :aria-invalid="!!c.url && !httpsUrl(c.url)" :aria-label="'Link de ' + (c.name || 'el referente')"></label>
+                      <div class="row gap-xs"><label class="st-lab grow"><span>Notas</span><input class="input grow" maxlength="300" placeholder="Qué miramos" x-model="c.notes" :aria-label="'Notas de ' + (c.name || 'el referente')"></label>
+                        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" @click="removeRow('competitors', i)" :aria-label="'Quitar ' + (c.name || 'el referente')"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button></div>
+                    </div>
+                  </template>
+                  <div class="small" x-show="!canEdit"><a x-show="httpsUrl(c.url)" :href="httpsUrl(c.url) ? c.url : null" target="_blank" rel="noopener noreferrer" class="link-u"><strong x-text="c.name"></strong></a>
+                    <strong x-show="!httpsUrl(c.url)" x-text="c.name"></strong><span class="muted" x-show="c.notes" x-text="' · ' + c.notes"></span></div>
+                </div>
+              </template>
+              <p class="muted small" x-show="!form.competitors.length && !canEdit">Sin completar.</p>
+              <button type="button" class="st-add" x-show="canEdit && form.competitors.length < LIMITS.competitors" @click="addRow('competitors')"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Agregar referente</button>
+            </div>
+            <p class="st-err" role="alert" x-show="errs.competitors"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span x-text="errs.competitors"></span></p>
+          </section>
+
+          <!-- 13. Hashtags y 14. Notas -->
+          <section class="st-sec" id="st-sec-hashtags" data-sec="hashtags" aria-labelledby="st-h-hashtags" :class="{ bad: errs.hashtags }">
+            <header class="st-sec-head"><h2 class="st-h2" id="st-h-hashtags"><span class="st-num" x-text="secNum('hashtags')"></span>Hashtags</h2></header>
+            <textarea class="textarea mono st-text" rows="2" :maxlength="LIMITS.text" x-show="canEdit" x-model="form.hashtags" placeholder="#MiMarca #MiBarrio" aria-labelledby="st-h-hashtags"></textarea>
+            <p class="small mono st-tags" x-show="!canEdit" x-text="form.hashtags || 'Sin completar.'"></p>
+            <p class="st-err" role="alert" x-show="errs.hashtags"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span x-text="errs.hashtags"></span></p>
+          </section>
+          <section class="st-sec" id="st-sec-notes" data-sec="notes" aria-labelledby="st-h-notes" :class="{ bad: errs.notes }">
+            <header class="st-sec-head"><h2 class="st-h2" id="st-h-notes"><span class="st-num" x-text="secNum('notes')"></span>Notas internas</h2>
+              <span class="badge" data-variant="outline"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo el equipo</span></header>
+            <p class="muted xs st-hint" id="st-hint-notes">No aparecen en el portal del cliente ni en el PDF.</p>
+            <textarea class="textarea st-text" rows="3" :maxlength="LIMITS.text" x-show="canEdit" x-model="form.notes" placeholder="Fechas clave, acuerdos, cosas a tener en cuenta…" aria-labelledby="st-h-notes" aria-describedby="st-hint-notes"></textarea>
+            <div class="st-md" x-show="!canEdit">
+              <template x-for="(b, bi) in blocks(form.notes)" :key="bi"><div><p x-show="b.type === 'p'" x-text="b.text"></p>
+                <ul x-show="b.type === 'ul'"><template x-for="(li, k) in b.items || []" :key="k"><li x-text="li"></li></template></ul></div></template>
+              <span class="muted small" x-show="!blocks(form.notes).length">Sin notas.</span></div>
+            <p class="st-err" role="alert" x-show="errs.notes"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span x-text="errs.notes"></span></p>
+          </section>
+
+          <!-- Barra de guardado -->
+          <div class="savebar st-savebar" x-show="canEdit && (dirty || saveError)" :class="{ 'is-visible': dirty }">
+            <div class="st-save-msg small" :title="saveError || null">
+              <span class="danger row gap-xs" x-show="saveError" role="alert"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span x-text="saveError"></span>
+                <button type="button" class="link-btn link-u" x-show="firstErrorSection()" @click="goSection(firstErrorSection())">Ver</button></span>
+              <span class="warning" x-show="!saveError && resetsApproval">Está aprobada: al guardar vuelve a borrador.</span>
+              <span x-show="!saveError && !resetsApproval" x-text="base ? 'Hay cambios sin guardar' : 'Estrategia nueva sin guardar'"></span>
+            </div>
+            <label class="st-note"><span class="sr-only">Nota del cambio (opcional)</span>
+              <input class="input" maxlength="500" placeholder="Nota (opcional)" x-model="note" x-show="base"></label>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="discard()" :disabled="busy || !dirty">Descartar</button>
+            <button type="button" class="btn" data-size="sm" @click="save()" :disabled="busy || !dirty">
+              <span x-text="busy ? 'Guardando…' : base ? 'Guardar' : 'Crear estrategia'"></span><kbd class="kbd ml-xs" x-text="isMac ? '⌘↵' : 'Ctrl↵'"></kbd></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </template>
+</section>
+
+<!-- ============ Historial ============ -->
+<dialog class="drawer st-hist" data-side="right" x-ref="hist" aria-labelledby="st-hist-title" @close="revView = null">
+  <article>
+    <header>
+      <div class="row">
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" x-show="revView" @click="revView = null" aria-label="Volver al historial"><svg class="i rot-180"><use href="/ui/icons.svg#arrow-right"/></svg></button>
+        <div class="grow st-min0"><h2 id="st-hist-title" class="title-md" x-text="revView ? 'Versión ' + revView.version : 'Historial'"></h2>
+          <p class="muted xs" x-text="clientName(cid)"></p></div>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="$el.closest('dialog').close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+    </header>
+    <section class="drawer-body">
+      <template x-if="!revView">
+        <div class="stack-sm">
+          <div class="alert" data-variant="destructive" role="alert" x-show="revsError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <section><span x-text="revsError"></span> <button type="button" class="link-btn link-u" @click="loadRevs(true)">Reintentar</button></section></div>
+          <ol class="st-revs">
+            <li class="st-rev is-current" x-show="base">
+              <div class="st-rev-v mono" x-text="'v' + base?.version"></div>
+              <div class="st-min0 grow"><div class="small"><strong>Versión actual</strong> <span class="badge" data-variant="outline" :class="statusClass(st)" x-text="STATUS_LABEL[st]"></span></div>
+                <div class="muted xs" x-text="verMeta(base?.version).who + ' · ' + relTime(verMeta(base?.version).when || base?.updated_at)"></div>
+                <div class="xs" x-show="verMeta(base?.version).note" x-text="'«' + verMeta(base?.version).note + '»'"></div></div>
+            </li>
+            <template x-for="r in revs" :key="r.id">
+              <li><button type="button" class="st-rev" @click="viewRev(r)" :aria-label="'Ver la versión ' + r.version">
+                <div class="st-rev-v mono" x-text="'v' + r.version"></div>
+                <div class="st-min0 grow">
+                  <div class="small"><strong x-text="verMeta(r.version, r.snapshot).who"></strong> <span class="muted" :title="verMeta(r.version, r.snapshot).when" x-text="verMeta(r.version, r.snapshot).when ? '· ' + relTime(verMeta(r.version, r.snapshot).when) : ''"></span></div>
+                  <div class="xs" x-show="verMeta(r.version, r.snapshot).note" x-text="'«' + verMeta(r.version, r.snapshot).note + '»'"></div>
+                  <div class="muted xs" x-text="revDiff(r).length ? 'Distinta de la actual en: ' + revDiff(r).join(', ') : 'Mismo contenido que la actual'"></div>
+                </div>
+                <svg class="i sm muted"><use href="/ui/icons.svg#chevron-right"/></svg></button></li>
+            </template>
+          </ol>
+          <div class="stack-xs" x-show="revsLoading && !revs.length"><div class="skeleton row"></div><div class="skeleton row"></div></div>
+          <div class="empty-state compact" x-show="!revsLoading && !revsError && !revs.length">
+            <span class="ic"><svg class="i"><use href="/ui/icons.svg#clock"/></svg></span>
+            <strong>Todavía no hay versiones anteriores</strong>
+            <span class="small">Cada vez que guardás cambios, la versión anterior queda acá y la podés restaurar.</span>
+          </div>
+        </div>
+      </template>
+      <template x-if="revView">
+        <div class="stack-md">
+          <p class="muted xs" id="st-rev-title" tabindex="-1" x-text="'Creada por ' + verMeta(revView.version, revView.snapshot).who + (verMeta(revView.version, revView.snapshot).when ? ' · ' + fmtShort(dayIn(verMeta(revView.version, revView.snapshot).when)) + ' (' + relTime(verMeta(revView.version, revView.snapshot).when) + ')' : '')"></p>
+          <p class="small" x-show="verMeta(revView.version, revView.snapshot).note" x-text="'Nota del cambio: «' + verMeta(revView.version, revView.snapshot).note + '»'"></p>
+          <div class="alert" role="status"><svg class="i"><use href="/ui/icons.svg#eye"/></svg>
+            <section x-text="revDiff(revView).length ? 'Cambia respecto de la actual: ' + revDiff(revView).join(', ') + '.' : 'El contenido es igual al de la versión actual.'"></section></div>
+          <div class="st-ro" x-html="revHtml(revView)"></div>
+        </div>
+      </template>
+    </section>
+    <footer x-show="revView">
+      <span class="grow"></span>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="revView = null">Volver</button>
+      <button type="button" class="btn" data-size="sm" x-show="canEdit" :disabled="busy || !revDiff(revView || {}).length" @click="restoreRev(revView)"
+        :title="revDiff(revView || {}).length ? '' : 'Es igual a la actual'"><svg class="i"><use href="/ui/icons.svg#repeat"/></svg>Restaurar esta versión</button>
+    </footer>
+  </article>
+</dialog>
+
+<!-- ============ Confirmación ============ -->
+<dialog class="alert-dialog" x-ref="ask" aria-labelledby="st-ask-title" aria-describedby="st-ask-desc">
+  <div>
+    <header><h2 id="st-ask-title" x-text="ask.title"></h2><p id="st-ask-desc" x-text="ask.desc"></p></header>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" :data-variant="ask.destructive ? 'destructive' : null" @click="askOk()" x-text="ask.ok"></button>
+    </footer>
+  </div>
+</dialog>
+
+<!-- ============ Manual de marca para imprimir / PDF (ui/modules/strategy.css → @media print) ============ -->
+<div class="st-sheet" aria-hidden="true">
+  <template x-if="print">
+    <article class="sts">
+      <style x-text="print.pageCss"></style>
+      <header class="sts-head">
+        <div class="sts-brand">
+          <span class="dmark" x-data="{ bad: false }" :style="'--h:' + print.mark.hue" :class="{ 'dmark-logo': print.mark.kind === 'logo' && !bad }">
+            <img x-show="print.mark.kind === 'logo' && !bad" :src="print.mark.url" alt="" @error="bad = true">
+            <b x-show="print.mark.kind !== 'logo' || bad" x-text="print.mark.initials"></b></span>
+          <div class="dag"><strong class="dag-name" x-text="print.agency.name"></strong>
+            <div class="sts-small" x-text="[print.agency.legal_name !== print.agency.name ? print.agency.legal_name : '', print.agency.cuit ? 'CUIT ' + cuitText(print.agency.cuit) : ''].filter(Boolean).join(' · ')"></div>
+            <div class="sts-small" x-show="print.agency.tax_condition" x-text="lbl('taxCondition', print.agency.tax_condition)"></div>
+            <div class="sts-small" x-text="print.agency.address"></div></div>
+        </div>
+        <div class="sts-small sts-right"><div class="sts-ver" x-show="print.base" x-text="'Versión ' + print.base?.version + (print.base?.updated_at ? ' · ' + fmtLong(dayIn(print.base.updated_at)) : '') + (print.dirty ? ' (con cambios sin guardar)' : '')"></div>
+          <div x-text="'Impreso el ' + fmtLong(print.date)"></div></div>
+      </header>
+      <section class="sts-cover">
+        <div class="sts-kicker">Manual de marca y estrategia</div>
+        <h1 x-text="print.client"></h1>
+        <p class="sts-status" x-text="print.base?.approved_at ? 'Aprobada el ' + fmtLong(dayIn(print.base.approved_at)) : STATUS_LABEL[print.base?.status || 'none']"></p>
+        <div class="sts-strip" x-show="print.colors.length"><template x-for="c in print.colors" :key="c.hex + c.name"><span :style="'background:' + c.hex"></span></template></div>
+      </section>
+      <div class="sts-body" x-html="printHtml()"></div>
+      <footer class="sts-foot">
+        <p x-show="print.agency.document_footer" x-text="print.agency.document_footer"></p>
+        <p x-text="'Preparado por ' + print.agency.name + ' para ' + print.client + ' · ' + fmtLong(print.date)"></p>
+        <p x-show="print.contacts.length" x-text="print.contacts.join(' · ')"></p>
+      </footer>
+    </article>
+  </template>
+</div>

@@ -1,0 +1,27 @@
+node_modules/
+.env
+.env.*
+*.log
+.DS_Store
+.vercel/
+data/*.sqlite-journal
+dist/
+supabase/tests/local/node_modules/
+supabase/tests/local/.pgdata*/
+# Editores y sistema
+.idea/
+.vscode/
+*.swp
+*.bak
+Thumbs.db
+# Salidas locales
+tmp/
+coverage/
+*.tar.gz
+*.tgz
+# Supabase local
+supabase/.temp/
+supabase/.branches/
+supabase/functions/**/.env*
+supabase/tests/local/.pgdata*/
+.pgdata*/

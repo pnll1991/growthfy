@@ -1,0 +1,278 @@
+<!-- ===== Gastos ===== -->
+<section class="page billing" x-show="$store.app.page === 'expenses'">
+  <div class="page-head">
+    <div>
+      <h1>Gastos</h1>
+      <p class="muted small">Freelancers, herramientas y pauta. Lo que la agencia paga por cuenta del cliente no es costo ni ingreso de la agencia.</p>
+    </div>
+    <div class="row wrap" x-show="canManage">
+      <button type="button" class="btn" data-size="sm" @click="openCreate()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar gasto <kbd class="kbd ml-xs">C</kbd></button>
+    </div>
+  </div>
+
+  <div class="empty-state" x-show="!canView">
+    <span class="ic"><svg class="i"><use href="/ui/icons.svg#lock"/></svg></span>
+    <strong>No tenés acceso a Gastos</strong>
+    <span class="small">Pedile a quien administra la agencia el permiso «Ver gastos».</span>
+  </div>
+
+  <template x-if="canView">
+  <div class="stack-lg">
+    <div class="alert" data-variant="destructive" x-show="loadError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+      <section><p x-text="loadError"></p><button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" @click="load()">Reintentar</button></section></div>
+
+    <!-- Mes -->
+    <div class="toolbar">
+      <div class="row gap-xs">
+        <button type="button" class="btn" data-variant="outline" data-size="icon-sm" aria-label="Mes anterior" title="Mes anterior ( [ )" @click="shiftMonth(-1)"><svg class="i rot-180"><use href="/ui/icons.svg#chevron-right"/></svg></button>
+        <label class="select-wrap month-pick"><span class="sr-only">Mes</span>
+          <select class="select" x-model="month"><option value="">Todos los meses</option>
+            <template x-for="m in monthOptions" :key="m.key"><option :value="m.key" x-text="m.label" :selected="m.key === month"></option></template></select></label>
+        <button type="button" class="btn" data-variant="outline" data-size="icon-sm" aria-label="Mes siguiente" title="Mes siguiente ( ] )" @click="shiftMonth(1)"><svg class="i"><use href="/ui/icons.svg#chevron-right"/></svg></button>
+      </div>
+      <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="month !== $store.app.today.slice(0, 7)" @click="month = $store.app.today.slice(0, 7)">Este mes</button>
+    </div>
+
+    <!-- Totales: por moneda y convertido a la moneda de reporte -->
+    <div class="stats exp-stats" x-show="!loadError">
+      <div class="stat static">
+        <span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#wallet"/></svg>Total del filtro</span>
+        <span class="stat-value sm money-stack">
+          <span class="skeleton line" x-show="loading && !expenses.length"></span>
+          <span class="money" x-show="!loading || expenses.length" x-text="fmtCentsShort(totals.converted, reportCur)"></span>
+        </span>
+        <span class="stat-foot" :class="{ warning: totals.missing.length }" x-text="totals.missing.length ? 'Falta tipo de cambio de ' + totals.missing.join(', ') + ': no está sumado' : 'Convertido a ' + reportCur + ' al día de cada gasto'"></span>
+      </div>
+      <div class="stat static">
+        <span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#coins"/></svg>Por moneda</span>
+        <span class="stat-value sm money-stack">
+          <template x-for="g in totals.byCurrency" :key="g.currency"><span class="money" x-text="fmtCentsShort(g.cents, g.currency)"></span></template>
+          <span class="muted" x-show="!totals.byCurrency.length && !loading">—</span>
+        </span>
+        <span class="stat-foot" x-text="plural(shown.length, 'gasto', 'gastos')"></span>
+      </div>
+      <div class="stat static">
+        <span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#trending-down"/></svg>Costo de la agencia</span>
+        <span class="stat-value sm money-stack"><span class="money" x-text="fmtCentsShort(totals.agency, reportCur)"></span></span>
+        <span class="stat-foot">Cuenta en el margen</span>
+      </div>
+      <div class="stat static">
+        <span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#megaphone"/></svg>Por cuenta del cliente</span>
+        <span class="stat-value sm money-stack"><span class="money" x-text="fmtCentsShort(totals.passThrough, reportCur)"></span></span>
+        <span class="stat-foot">No es costo ni ingreso</span>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="toolbar">
+        <label class="search-field"><span class="sr-only">Buscar gastos</span>
+          <svg class="i"><use href="/ui/icons.svg#search"/></svg>
+          <input class="input" x-ref="search" type="search" placeholder="Descripción o proveedor" x-model.debounce.150ms="q" @keydown.escape="q = ''; $el.blur()">
+          <kbd class="kbd" x-show="!q">/</kbd></label>
+        <button type="button" class="chip-btn show-sm-flex" :class="{ on: showFilters }" :aria-expanded="showFilters" aria-controls="exp-filters" @click="showFilters = !showFilters">
+          <svg class="i sm"><use href="/ui/icons.svg#filter"/></svg>Filtros <span class="n" x-show="filterCount" x-text="filterCount"></span></button>
+        <div class="tx-filters" id="exp-filters" :class="{ open: showFilters }">
+          <div class="popover">
+          <button type="button" class="chip-btn" :class="{ on: fKind }" aria-expanded="false" aria-controls="pop-exp-kind">
+            <svg class="i sm"><use href="/ui/icons.svg#filter"/></svg><span x-text="(LABELS.expenseKind[fKind] || 'Tipo')"></span><span class="n" x-show="fKind">1</span></button>
+          <div class="flush" id="pop-exp-kind" data-popover aria-hidden="true" data-align="start">
+            <div class="options" role="listbox">
+              <template x-for="o in kindChoices" :key="o.id">
+                <div class="option" role="option" tabindex="0" :aria-selected="fKind === o.id" @click="fKind = o.id; $el.closest('.popover').querySelector('.chip-btn').click()" @keydown.enter.prevent="$el.click()">
+                  <svg class="i sm" :style="fKind === o.id ? '' : 'visibility: hidden'" aria-hidden="true"><use href="/ui/icons.svg#check"/></svg><span x-text="o.label"></span></div>
+              </template>
+            </div></div></div>
+          <div class="popover">
+          <button type="button" class="chip-btn" :class="{ on: fClient }" aria-expanded="false" aria-controls="pop-exp-client">
+            <svg class="i sm"><use href="/ui/icons.svg#building"/></svg><span x-text="(clientOptions.find(c => c.id === fClient)?.name || 'Cliente')"></span><span class="n" x-show="fClient">1</span></button>
+          <div class="flush" id="pop-exp-client" data-popover aria-hidden="true" data-align="start">
+            <div class="options" role="listbox">
+              <template x-for="o in clientChoices" :key="o.id">
+                <div class="option" role="option" tabindex="0" :aria-selected="fClient === o.id" @click="fClient = o.id; onFilterClient(); $el.closest('.popover').querySelector('.chip-btn').click()" @keydown.enter.prevent="$el.click()">
+                  <svg class="i sm" :style="fClient === o.id ? '' : 'visibility: hidden'" aria-hidden="true"><use href="/ui/icons.svg#check"/></svg><span x-text="o.label"></span></div>
+              </template>
+            </div></div></div>
+          <div class="popover">
+          <button type="button" class="chip-btn" :class="{ on: fProject }" aria-expanded="false" aria-controls="pop-exp-project">
+            <svg class="i sm"><use href="/ui/icons.svg#folder"/></svg><span x-text="(filterProjects.find(p => p.id === fProject)?.name || 'Proyecto')"></span><span class="n" x-show="fProject">1</span></button>
+          <div class="flush" id="pop-exp-project" data-popover aria-hidden="true" data-align="start">
+            <div class="options" role="listbox">
+              <template x-for="o in projectChoices" :key="o.id">
+                <div class="option" role="option" tabindex="0" :aria-selected="fProject === o.id" @click="fProject = o.id; $el.closest('.popover').querySelector('.chip-btn').click()" @keydown.enter.prevent="$el.click()">
+                  <svg class="i sm" :style="fProject === o.id ? '' : 'visibility: hidden'" aria-hidden="true"><use href="/ui/icons.svg#check"/></svg><span x-text="o.label"></span></div>
+              </template>
+            </div></div></div>
+          <div class="segmented" role="group" aria-label="Quién lo paga">
+            <template x-for="o in PASS" :key="o.key"><button type="button" :aria-pressed="fPass === o.key" @click="fPass = o.key" x-text="o.label"></button></template>
+          </div>
+        </div>
+        <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="filtersActive" @click="clearFilters()">Limpiar <svg class="i sm"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+
+      <div class="list-wrap" x-show="loading && !expenses.length" aria-busy="true" aria-label="Cargando gastos">
+        <div class="stack-sm" style="padding: 0.75rem"><template x-for="k in 6" :key="k"><div class="skeleton row"></div></template></div>
+      </div>
+
+      <div class="list-wrap" x-show="shown.length">
+        <table class="tbl exp-table">
+          <thead><tr><th>Fecha</th><th>Descripción</th><th class="hide-md">Proveedor</th><th class="hide-sm">Tipo</th><th class="hide-sm">Cliente / proyecto</th><th class="num">Monto</th><th><span class="sr-only">Marcas</span></th></tr></thead>
+          <tbody>
+            <template x-for="x in shown" :key="x.id">
+              <tr tabindex="0" :aria-label="'Abrir gasto ' + x.description" @click="openExpense(x)" @keydown.enter.prevent="openExpense(x)" @keydown.space.prevent="openExpense(x)">
+                <td class="c-date nowrap hide-sm" x-text="fmtShort(x.date)"></td>
+                <td class="c-desc"><div class="t-title" x-text="x.description"></div>
+                  <div class="t-sub show-sm" x-text="[x.supplier, lbl('expenseKind', x.kind)].filter(Boolean).join(' · ')"></div></td>
+                <td class="hide-md muted" x-text="x.supplier || '—'"></td>
+                <td class="hide-sm"><span class="badge" data-variant="outline" x-text="lbl('expenseKind', x.kind)"></span></td>
+                <td class="c-meta"><span class="show-sm-inline" x-text="fmtShort(x.date) + (whereText(x) ? ' · ' : '')"></span><span x-text="whereText(x) || ''"></span><span class="muted hide-sm" x-show="!whereText(x)">Agencia</span></td>
+                <td class="c-amount num"><span class="money" x-text="fmtCents(x.amount_cents, x.currency)"></span>
+                  <div class="t-sub" x-show="x.currency !== cfg.CURRENCY && x.fx_rate" x-text="'TC ' + num(x.fx_rate, 2)"></div></td>
+                <td class="c-flags"><span class="flags">
+                  <span class="badge" data-variant="outline" x-show="x.pass_through" title="Pagado por cuenta del cliente: no es costo ni ingreso">Por cuenta del cliente</span>
+                  <span class="badge warn" data-variant="outline" x-show="x.rebillable && !x.invoice_id" title="Pendiente de re-facturar">Re-facturable</span>
+                  <template x-if="x.invoice_id">
+                    <button type="button" class="flag-link" @click.stop="goInvoice(x)" :disabled="!$store.app.has('facturacion:view')" :aria-label="invoiceText(x) + ': abrir la factura'">
+                      <span class="badge ok" data-variant="outline"><svg class="i xs"><use href="/ui/icons.svg#receipt"/></svg><span x-text="invoiceText(x)"></span></span></button>
+                  </template>
+                </span></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="empty-state" x-show="!loading && !loadError && !shown.length">
+        <span class="ic"><svg class="i"><use :href="'/ui/icons.svg#' + (filtersActive ? 'search' : 'wallet')"/></svg></span>
+        <strong x-text="filtersActive ? 'Nada coincide con los filtros' : month ? 'No hay gastos en ' + monthLabel.toLowerCase() : 'Todavía no hay gastos'"></strong>
+        <span class="small" x-show="!filtersActive && canManage">Cargá freelancers, herramientas o pauta para ver el costo real de cada cliente.</span>
+        <div class="row wrap ctr">
+          <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="!filtersActive && prevMonthCount" @click="shiftMonth(-1)" x-text="'Ver el mes anterior (' + plural(prevMonthCount, 'gasto', 'gastos') + ')'"></button>
+          <button type="button" class="btn" data-size="sm" x-show="!filtersActive && canManage" @click="openCreate()">Cargar gasto</button>
+        </div>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="filtersActive" @click="clearFilters()">Limpiar filtros</button>
+      </div>
+    </div>
+  </div>
+  </template>
+</section>
+
+<!-- Gasto: alta y edición -->
+<dialog class="drawer exp-drawer" data-side="right" x-ref="drawer" aria-labelledby="exp-drawer-title" @click.self="closeDrawer()" @close="error = ''">
+  <article>
+    <template x-if="draft">
+    <header>
+      <div class="row xs muted">
+        <svg class="i sm"><use href="/ui/icons.svg#wallet"/></svg>
+        <span id="exp-drawer-title" x-text="draft.id ? 'Gasto' : 'Cargar gasto'"></span>
+        <span class="badge" data-variant="outline" x-show="draft.id && (!canManage || locked)"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="closeDrawer()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+    </header>
+    </template>
+    <template x-if="draft">
+    <section class="drawer-body stack">
+      <div class="alert" role="note" x-show="locked"><svg class="i"><use href="/ui/icons.svg#receipt"/></svg>
+        <section><p x-text="lockText"></p>
+          <button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" x-show="$store.app.has('facturacion:view')" @click="goInvoice(draft)" x-text="lockButton"></button></section></div>
+
+      <!-- Solo lectura (ya re-facturado o sin permiso): vista de documento, no un formulario deshabilitado -->
+      <template x-if="!editable">
+        <dl class="kv">
+          <div><dt>Tipo</dt><dd x-text="LABELS.expenseKind[draft.kind] || draft.kind"></dd></div>
+          <div><dt>Descripción</dt><dd x-text="draft.description"></dd></div>
+          <div x-show="draft.supplier"><dt>Proveedor</dt><dd x-text="draft.supplier"></dd></div>
+          <div><dt>Fecha</dt><dd x-text="draft.date ? fmtLong(draft.date) : '—'"></dd></div>
+          <div><dt>Importe</dt><dd class="mono" x-text="fmtCents(readAmount(draft.amount), draft.currency)"></dd></div>
+          <div x-show="draftIsFx"><dt>Tipo de cambio</dt><dd class="mono" x-text="draft.fx + ' (' + curLabel(cfg.CURRENCY) + ' por ' + curLabel(draft.currency) + ')' + (draftConverted != null ? ' · ≈ ' + fmtCents(draftConverted, cfg.CURRENCY) : '')"></dd></div>
+          <div><dt>Cliente</dt><dd x-text="client(draft.client_id)?.name || 'Sin cliente (gasto de la agencia)'"></dd></div>
+          <div x-show="draft.project_id"><dt>Proyecto</dt><dd x-text="project(draft.project_id)?.name || '—'"></dd></div>
+          <div x-show="draft.pass_through"><dt>Por cuenta del cliente</dt><dd>Sí. No cuenta como costo ni ingreso de la agencia.</dd></div>
+          <div x-show="draft.rebillable"><dt>Re-facturable</dt><dd>Sí, al costo.</dd></div>
+        </dl>
+      </template>
+      <template x-if="editable">
+      <form class="stack" id="exp-form" @submit.prevent="save()">
+      <div class="field"><span class="label" id="exp-kind-l">Tipo</span>
+        <div class="segmented seg-scroll" role="group" aria-labelledby="exp-kind-l">
+          <template x-for="(label, k) in LABELS.expenseKind" :key="k">
+            <button type="button" :aria-pressed="draft.kind === k" :disabled="!editable" @click="setKind(k)" x-text="label"></button></template>
+        </div></div>
+      <div class="field" :data-invalid="!!errs.description"><label class="label" for="exp-desc">Descripción</label>
+        <input class="input" id="exp-desc" maxlength="200" x-model="draft.description" :disabled="!editable" placeholder="Pauta Meta de noviembre, licencia de Figma…" :aria-invalid="!!errs.description" aria-describedby="exp-desc-err">
+        <p class="field-error" id="exp-desc-err" role="alert" x-show="errs.description" x-text="errs.description"></p></div>
+      <div class="grid2">
+        <div class="field"><label class="label" for="exp-sup">Proveedor <span class="muted">(opcional)</span></label>
+          <input class="input" id="exp-sup" maxlength="120" x-model="draft.supplier" :disabled="!editable" placeholder="Meta, Google, nombre del freelancer…"></div>
+        <div class="field" :data-invalid="!!errs.date"><label class="label" for="exp-date">Fecha</label>
+          <input class="input" id="exp-date" type="date" x-model="draft.date" @change="refreshFx()" :disabled="!editable" :aria-invalid="!!errs.date" aria-describedby="exp-date-err">
+          <p class="field-error" id="exp-date-err" role="alert" x-show="errs.date" x-text="errs.date"></p></div>
+      </div>
+      <div class="grid2">
+        <div class="field" :data-invalid="!!errs.amount"><label class="label" for="exp-amount">Importe</label>
+          <input class="input mono" id="exp-amount" inputmode="decimal" placeholder="0,00" x-model="draft.amount" :disabled="!editable" :aria-invalid="!!errs.amount" aria-describedby="exp-amount-err">
+          <p class="field-error" id="exp-amount-err" role="alert" x-show="errs.amount" x-text="errs.amount"></p></div>
+        <div class="field"><label class="label" for="exp-cur">Moneda</label>
+          <select class="select" id="exp-cur" x-model="draft.currency" @change="refreshFx()" :disabled="!editable">
+            <template x-for="c in CURRENCIES" :key="c"><option :value="c" x-text="c" :selected="c === draft.currency"></option></template></select></div>
+      </div>
+      <div class="field" x-show="draftIsFx" :data-invalid="!!errs.fx"><label class="label" for="exp-fx" x-text="'Tipo de cambio (' + curLabel(cfg.CURRENCY) + ' por ' + curLabel(draft.currency) + ')'"></label>
+        <input class="input mono" id="exp-fx" inputmode="decimal" x-model="draft.fx" @input="draft.fxTouched = true" :disabled="!editable" :aria-invalid="!!errs.fx" aria-describedby="exp-fx-err">
+        <p class="field-error" id="exp-fx-err" role="alert" x-show="errs.fx" x-text="errs.fx"></p>
+        <span class="muted xs" x-text="draftConverted != null ? '≈ ' + fmtCents(draftConverted, cfg.CURRENCY) + '. Se propone la última cotización cargada a esa fecha.' : 'Falta el tipo de cambio de esa fecha: cargalo a mano.'"></span></div>
+
+      <div class="grid2">
+        <div class="field" :data-invalid="!!errs.client"><label class="label" for="exp-client">Cliente <span class="muted">(opcional)</span></label>
+          <select class="select" id="exp-client" :value="draft.client_id" @change="onClient($event.target.value)" :disabled="!editable" :aria-invalid="!!errs.client" aria-describedby="exp-client-err">
+            <option value="">Sin cliente (gasto de la agencia)</option>
+            <template x-for="c in clientOptions" :key="c.id"><option :value="c.id" x-text="c.name" :selected="c.id === draft.client_id"></option></template></select>
+          <p class="field-error" id="exp-client-err" role="alert" x-show="errs.client" x-text="errs.client"></p></div>
+        <div class="field" :data-invalid="!!errs.project"><label class="label" for="exp-proj">Proyecto <span class="muted">(opcional)</span></label>
+          <select class="select" id="exp-proj" x-model="draft.project_id" :disabled="!editable || !draft.client_id" :aria-invalid="!!errs.project">
+            <option value="" x-text="draft.client_id ? 'Sin proyecto' : 'Elegí antes el cliente'"></option>
+            <template x-for="p in draftProjects" :key="p.id"><option :value="p.id" x-text="p.name" :selected="p.id === draft.project_id"></option></template></select>
+          <p class="field-error" role="alert" x-show="errs.project" x-text="errs.project"></p></div>
+      </div>
+
+      <div class="stack-sm">
+        <label class="check-card"><input type="checkbox" class="input" x-model="draft.pass_through" :disabled="!editable || !draft.client_id">
+          <strong class="small">Pagado por cuenta del cliente</strong>
+          <span class="xs muted" x-text="PASS_HELP"></span></label>
+        <label class="check-card"><input type="checkbox" class="input" x-model="draft.rebillable" :disabled="!editable || !draft.client_id">
+          <strong class="small">Se le re-factura al cliente</strong>
+          <span class="xs muted">Aparece en Facturación → «Por facturar» para sumarlo a una factura, al costo.</span></label>
+        <span class="xs muted" x-show="!draft.client_id">Elegí un cliente para marcarlo como pagado por su cuenta o re-facturable.</span>
+      </div>
+
+    </form>
+      </template>
+    </section>
+    </template>
+    <template x-if="draft">
+    <footer>
+      <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="draft.id && editable" @click="askDelete()" :disabled="busy"><svg class="i"><use href="/ui/icons.svg#trash"/></svg>Eliminar</button>
+      <span class="grow"></span>
+      <div class="form-summary" role="alert" x-show="errCount || error">
+        <span x-text="errCount ? errSummary : error"></span>
+        <button type="button" x-show="errCount" @click="showError()">Ver</button></div>
+      <span class="form-summary muted" x-show="!errCount && !error && editable && draft.id && !dirty">Sin cambios</span>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="closeDrawer()" x-text="editable ? 'Cancelar' : 'Cerrar'"></button>
+      <button type="submit" form="exp-form" class="btn" data-size="sm" x-show="editable" :disabled="busy">
+        <span x-text="busy ? 'Guardando…' : draft.id ? 'Guardar' : 'Cargar gasto'"></span><kbd class="kbd ml-xs hide-sm" x-text="$store.app.isMac ? '⌘↵' : 'Ctrl↵'"></kbd></button>
+    </footer>
+    </template>
+  </article>
+</dialog>
+
+<dialog class="alert-dialog" x-ref="confirm" aria-labelledby="exp-del-title" aria-describedby="exp-del-desc">
+  <div>
+    <header>
+      <h2 id="exp-del-title">¿Eliminar este gasto?</h2>
+      <p id="exp-del-desc"><strong x-text="toDelete?.description"></strong> · <span class="mono" x-text="toDelete ? fmtCents(toDelete.amount_cents ?? readAmount(toDelete.amount), toDelete.currency) : ''"></span>. No se puede deshacer.</p>
+    </header>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" data-variant="destructive" @click="confirmDelete()" :disabled="busy" x-text="busy ? 'Eliminando…' : 'Eliminar gasto'"></button>
+    </footer>
+  </div>
+</dialog>

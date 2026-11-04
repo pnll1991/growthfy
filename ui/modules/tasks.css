@@ -1,0 +1,101 @@
+/* Estilos del módulo Tareas (docs/MODULES.md). El tablero, la lista, el panel lateral y el Gantt vienen de ui/app.css;
+   acá va lo propio de Growthfy: el estado «En revisión», el tablero de 4 columnas, el orden manual, fuera de alcance y las horas de la tarea. */
+
+/* Estado «En revisión» en el tablero y el Gantt (el color del ícono .st-review está en app.css) */
+.column[data-col="review"] { --c: var(--status-review); }
+.g-bar[data-st="review"] { --c: var(--status-review); }
+.g-key[data-st="review"] { --c: var(--status-review); }
+
+/* Tablero de 4 columnas: 1 columna en móvil, 2 × 2 desde ≈ 30 rem de ancho útil y 4 desde ≈ 58 rem (cada una ≥ 14 rem).
+   Se mide el contenedor (.board-box), no la pantalla: la barra lateral abierta le quita espacio. */
+[data-module="tasks"] .board { grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 30rem) { [data-module="tasks"] .board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 58rem) { [data-module="tasks"] .board { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* Sin las 4 columnas en fila, cada columna crece entera (sin scroll interno) */
+@container (max-width: 57.9375rem) { [data-module="tasks"] .column-body { max-height: none; } }
+[data-module="tasks"] .column { min-height: 10rem; }
+/* Las tarjetas nunca más anchas que la columna (el «Cliente · Proyecto» largo se corta con …) */
+[data-module="tasks"] .column-body { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; }
+[data-module="tasks"] .card-task { grid-template-columns: minmax(0, 1fr); }
+
+/* Orden manual: línea donde va a caer la tarjeta que se arrastra */
+[data-module="tasks"] .card-task { position: relative; }
+.card-task.drop-before::before, .column.drop-end .column-body::after {
+  content: ""; display: block; height: 2px; border-radius: 1px; background: var(--brand); pointer-events: none;
+}
+.card-task.drop-before::before { position: absolute; left: 0; right: 0; top: calc(-0.25rem - 1px); }
+.column.drop-end .column-body::after { margin-top: -0.25rem; }
+
+/* Tarjeta: «Cliente · Proyecto» en una línea */
+.card-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-where b { font-weight: 500; color: var(--foreground); opacity: 0.8; }
+.card-where i { font-style: normal; }
+[data-module="tasks"] .card-foot { min-width: 0; }
+[data-module="tasks"] .card-foot .due { min-width: 0; overflow: hidden; }
+[data-module="tasks"] .card-foot .due > span { overflow: hidden; text-overflow: ellipsis; }
+.card-tags { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: -0.125rem; }
+
+/* Badges chicos (fuera de alcance en tarjetas y filas) */
+[data-module="tasks"] .badge.sm { font-size: 0.6875rem; padding: 0 0.375rem; height: 1.125rem; line-height: 1; gap: 0.25rem; }
+[data-module="tasks"] .t-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
+
+/* Opciones de los filtros con dos líneas (proyecto + cliente) */
+.opt-2l { display: grid; min-width: 0; line-height: 1.25; }
+.opt-2l small { font-size: 0.6875rem; }
+[data-module="tasks"] .pad-sm { padding: 0.5rem 0.75rem; }
+[data-module="tasks"] .nowrap { white-space: nowrap; }
+
+/* Lista: el «Cliente · proyecto» va en su columna en escritorio y debajo del título en pantallas medianas */
+.show-md { display: none; }
+@media (max-width: 48rem) { .show-md { display: block; } }
+
+/* Gantt: tareas fuera de alcance con un borde punteado */
+.g-bar.oos { outline: 1px dashed color-mix(in oklab, var(--warning) 70%, transparent); outline-offset: 1px; }
+
+/* Panel: interruptor de fuera de alcance */
+.oos-toggle { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer;
+  transition: border-color .15s, background .15s; }
+.oos-toggle.on { border-color: color-mix(in oklab, var(--warning) 45%, var(--border)); background: color-mix(in oklab, var(--warning) 6%, transparent); }
+.oos-toggle input { margin-top: 0.125rem; flex-shrink: 0; }
+.oos-toggle:has(input:disabled) { cursor: default; }
+
+/* Panel: horas cargadas contra la estimación */
+.task-time { display: grid; gap: 0.625rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: color-mix(in oklab, var(--muted) 35%, transparent); }
+.task-time .burn { height: 0.375rem; }
+
+/* ---- Panel: errores en el campo y vista de solo lectura (docs/MODULES.md → Formularios y paneles) */
+#task-drawer .props { align-items: start; }
+#task-drawer .props dd { flex-wrap: wrap; min-width: 0; }
+#task-drawer .props dd .field-error { flex: 1 1 100%; margin-top: 0; }
+#task-drawer .props dd .input { flex: 1 1 8rem; min-width: 0; }
+.task-doc-title { margin: 0; overflow-wrap: anywhere; }
+.task-doc-desc { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.field[data-invalid="true"] .task-title-input { box-shadow: 0 2px 0 var(--destructive); }
+
+/* «Urgente» ya no usa el rojo del atraso: violeta, con texto, sin borde de color */
+[data-module="tasks"] { --priority-urgent: oklch(0.5 0.2 295); }
+.dark [data-module="tasks"], [data-theme="dark"] [data-module="tasks"] { --priority-urgent: oklch(0.72 0.17 295); }
+[data-module="tasks"] .card-task:not(.card-done):has(.pr-urgent) { box-shadow: var(--shadow-xs); }
+[data-module="tasks"] .pr-text { font-size: 0.6875rem; font-weight: 600; color: var(--priority-urgent); }
+/* El pie pasa a dos líneas antes de truncar el vencimiento */
+[data-module="tasks"] .card-foot { flex-wrap: wrap; row-gap: 0.25rem; }
+[data-module="tasks"] .card-foot .due { flex: 0 1 auto; }
+
+/* ---- Pulido (auditoría UX, tanda 4) */
+/* Un solo scroll vertical: la página. Las columnas crecen enteras (el botón «Ver N más» limita la cantidad). */
+[data-module="tasks"] .column-body { max-height: none; overflow-y: visible; }
+/* El Gantt llena la pantalla y deja pasar la rueda a la página al llegar al borde */
+[data-module="tasks"] .gantt-scroll { max-height: calc(100dvh - 9rem); overscroll-behavior: auto; }
+/* Las etiquetas fuera de las barras angostas tapan la línea de hoy */
+[data-module="tasks"] .g-out { background: var(--card); padding: 0 0.25rem; border-radius: 3px; }
+/* Objetivos de clic de 32 px */
+[data-module="tasks"] .segmented button { height: 2rem; }
+/* Lista: el responsable en una sola línea */
+[data-module="tasks"] .tasks-tbl td:nth-child(4) { white-space: nowrap; }
+/* Tarea ajena: no se arrastra */
+[data-module="tasks"] .card-task:not(.can-drag) { cursor: pointer; }
+
+/* Casilla sin marcar: transparente (Basecoat la pinta de negro) */
+[data-module="tasks"] .option .tick:not(.on), .option .tick:not(.on) { background: transparent; }
+/* Foco visible con --ring, como en el resto de Operación (STYLE-GUIDE §5) */
+[data-module="tasks"] .card-task:focus-visible, [data-module="tasks"] .tbl tbody tr:focus-visible, [data-module="tasks"] .option:focus-visible { outline-color: var(--ring); }

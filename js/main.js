@@ -1,0 +1,48 @@
+// Punto de entrada: registra los módulos, monta sus vistas y arranca Alpine.
+import { modules } from './core.js';
+import './devlog.js';   // primero: así registra también los errores del arranque
+import { createShell } from './shell.js';
+import { createAlerts } from './alerts.js';
+import './modules/home.js';
+import './modules/crm.js';
+import './modules/proposals.js';
+import './modules/clients.js';
+import './modules/strategy.js';
+import './modules/projects.js';
+import './modules/tasks.js';
+import './modules/content.js';
+import './modules/time.js';
+import './modules/capacity.js';
+import './modules/invoices.js';
+import './modules/expenses.js';
+import './modules/reports.js';
+import './modules/team.js';
+import './modules/agency.js';
+import './modules/assistant.js';
+import './modules/dev.js';
+
+const { default: Alpine } = await import('https://cdn.jsdelivr.net/npm/alpinejs@3.17.5/dist/module.esm.min.js');
+window.Alpine = Alpine;
+
+// x-progress="valor": convierte una barra en un indicador accesible (rol y valor actual para lectores de pantalla). Usar siempre con aria-label.
+Alpine.directive('progress', (el, { expression }, { evaluateLater, effect }) => {
+  el.setAttribute('role', 'progressbar'); el.setAttribute('aria-valuemin', '0'); el.setAttribute('aria-valuemax', '100');
+  const get = evaluateLater(expression);
+  effect(() => get(v => el.setAttribute('aria-valuenow', String(Math.round(Math.max(0, Math.min(100, Number(v) || 0)))))));
+});
+
+Alpine.store('app', createShell());
+Alpine.store('alerts', createAlerts());
+// Contadores del menú lateral: cada módulo pone el suyo (null = no mostrar).
+Alpine.store('counts', { clients: null, projects: null, tasks: null, invoices: null, deals: null, proposals: null, content: null, devNew: null });
+
+// Las vistas son archivos HTML en /views: se descargan juntas y se montan en #views.
+const live = modules.filter(m => m.template);
+const html = await Promise.all(live.map(m => fetch(m.template).then(r => r.text())));
+const views = document.getElementById('views');
+live.forEach((m, i) => {
+  Alpine.data(m.id, m.component);
+  views.insertAdjacentHTML('beforeend', `<div data-module="${m.id}" x-data="${m.id}">${html[i]}</div>`);
+});
+
+Alpine.start();

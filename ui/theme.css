@@ -1,0 +1,66 @@
+/* Tema de Growthfy: lo único que hay que cambiar para otra marca.
+   Basecoat usa los mismos tokens que shadcn/ui; acá se agregan los de estado y prioridad. */
+:root {
+  --radius: 0.5rem;                      /* Basecoat trae 0.625rem; con 0.5rem los botones e inputs quedan en 6 px */
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+
+  --brand: oklch(0.55 0.15 155);         /* acento Growthfy (verde crecimiento): links, foco, selección */
+  --status-pending: oklch(0.6 0 0);
+  --status-in_progress: oklch(0.6 0.16 70);
+  --status-done: oklch(0.55 0.15 155);
+  --status-review: oklch(0.55 0.18 300);
+  --priority-urgent: oklch(0.55 0.2 40);
+  --priority-high: var(--foreground);
+  --priority-normal: oklch(0.6 0 0);
+  --danger: var(--destructive);          /* un solo rojo: el de Basecoat */
+  --warning: oklch(0.55 0.15 65);        /* ≥ 4,5:1 sobre blanco y sobre --muted */
+  --success: oklch(0.52 0.14 155);
+  --muted-foreground: oklch(0.5 0 0);    /* 5,5:1 sobre blanco; 5,0:1 sobre --muted */
+  --input: oklch(0.65 0 0);              /* borde de campos: ≥ 3:1 sobre blanco (WCAG 1.4.11) */
+
+  /* Color con significado: dinero que entra (verde), que sale (rojo), que se mueve (azul). Ritmo de consumo: ok / warn / over.
+     Los «-solid» son fondos de botón con texto blanco (≥ 4,5:1 en claro y en oscuro). */
+  --income: var(--success);
+  --expense: var(--danger);
+  --transfer: oklch(0.55 0.2 262);
+  --accent-2: oklch(0.55 0.18 300);      /* violeta: pass-through y re-facturación */
+  --pace-ok: var(--success);
+  --pace-warn: var(--warning);
+  --pace-over: var(--danger);
+  --brand-solid: oklch(0.5 0.14 155);
+  --income-solid: oklch(0.5 0.13 155);
+  --expense-solid: oklch(0.52 0.2 27);
+
+  /* Acción principal en el color de marca (Basecoat trae negro / blanco) */
+  --primary: var(--brand-solid);
+  --primary-foreground: oklch(0.99 0 0);
+  --ring: var(--brand);
+
+  /* Sombras (las usan tarjetas, segmentados y la barra de guardado) */
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 4%);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 8%);
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 6%);
+  --shadow-lg: 0 8px 24px rgb(0 0 0 / 14%);
+}
+
+.dark {
+  --background: oklch(0.13 0 0);
+  --card: oklch(0.16 0 0);
+  --popover: oklch(0.17 0 0);
+  --muted: oklch(0.2 0 0);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 36%);           /* borde de campos: ≥ 3:1 sobre el fondo y sobre el relleno del campo (el relleno es 30 % de este mismo color) */
+  --sidebar: oklch(0.12 0 0);
+  --brand: oklch(0.72 0.15 155);
+  --status-done: oklch(0.68 0.15 155);
+  --status-review: oklch(0.72 0.14 300);
+  --muted-foreground: oklch(0.708 0 0);
+  --status-in_progress: oklch(0.75 0.16 75);
+  --priority-urgent: oklch(0.65 0.2 40);
+  --warning: oklch(0.68 0.16 65);
+  --success: oklch(0.6 0.15 155);
+  --accent-2: oklch(0.72 0.14 300);
+  --primary: var(--brand-solid);
+  --primary-foreground: oklch(0.99 0 0);
+}

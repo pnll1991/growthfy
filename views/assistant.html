@@ -1,0 +1,280 @@
+<!-- Conectar con IA: panel lateral ancho (se abre con openConnect(), desde el menú de la persona o la paleta ⌘K) -->
+<dialog class="drawer as-drawer" data-side="right" x-ref="dlg" aria-labelledby="as-title" @close="onClose()">
+  <article>
+    <header>
+      <div class="row xs muted">
+        <svg class="i sm"><use href="/ui/icons.svg#key"/></svg><span>Asistente con IA</span>
+        <span class="badge" data-variant="outline" x-show="pending"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+      <h2 id="as-title" class="as-title">Conectar con IA</h2>
+    </header>
+
+    <section class="drawer-body" x-show="open">
+      <div class="alert" x-show="demo"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section>
+        <strong>En la demo no hay servidor MCP real.</strong> Podés crear y revocar tokens para ver cómo funciona, pero son de demostración y ninguna IA puede usarlos.</section></div>
+
+      <!-- Cómo funciona -->
+      <div class="as-how">
+        <p><strong>Tu IA lee los datos de tu agencia con tus permisos, solo lectura.</strong> Nunca ve más de lo que ves vos y todo queda registrado.</p>
+        <p class="muted small">Podés preguntarle, por ejemplo:</p>
+        <ul class="as-examples">
+          <template x-for="q in EXAMPLES" :key="q"><li x-text="'«' + q + '»'"></li></template>
+        </ul>
+      </div>
+
+      <div class="empty-state compact" data-kind="denied" x-show="pending">
+        <svg class="i"><use href="/ui/icons.svg#lock"/></svg>
+        <strong>Tu invitación todavía está pendiente</strong>
+        <span>Aceptala desde el mail que te llegó. Hasta entonces no podés crear tokens.</span>
+      </div>
+
+      <!-- Token recién creado: se muestra una sola vez -->
+      <div class="as-reveal" x-ref="reveal" x-show="reveal" role="region" aria-labelledby="as-reveal-title">
+        <template x-if="reveal">
+          <div class="stack-sm">
+            <div class="row"><svg class="i"><use href="/ui/icons.svg#key"/></svg><strong id="as-reveal-title" x-text="'Token «' + reveal.label + '» creado'"></strong>
+              <span class="badge warn" data-variant="outline" x-show="demo">Token de demostración</span></div>
+            <p class="as-warn"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span><strong>Copialo ahora: no lo vas a poder ver de nuevo.</strong> Es como una contraseña: no lo compartas ni lo pegues en un chat. Si se filtra, revocalo.</span></p>
+            <div class="row as-token">
+              <input class="input mono grow" readonly autocomplete="off" spellcheck="false" aria-label="Token nuevo" :value="reveal.token" @focus="$el.select()" @click="$el.select()">
+              <button type="button" class="btn" data-size="sm" @click="copy(reveal.token, 'token', 'El token está en el portapapeles.')">
+                <svg class="i"><use :href="'/ui/icons.svg#' + (copiedKey === 'token' ? 'check' : 'copy')"/></svg><span x-text="copiedKey === 'token' ? 'Copiado' : 'Copiar'"></span></button>
+            </div>
+            <div class="row small muted">
+              <span x-text="'Vence el ' + fmtShort(dayIn(reveal.expires_at), true) + '. Solo lectura.'"></span><span class="grow"></span>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="goKit()">Ver cómo conectar mi IA</button>
+              <button type="button" class="btn" data-variant="ghost" data-size="sm" @click="dismissReveal()">Ya lo guardé</button>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <div class="cl-tabs page-tabs" role="tablist" aria-label="Asistente con IA">
+        <button type="button" role="tab" :aria-selected="tab === 'tokens'" @click="tab = 'tokens'">Tus tokens<span class="tab-count" x-text="tokens.length" x-show="tokens.length"></span></button>
+        <button type="button" role="tab" :aria-selected="tab === 'connect'" @click="tab = 'connect'">Conectar tu IA</button>
+        <button type="button" role="tab" :aria-selected="tab === 'apps'" @click="tab = 'apps'">Apps conectadas<span class="tab-count" x-text="grants.length" x-show="grants.length"></span></button>
+        <button type="button" role="tab" :aria-selected="tab === 'activity'" @click="tab = 'activity'">Actividad<span class="tab-count" x-text="audit.length" x-show="audit.length"></span></button>
+      </div>
+
+      <div class="alert" data-variant="destructive" role="alert" x-show="loadError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="loadError"></section></div>
+
+      <!-- Tus tokens -->
+      <div class="stack" x-show="tab === 'tokens'" role="tabpanel">
+        <div class="row wrap as-bar">
+          <p class="muted small grow" x-text="'Hasta ' + MAX_ACTIVE_TOKENS + ' tokens vigentes por persona. Cada uno vence solo y se puede revocar cuando quieras.'"></p>
+          <label class="row small check" x-show="canAll"><input class="input" type="checkbox" role="switch" :checked="scope === 'all'" @change="setScope($event.target.checked ? 'all' : 'mine')"><span>Ver los de toda la agencia</span></label>
+          <button type="button" class="btn" data-size="sm" x-show="!showForm && !pending" @click="startForm()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Crear token</button>
+        </div>
+
+        <form class="as-form" x-ref="formEl" x-show="showForm" @submit.prevent="create()" novalidate autocomplete="off">
+          <div class="grid2">
+            <div class="field" :data-invalid="show('label') ? 'true' : null"><label class="label" for="as-label">Nombre</label>
+              <input class="input" id="as-label" x-ref="label" x-model="form.label" :maxlength="LABEL_MAX" autocomplete="off" placeholder="Grok del equipo" :aria-invalid="show('label') ? 'true' : null" aria-describedby="as-label-err">
+              <p class="field-error" id="as-label-err" x-show="show('label')" x-text="errors.label" role="alert"></p>
+              <span class="muted xs">Para reconocerlo después: quién lo usa o en qué IA.</span></div>
+            <div class="field" :data-invalid="show('days') ? 'true' : null"><label class="label" for="as-days">Vence en</label>
+              <select class="select" id="as-days" x-model.number="form.days">
+                <template x-for="o in EXPIRY_OPTIONS" :key="o.days"><option :value="o.days" x-text="o.label" :selected="o.days === form.days"></option></template></select>
+              <p class="field-error" x-show="show('days')" x-text="errors.days" role="alert"></p></div>
+          </div>
+          <div class="row as-form-foot">
+            <span class="form-summary" :class="{ muted: !tried && !formError && !errors.limit }" :role="tried || formError ? 'alert' : null" x-show="formHint || formError"><span x-text="formError || formHint"></span></span>
+            <span class="grow"></span>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="cancelForm()">Cancelar</button>
+            <button type="submit" class="btn" data-size="sm" :disabled="busy" x-text="busy ? 'Creando…' : 'Crear token'"></button>
+          </div>
+        </form>
+
+        <div class="skeleton" style="height:5rem" x-show="loading && !tokens.length"></div>
+        <div class="empty-state compact" data-kind="never" x-show="!loading && !loadError && !tokens.length">
+          <svg class="i"><use href="/ui/icons.svg#key"/></svg>
+          <strong x-text="all ? 'Nadie creó tokens todavía' : 'Todavía no creaste ningún token'"></strong>
+          <span>Un token es la llave con la que tu IA lee los datos. Creá uno y seguí los pasos de «Conectar tu IA».</span>
+        </div>
+        <div class="as-table" x-show="tokens.length">
+          <table class="tbl static as-tokens">
+            <thead><tr><th>Token</th><th x-show="all">Persona</th><th>Creado</th><th>Último uso</th><th>Vence</th><th class="num">Usos</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+            <tbody>
+              <template x-for="t in tokens" :key="t.id">
+                <tr :class="{ dim: status(t) !== 'active' }">
+                  <td><div class="t-title" x-text="t.label"></div><div class="t-sub mono" x-text="maskToken(t.token_prefix)"></div></td>
+                  <td x-show="all" x-text="person(t.member_id)"></td>
+                  <td x-text="fmtShort(dayIn(t.created_at))"></td>
+                  <td x-text="lastUsed(t)"></td>
+                  <td x-text="expiryText(t)"></td>
+                  <td class="num tnum" x-text="num(t.use_count, 0)"></td>
+                  <td><span class="badge" :class="STATUS_TONE[status(t)]" data-variant="outline" x-text="STATUS_TEXT[status(t)]"></span></td>
+                  <td class="actions"><button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="canRevoke(t)" @click="askRevoke(t)" :aria-label="'Revocar ' + t.label">Revocar</button></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted xs" x-show="tokens.length" x-text="'Vigentes tuyos: ' + mineActive + ' de ' + MAX_ACTIVE_TOKENS + '.'"></p>
+      </div>
+
+      <!-- Conectar tu IA -->
+      <div class="stack" x-show="tab === 'connect'" role="tabpanel">
+        <div class="alert" x-show="noServer && !demo"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section>
+          <strong>Falta la dirección del servidor.</strong> El servidor MCP necesita la base de datos real (Supabase) y acá no hay una configurada. Avisá a quien administra el sistema.</section></div>
+        <div class="alert" x-show="demo"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section>
+          El servidor MCP necesita la base de datos real. En la demo la dirección y los ejemplos son solo ilustrativos.</section></div>
+
+        <div class="field"><span class="label">Dirección del servidor MCP</span>
+          <div class="row as-token">
+            <input class="input mono grow" readonly autocomplete="off" aria-label="Dirección del servidor MCP" :value="url || 'No disponible sin la base de datos real'" @focus="$el.select()">
+            <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="!url" @click="copy(url, 'url', 'Dirección copiada.')">
+              <svg class="i"><use :href="'/ui/icons.svg#' + (copiedKey === 'url' ? 'check' : 'copy')"/></svg><span x-text="copiedKey === 'url' ? 'Copiado' : 'Copiar'"></span></button>
+          </div>
+        </div>
+
+        <p class="as-warn" x-show="kit !== 'grokbot'"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span><strong>No compartas tu token.</strong> Da acceso de lectura a los datos de tu agencia con tus permisos. Si lo perdés o lo viste de más, revocalo en «Tus tokens»: el acceso se corta en el momento.</span></p>
+        <p class="muted small" x-show="!reveal && kit !== 'grokbot'">En los ejemplos aparece <code>&lt;TU_TOKEN&gt;</code>: reemplazalo por el token que copiaste al crearlo. Growthfy no lo guarda y no se puede volver a ver.</p>
+        <p class="muted small" x-show="reveal && kit !== 'grokbot'">Los ejemplos ya llevan tu token nuevo. Cuando cierres este panel o toques «Ya lo guardé», vuelve a aparecer <code>&lt;TU_TOKEN&gt;</code>.</p>
+
+        <div class="cl-tabs" role="tablist" aria-label="Qué IA vas a conectar">
+          <button type="button" role="tab" :aria-selected="kit === 'grokbot'" @click="kit = 'grokbot'">Grok Bot</button>
+          <button type="button" role="tab" :aria-selected="kit === 'grok'" @click="kit = 'grok'">API de xAI</button>
+          <button type="button" role="tab" :aria-selected="kit === 'claude'" @click="kit = 'claude'">Claude / ChatGPT</button>
+          <button type="button" role="tab" :aria-selected="kit === 'inspector'" @click="kit = 'inspector'">MCP Inspector</button>
+        </div>
+
+        <div class="stack" x-show="kit === 'grokbot'" role="tabpanel">
+          <p class="small">Grok Bot se conecta con tu inicio de sesión de Growthfy: <strong>no necesitás pegar ningún token</strong>.</p>
+          <ol class="as-steps">
+            <template x-for="st in grokSteps" :key="st.n">
+              <li><span class="as-step-n" aria-hidden="true" x-text="st.n"></span>
+                <div class="as-step-body"><span x-text="st.text"></span>
+                  <template x-if="st.copy"><button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="st.n === 2 && !url" @click="copy(st.copy, 'gb' + st.n, st.n === 2 ? 'El pedido para Grok Bot está en el portapapeles.' : 'La pregunta está en el portapapeles.')">
+                    <svg class="i"><use :href="'/ui/icons.svg#' + (copiedKey === 'gb' + st.n ? 'check' : 'copy')"/></svg><span x-text="copiedKey === 'gb' + st.n ? 'Copiado' : 'Copiar'"></span></button></template>
+                </div></li>
+            </template>
+          </ol>
+          <p class="muted small">Grok Bot corre en la nube de Cursor. Los datos que le devuelve Growthfy pasan por esos servicios, además de por el de xAI.</p>
+          <div class="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section>La conexión de Grok Bot depende de la versión de la app y xAI no documenta todavía todo el paso de agregar el servidor. Si no te deja, usá la pestaña «API de xAI».</section></div>
+          <p class="small">Al terminar, la conexión aparece en la pestaña <button type="button" class="as-link" @click="tab = 'apps'">Apps conectadas</button> y desde ahí la podés desconectar.</p>
+        </div>
+
+        <div class="stack" x-show="kit === 'grok'" role="tabpanel">
+          <p class="small">Con la API de xAI, Grok usa nuestro servidor como herramienta remota. Reemplazá <code>$XAI_API_KEY</code> por tu clave de xAI. Se piden solo las herramientas de lectura (<code>allowed_tools</code>).</p>
+          <div class="as-code"><button type="button" class="btn" data-variant="outline" data-size="xs" @click="copy(curlText, 'curl', 'El comando está en el portapapeles.')"><svg class="i"><use :href="'/ui/icons.svg#' + (copiedKey === 'curl' ? 'check' : 'copy')"/></svg><span x-text="copiedKey === 'curl' ? 'Copiado' : 'Copiar'"></span></button>
+            <pre tabindex="0"><code x-text="curlText"></code></pre></div>
+        </div>
+
+        <div class="stack" x-show="kit === 'claude'" role="tabpanel">
+          <p class="small">En Claude o ChatGPT, agregá un <strong>conector remoto</strong> (personalizado) con estos datos:</p>
+          <dl class="kv as-fields">
+            <div><dt>Dirección (URL)</dt><dd class="row"><code class="grow" x-text="fields.url || '—'"></code>
+              <button type="button" class="btn" data-variant="ghost" data-size="xs" :disabled="!url" @click="copy(fields.url, 'f-url', 'Dirección copiada.')" aria-label="Copiar la dirección"><svg class="i"><use :href="'/ui/icons.svg#' + (copiedKey === 'f-url' ? 'check' : 'copy')"/></svg></button></dd></div>
+            <div><dt>Encabezado</dt><dd class="row"><code class="grow" x-text="fields.header"></code>
+              <button type="button" class="btn" data-variant="ghost" data-size="xs" @click="copy(fields.header, 'f-h', 'Encabezado copiado.')" aria-label="Copiar el encabezado"><svg class="i"><use :href="'/ui/icons.svg#' + (copiedKey === 'f-h' ? 'check' : 'copy')"/></svg></button></dd></div>
+            <div><dt>Valor</dt><dd class="row"><code class="grow as-val" x-text="fields.value"></code>
+              <button type="button" class="btn" data-variant="ghost" data-size="xs" @click="copy(fields.value, 'f-v', 'Valor copiado.')" aria-label="Copiar el valor"><svg class="i"><use :href="'/ui/icons.svg#' + (copiedKey === 'f-v' ? 'check' : 'copy')"/></svg></button></dd></div>
+          </dl>
+          <p class="muted small">Si tu plan no deja agregar un encabezado propio, ese conector no sirve todavía con tokens: consultalo con quien administra el sistema.</p>
+        </div>
+
+        <div class="stack" x-show="kit === 'inspector'" role="tabpanel">
+          <p class="small">Para probar el servidor antes de conectar una IA. Abrí MCP Inspector, elegí <strong>Streamable HTTP</strong>, pegá la dirección y agregá el encabezado <code>Authorization: Bearer &lt;tu token&gt;</code>.</p>
+          <div class="as-code"><button type="button" class="btn" data-variant="outline" data-size="xs" @click="copy(inspectorText, 'insp', 'Comando copiado.')"><svg class="i"><use :href="'/ui/icons.svg#' + (copiedKey === 'insp' ? 'check' : 'copy')"/></svg><span x-text="copiedKey === 'insp' ? 'Copiado' : 'Copiar'"></span></button>
+            <pre tabindex="0"><code x-text="inspectorText"></code></pre></div>
+          <p class="small">O, sin instalar nada, listá las herramientas con curl:</p>
+          <div class="as-code"><button type="button" class="btn" data-variant="outline" data-size="xs" @click="copy(testText, 'test', 'Comando copiado.')"><svg class="i"><use :href="'/ui/icons.svg#' + (copiedKey === 'test' ? 'check' : 'copy')"/></svg><span x-text="copiedKey === 'test' ? 'Copiado' : 'Copiar'"></span></button>
+            <pre tabindex="0"><code x-text="testText"></code></pre></div>
+        </div>
+      </div>
+
+      <!-- Apps conectadas (OAuth) -->
+      <div class="stack" x-show="tab === 'apps'" role="tabpanel">
+        <div class="row wrap as-bar">
+          <p class="muted small grow" x-text="'Apps que autorizaste con tu inicio de sesión' + (all ? ' (de toda la agencia)' : '') + '. Solo leen, con tus permisos, y las podés desconectar cuando quieras.'"></p>
+          <label class="row small check" x-show="canAll"><input class="input" type="checkbox" role="switch" :checked="scope === 'all'" @change="setScope($event.target.checked ? 'all' : 'mine')"><span>Ver las de toda la agencia</span></label>
+        </div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="grantsError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="grantsError"></section></div>
+        <div class="empty-state compact" data-kind="never" x-show="!loading && !grantsError && !grants.length">
+          <svg class="i"><use href="/ui/icons.svg#link"/></svg>
+          <strong>Todavía no conectaste ninguna app</strong>
+          <span>Cuando autorices a Grok Bot, Claude o ChatGPT desde su pantalla de inicio de sesión, aparece acá.</span>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" @click="goGrokBot()">Cómo conectar Grok Bot</button>
+        </div>
+        <div class="as-table" x-show="grants.length">
+          <table class="tbl static as-grants">
+            <thead><tr><th>App</th><th x-show="all">Persona</th><th>Conectada</th><th>Último uso</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+            <tbody>
+              <template x-for="g in grants" :key="g.id">
+                <tr>
+                  <td><div class="t-title" x-text="g.app"></div><div class="t-sub">Solo lectura</div></td>
+                  <td x-show="all" x-text="appPerson(g)"></td>
+                  <td x-text="g.created_at ? fmtShort(dayIn(g.created_at), true) : ''"></td>
+                  <td x-text="g.last_used_at ? relTime(g.last_used_at) : 'Nunca'"></td>
+                  <td class="actions"><button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="canDisconnect(g)" @click="askDisconnect(g)" :aria-label="'Desconectar ' + g.app">Desconectar</button></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Actividad del asistente -->
+      <div class="stack" x-show="tab === 'activity'" role="tabpanel">
+        <div class="row wrap as-bar">
+          <p class="muted small grow" x-text="'Las últimas ' + 50 + ' consultas de ' + (all ? 'la agencia' : 'tu IA') + '. Se conservan 90 días.'"></p>
+          <label class="row small" x-show="all && auditPeople.length > 1"><span class="muted">Persona</span>
+            <select class="select" data-size="sm" x-model="who" aria-label="Filtrar por persona"><option value="">Todas</option>
+              <template x-for="p in auditPeople" :key="p.id"><option :value="p.id" x-text="p.name"></option></template></select></label>
+          <label class="row small check" x-show="canAll"><input class="input" type="checkbox" role="switch" :checked="scope === 'all'" @change="setScope($event.target.checked ? 'all' : 'mine')"><span>Ver los de toda la agencia</span></label>
+        </div>
+        <div class="empty-state compact" data-kind="never" x-show="!loading && !loadError && !audit.length">
+          <svg class="i"><use href="/ui/icons.svg#clock"/></svg>
+          <strong>Tu IA todavía no consultó nada</strong>
+          <span>Cuando la conectes, cada consulta queda acá: cuándo, qué pidió y si salió bien.</span>
+        </div>
+        <div class="empty-state compact" data-kind="filter" x-show="audit.length && !shownAudit.length">
+          <svg class="i"><use href="/ui/icons.svg#filter"/></svg><strong>Esa persona no tiene consultas</strong>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" @click="who = ''">Limpiar filtros</button>
+        </div>
+        <div class="as-table" x-show="shownAudit.length">
+          <table class="tbl static as-audit">
+            <thead><tr><th>Cuándo</th><th x-show="all">Persona</th><th>Qué pidió</th><th>Resultado</th><th class="num">Duración</th></tr></thead>
+            <tbody>
+              <template x-for="a in shownAudit" :key="a.id">
+                <tr>
+                  <td x-text="when(a.created_at)"></td>
+                  <td x-show="all" x-text="person(a.member_id)"></td>
+                  <td><span x-text="toolLabel(a.tool)"></span><div class="t-sub mono" x-text="a.tool"></div></td>
+                  <td><span class="badge" :class="a.ok ? 'ok' : 'bad'" data-variant="outline"><svg class="i sm"><use :href="'/ui/icons.svg#' + (a.ok ? 'check' : 'alert')"/></svg><span x-text="auditStatus(a)"></span></span></td>
+                  <td class="num tnum" x-text="duration(a.duration_ms)"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span class="grow"></span>
+      <button type="button" class="btn" data-variant="outline" @click="close()">Cerrar</button>
+    </footer>
+  </article>
+</dialog>
+
+<dialog class="alert-dialog" x-ref="confirm" aria-labelledby="as-rv-title" aria-describedby="as-rv-desc">
+  <div>
+    <header><h2 id="as-rv-title" x-text="'¿Revocar «' + (target?.label || '') + '»?'"></h2>
+      <p id="as-rv-desc">La IA que use este token deja de poder leer los datos de la agencia en el momento. No se puede deshacer: si más adelante la querés conectar de nuevo, vas a crear un token nuevo.</p></header>
+    <footer><button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" data-variant="destructive" @click="confirmRevoke()" :disabled="revoking" x-text="revoking ? 'Revocando…' : 'Revocar token'"></button></footer>
+  </div>
+</dialog>
+
+<dialog class="alert-dialog" x-ref="gconfirm" aria-labelledby="as-dc-title" aria-describedby="as-dc-desc">
+  <div>
+    <header><h2 id="as-dc-title" x-text="'¿Desconectar «' + (gTarget?.app || '') + '»?'"></h2>
+      <p id="as-dc-desc">Esta app deja de poder leer los datos de la agencia en el momento. Si más adelante la querés usar de nuevo, vas a tener que autorizarla otra vez.</p></header>
+    <footer><button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" data-variant="destructive" @click="confirmDisconnect()" :disabled="gRevoking" x-text="gRevoking ? 'Desconectando…' : 'Desconectar'"></button></footer>
+  </div>
+</dialog>

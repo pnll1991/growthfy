@@ -1,0 +1,78 @@
+# Growthfy
+
+Growthfy es un sistema operativo para agencias de marketing y growth. Junta en un solo lugar a los clientes, los retainers y proyectos, las tareas, las horas, la facturación, los gastos y la rentabilidad.
+Es SaaS multi-agencia: cada agencia es un tenant, aislado por RLS en Supabase. Usa Basecoat 1.1.0 y Alpine 3.17.5 por CDN, sin build ni dependencias, y tiene un modo demo (`?demo`) que funciona sin backend.
+
+- Research y alcance: [docs/RESEARCH.md](docs/RESEARCH.md)
+- Modelo de datos, RPC, métricas y alertas (el contrato): [docs/DATA-MODEL.md](docs/DATA-MODEL.md)
+- Cómo se escribe un módulo: [docs/MODULES.md](docs/MODULES.md)
+- Base de datos (migraciones, permisos, tests SQL): [supabase/README.md](supabase/README.md)
+- Asistente con IA (servidor MCP para Grok, Claude o ChatGPT): [docs/ASSISTANT.md](docs/ASSISTANT.md) y [supabase/functions/mcp/README.md](supabase/functions/mcp/README.md)
+- Conectores de datos de Google y Meta: [docs/CONNECTORS.md](docs/CONNECTORS.md)
+- Guía de estilo: [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md)
+
+## Módulos
+
+| Módulo | Qué hace |
+|---|---|
+| **Inicio** | MRR, ingresos, margen, cobranzas, utilización y churn; consumo de cada retainer en el mes; «Mi día» con tareas, horas y alertas |
+| **Clientes** | Ficha con datos fiscales (CUIT validado), contactos, registro de accesos a cuentas (sin contraseñas), onboarding, historial, proyectos, rentabilidad y facturación |
+| **Proyectos** | Mensuales (retainers: fee, horas incluidas, rollover, ajuste por IPC/dólar) y puntuales (precio fijo, por hora o con tope). Consumo con ritmo del mes, historial de meses y de ajustes |
+| **Tareas** | Tablero, lista y Gantt, con marca de «fuera de alcance» para medir el sobreservicio |
+| **Horas** | Cronómetro, carga rápida («1:30»), planilla semanal, lista con exportación a CSV y utilización del equipo |
+| **Facturación** | Panel «por facturar» (meses de retainer y gastos re-facturables), facturas A/B/C/E con número interno y CAE cargado a mano, cobros idempotentes con tipo de cambio, vista para imprimir |
+| **Gastos** | Freelancers, herramientas y pauta, con la marca *pass-through* (no cuenta como costo ni ingreso) y re-facturación |
+| **Equipo** | Personas, invitaciones, costo y tarifa por hora, capacidad, roles con matriz de permisos y excepciones por persona |
+| **Configuración** | Datos de la agencia, monedas (base y de reporte), tipos de cambio, umbrales de alertas, plantilla de onboarding y módulos activos |
+| **Oportunidades** (Fase 2) | Pipeline comercial con arrastre entre etapas, valor ponderado, motivos de pérdida, actividad y paso a cliente al ganar |
+| **Propuestas** (Fase 2) | Servicios mensuales y puntuales, envío por link, vista del cliente, aceptación que crea solo el cliente y sus proyectos, versión para imprimir |
+| **Contenidos** (Fase 2) | Calendario, semana, tablero y lista por cliente; flujo de revisión y aprobación del cliente por link, comentarios |
+| **Capacidad** (Fase 2) | Horas planificadas por persona y semana contra su capacidad, por proyecto, planificado vs real, sobreasignación |
+| **Reportes** (Fase 2) | Movimientos de MRR, rentabilidad y LTV por cliente, realización del equipo, comercial, y KPIs de performance cargados a mano |
+| **Portal del cliente** (Fase 2) | `portal.html`: página pública por link privado (sin login) para aceptar propuestas, aprobar contenidos y ver avance, facturas y KPIs |
+| **Conectar con IA** | Cada persona crea un token personal (solo lectura, con sus mismos permisos) para que Grok, Claude o ChatGPT consulten los datos de su agencia por MCP; ve y revoca sus tokens y la actividad del asistente |
+| Alertas (campana) | Retainer pasado de horas, factura vencida, mes sin facturar, contrato por vencer, ajuste de fee, horas sin cargar, onboarding demorado, oportunidades sin seguimiento, propuestas por vencer, contenidos esperando al cliente o por publicar, sobreasignación |
+
+## Estructura
+
+```
+index.html            shell: login / alta de agencia, menú, ⌘K, campana
+portal.html           portal público del cliente (js/portal/, ui/portal.css)
+js/core.js            config, cliente de Supabase, helpers de formato (centavos, horas), LABELS, registro de módulos
+js/shell.js           sesión, current_context, create_agency, navegación, tema, paleta
+js/rbac.js            permisos módulo:acción y roles de fábrica (los mismos que la base)
+js/alerts.js          store de la campana (reglas en js/data/alerts.js)
+js/data/agency.js     cálculos puros: consumo, rollover, ingreso, margen, MRR, utilización, facturas, CUIT
+js/demo/              base en memoria de la demo (seed.js: agencia «Impulso Digital»)
+js/modules/*.js       un archivo por módulo (realApi + demoApi + componente)
+views/*.html          la vista de cada módulo
+ui/                   theme.css (marca), app.css, growthfy.css, modules/*.css, icons.svg
+lib/site.mjs          config pública y cabeceras de seguridad (CSP) para server.mjs y build.mjs
+supabase/             migraciones, rollbacks, tests SQL, Edge Function invite-member
+tests/                tests puros (node --test), smoke del servidor y browser-check (Chrome headless)
+```
+
+## Correr en local
+
+```sh
+node server.mjs          # o: npm run dev → http://127.0.0.1:8410  (demo: http://127.0.0.1:8410/?demo)
+```
+
+Variables (en el entorno o en `.env`; solo claves públicas): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `APP_NAME`, `LOCALE`, `CURRENCY`, `REPORT_CURRENCY`, `TIMEZONE`, `PORT`, `HOST`.
+Sin Supabase configurado funciona solo la demo.
+
+## Tests
+
+```sh
+npm test                                   # tests puros de cálculos y módulos + smoke del servidor
+node supabase/tests/local/mcp-e2e.mjs      # el servidor MCP de punta a punta contra Postgres local (tokens, permisos, aislamiento)
+node supabase/tests/local/run.mjs          # tests SQL en un Postgres embebido (antes: cd supabase/tests/local && npm install)
+node tests/browser-check.mjs '#/clientes'  # abre la demo en Chrome headless y muestra errores de consola (--shot para captura)
+PAGE='/portal.html?demo' node tests/browser-check.mjs '#t=demo-portal-4-k7Qx2pLm9VnR4sTz'   # el portal del cliente en la demo
+```
+
+## Publicar (todavía no se publicó)
+
+`node build.mjs` arma `dist/`, con `config.js` y `_headers`, para Vercel, Cloudflare Pages o Netlify. `node build.mjs --demo` publica solo la demo.
+`vercel.json` ya trae el comando de build y las cabeceras; se regenera con `node build.mjs --write-vercel`.
+Antes de producción: aplicar las migraciones (ver [supabase/README.md](supabase/README.md)), configurar Auth (URLs de redirección y SMTP) y desplegar la Edge Function `invite-member`.

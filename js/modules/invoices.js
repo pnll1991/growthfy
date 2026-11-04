@@ -1,0 +1,819 @@
+// Módulo Facturación: facturas internas (borrador → emitida → cobrada / anulada), «por facturar» (meses de retainer y gastos
+// re-facturables), cobros con tipo de cambio y vista para imprimir. Contrato: docs/DATA-MODEL.md (invoice, invoice_line, payment,
+// expense, fx_rate y las RPC issue_invoice, void_invoice, invoice_from_period, record_payment, delete_payment).
+// La factura electrónica (ARCA) es de la Fase 2: acá el número fiscal y el CAE se cargan a mano.
+import { cfg, demo, db, check, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { table, requirePerm, delay, fail, demoToday, demoSettings } from '../demo/db.js';
+import * as A from '../data/agency.js';
+import { docAgency, pageFooterCss, preloadImage } from '../data/proposals.js';
+import { brandMark, contactLines, clientLineText } from '../data/brand.js';
+
+const app = () => Alpine.store('app');
+const VIEW = 'facturacion:view', MANAGE = 'facturacion:manage';
+const NO_PERM = 'No tenés permiso para facturar.';
+const changed = (table, extra = {}) => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table, source: 'invoices', ...extra } }));
+const base = () => cfg.CURRENCY || 'ARS';
+
+// ---------------------------------------------------------------- funciones puras (tests/billing.test.mjs)
+/**
+ * Comprobante y alícuota por defecto según la condición fiscal del cliente (y la de la agencia).
+ * Exterior → E sin IVA. Agencia monotributista o exenta → C sin IVA. Agencia RI: cliente RI → A 21 %; monotributo, exento o consumidor final → B 21 %.
+ */
+export function defaultFiscal(clientTax, agencyTax = 'RI') {
+  if (clientTax === 'EXTERIOR') return { fiscal_type: 'E', tax_pct: 0 };
+  if (agencyTax === 'MONO' || agencyTax === 'EXENTO') return { fiscal_type: 'C', tax_pct: 0 };
+  if (clientTax === 'RI') return { fiscal_type: 'A', tax_pct: 21 };
+  return { fiscal_type: 'B', tax_pct: 21 };
+}
+/** Alícuota que corresponde al cambiar el tipo de comprobante (null = dejar la que está). */
+export const taxForType = (type, current) => (type === 'E' || type === 'C') ? 0 : (type === 'A' || type === 'B') ? (Number(current) ? Number(current) : 21) : null;
+
+/** Importe escrito por una persona → centavos. Como A.toCents, pero «9.000» (miles con punto, sin coma) se lee como nueve mil. */
+export function parseMoney(v) {
+  if (typeof v === 'number') return A.toCents(v);
+  const s = String(v ?? '').trim().replace(/[^\d,.-]/g, '');
+  if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) return A.toCents(s.replace(/\./g, ''));
+  return A.toCents(s);
+}
+/** Cantidad («1», «1,5», «2.25») → número o null. */
+export function parseQty(v) {
+  const s = String(v ?? '').trim().replace(',', '.');
+  if (!s) return null;
+  const n = Number(s); return Number.isFinite(n) ? n : null;
+}
+/** Centavos → texto para un campo editable («9.000,00»). */
+export const centsInput = c => c == null ? '' : ((Number(c) || 0) / 100).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const monthFmt = new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+/** '2026-11-01' → «noviembre 2026». */
+export const periodLabel = p => p ? monthFmt.format(A.dayNum(p) * 864e5).replace(' de ', ' ') : '';
+/** Descripción de la línea de fee de un retainer: «Social + Ads — noviembre 2026». */
+export const feeDescription = (project, period) => `${project.name} — ${periodLabel(period)}`;
+
+/** ¿Ese mes de ese proyecto ya tiene una línea de fee en una factura no anulada? */
+export function isPeriodBilled(projectId, period, lines, invoices) {
+  const st = new Map((invoices || []).map(i => [i.id, i.status]));
+  return (lines || []).some(l => l.kind === 'fee' && l.project_id === projectId && l.period === period && st.has(l.invoice_id) && st.get(l.invoice_id) !== 'void');
+}
+
+/**
+ * Meses por facturar: retainers activos (de clientes no internos) cuyo mes actual o anterior no tiene línea de fee en una factura no anulada.
+ * Devuelve [{ project_id, client_id, period, fee_cents, currency, name, client_name }], el mes más viejo primero.
+ */
+export function unbilledPeriods({ projects = [], clients = [], invoices = [], lines = [], fees = [], today }) {
+  const byId = new Map(clients.map(c => [c.id, c])), cur = A.periodOf(today), out = [];
+  for (const p of projects) {
+    const cl = byId.get(p.client_id);
+    if (p.kind !== 'retainer' || p.status !== 'active' || p.archived_at || !cl || cl.is_internal) continue;
+    for (const period of [A.addMonths(cur, -1), cur]) {
+      if (!A.retainerRunsIn(p, period) || isPeriodBilled(p.id, period, lines, invoices)) continue;
+      out.push({ project_id: p.id, client_id: p.client_id, period, fee_cents: A.feeFor(p, period, fees), currency: p.currency, name: p.name, client_name: cl.name });
+    }
+  }
+  return out.sort((a, b) => a.period.localeCompare(b.period) || a.client_name.localeCompare(b.client_name));
+}
+
+/** Gastos re-facturables pendientes (rebillable, sin factura, con cliente), agrupados por cliente y moneda. */
+export function pendingExpenses({ expenses = [], clients = [] }) {
+  const byId = new Map(clients.map(c => [c.id, c])), groups = new Map();
+  for (const x of expenses) {
+    if (!x.rebillable || x.invoice_id || !x.client_id || !byId.has(x.client_id)) continue;
+    const k = x.client_id + '|' + x.currency;
+    if (!groups.has(k)) groups.set(k, { key: k, client_id: x.client_id, client_name: byId.get(x.client_id).name, currency: x.currency, items: [], total_cents: 0 });
+    const g = groups.get(k); g.items.push(x); g.total_cents += Number(x.amount_cents) || 0;
+  }
+  for (const g of groups.values()) g.items.sort((a, b) => a.date.localeCompare(b.date));
+  return [...groups.values()].sort((a, b) => a.client_name.localeCompare(b.client_name));
+}
+
+/** Línea de factura para re-facturar un gasto al costo. */
+export const expenseLine = x => ({ description: `Re-facturación: ${x.description}${x.supplier ? ' (' + x.supplier + ')' : ''}`, quantity: 1, unit_cents: Number(x.amount_cents) || 0,
+  amount_cents: Number(x.amount_cents) || 0, kind: 'expense', project_id: x.project_id || null, period: null, expense_id: x.id });
+
+/** Validación de un cobro por campo (los mismos textos que record_payment): { status, amount, date, fx }. */
+export function paymentFieldErrors({ status, amount_cents, balance_cents, date, issue_date, fx_rate, currency, baseCurrency }) {
+  const e = {};
+  if (status !== 'issued') { e.status = status === 'paid' ? 'La factura ya está cobrada por completo.' : 'Solo se pueden registrar cobros de facturas emitidas.'; return e; }
+  if (amount_cents == null || !(amount_cents > 0)) e.amount = 'El importe del cobro tiene que ser mayor a cero.';
+  else if (amount_cents > balance_cents) e.amount = 'El cobro supera el saldo de la factura.';
+  if (!date) e.date = 'Elegí la fecha del cobro.';
+  else if (issue_date && date < issue_date) e.date = 'La fecha del cobro no puede ser anterior a la emisión de la factura.';
+  if (currency !== baseCurrency && !(Number(fx_rate) > 0)) e.fx = `Falta el tipo de cambio de ${currency} del día del cobro: cargalo a mano.`;
+  return e;
+}
+/** Validación de un cobro. Devuelve el primer mensaje o ''. */
+export const paymentError = args => Object.values(paymentFieldErrors(args))[0] || '';
+
+/**
+ * Validación de un borrador por campo. Devuelve { client, currency, tax, due, lines, total, l<i>_description, l<i>_qty, l<i>_unit, l<i>_project }
+ * (solo las claves con error, en el orden en que se muestran). `draftError` devuelve el primer mensaje.
+ */
+export function draftFieldErrors(f, { issuing = false } = {}) {
+  const e = {};
+  if (!f.client_id) e.client = 'Elegí el cliente.';
+  if (!/^[A-Z]{3}$/.test(f.currency || '')) e.currency = 'Elegí la moneda.';
+  const tax = Number(f.tax_pct);
+  if (!Number.isFinite(tax) || tax < 0 || tax > 100) e.tax = 'La alícuota de IVA tiene que estar entre 0 y 100.';
+  if (f.issue_date && f.due_date && f.due_date < f.issue_date) e.due = 'El vencimiento no puede ser anterior a la emisión.';
+  for (const [i, l] of (f.lines || []).entries()) {
+    const n = `Línea ${i + 1}: `;
+    if (!String(l.description || '').trim()) e[`l${i}_description`] = n + 'escribí la descripción.';
+    if (l.quantity == null || !(l.quantity > 0)) e[`l${i}_qty`] = n + 'la cantidad tiene que ser mayor a cero.';
+    if (l.unit_cents == null || l.unit_cents < 0) e[`l${i}_unit`] = n + 'revisá el precio unitario.';
+    if (l.kind === 'fee' && l.period && !l.project_id) e[`l${i}_project`] = n + 'elegí el proyecto del mes facturado.';
+  }
+  if (issuing) {
+    if (!(f.lines || []).length) e.lines = 'Agregá al menos una línea antes de emitir.';
+    else if (!(A.invoiceTotals(f.lines, f.tax_pct).total_cents > 0)) e.total = 'El total tiene que ser mayor a cero para emitir.';
+  }
+  return e;
+}
+/** Validación de un borrador antes de guardarlo o emitirlo. Devuelve el primer mensaje o ''. */
+export const draftError = (f, opts) => Object.values(draftFieldErrors(f, opts))[0] || '';
+/** «Social — 2026-09» → «Social — septiembre 2026» (descripciones viejas con el período en ISO). */
+export const prettyPeriods = s => String(s ?? '').replace(/(\s[—-]\s)(\d{4})-(0[1-9]|1[0-2])(?!\d|-)/g, (_, sep, y, m) => sep + periodLabel(`${y}-${m}-01`));
+/**
+ * Líneas para imprimir. En B y C el IVA va incluido: precio e importe de cada línea salen con IVA, y la última línea absorbe el redondeo
+ * para que la suma dé exactamente el total.
+ */
+export function printLines(lines, inv) {
+  const out = (lines || []).map(l => ({ ...l, description: clientLineText(prettyPeriods(l.description)) }));
+  if (printLayout(inv).itemizeTax || !(Number(inv.tax_pct) > 0)) return out;
+  const k = 1 + Number(inv.tax_pct) / 100;
+  for (const l of out) { l.unit_cents = Math.round(l.unit_cents * k); l.amount_cents = Math.round(l.amount_cents * k); }
+  if (out.length) { const diff = Number(inv.total_cents) - out.reduce((a, l) => a + l.amount_cents, 0); out.at(-1).amount_cents += diff; }
+  return out;
+}
+/**
+ * Cómo se imprime una factura. Mientras Growthfy no emita en ARCA, TODA hoja es un comprobante interno (nunca una factura válida).
+ * El IVA solo se discrimina en A y E; en B y C se muestra el total con «IVA incluido».
+ */
+export function printLayout(inv) {
+  const t = inv?.fiscal_type, itemizeTax = t === 'A' || t === 'E';
+  return { internal: true, itemizeTax, taxNote: t === 'B' || t === 'C' ? 'IVA incluido' : '', title: 'COMPROBANTE INTERNO — NO VÁLIDO COMO FACTURA',
+    fiscalRef: inv?.fiscal_number || inv?.cae ? 'Comprobante fiscal informado: ' + [inv.fiscal_number, inv.cae ? '(CAE ' + inv.cae + ')' : ''].filter(Boolean).join(' ') + ', emitido desde ARCA o tu sistema de facturación.' : '' };
+}
+/** Cómo se llama el comprobante en TODAS las hojas (factura, recibo y portal): «Factura interna N.º 0049»; sin número, «Proforma». */
+export const docLabel = inv => (inv?.number != null ? 'Factura interna N.º ' + String(inv.number).padStart(4, '0') : 'Proforma');
+/** «Cómo pagar» de una factura emitida con saldo: { text, link } con los datos de cobro de la agencia, o null si no hay nada que mostrar. */
+export function howToPay(inv, agency = {}) {
+  if (!inv || inv.status !== 'issued' || !(A.balanceOf(inv) > 0)) return null;
+  const text = String(agency.payment_instructions || '').trim(); let link = '';
+  try { const u = new URL(agency.payment_link); if (u.protocol === 'https:') link = u.href; } catch { /* sin link válido */ }
+  return text || link ? { text, link } : null;
+}
+/** Mismo (proyecto, mes) de fee repetido dentro de una factura. */
+export function duplicatedPeriod(lines) {
+  const seen = new Set();
+  for (const l of lines || []) if (l.kind === 'fee' && l.project_id && l.period) { const k = l.project_id + '|' + l.period; if (seen.has(k)) return l; seen.add(k); }
+  return null;
+}
+/** Diferencia de cambio de un cobro, en centavos de la moneda base (+ ganancia, − pérdida). null si no aplica. */
+export const fxDifference = (amountCents, payRate, invoiceRate) =>
+  (Number(payRate) > 0 && Number(invoiceRate) > 0) ? Math.round(amountCents * (Number(payRate) - Number(invoiceRate))) : null;
+
+// ---------------------------------------------------------------- acceso a datos
+const tid = () => app().tenant.id;
+const LINE_COLS = ['description', 'quantity', 'unit_cents', 'amount_cents', 'project_id', 'period', 'expense_id', 'kind'];
+const pickLine = l => Object.fromEntries(LINE_COLS.map(k => [k, l[k] ?? null]));
+const headOf = f => ({ client_id: f.client_id, currency: f.currency, fiscal_type: f.fiscal_type, tax_pct: Number(f.tax_pct) || 0, issue_date: f.issue_date || null,
+  due_date: f.due_date || null, notes: f.notes?.trim() || null, fiscal_number: f.fiscal_number?.trim() || null, cae: f.cae?.trim() || null, ...A.invoiceTotals(f.lines, f.tax_pct) });
+
+const realApi = {
+  async load() {
+    const t = tid(), q = (name, cols = '*') => db.from(name).select(cols).eq('tenant_id', t);
+    const [invoices, lines, payments, clients, projects, fees, rates, expenses] = await Promise.all([
+      q('invoice').order('created_at', { ascending: false }),
+      q('invoice_line').order('created_at'),
+      q('payment').order('date'),
+      q('client', 'id, name, legal_name, cuit, tax_condition, country, currency, is_internal, archived_at, status').order('name'),
+      q('project', 'id, client_id, name, kind, status, currency, fee_cents, start_on, end_on, archived_at').order('name'),
+      q('project_fee', 'project_id, effective_on, fee_cents'),
+      q('fx_rate', 'currency, on_date, rate').order('on_date'),
+      app().has('gastos:view') ? q('expense').eq('rebillable', true) : Promise.resolve({ data: [], error: null }),
+    ]).then(r => r.map(check));
+    return { invoices, lines, payments, clients, projects, fees, rates, expenses };
+  },
+  /** Guarda un borrador: cabecera, líneas (se reemplazan) y el vínculo de los gastos re-facturados. */
+  async saveDraft(f, prevExpenseIds = []) {
+    const t = tid(), head = headOf(f);
+    let id = f.id;
+    if (id) check(await db.from('invoice').update(head).eq('tenant_id', t).eq('id', id).eq('status', 'draft').select('id').single());
+    else id = check(await db.from('invoice').insert({ ...head, tenant_id: t, status: 'draft', fx_rate: 1 }).select('id').single()).id;
+    check(await db.from('invoice_line').delete().eq('tenant_id', t).eq('invoice_id', id));
+    if (f.lines.length) check(await db.from('invoice_line').insert(f.lines.map(l => ({ ...pickLine(l), tenant_id: t, invoice_id: id }))));
+    const now = f.lines.map(l => l.expense_id).filter(Boolean), freed = prevExpenseIds.filter(x => !now.includes(x));
+    if (freed.length) check(await db.from('expense').update({ invoice_id: null }).eq('tenant_id', t).in('id', freed).eq('invoice_id', id));
+    if (now.length) check(await db.from('expense').update({ invoice_id: id }).eq('tenant_id', t).in('id', now));
+    return id;
+  },
+  async saveFiscal(id, v) { check(await db.from('invoice').update(v).eq('tenant_id', tid()).eq('id', id).select('id').single()); },
+  async fromPeriod(projectId, period) { return check(await db.rpc('invoice_from_period', { p_project_id: projectId, p_period: period })); },
+  async issue(id) { return check(await db.rpc('issue_invoice', { p_invoice_id: id })); },
+  async void(id, reason) { return check(await db.rpc('void_invoice', { p_invoice_id: id, p_reason: reason })); },
+  async removeDraft(id) {
+    const t = tid();
+    check(await db.from('expense').update({ invoice_id: null }).eq('tenant_id', t).eq('invoice_id', id));
+    check(await db.from('invoice').delete().eq('tenant_id', t).eq('id', id).eq('status', 'draft').select('id').single());
+  },
+  async recordPayment(p) {
+    return check(await db.rpc('record_payment', { p_invoice_id: p.invoice_id, p_date: p.date, p_amount_cents: p.amount_cents, p_fx_rate: p.fx_rate,
+      p_method: p.method, p_reference: p.reference, p_note: p.note, p_idempotency_key: p.idempotency_key }));
+  },
+  async deletePayment(id) { check(await db.rpc('delete_payment', { p_payment_id: id })); },
+};
+
+// La demo aplica las mismas reglas que las RPC, entera o nada: primero valida todo y recién después escribe.
+const demoApi = {
+  async load() {
+    await delay();
+    return { invoices: table('invoice').list(), lines: table('invoice_line').list(), payments: table('payment').list(), clients: table('client').list(),
+      projects: table('project').list(), fees: table('project_fee').list(), rates: table('fx_rate').list(), expenses: table('expense').list(x => x.rebillable) };
+  },
+  _checkLines(lines, invoiceId) {
+    const invs = table('invoice').rows(), all = table('invoice_line').rows().filter(l => l.invoice_id !== invoiceId);
+    const dup = duplicatedPeriod(lines);
+    if (dup) fail(`«${dup.description}»: ese mes está dos veces en la factura.`);
+    for (const l of lines) {
+      if (l.kind === 'fee' && l.project_id && l.period && isPeriodBilled(l.project_id, l.period, all, invs))
+        fail(`«${l.description}»: ese mes ya está facturado en otra factura.`);
+      if (l.expense_id) {
+        const x = table('expense').get(l.expense_id);
+        if (!x) fail('Uno de los gastos ya no existe. Quitalo de la factura.', 'P0002');
+        if (x.invoice_id && x.invoice_id !== invoiceId) fail(`El gasto «${x.description}» ya está en otra factura.`);
+      }
+    }
+  },
+  async saveDraft(f) {
+    await delay(); requirePerm(MANAGE, NO_PERM);
+    const err = draftError(f); if (err) fail(err);
+    if (f.id && table('invoice').get(f.id)?.status !== 'draft') fail('Solo se pueden editar borradores. Para corregir una factura emitida, anulala y hacé una nueva.');
+    this._checkLines(f.lines, f.id);
+    const head = headOf(f);
+    const inv = f.id ? table('invoice').update(f.id, head)
+      : table('invoice').insert({ ...head, number: null, status: 'draft', fx_rate: 1, paid_cents: 0, paid_at: null });
+    const lines = table('invoice_line').rows();
+    for (let i = lines.length - 1; i >= 0; i--) if (lines[i].invoice_id === inv.id) lines.splice(i, 1);
+    for (const l of f.lines) table('invoice_line').insert({ ...pickLine(l), invoice_id: inv.id });
+    const now = new Set(f.lines.map(l => l.expense_id).filter(Boolean));
+    for (const x of table('expense').rows()) { if (x.invoice_id === inv.id && !now.has(x.id)) x.invoice_id = null; if (now.has(x.id)) x.invoice_id = inv.id; }
+    return inv.id;
+  },
+  async saveFiscal(id, v) {
+    await delay(); requirePerm(MANAGE, NO_PERM);
+    const inv = table('invoice').get(id); if (!inv) fail('No existe o no tenés acceso.', 'P0002');
+    if (inv.status === 'void') fail('La factura está anulada: no se puede modificar.');
+    table('invoice').update(id, v);
+  },
+  async fromPeriod(projectId, period) {
+    await delay(); requirePerm(MANAGE, NO_PERM);
+    const p = table('project').get(projectId); if (!p) fail('No existe o no tenés acceso.', 'P0002');
+    const cl = table('client').get(p.client_id);
+    if (p.kind !== 'retainer') fail('Solo los proyectos mensuales se facturan por mes.');
+    if (cl?.is_internal) fail('Los proyectos internos no se facturan.');
+    if (!A.retainerRunsIn(p, period)) fail('El proyecto mensual no corre en ese mes.');
+    if (isPeriodBilled(p.id, period, table('invoice_line').rows(), table('invoice').rows())) fail(`${feeDescription(p, period)}: ese mes ya está facturado.`);
+    const fee = A.feeFor(p, period, table('project_fee').rows());
+    const { fiscal_type, tax_pct } = defaultFiscal(cl.tax_condition, demoSettings().tax_condition);
+    const line = { description: feeDescription(p, period), quantity: 1, unit_cents: fee, amount_cents: fee, kind: 'fee', project_id: p.id, period, expense_id: null };
+    const inv = table('invoice').insert({ client_id: cl.id, number: null, status: 'draft', issue_date: null, due_date: null, currency: p.currency, fx_rate: 1, tax_pct,
+      ...A.invoiceTotals([line], tax_pct), fiscal_type, fiscal_number: null, cae: null, notes: null, paid_cents: 0, paid_at: null });
+    table('invoice_line').insert({ ...line, invoice_id: inv.id });
+    return inv.id;
+  },
+  async issue(id) {
+    await delay(); requirePerm(MANAGE, NO_PERM);
+    const inv = table('invoice').get(id); if (!inv) fail('No existe o no tenés acceso.', 'P0002');
+    if (inv.status !== 'draft') fail('La factura ya fue emitida.');
+    const lines = table('invoice_line').list(l => l.invoice_id === id);
+    const err = draftError({ ...inv, lines }, { issuing: true }); if (err) fail(err);
+    this._checkLines(lines, id);
+    const issue_date = inv.issue_date || demoToday(), due_date = inv.due_date || A.addDays(issue_date, 15);
+    const fx = A.rateOn(table('fx_rate').rows(), inv.currency, issue_date, demoSettings().currency);
+    if (fx == null) fail(`Falta el tipo de cambio de ${inv.currency} al ${issue_date}. Cargalo en Agencia → Tipos de cambio.`);
+    const number = Math.max(0, ...table('invoice').rows().map(i => Number(i.number) || 0)) + 1;
+    return table('invoice').update(id, { status: 'issued', number, issue_date, due_date, fx_rate: fx, ...A.invoiceTotals(lines, inv.tax_pct) });
+  },
+  async void(id, reason) {
+    await delay(); requirePerm(MANAGE, NO_PERM);
+    const inv = table('invoice').get(id); if (!inv) fail('No existe o no tenés acceso.', 'P0002');
+    if (inv.status !== 'issued') fail(inv.status === 'draft' ? 'Un borrador no se anula: eliminalo.' : 'Solo se pueden anular facturas emitidas sin cobros.');
+    if (table('payment').rows().some(p => p.invoice_id === id)) fail('La factura tiene cobros: eliminalos antes de anularla.');
+    if (String(reason || '').trim().length < 3) fail('Escribí el motivo de la anulación.');
+    for (const x of table('expense').rows()) if (x.invoice_id === id) x.invoice_id = null;
+    return table('invoice').update(id, { status: 'void', notes: [inv.notes, 'Anulada: ' + reason.trim()].filter(Boolean).join('\n') });
+  },
+  async removeDraft(id) {
+    await delay(); requirePerm(MANAGE, NO_PERM);
+    const inv = table('invoice').get(id); if (!inv) fail('No existe o no tenés acceso.', 'P0002');
+    if (inv.status !== 'draft') fail('Solo se pueden eliminar borradores. Una factura emitida se anula.');
+    for (const x of table('expense').rows()) if (x.invoice_id === id) x.invoice_id = null;
+    const lines = table('invoice_line').rows();
+    for (let i = lines.length - 1; i >= 0; i--) if (lines[i].invoice_id === id) lines.splice(i, 1);
+    table('invoice').remove(id);
+  },
+  async recordPayment(p) {
+    await delay(); requirePerm(MANAGE, NO_PERM);
+    const again = table('payment').find(x => x.idempotency_key === p.idempotency_key);
+    if (again) return again;                                     // misma clave → mismo cobro (doble clic, reintento)
+    const inv = table('invoice').get(p.invoice_id); if (!inv) fail('No existe o no tenés acceso.', 'P0002');
+    const err = paymentError({ status: inv.status, amount_cents: p.amount_cents, balance_cents: A.balanceOf(inv), date: p.date, issue_date: inv.issue_date,
+      fx_rate: p.fx_rate, currency: inv.currency, baseCurrency: demoSettings().currency });
+    if (err) fail(err);
+    if (!LABELS.payMethod[p.method]) fail('Elegí cómo te pagaron.');
+    const pay = table('payment').insert({ invoice_id: inv.id, date: p.date, amount_cents: p.amount_cents, currency: inv.currency,
+      fx_rate: inv.currency === demoSettings().currency ? 1 : Number(p.fx_rate), method: p.method, reference: p.reference || null, note: p.note || null, idempotency_key: p.idempotency_key });
+    const paid = (Number(inv.paid_cents) || 0) + p.amount_cents, full = paid >= inv.total_cents;
+    table('invoice').update(inv.id, { paid_cents: paid, status: full ? 'paid' : 'issued', paid_at: full ? new Date().toISOString() : null });
+    return pay;
+  },
+  async deletePayment(id) {
+    await delay(); requirePerm(MANAGE, NO_PERM);
+    const pay = table('payment').get(id); if (!pay) fail('No existe o no tenés acceso.', 'P0002');
+    const inv = table('invoice').get(pay.invoice_id);
+    table('payment').remove(id);
+    const paid = Math.max(0, (Number(inv.paid_cents) || 0) - pay.amount_cents);
+    table('invoice').update(inv.id, { paid_cents: paid, status: inv.status === 'paid' && paid < inv.total_cents ? 'issued' : inv.status, paid_at: paid >= inv.total_cents ? inv.paid_at : null });
+  },
+};
+const api = () => (demo ? demoApi : realApi);
+
+// ---------------------------------------------------------------- componente
+const SEGMENTS = [
+  { key: 'open', label: 'Por cobrar' }, { key: 'overdue', label: 'Vencidas', tone: 'danger' }, { key: 'draft', label: 'Borradores' },
+  { key: 'paid', label: 'Cobradas', tone: 'income' }, { key: 'void', label: 'Anuladas' }, { key: 'all', label: 'Todas' },
+];
+const STATUS_CLS = { draft: 'muted', issued: '', partial: 'accent', overdue: 'bad', paid: 'ok', void: 'muted' };
+let lineSeq = 0;
+const lineKey = () => 'l' + (++lineSeq);
+const blankLine = (extra = {}) => ({ key: lineKey(), description: '', qty: '1', unit: '', kind: 'other', project_id: '', month: '', expense_id: null, ...extra });
+
+function invoicesPage() {
+  return {
+    ...helpers, cfg, LABELS, SEGMENTS, periodLabel, fxDifference, prettyPeriods,
+    loaded: false, loading: false, loadError: '', busy: false, gen: 0, loadPromise: null, caeTried: false,
+    invoices: [], lines: [], payments: [], clients: [], projects: [], fees: [], rates: [], expenses: [],
+    seg: 'open', q: '', fClient: '', fMonth: '',
+    form: null, snap: '', formError: '', tried: false, triedIssue: false, showTodo: true,
+    pay: null, paySnap: '', payTried: false, payError: '', voidForm: { reason: '', error: '' }, ask: { title: '', desc: '', ok: '', run: null },
+    print: null,
+
+    init() {
+      const maybeLoad = () => { if (app().view === 'app' && app().has(VIEW) && !this.loaded) this.load(); };
+      this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
+      window.addEventListener('gf:context', () => {
+        this.loaded = false; this.invoices = []; this.form = null; Alpine.store('counts').invoices = null;
+        for (const d of this.$root.querySelectorAll('dialog[open]')) d.close();
+        maybeLoad();
+      });
+      window.addEventListener('gf:data-changed', e => {
+        if (e.detail?.source === 'invoices') return;
+        if (['invoice', 'invoice_line', 'payment', 'expense', 'client', 'project', 'project_fee', 'fx_rate', 'tenant_settings'].includes(e.detail?.table)) {
+          this.loaded = false; maybeLoad();
+        }
+      });
+      window.addEventListener('gf:key', e => this.onKey(e.detail));
+      window.addEventListener('afterprint', () => { document.body.classList.remove('gf-printing'); });
+      maybeLoad();
+    },
+
+    // ---- permisos y contexto
+    get canView() { return app().has(VIEW); },
+    get canManage() { return app().has(MANAGE); },
+    get today() { return app().today; },
+    get grace() { return Number(app().settings?.alert_config?.invoice_overdue_grace_days) || 0; },
+    get agency() { return app().settings || {}; },
+
+    async load() {
+      const gen = ++this.gen;
+      this.loaded = true; this.loading = true; this.loadError = '';
+      const run = (async () => {
+        try {
+          const d = await api().load();
+          if (gen !== this.gen) return;
+          Object.assign(this, d);
+        } catch (e) {
+          if (gen !== this.gen) return;
+          this.loadError = 'No se pudo cargar la facturación: ' + this.msg(e);
+        }
+        if (gen === this.gen) { this.loading = false; this.updateCount(); }
+      })();
+      this.loadPromise = run;
+      return run;
+    },
+    async ready() { if (!this.loaded) this.load(); await this.loadPromise; },
+    updateCount() { const n = this.rows.filter(r => r.st === 'overdue').length; Alpine.store('counts').invoices = n || null; },
+
+    // ---- lectura
+    client(id) { return this.clients.find(c => c.id === id); },
+    clientName(id) { return this.client(id)?.name || '—'; },
+    project(id) { return this.projects.find(p => p.id === id); },
+    statusOf(inv) { return A.invoiceDisplayStatus(inv, this.today, this.grace); },
+    statusCls(st) { return STATUS_CLS[st] ?? 'muted'; },
+    numText(inv) { return inv?.number != null ? '#' + String(inv.number).padStart(4, '0') : 'Borrador'; },
+    fiscalText(inv) {
+      if (!inv || inv.fiscal_type === 'none') return 'Sin comprobante fiscal';
+      return 'Factura ' + inv.fiscal_type + (inv.fiscal_number ? ' ' + inv.fiscal_number : '');
+    },
+    dueText(r) {
+      if (!r?.due_date || ['draft', 'void', 'paid'].includes(r.st)) return '';
+      const d = A.dayNum(r.due_date) - A.dayNum(this.today);
+      if (d < 0) return d === -1 ? 'Venció ayer' : `Vencida hace ${-d} días`;
+      if (d === 0) return 'Vence hoy';
+      return d === 1 ? 'Vence mañana' : `Vence en ${d} días`;
+    },
+    get rows() {
+      const names = new Map(this.clients.map(c => [c.id, c.name]));
+      return this.invoices.map(inv => ({ ...inv, st: this.statusOf(inv), client_name: names.get(inv.client_id) || '—', balance: A.balanceOf(inv),
+        late: A.daysOverdue(inv, this.today) }))
+        .sort((a, b) => (b.issue_date || '9999').localeCompare(a.issue_date || '9999') || (b.number || 0) - (a.number || 0) || String(b.created_at).localeCompare(String(a.created_at)));
+    },
+    inSeg(r, seg) {
+      if (seg === 'open') return ['issued', 'partial', 'overdue'].includes(r.st);
+      if (seg === 'all') return true;
+      return r.st === seg;
+    },
+    segCount(seg) { return this.rows.filter(r => this.inSeg(r, seg)).length; },
+    get shown() {
+      const q = this.q.trim().toLowerCase();
+      return this.rows.filter(r => {
+        if (!this.inSeg(r, this.seg)) return false;
+        if (this.fClient && r.client_id !== this.fClient) return false;
+        if (this.fMonth && (r.issue_date || String(r.created_at || '').slice(0, 10)).slice(0, 7) !== this.fMonth) return false;
+        return !q || [r.client_name, r.number != null ? String(r.number) : '', this.numText(r), r.fiscal_number || '', this.client(r.client_id)?.legal_name || ''].join(' ').toLowerCase().includes(q);
+      }).sort((a, b) => this.seg === 'overdue' || this.seg === 'open' ? (a.due_date || '').localeCompare(b.due_date || '') : 0);
+    },
+    /** Totales de la lista filtrada, por moneda (nunca mezcladas) y convertidos. Las anuladas no suman. */
+    get listTotals() {
+      const live = this.shown.filter(r => r.st !== 'void');
+      const total = this.byCurrency(live, r => r.total_cents), balance = this.byCurrency(live.filter(r => r.st !== 'draft'), r => r.balance);
+      return { total, balance, converted: this.converted(total, this.today), convertedBalance: this.converted(balance, this.today), n: live.length };
+    },
+    get monthOptions() {
+      const set = new Set(this.invoices.map(r => (r.issue_date || String(r.created_at || '').slice(0, 10)).slice(0, 7)).filter(Boolean));
+      return [...set].sort().reverse().map(m => ({ key: m, label: periodLabel(m + '-01') }));
+    },
+    get filtersActive() { return !!(this.q || this.fClient || this.fMonth); },
+    clearFilters() { this.q = ''; this.fClient = ''; this.fMonth = ''; },
+    get clientChoices() { return [{ id: '', label: 'Todos los clientes' }, ...this.billedClients.map(c => ({ id: c.id, label: c.name }))]; },
+    get monthChoices() { return [{ id: '', label: 'Todos los meses' }, ...this.monthOptions.map(m => ({ id: m.key, label: m.label }))]; },
+    get billedClients() { const ids = new Set(this.invoices.map(i => i.client_id)); return this.clients.filter(c => ids.has(c.id)); },
+    get activeClients() { return this.clients.filter(c => !c.is_internal && !c.archived_at); },
+
+    // ---- KPIs (nunca se suman monedas distintas: una línea por moneda y el total convertido aparte)
+    byCurrency(list, f) {
+      const m = new Map(); for (const x of list) { const v = f(x); if (v) m.set(x.currency, (m.get(x.currency) || 0) + v); }
+      return [...m].map(([currency, cents]) => ({ currency, cents })).sort((a, b) => (b.currency === base()) - (a.currency === base()) || a.currency.localeCompare(b.currency));
+    },
+    converted(groups, date) {
+      const to = cfg.REPORT_CURRENCY || base(); let total = 0, missing = [];
+      for (const g of groups) { const v = A.convert(g.cents, g.currency, to, { rates: this.rates, date, base: base() }); if (v == null) missing.push(g.currency); else total += v; }
+      return { currency: to, cents: total, missing };
+    },
+    get kpi() {
+      const open = this.rows.filter(r => this.inSeg(r, 'open')), late = open.filter(r => r.st === 'overdue');
+      const month = A.periodOf(this.today).slice(0, 7), paidMonth = this.payments.filter(p => String(p.date).slice(0, 7) === month);
+      const receivable = this.byCurrency(open, r => r.balance), overdue = this.byCurrency(late, r => r.balance), collected = this.byCurrency(paidMonth, p => p.amount_cents);
+      return { receivable, overdue, collected, open: open.length, late: late.length, paidCount: paidMonth.length, drafts: this.rows.filter(r => r.st === 'draft').length,
+        receivableTotal: this.converted(receivable, this.today), overdueTotal: this.converted(overdue, this.today), collectedTotal: this.converted(collected, this.today) };
+    },
+    /** ¿Conviene mostrar el total convertido? Con más de una moneda, o con una que no es la de reporte. */
+    showTotal(groups, t) { return groups.length > 1 || (groups.length === 1 && groups[0].currency !== t.currency); },
+    totalFoot(t) {
+      if (t.missing.length) return 'Falta el tipo de cambio de ' + t.missing.join(', ');
+      return '≈ ' + this.fmtCentsShort(t.cents, t.currency) + ' en total';
+    },
+
+    // ---- por facturar
+    get todo() { return unbilledPeriods({ projects: this.projects, clients: this.clients, invoices: this.invoices, lines: this.lines, fees: this.fees, today: this.today }); },
+    get todoExpenses() { return pendingExpenses({ expenses: this.expenses, clients: this.clients.filter(c => !c.is_internal) }); },
+    get todoCount() { return this.todo.length + this.todoExpenses.length; },
+    async createFromPeriod(t) {
+      if (!this.canManage) return app().toast('error', NO_PERM);
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        const id = await api().fromPeriod(t.project_id, t.period);
+        app().toast('success', 'Borrador creado', `${t.client_name} · ${t.name} — ${periodLabel(t.period)}`);
+        changed('invoice'); await this.load(); this.openInvoice(id);
+      } catch (e) { app().toast('error', 'No se pudo crear el borrador', this.explain(e)); }
+      this.busy = false;
+    },
+    async billExpenses(g) {
+      await this.openCreate({ client_id: g.client_id });
+      if (!this.form || this.form.client_id !== g.client_id) return;
+      this.form.currency = g.currency;
+      this.form.lines = g.items.map(x => this.toFormLine(expenseLine(x)));
+      this.snap = JSON.stringify(this.form);
+    },
+
+    // ---- formulario de factura
+    toFormLine(l) {
+      return { key: lineKey(), id: l.id || null, description: prettyPeriods(l.description || ''), qty: String(l.quantity ?? 1).replace('.', ','), unit: centsInput(l.unit_cents),
+        kind: l.kind || 'other', project_id: l.project_id || '', month: l.period ? l.period.slice(0, 7) : '', expense_id: l.expense_id || null };
+    },
+    fromFormLine(l) {
+      const quantity = parseQty(l.qty), unit_cents = parseMoney(l.unit);
+      return { description: l.description.trim(), quantity, unit_cents, amount_cents: quantity != null && unit_cents != null ? A.lineAmount(quantity, unit_cents) : 0,
+        kind: l.kind, project_id: l.project_id || null, period: l.month ? l.month + '-01' : null, expense_id: l.expense_id || null };
+    },
+    lineAmountOf(l) { const q = parseQty(l.qty), u = parseMoney(l.unit); return q != null && u != null ? A.lineAmount(q, u) : 0; },
+    get formLines() { return this.form ? this.form.lines.map(l => this.fromFormLine(l)) : []; },
+    get totals() { return A.invoiceTotals(this.formLines, this.form?.tax_pct); },
+    get current() { return this.form?.id ? this.rows.find(r => r.id === this.form.id) : null; },
+    get isDraft() { return !this.form?.id || this.current?.status === 'draft'; },
+    get editable() { return this.canManage && this.isDraft; },
+    get caeBad() { return this.caeTried && !!this.form?.cae.trim() && !/^\d{14}$/.test(this.form.cae.trim()); },
+    get fiscalEditable() { return this.canManage && this.current && ['issued', 'paid'].includes(this.current.status); },
+    get dirty() { return !!this.form && JSON.stringify(this.form) !== this.snap; },
+    /** Errores por campo (se recalculan mientras se escribe, una vez que se intentó guardar o emitir). */
+    get errs() {
+      if (!this.tried || !this.form || !this.editable) return {};
+      const f = { ...this.form, lines: this.formLines }, e = draftFieldErrors(f, { issuing: this.triedIssue });
+      if (duplicatedPeriod(f.lines)) e.dup = 'Hay un mes de fee repetido en la factura.';
+      return e;
+    },
+    get errCount() { return Object.keys(this.errs).length; },
+    get errSummary() { const v = Object.values(this.errs); return v[0] + (v.length > 1 ? ` (y ${v.length - 1} más para revisar)` : ''); },
+    lineErr(i) { return Object.entries(this.errs).find(([k]) => k.startsWith('l' + i + '_'))?.[1] || ''; },
+    showError() { focusFirstError(this.$refs.drawer); },
+    /** Marca los campos con error, lleva la vista al primero y devuelve false; true si no hay nada que corregir. */
+    validate(issuing = false) {
+      this.tried = true; this.triedIssue = issuing; this.formError = '';
+      if (!this.errCount) return true;
+      this.$nextTick(() => this.showError());
+      return false;
+    },
+    get formPayments() { return this.form?.id ? this.payments.filter(p => p.invoice_id === this.form.id).sort((a, b) => a.date.localeCompare(b.date)) : []; },
+    get formProjects() { return this.projects.filter(p => p.client_id === this.form?.client_id && !p.archived_at); },
+    get formExpenses() {
+      if (!this.form) return [];
+      const inForm = new Set(this.form.lines.map(l => l.expense_id).filter(Boolean));
+      return this.expenses.filter(x => x.rebillable && x.client_id === this.form.client_id && x.currency === this.form.currency && !inForm.has(x.id) && (!x.invoice_id || x.invoice_id === this.form.id));
+    },
+    expenseOf(id) { return this.expenses.find(x => x.id === id); },
+    get lockedReason() {
+      if (!this.form?.id || this.isDraft) return '';
+      if (!this.canManage) return '';
+      return this.current?.status === 'void' ? 'Factura anulada: no se puede modificar.' : 'Emitida: las líneas y los importes ya no cambian. Para corregirla, anulala y hacé una nueva.';
+    },
+
+    blankForm(client_id = '') {
+      const f = { id: null, client_id: '', currency: base(), fiscal_type: 'B', tax_pct: 21, issue_date: '', due_date: '',
+        notes: '', fiscal_number: '', cae: '', lines: [] };
+      if (client_id) this.applyClient(f, client_id);
+      return f;
+    },
+    applyClient(f, id) {
+      const c = this.client(id); f.client_id = id;
+      if (!c) return;
+      f.currency = c.currency || base();
+      Object.assign(f, defaultFiscal(c.tax_condition, this.agency.tax_condition));
+      for (const l of f.lines) if (l.project_id && this.project(l.project_id)?.client_id !== id) l.project_id = '';
+    },
+    onClient(id) { this.applyClient(this.form, id); },
+    onFiscalType(t) { this.form.fiscal_type = t; const tax = taxForType(t, this.form.tax_pct); if (tax != null) this.form.tax_pct = tax; },
+    onIssueDate(d) { const prev = this.form.issue_date; this.form.issue_date = d; if (d && (!this.form.due_date || this.form.due_date === A.addDays(prev || d, 15) || this.form.due_date < d)) this.form.due_date = A.addDays(d, 15); },
+    addLine() { this.form.lines.push(blankLine({ kind: this.form.lines.length ? 'other' : 'fee' })); this.$nextTick(() => this.$root.querySelector(`[data-line="${this.form.lines.at(-1).key}"] input`)?.focus()); },
+    removeLine(i) { this.form.lines.splice(i, 1); },
+    addExpense(x) { this.form.lines.push(this.toFormLine(expenseLine(x))); },
+    addAllExpenses() { for (const x of this.formExpenses) this.addExpense(x); },
+    onLineProject(l) {
+      const p = this.project(l.project_id);
+      if (p?.kind === 'retainer' && l.kind === 'fee') {
+        l.month ||= this.today.slice(0, 7);
+        const period = l.month + '-01';
+        if (!l.description.trim()) l.description = feeDescription(p, period);
+        if (!l.unit) l.unit = centsInput(A.feeFor(p, period, this.fees));
+      }
+    },
+
+    async openInvoice(id) {
+      await this.ready();
+      const inv = this.invoices.find(i => i.id === id);
+      if (!inv) return app().toast('error', 'No se encontró la factura', 'Puede que se haya eliminado o que no tengas acceso.');
+      this.form = { id: inv.id, client_id: inv.client_id, currency: inv.currency, fiscal_type: inv.fiscal_type, tax_pct: Number(inv.tax_pct) || 0,
+        issue_date: inv.issue_date || '', due_date: inv.due_date || '', notes: inv.notes || '', fiscal_number: inv.fiscal_number || '', cae: inv.cae || '',
+        lines: this.lines.filter(l => l.invoice_id === inv.id).map(l => this.toFormLine(l)) };
+      this.snap = JSON.stringify(this.form); this.formError = ''; this.tried = false; this.caeTried = false;
+      this.openDrawer();
+    },
+    async openCreate({ client_id = '', project_id = '', period = '' } = {}) {
+      await this.ready();
+      if (!this.canManage) { app().toast('error', NO_PERM, 'Pedile a quien administra la agencia el permiso de facturación.'); return; }
+      const p = project_id ? this.project(project_id) : null;
+      const f = this.blankForm(client_id || p?.client_id || '');
+      if (p) {
+        if (p.currency) f.currency = p.currency;
+        const per = period ? A.periodOf(period) : (p.kind === 'retainer' ? A.periodOf(this.today) : '');
+        if (p.kind === 'retainer' && per) f.lines.push(this.toFormLine({ description: feeDescription(p, per), quantity: 1, unit_cents: A.feeFor(p, per, this.fees), kind: 'fee', project_id: p.id, period: per }));
+        else f.lines.push(this.toFormLine({ description: p.name, quantity: 1, unit_cents: null, kind: 'other', project_id: p.id }));
+      } else f.lines.push(blankLine());
+      this.form = f; this.snap = JSON.stringify(f); this.formError = ''; this.tried = false; this.caeTried = false;
+      this.openDrawer();
+      if (!f.client_id) this.$nextTick(() => document.getElementById('inv-client')?.focus());
+    },
+    openDrawer() { const d = this.$refs.drawer; guardDialog(d, () => this.dirty && this.editable); if (!d.open) d.showModal(); },
+    async closeDrawer() { return closeGuarded(this.$refs.drawer); },
+
+    explain(e) {
+      if (e?.code === '42501' || /row-level security|permission denied/i.test(e?.message || '')) return NO_PERM;
+      if (e?.code === '23505' && /period|invoice_line/i.test(e?.message || '')) return 'Ese mes ya está facturado en otra factura.';
+      if (e?.code === '23505' && /idempotency/i.test(e?.message || '')) return 'Ese cobro ya se registró.';
+      return this.missingFeature(e, 'billing') || this.msg(e);
+    },
+
+    /** Guarda el borrador y devuelve su id (o null si hubo error). */
+    async saveDraft({ quiet = false } = {}) {
+      if (!this.editable) return this.form?.id || null;
+      const f = { ...this.form, lines: this.formLines };
+      if (!this.validate(false)) return null;
+      this.busy = true; this.formError = '';
+      try {
+        const prev = this.form.id ? this.lines.filter(l => l.invoice_id === this.form.id).map(l => l.expense_id).filter(Boolean) : [];
+        const id = await api().saveDraft(f, prev);
+        this.form.id = id;
+        changed('invoice', { expenses: f.lines.some(l => l.expense_id) || prev.length > 0 });
+        await this.load();
+        this.reopen(id);
+        if (!quiet) app().toast('success', 'Borrador guardado', this.clientName(f.client_id));
+        this.busy = false; return id;
+      } catch (e) { this.fail('No se pudo guardar el borrador', e); }
+      this.busy = false; return null;
+    },
+    /** Error de guardado (red o base): toast y resumen en el pie. */
+    fail(title, e) { this.formError = this.explain(e); app().toast('error', title, this.formError); },
+    reopen(id) {
+      const inv = this.invoices.find(i => i.id === id); if (!inv) return;
+      const keepError = this.formError;
+      this.form = { ...this.form, id, lines: this.lines.filter(l => l.invoice_id === id).map(l => this.toFormLine(l)), issue_date: inv.issue_date || this.form.issue_date || '',
+        due_date: inv.due_date || this.form.due_date || '', fiscal_number: inv.fiscal_number || '', cae: inv.cae || '', notes: inv.notes || '' };
+      this.snap = JSON.stringify(this.form); this.formError = keepError;
+    },
+    askIssue() {
+      const f = { ...this.form, lines: this.formLines };
+      if (!this.validate(true)) return;
+      const t = A.invoiceTotals(f.lines, f.tax_pct);
+      this.confirm('¿Emitir la factura?', `${this.clientName(f.client_id)} · ${this.fmtCents(t.total_cents, f.currency)}. Se le asigna el próximo número interno y ya no se pueden cambiar las líneas.`
+        + (f.fiscal_type !== 'none' ? ' Después cargá el número del comprobante y el CAE desde ARCA o tu sistema de facturación.' : ''), 'Emitir', () => this.issue(), false);
+    },
+    async issue() {
+      const id = this.dirty || !this.form.id ? await this.saveDraft({ quiet: true }) : this.form.id;
+      if (!id) return;
+      this.busy = true;
+      try {
+        const inv = await api().issue(id);
+        changed('invoice'); await this.load(); this.reopen(id);
+        app().toast('success', 'Factura emitida', `${this.numText(inv)} · ${this.clientName(inv.client_id)}`);
+      } catch (e) { this.fail('No se pudo emitir la factura', e); }
+      this.busy = false;
+    },
+    async saveFiscal() {
+      const v = { fiscal_number: this.form.fiscal_number.trim() || null, cae: this.form.cae.trim() || null, notes: this.form.notes.trim() || null };
+      this.caeTried = true;
+      if (v.cae && !/^\d{14}$/.test(v.cae)) { this.formError = ''; this.$nextTick(() => this.showError()); return; }
+      this.formError = '';
+      this.busy = true; this.formError = '';
+      try { await api().saveFiscal(this.form.id, v); changed('invoice'); await this.load(); this.reopen(this.form.id); app().toast('success', 'Datos fiscales guardados'); }
+      catch (e) { this.fail('No se pudieron guardar los datos fiscales', e); }
+      this.busy = false;
+    },
+    askVoid() { this.voidForm = { reason: '', error: '' }; this.$refs.voidDialog.showModal(); this.$nextTick(() => document.getElementById('void-reason')?.focus()); },
+    async confirmVoid() {
+      const reason = this.voidForm.reason.trim();
+      if (reason.length < 3) { this.voidForm.error = 'Escribí el motivo de la anulación.'; this.$nextTick(() => document.getElementById('void-reason')?.focus()); return; }
+      this.busy = true; this.voidForm.error = '';
+      try {
+        await api().void(this.form.id, reason);
+        this.$refs.voidDialog.close(); changed('invoice', { expenses: true }); await this.load(); this.reopen(this.form.id);
+        app().toast('success', 'Factura anulada', 'Los meses y gastos que tenía vuelven a quedar por facturar.');
+      } catch (e) { this.voidForm.error = this.explain(e); app().toast('error', 'No se pudo anular la factura', this.voidForm.error); }
+      this.busy = false;
+    },
+    askDelete() {
+      this.confirm('¿Eliminar el borrador?', 'Se borra con sus líneas. Los gastos que tenía vuelven a quedar pendientes de re-facturar.', 'Eliminar', async () => {
+        this.busy = true;
+        try { await api().removeDraft(this.form.id); changed('invoice', { expenses: true }); this.$refs.drawer.close(); this.form = null; await this.load(); app().toast('success', 'Borrador eliminado'); }
+        catch (e) { this.fail('No se pudo eliminar el borrador', e); }
+        this.busy = false;
+      });
+    },
+    duplicate() {
+      if (!this.canManage) return app().toast('error', NO_PERM);
+      const src = this.form, copy = this.blankForm(src.client_id);
+      Object.assign(copy, { currency: src.currency, fiscal_type: src.fiscal_type, tax_pct: src.tax_pct, notes: '' });
+      // Los meses de fee y los gastos ya facturados no se copian (no pueden estar en dos facturas): esas líneas pasan a «Otro».
+      copy.lines = src.lines.map(l => ({ ...l, key: lineKey(), id: null, month: '', expense_id: null, kind: l.kind === 'fee' || l.kind === 'expense' ? 'other' : l.kind }));
+      this.form = copy; this.snap = JSON.stringify({ ...copy, lines: [] }); this.formError = ''; this.tried = false;
+      app().toast('info', 'Copia lista para editar', 'Sin meses de fee ni gastos vinculados. Guardala como borrador.');
+    },
+
+    // ---- cobros
+    openPay() {
+      const inv = this.current; if (!inv || !this.canManage) return;
+      const date = this.today, rate = A.rateOn(this.rates, inv.currency, date, base());
+      this.pay = { invoice: inv, key: crypto.randomUUID(), amount: centsInput(inv.balance), date, method: 'transfer', reference: '', note: '',
+        fx: rate == null ? '' : String(rate).replace('.', ','), fxTouched: false };
+      this.paySnap = this.payKey; this.payTried = false; this.payError = '';
+      guardDialog(this.$refs.payDialog, () => this.payDirty);
+      this.$refs.payDialog.showModal();
+      this.$nextTick(() => document.getElementById('pay-amount')?.select());
+    },
+    get payKey() { const { invoice, key, ...rest } = this.pay || {}; return JSON.stringify(rest); },
+    get payDirty() { return !!this.pay && this.payKey !== this.paySnap; },
+    async closePay() { return closeGuarded(this.$refs.payDialog); },
+    onPayDate(d) { this.pay.date = d; if (!this.pay.fxTouched) { const r = A.rateOn(this.rates, this.pay.invoice.currency, d, base()); this.pay.fx = r == null ? '' : String(r).replace('.', ','); } },
+    get payAmount() { return this.pay ? parseMoney(this.pay.amount) : null; },
+    get payRate() { return this.pay ? parseQty(this.pay.fx) : null; },
+    get payIsFx() { return !!this.pay && this.pay.invoice.currency !== base(); },
+    get payOver() { const a = this.payAmount; return !!this.pay && a != null && a > this.pay.invoice.balance; },
+    /** Errores del cobro: el sobrepago se avisa mientras se escribe; el resto, al intentar registrar. */
+    get payErrs() {
+      if (!this.pay) return {};
+      const inv = this.pay.invoice, all = paymentFieldErrors({ status: inv.status, amount_cents: this.payAmount, balance_cents: inv.balance, date: this.pay.date,
+        issue_date: inv.issue_date, fx_rate: this.payRate, currency: inv.currency, baseCurrency: base() });
+      if (all.amount && this.payOver) all.amount = `Supera el saldo: el máximo es ${this.fmtCents(inv.balance, inv.currency)}.`;
+      return this.payTried ? all : (this.payOver ? { amount: all.amount } : {});
+    },
+    get payErrCount() { return Object.keys(this.payErrs).length; },
+    get payDiff() { return this.payIsFx && !this.payErrs.amount ? fxDifference(this.payAmount || 0, this.payRate, this.pay.invoice.fx_rate) : null; },
+    /** «+$ 17.424 (ganancia)» / «−$ 2.000 (pérdida)». */
+    diffText(d) { return d == null ? '' : (d > 0 ? '+' : '−') + this.fmtCents(Math.abs(d), cfg.CURRENCY) + (d > 0 ? ' (ganancia)' : d < 0 ? ' (pérdida)' : ''); },
+    focusPayError() { focusFirstError(this.$refs.payDialog); },
+    useBalance() { this.pay.amount = centsInput(this.pay.invoice.balance); },
+    async savePay() {
+      if (this.busy) return;
+      this.payTried = true; this.payError = '';
+      if (this.payErrCount) { this.$nextTick(() => focusFirstError(this.$refs.payDialog)); return; }
+      const p = this.pay, inv = p.invoice, amount_cents = this.payAmount;
+      this.busy = true;
+      try {
+        await api().recordPayment({ invoice_id: inv.id, date: p.date, amount_cents, fx_rate: this.payIsFx ? this.payRate : 1, method: p.method,
+          reference: p.reference.trim() || null, note: p.note.trim() || null, idempotency_key: p.key });
+        this.paySnap = this.payKey; this.$refs.payDialog.close(); changed('payment'); await this.load(); this.reopen(inv.id);
+        const after = this.current;
+        app().toast('success', after?.status === 'paid' ? 'Factura cobrada' : 'Cobro registrado', `${this.fmtCents(amount_cents, inv.currency)} · ${this.numText(inv)} · ${this.clientName(inv.client_id)}`);
+      } catch (e) { this.payError = this.explain(e); app().toast('error', 'No se pudo registrar el cobro', this.payError); }
+      this.busy = false;
+    },
+    askDeletePayment(p) {
+      this.confirm('¿Eliminar este cobro?', `${this.fmtCents(p.amount_cents, p.currency)} del ${this.fmtShort(p.date, true)}. El saldo de la factura vuelve a quedar pendiente.`, 'Eliminar cobro', async () => {
+        this.busy = true;
+        try { await api().deletePayment(p.id); changed('payment'); await this.load(); this.reopen(this.form.id); app().toast('success', 'Cobro eliminado'); }
+        catch (e) { this.fail('No se pudo eliminar el cobro', e); }
+        this.busy = false;
+      });
+    },
+
+    // ---- confirmaciones
+    confirm(title, desc, ok, run, destructive = true) { this.ask = { title, desc, ok, run, destructive }; this.$refs.ask.showModal(); },
+    async askOk() { const run = this.ask.run; this.$refs.ask.close(); if (run) await run(); },
+
+    // ---- vista para imprimir (factura o recibo de un cobro)
+    async printDoc(paymentId = null) {
+      const inv = this.current; if (!inv) return;
+      const payment = paymentId ? this.payments.find(p => p.id === paymentId) : null;
+      const ag = docAgency(app().tenant, this.agency), label = docLabel(inv);
+      this.print = { inv, client: this.client(inv.client_id) || {}, lines: printLines(this.lines.filter(l => l.invoice_id === inv.id), inv),
+        payments: this.formPayments, payment, agency: ag, layout: printLayout(inv), mark: brandMark(ag), contacts: contactLines(ag), label,
+        pay: payment ? null : howToPay(inv, ag),
+        pageCss: pageFooterCss(`${ag.name} · ${payment ? 'Recibo de ' : ''}${label}`, '14mm 14mm 18mm') };
+      // Los diálogos modales quedan en la capa superior aunque se oculten con CSS: se cierran para imprimir y el detalle se vuelve a abrir después.
+      const drawer = this.$refs.drawer, reopen = drawer.open;
+      for (const d of this.$root.querySelectorAll('dialog[open]')) d.close();   // se cierran por código: el cambio sin guardar sigue en `form`
+      document.body.classList.add('gf-printing');
+      if (this.print.mark.kind === 'logo') await preloadImage(this.print.mark.url);
+      await this.$nextTick(() => {});
+      window.print();
+      setTimeout(() => { document.body.classList.remove('gf-printing'); if (reopen && !drawer.open) drawer.showModal(); }, 0);
+    },
+    /** Símbolo de la moneda para etiquetas («$», «US$»); nunca el código pelado. */
+    curLabel(c) { return { ARS: '$', USD: 'US$', EUR: '€' }[c] || c; },
+    cuitText(v) { return v ? A.fmtCuit(v) : ''; },
+
+    // ---- atajos, búsqueda y comandos
+    onKey(e) {
+      if (app().page !== 'invoices' || !this.canView) return;
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && this.$refs.drawer.open && this.editable && !document.querySelector('dialog.alert-dialog[open], #inv-pay[open]')) { e.preventDefault(); this.saveDraft(); return; }
+      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || e.target.closest('input, textarea, select, [contenteditable]')) return;
+      if (e.key === '/') { e.preventDefault(); this.$refs.search?.focus(); }
+      else if (e.key.toLowerCase() === 'c' && this.canManage) { e.preventDefault(); this.openCreate(); }
+    },
+    search(q) {
+      if (!q || !this.canView) return [];
+      return this.rows.filter(r => [r.client_name, this.numText(r), r.fiscal_number || ''].join(' ').toLowerCase().includes(q)).slice(0, 7)
+        .map(r => ({ label: `${this.numText(r)} · ${r.client_name}`, sub: `${this.lbl('invoiceStatus', r.st)} · ${this.fmtCents(r.total_cents, r.currency)}`, icon: 'receipt',
+          run: async () => { if (await app().go('invoices')) this.openInvoice(r.id); } }));
+    },
+    commands() {
+      return this.canManage ? [{ label: 'Nueva factura', icon: 'receipt', run: async () => { if (await app().go('invoices')) this.openCreate(); } }] : [];
+    },
+  };
+}
+
+register({
+  id: 'invoices', path: 'facturacion', label: 'Facturación', icon: 'receipt', group: 'Finanzas', order: 60,
+  permission: ['facturacion:view'], template: '/views/invoices.html', component: invoicesPage,
+  badge: () => Alpine.store('counts').invoices,
+  search: q => instanceOf('invoices')?.search(q) || [], commands: () => instanceOf('invoices')?.commands() || [],
+});

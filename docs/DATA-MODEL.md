@@ -1,0 +1,778 @@
+# Modelo de datos de Growthfy (Fase 1)
+
+Este documento es **el contrato** entre la base (Supabase, `supabase/migrations/`), la demo (`js/demo/`) y los módulos (`js/modules/`).
+Los nombres de tablas, columnas, valores de enums y funciones (RPC) tienen que coincidir exactamente en los tres lugares.
+Si algo cambia, se cambia primero acá.
+
+## Convenciones
+
+- Todas las tablas tienen `id uuid primary key default gen_random_uuid()`, `tenant_id uuid not null references tenant(id)` (salvo `tenant`) y `created_at timestamptz not null default now()`.
+- **Multi-agencia:** RLS en todas las tablas. Una fila se ve solo si `tenant_id = private.current_tenant()` **y** la persona tiene el permiso del módulo.
+  Las FKs entre tablas del mismo tenant se validan con un trigger (`private.same_tenant`): no se puede colgar un proyecto de otra agencia de un cliente propio.
+- **Dinero:** enteros en centavos (`bigint`, columnas `*_cents`). Siempre van con la moneda (`currency char(3)`: `ARS`, `USD`, `EUR`…).
+  `fx_rate numeric(18,6)` = cuántas unidades de la moneda base de la agencia vale 1 unidad de `currency` (si `currency` = base, 1).
+- **Fechas** de negocio: `date` (`AAAA-MM-DD`), en la zona horaria de la agencia. **Períodos** mensuales: `date` con el día 1 (`2026-11-01`).
+- **Horas:** `minutes integer` (nunca decimales de hora en la base).
+- **Borrado:** las entidades principales se archivan (`archived_at timestamptz`); el borrado físico solo vía RPC atómica que verifica dependencias.
+- Textos de error de la base en español, pensados para mostrarse tal cual.
+
+## Tablas
+
+### tenant — la agencia
+| columna | tipo | notas |
+|---|---|---|
+| name | text | 2–120 |
+| logo_url | text null | https |
+
+### tenant_settings (1:1 con tenant, PK = tenant_id)
+| columna | tipo | default |
+|---|---|---|
+| locale | text | `es-AR` |
+| currency | char(3) | `ARS` — moneda base (contabilidad) |
+| report_currency | char(3) | `USD` — moneda en la que se muestran MRR y márgenes |
+| timezone | text | `America/Argentina/Buenos_Aires` |
+| legal_name, cuit, tax_condition, address, city | text null | datos fiscales de la agencia; `tax_condition` ∈ `RI`, `MONO`, `EXENTO` |
+| enabled_modules | text[] null | null = todos |
+| weekly_hours_default | int | 40 |
+| onboarding_template | text[] null | null = plantilla de fábrica (`ONBOARDING_TEMPLATE` de `js/demo/seed.js`) |
+| alert_config | jsonb | `{"burn_warn_pct":80,"burn_crit_pct":100,"invoice_overdue_grace_days":0,"timesheet_missing_days":2,"contract_notice_days":30,"adjust_notice_days":15}` |
+
+### role
+| columna | tipo | notas |
+|---|---|---|
+| name | text | |
+| preset | text null | `OWNER`, `ACCOUNT`, `SPECIALIST`, `FINANCE`, `VIEWER` (los de `rbac.js`) |
+| perms | text[] | patrones de `rbac.js` |
+
+### member — una persona de la agencia
+| columna | tipo | notas |
+|---|---|---|
+| auth_user_id | uuid null unique | `auth.users.id`; null mientras la invitación no se acepta |
+| name | text | |
+| email | text | único por tenant |
+| role_id | uuid | → role |
+| grants, denies | text[] | excepciones por persona (default `{}`) |
+| title | text null | puesto: «Media buyer», «Diseñadora»… |
+| cost_rate_cents | bigint | costo por hora para la agencia (sueldo + cargas ÷ horas). Sensible: solo `finanzas:view` o `equipo:manage` |
+| bill_rate_cents | bigint | tarifa de referencia por hora (para proyectos por hora y valor estándar) |
+| rate_currency | char(3) | moneda de las dos tarifas |
+| weekly_capacity_minutes | int | default 2400 (40 h) |
+| active | bool | default true |
+| is_owner | bool | el que creó la agencia; no se puede desactivar ni quitarle el rol |
+
+> Las columnas de costo se exponen con una vista `member_public` (sin `cost_rate_cents`) para quien no tiene `finanzas:view` ni `equipo:manage`. Los módulos leen `member_public` salvo que tengan esos permisos.
+
+### client
+| columna | tipo | notas |
+|---|---|---|
+| name | text | nombre comercial |
+| legal_name | text null | razón social |
+| cuit | text null | 11 dígitos sin guiones, validado con dígito verificador |
+| tax_condition | text | `RI`, `MONO`, `EXENTO`, `CF`, `EXTERIOR` |
+| country | char(2) | default `AR` |
+| currency | char(3) | moneda en que se le factura |
+| status | text | `onboarding`, `active`, `paused`, `churned` |
+| health | text | `good`, `watch`, `risk` (semáforo manual) |
+| owner_id | uuid null | → member (account a cargo) |
+| industry, website | text null | |
+| notes | text null | |
+| started_on | date null | |
+| churned_on | date null | obligatorio si status = churned |
+| archived_at | timestamptz null | |
+| is_internal | bool | default false. Un cliente «interno» por agencia (la agencia misma) para cargar horas no facturables: comercial, administración, capacitación. **No** aparece en listados de clientes por defecto ni cuenta para MRR, ingresos, churn ni rentabilidad; sus horas sí cuentan para la utilización. `create_agency` lo crea junto con su proyecto «Gestión interna». |
+
+### contact
+`client_id`, `name`, `role` (cargo), `email`, `phone`, `whatsapp bool`, `is_primary bool` (uno por cliente), `notes`.
+
+### client_access — registro de accesos a cuentas (NUNCA contraseñas)
+`client_id`, `platform` ∈ `meta_bm`, `meta_ads`, `google_ads`, `ga4`, `gtm`, `search_console`, `tiktok_ads`, `linkedin_ads`, `cms`, `other`,
+`account_ref text` (ID de la cuenta o URL), `status` ∈ `requested`, `granted`, `revoked`, `granted_on date null`, `notes`.
+
+### onboarding_item
+`client_id`, `title`, `position int`, `done_at timestamptz null`, `done_by uuid null` (→ member).
+Al crear un cliente se copian los ítems de la plantilla `tenant_settings.onboarding_template text[]` (si es null, la de fábrica: ver `js/demo/seed.js` → `ONBOARDING_TEMPLATE`).
+
+### activity — historial del cliente
+`client_id`, `author_id` (→ member), `kind` ∈ `note`, `call`, `meeting`, `email`, `whatsapp`, `body text`, `happened_at timestamptz`.
+
+### project — retainer mensual o proyecto puntual
+| columna | tipo | notas |
+|---|---|---|
+| client_id | uuid | |
+| name | text | |
+| kind | text | `retainer` (fee mensual) o `one_off` (puntual) |
+| status | text | `active`, `paused`, `done`, `cancelled` |
+| currency | char(3) | |
+| fee_cents | bigint | retainer: fee mensual vigente; one_off: precio total (si `pricing = fixed`) |
+| pricing | text | one_off: `fixed`, `hourly`, `capped`; retainer: siempre `fixed` |
+| hourly_rate_cents | bigint null | para `hourly` / `capped` |
+| hours_budget_minutes | int null | retainer: horas incluidas por mes; one_off: presupuesto total de horas (o tope si `capped`) |
+| rollover | text | retainer: `none`, `next_month`, `capped` |
+| rollover_cap_minutes | int null | tope de horas que pasan al mes siguiente (`capped`) |
+| adjust_index | text | retainer: `none`, `ipc`, `usd`, `fixed_pct` |
+| adjust_every_months | int null | cada cuántos meses se ajusta el fee |
+| adjust_pct | numeric(6,2) null | para `fixed_pct` |
+| next_adjust_on | date null | próxima fecha de ajuste |
+| start_on | date | |
+| end_on | date null | retainer: fin del contrato (renovación); one_off: entrega |
+| owner_id | uuid null | → member |
+| archived_at | timestamptz null | |
+
+### project_fee — historial de fees de un retainer (ajustes)
+`project_id`, `effective_on date` (día 1 del mes desde el que vale), `fee_cents`, `reason text` (`alta`, `ajuste IPC`, `renegociación`…).
+El fee de un período = el de la fila con mayor `effective_on ≤ período`. Al crear un retainer se inserta la primera fila con `start_on`.
+
+### task
+| columna | tipo | notas |
+|---|---|---|
+| project_id | uuid null | |
+| client_id | uuid null | se completa desde el proyecto (trigger) |
+| title | text | 1–200 |
+| description | text null | |
+| status | text | `pending`, `in_progress`, `review`, `done` |
+| priority | text | `urgent`, `high`, `normal`, `low` |
+| assigned_to | uuid null | → member |
+| start_date, end_date | date | end ≥ start |
+| estimate_minutes | int null | |
+| position | double precision | orden dentro de la columna |
+| out_of_scope | bool | default false: pedido fuera de alcance (para medir sobreservicio) |
+| created_by | uuid | → member |
+| done_at | timestamptz null | |
+
+### time_entry
+| columna | tipo | notas |
+|---|---|---|
+| member_id | uuid | → member; sin `horas:manage_all` solo el propio |
+| project_id | uuid | obligatorio |
+| task_id | uuid null | → task, `ON DELETE SET NULL` |
+| date | date | |
+| minutes | int | 1–1440 |
+| billable | bool | default true |
+| note | text null | |
+| cost_rate_cents | bigint | **snapshot** del costo/hora de la persona al cargarla (trigger) |
+| bill_rate_cents | bigint | snapshot de la tarifa |
+| rate_currency | char(3) | snapshot |
+| invoice_id | uuid null | si se facturó (proyectos por hora) |
+
+El cronómetro vive en el navegador (`localStorage`): al pararlo se crea la entrada.
+
+**Privacidad de costos:** `cost_rate_cents` y `bill_rate_cents` de `time_entry` **no** se pueden leer directamente (privilegios de columna: `authenticated` solo tiene `SELECT` sobre las demás columnas).
+Los totales de horas y costos se leen con `project_usage(...)`, que devuelve `labor_cents` solo a quien tiene `finanzas:view`. Las horas sueltas (`time_entry` con RLS) siguen siendo: las propias con `horas:own`, todas con `horas:view_all`.
+
+### expense
+`client_id null`, `project_id null`, `kind` ∈ `freelancer`, `tool`, `ad_spend`, `other`, `description`, `supplier text null`, `date`,
+`amount_cents`, `currency`, `fx_rate`, `pass_through bool` (pauta u otro gasto que se paga en nombre del cliente y se le re-factura: **no** es ingreso ni costo de la agencia),
+`rebillable bool` (se le cobra al cliente), `invoice_id uuid null` (si ya se re-facturó).
+
+### invoice
+| columna | tipo | notas |
+|---|---|---|
+| client_id | uuid | |
+| number | int null | correlativo interno por agencia, lo asigna `issue_invoice` (null en borrador) |
+| status | text | `draft`, `issued`, `paid`, `void`. «Vencida» no es un estado: es `issued` con `due_date < hoy` y saldo > 0 |
+| issue_date | date null | |
+| due_date | date null | |
+| currency | char(3) | |
+| fx_rate | numeric(18,6) | a moneda base, al emitir |
+| subtotal_cents, tax_cents, total_cents | bigint | `total = subtotal + tax`; los recalcula un trigger desde las líneas |
+| tax_pct | numeric(5,2) | 21, 10.5, 0… |
+| fiscal_type | text | `A`, `B`, `C`, `E`, `none` |
+| fiscal_number | text null | número del comprobante fiscal, carga manual (`0003-00001234`) |
+| cae | text null | carga manual en Fase 1 |
+| notes | text null | |
+| paid_cents | bigint | suma de cobros (trigger) |
+| paid_at | timestamptz null | cuando `paid_cents ≥ total_cents` |
+
+### invoice_line
+`invoice_id`, `description`, `quantity numeric(12,2)`, `unit_cents bigint`, `amount_cents bigint` (= round(quantity × unit)),
+`project_id null`, `period date null` (retainer: mes facturado), `expense_id null` (re-facturación), `kind` ∈ `fee`, `hours`, `expense`, `other`.
+Un mismo `(project_id, period)` de tipo `fee` no puede estar en dos facturas no anuladas (índice único parcial).
+
+### payment — cobro de una factura
+`invoice_id`, `date`, `amount_cents` (en la moneda de la factura), `currency` (= la de la factura), `fx_rate` (del día del cobro: diferencia de cambio),
+`method` ∈ `transfer`, `cash`, `card`, `mercadopago`, `check`, `other`, `reference text null`, `note text null`, `idempotency_key uuid unique`.
+
+### fx_rate — tipos de cambio de la agencia
+`currency char(3)`, `on_date date`, `rate numeric(18,6)` (unidades de moneda base por 1 unidad de `currency`), `source text` (`BNA`, `MEP`, `manual`).
+Para convertir un monto de una fecha se usa la última cotización con `on_date ≤ fecha`. Único `(tenant_id, currency, on_date)`.
+
+### alert_state — estado por persona de las alertas calculadas
+`member_id`, `event_key text`, `read_at timestamptz null`, `snoozed_until timestamptz null`. Único `(member_id, event_key)`.
+
+### app_log, bug_report — consola de desarrollo
+
+## Funciones (RPC)
+
+Todas validan tenant y permisos adentro. Ninguna se le concede a `anon`.
+
+| función | permiso | qué hace |
+|---|---|---|
+| `create_agency(p_name text, p_member_name text) → uuid` | usuario autenticado sin agencia | crea tenant, tenant_settings, los 5 roles de fábrica y el member dueño (`is_owner`) |
+| `effective_permissions() → text[]` | autenticado | permisos efectivos de quien llama |
+| `current_context() → jsonb` | autenticado | `{ member: {...}, tenant: {...}, settings: {...}, permissions: [...] }` |
+| `issue_invoice(p_invoice_id uuid) → invoice` | facturacion:manage | borrador → `issued`, asigna `number` (secuencia por tenant, segura con concurrencia), fija `issue_date` (hoy si es null), `due_date` (default +15 días) y `fx_rate` |
+| `void_invoice(p_invoice_id uuid, p_reason text) → invoice` | facturacion:manage | `issued` sin cobros → `void` (libera períodos y gastos) |
+| `invoice_from_period(p_project_id uuid, p_period date, p_include_expenses boolean default false) → uuid` | facturacion:manage | crea un borrador con la línea `fee` del retainer para ese mes (fee vigente del período) y, si se pide, gastos re-facturables pendientes del cliente |
+| `record_payment(p_invoice_id uuid, p_date date, p_amount_cents bigint, p_fx_rate numeric, p_method text, p_reference text, p_note text, p_idempotency_key uuid) → payment` | facturacion:manage | registra un cobro; repetir la misma clave devuelve el mismo cobro; no permite cobrar más que el saldo |
+| `delete_payment(p_payment_id uuid)` | facturacion:manage | |
+| `apply_fee_adjustment(p_project_id uuid, p_effective_on date, p_fee_cents bigint, p_reason text)` | proyectos:manage | inserta en `project_fee`, actualiza `project.fee_cents` y corre `next_adjust_on` |
+| `retainer_periods(p_project_id uuid, p_from date, p_to date) → setof jsonb` | proyectos:view | por mes: `{ period, fee_cents, included, rollover_in, available, used, burn_pct, elapsed_pct, pace, invoice_id }` |
+| `project_usage(p_from date, p_to date, p_project_ids uuid[] default null) → setof jsonb` | proyectos:view o tareas:view | horas agregadas de **todo el equipo** (sin importar `horas:view_all`): una fila por `(project_id, task_id, member_id, period, rate_currency)` con `{ project_id, task_id, member_id, period, minutes, billable_minutes, labor_cents, rate_currency }`. `labor_cents` = Σ round(minutes × cost_rate_cents ÷ 60) solo con `finanzas:view` (si no, null). Es lo que usan Clientes, Proyectos, Tareas e Inicio para consumo, presupuestos y rentabilidad: en el front las filas se convierten con `A.usageToEntries(rows)` (parte cada fila en facturable / no facturable sin perder centavos) y se pasan a las funciones de `js/data/agency.js` como si fueran horas |
+| `agency_metrics(p_month date) → jsonb` | finanzas:view | lo que muestra Inicio (ver «Métricas») |
+| `current_alerts() → setof jsonb` | autenticado | alertas calculadas para quien llama (ver «Alertas»), con su `alert_state`. Cada fila: `{ event_key, rule, severity, title, detail, entity_type, entity_id, created_at, read_at, snoozed_until }` (los mismos textos que `js/data/alerts.js`) |
+| `set_alert_state(p_event_key text, p_read bool, p_snoozed_until timestamptz)` | autenticado | upsert en `alert_state` de quien llama |
+| `log_client_event(...)`, `submit_bug_report(...)` | autenticado | consola de desarrollo |
+
+Edge Function `invite-member` (service role, verifica `equipo:manage`): crea la cuenta de auth y el `member` juntos o nada, y manda el correo de invitación.
+
+## Métricas (las mismas en `js/data/agency.js` y en `agency_metrics`)
+
+- **Período de un retainer** (mes `P`): `incluidas = hours_budget_minutes`; `rollover_in` = según `rollover` (ver `agency.rolloverIn`);
+  `disponibles = incluidas + rollover_in`; `usadas = Σ minutes` de `time_entry` del proyecto con `date` en `P`;
+  `consumo % = usadas ÷ disponibles` (null si no hay disponibles pero sí usadas: en JS es ∞; el ritmo es `over`); `ritmo` = consumo % comparado con el % del mes transcurrido: `ok` / `warn` (≥ burn_warn_pct o > tiempo transcurrido + 15 pp) / `over` (≥ burn_crit_pct).
+- **Ingreso reconocido** de un mes (en moneda de reporte): retainers activos → fee del período; one_off `fixed` → precio ÷ meses de duración (lineal entre `start_on` y `end_on`); `hourly` → minutos facturables × tarifa ÷ 60; `capped` → como `hourly` con tope.
+  Nunca se suman `expense.pass_through`.
+- **Costo de entrega** = Σ (`minutes` ÷ 60 × `cost_rate_cents`) + gastos no pass-through del cliente/proyecto en el mes.
+- **Margen** = ingreso − costo; **margen %** = margen ÷ ingreso.
+- **Tarifa efectiva** = ingreso ÷ horas cargadas.
+- **MRR** de un mes = Σ fee vigente de los retainers que **cuentan** ese mes, convertido a moneda de reporte. Un retainer cuenta (`agency.retainerCounts`) si corre en el mes (`start_on ≤ mes ≤ end_on`) y: `active` → sí; `cancelled`/`done` → sí en los meses que corrió (necesita `end_on`); `paused` → solo en meses anteriores al actual. El mismo criterio vale para el ingreso reconocido de retainers. Así el historial incluye a los clientes que se fueron.
+- **Utilización** = minutos cargados ÷ capacidad del período (`weekly_capacity_minutes` × semanas hábiles); **billable %** = minutos facturables ÷ capacidad.
+- **Cobranzas**: por cobrar = Σ (total − cobrado) de facturas `issued`; vencido = las de `due_date < hoy`.
+- Los clientes `is_internal` (y sus proyectos) quedan fuera de ingresos, margen, MRR y churn; sus horas cuentan como capacidad usada no facturable.
+- **Churn** del mes = clientes que pasaron a `churned` en el mes ÷ clientes activos al inicio del mes.
+
+## Forma de `agency_metrics(p_month)` (la consume Inicio; la demo arma lo mismo con `js/data/agency.js`)
+
+Montos en centavos de `report_currency`; minutos enteros; porcentajes 0–100 (null si no hay base). Sin clientes internos.
+
+```json
+{
+  "month": "2026-11-01", "currency": "USD", "missing_fx": false,
+  "mrr_cents": 0, "mrr_prev_cents": 0, "active_retainers": 0, "active_clients": 0,
+  "revenue_cents": 0, "cost_cents": 0, "margin_cents": 0, "margin_pct": 0,
+  "receivable_cents": 0, "overdue_cents": 0, "collected_cents": 0,
+  "utilization_pct": 0, "billable_pct": 0, "churn_pct": 0,
+  "mrr_series": [{ "period": "2025-12-01", "mrr_cents": 0 }],
+  "clients": [{ "client_id": "…", "name": "…", "revenue_cents": 0, "cost_cents": 0, "margin_cents": 0, "margin_pct": 0, "minutes": 0 }],
+  "retainers": [{ "project_id": "…", "client_id": "…", "name": "…", "client_name": "…", "owner_id": "…", "period": "2026-11-01", "fee_cents": 0, "currency": "ARS",
+                  "included": 0, "rollover_in": 0, "available": 0, "used": 0, "burn_pct": 0, "elapsed_pct": 0, "pace": "ok" }],
+  "team": [{ "member_id": "…", "name": "…", "capacity": 0, "logged": 0, "billable": 0, "utilization_pct": 0, "billable_pct": 0 }]
+}
+```
+
+- `mrr_series`: los 12 meses que terminan en `p_month`. `revenue/cost/margin`: del mes `p_month` (`profitability` de todos los proyectos no internos).
+- `receivable_cents` = saldo de facturas `issued` (convertido con la cotización del día); `overdue_cents` = las vencidas; `collected_cents` = cobros con `date` en el mes.
+- `utilization_pct`/`billable_pct` y `team`: últimos 30 días hasta hoy (o el mes completo si `p_month` es pasado). `retainers`: los activos en el mes, más riesgosos primero.
+
+## Alertas (calculadas, no se guardan; `event_key` estable para leído/pospuesto)
+
+| clave | cuándo | severidad | a quién |
+|---|---|---|---|
+| `burn_warn:<project>:<period>` | consumo ≥ burn_warn_pct o ritmo `warn` | warning | dueño del proyecto + `proyectos:manage` |
+| `burn_over:<project>:<period>` | consumo ≥ burn_crit_pct | critical | ídem |
+| `budget_over:<project>` | one_off: horas ≥ presupuesto | warning/critical | ídem |
+| `invoice_overdue:<invoice>` | `issued`, saldo > 0, `due_date + gracia < hoy` | warning (> 30 días: critical) | `facturacion:view` |
+| `period_unbilled:<project>:<period>` | retainer activo, mes anterior sin factura de fee | warning | `facturacion:manage` |
+| `timesheet_missing:<member>:<week>` | la persona cargó < 50 % de su capacidad en los últimos `timesheet_missing_days` días hábiles | info | la persona |
+| `contract_ending:<project>` | retainer con `end_on` en ≤ contract_notice_days | warning | dueño + `proyectos:manage` |
+| `fee_adjust_due:<project>:<next_adjust_on>` | `next_adjust_on` en ≤ adjust_notice_days o pasada | warning | dueño + `proyectos:manage` |
+| `task_overdue:<task>` | tarea no `done` con `end_date < hoy` | info | responsable |
+| `onboarding_stuck:<client>` | cliente `onboarding` hace > 14 días con ítems pendientes | warning | owner del cliente + `clientes:manage` |
+
+---
+
+# Fase 2: Comercial, Propuestas, Contenidos, Portal, Capacidad y Reportes
+
+Mismas convenciones que arriba (id, tenant_id, created_at, RLS, centavos, minutos, `same_tenant`). Permisos nuevos en `js/rbac.js`:
+`crm:view`, `crm:manage`, `contenidos:view`, `contenidos:manage`, `capacidad:manage`. La migración agrega a cada rol con `preset` los permisos nuevos que trae su preset en `PRESETS`
+(nunca quita nada: si la agencia editó el rol, se respeta lo que tiene).
+
+## Cambio a tabla existente
+
+### activity
+`client_id` pasa a `uuid null` y se agrega `deal_id uuid null` (→ deal, `ON DELETE SET NULL`). CHECK: **al menos uno** de los dos.
+Las notas de una oportunidad se guardan acá con `deal_id`; al ganarla con cliente (`win_deal` o `accept_proposal`), se completa `client_id` en sus actividades (quedan con los dos): así el historial comercial aparece en la ficha del cliente.
+Permiso: actividades de cliente con `clientes:*`; de oportunidad con `crm:*`.
+
+## Tablas nuevas
+
+### deal — oportunidad comercial
+| columna | tipo | notas |
+|---|---|---|
+| title | text | «Retainer de performance», 2–200 |
+| client_id | uuid null | si es un cliente existente (upsell); null = prospecto nuevo |
+| company_name | text null | obligatorio si client_id es null |
+| contact_name, contact_email, contact_phone | text null | |
+| source | text | `referral`, `web`, `ads`, `outbound`, `event`, `partner`, `other` |
+| stage | text | `lead`, `qualified`, `proposal`, `negotiation`, `won`, `lost` |
+| value_cents | bigint | valor estimado |
+| currency | char(3) | |
+| value_kind | text | `monthly` (fee mensual) o `one_off` |
+| probability | int | 0–100; default por etapa: lead 10, qualified 25, proposal 50, negotiation 75, won 100, lost 0 |
+| expected_close_on | date null | |
+| owner_id | uuid null | → member |
+| position | double precision | orden en la columna del tablero |
+| lost_reason | text null | obligatorio al pasar a `lost` (`precio`, `timing`, `competencia`, `sin respuesta`, `alcance`, `otro` + texto libre) |
+| won_at, lost_at | timestamptz null | |
+| last_activity_at | timestamptz null | se actualiza al cargar una activity del deal (trigger) |
+| notes | text null | |
+| archived_at | timestamptz null | |
+
+**Pipeline ponderado** = Σ value × probability ÷ 100 de los deals abiertos (para `monthly` se muestra como MRR potencial).
+
+### proposal — propuesta / presupuesto
+| columna | tipo | notas |
+|---|---|---|
+| deal_id | uuid null | |
+| client_id | uuid null | (o el del deal) |
+| number | int | correlativo por agencia, lo asigna la base al crear (concurrencia segura) |
+| title | text | |
+| status | text | `draft`, `sent`, `viewed`, `accepted`, `rejected`, `expired` («vencida» se calcula: `sent`/`viewed` con `valid_until < hoy` → se muestra `expired`; la base la marca al consultarla o al intentar aceptarla) |
+| currency | char(3) | |
+| valid_until | date null | default emisión + 15 días |
+| intro | text null | texto de presentación (markdown simple: párrafos y listas) |
+| terms | text null | condiciones (forma de pago, ajuste, permanencia) |
+| tax_pct | numeric(5,2) | 0 por defecto (los precios de propuesta suelen ir «+ IVA») |
+| monthly_cents | bigint | Σ ítems `retainer` (trigger) |
+| one_off_cents | bigint | Σ ítems `one_off` (trigger) |
+| sent_at, viewed_at, accepted_at, rejected_at | timestamptz null | |
+| accepted_by_name, accepted_by_email | text null | quien aceptó desde el link |
+| reject_reason | text null | |
+| converted_at | timestamptz null | cuando se crearon cliente/proyectos |
+
+### proposal_item
+`proposal_id`, `position int`, `kind` ∈ `retainer`, `one_off`, `title`, `description null`, `quantity numeric(12,2)` (default 1), `unit_cents`, `amount_cents` (= round(quantity × unit)),
+`hours_minutes int null` (retainer: horas incluidas por mes; one_off: presupuesto de horas), `rollover` (retainer, como `project.rollover`, default `none`),
+`adjust_index` (retainer, default `none`), `adjust_every_months int null`, `duration_months int null` (retainer: permanencia mínima → `end_on` del proyecto).
+
+**Cliente nuevo desde una oportunidad** (`win_deal` y `accept_proposal`, la misma regla): `name` = company_name del deal (o título), `status onboarding`, `health good`, `tax_condition CF`, `country AR`, `currency` del deal (o de la propuesta), owner = owner del deal, `notes` = notas del deal + «Completar los datos fiscales (CUIT y condición frente al IVA).»; si el deal tiene contacto, se crea como contacto principal.
+
+**Conversión** (`accept_proposal`): en una transacción, si no hay cliente se crea (regla de arriba);
+por cada ítem se crea un `project`: `retainer` → `kind retainer`, `fee_cents = amount_cents`, `hours_budget_minutes`, `rollover`, `adjust_*`, `start_on` = día 1 del mes siguiente (o de este mes si se acepta antes del día 10),
+`end_on` = start + duration_months − 1 día; `rollover capped` → `rollover_cap_minutes` = las horas del mes; `adjust_index` ≠ none sin frecuencia → cada 3 meses; `next_adjust_on` = start + `adjust_every_months` meses; `one_off` → `kind one_off`, `pricing fixed`, `fee_cents = amount_cents`, `hours_budget_minutes`, `start_on` = hoy.
+El deal (si hay) pasa a `won` con `won_at` y `client_id`; la propuesta a `accepted` con `converted_at`. No se puede aceptar dos veces ni una vencida o rechazada.
+
+### content_item — pieza del calendario de contenidos
+| columna | tipo | notas |
+|---|---|---|
+| client_id | uuid | |
+| project_id | uuid null | |
+| title | text | |
+| channel | text | `instagram`, `facebook`, `tiktok`, `linkedin`, `x`, `youtube`, `blog`, `email`, `ads`, `other` |
+| format | text | `post`, `carousel`, `reel`, `story`, `video`, `article`, `newsletter`, `ad`, `other` |
+| publish_on | date null | fecha prevista |
+| publish_time | time null | |
+| status | text | `idea`, `in_progress`, `internal_review`, `client_review`, `changes_requested`, `approved`, `scheduled`, `published` |
+| copy | text null | texto de la pieza |
+| asset_url | text null | link (https) a Drive / Canva / Figma |
+| assigned_to | uuid null | → member |
+| task_id | uuid null | → task (`ON DELETE SET NULL`) |
+| sent_to_client_at | timestamptz null | al pasar a `client_review` |
+| approved_at | timestamptz null | |
+| approved_by_name | text null | nombre de quien aprobó (cliente desde el link o persona de la agencia) |
+| published_url | text null | |
+
+Transiciones permitidas (`TRANSITIONS` en `js/modules/content.js`; la base valida las mismas): idea → in_progress · in_progress → idea, internal_review · internal_review → in_progress, client_review · client_review → approved, changes_requested, internal_review · changes_requested → in_progress, internal_review, client_review · approved → scheduled, published, in_progress, client_review · scheduled → published, approved · published → (final). Sin `contenidos:manage`, la persona asignada solo puede mover su pieza **a** `in_progress` o `internal_review` (desde un estado que lo permita).
+Reglas: `client_review` → `approved` o `changes_requested` (desde el link del cliente o desde la app con `contenidos:manage`); editar `copy`/`asset_url` de una pieza `approved` la vuelve a `internal_review` (trigger) y borra la aprobación.
+
+### content_comment
+`content_item_id` (→ `ON DELETE CASCADE`), `member_id uuid null` (si lo escribió alguien de la agencia), `author_name text` (el del cliente desde el link),
+`kind` ∈ `comment`, `approval`, `changes`, `body text null` (obligatorio en `changes` y `comment`).
+
+### share_link — links privados para el cliente (sin login)
+| columna | tipo | notas |
+|---|---|---|
+| kind | text | `proposal` (una propuesta), `content` (aprobación de contenidos de un cliente), `portal` (portal del cliente) |
+| client_id | uuid null | obligatorio en `content` y `portal` |
+| proposal_id | uuid null | obligatorio en `proposal` |
+| token | text unique | 32 bytes aleatorios en base64url (lo genera la base: `create_share_link`) |
+| label | text null | |
+| expires_at | timestamptz null | default: proposal = valid_until; content/portal = null (no vence) |
+| revoked_at | timestamptz null | |
+| last_viewed_at | timestamptz null | |
+| view_count | int | default 0 |
+| created_by | uuid | → member |
+
+URL pública: `<origen>/portal.html#t=<token>` (el token va en el `#`: no viaja en logs del servidor ni en el Referer).
+Permisos para crear/revocar: proposal → `crm:manage`; content → `contenidos:manage`; portal → `clientes:manage`.
+
+### kpi_snapshot — KPIs de performance por cliente y mes (carga manual en Fase 2)
+`client_id`, `period date` (día 1), `channel` ∈ `meta`, `google`, `tiktok`, `linkedin`, `seo`, `email`, `other`, `spend_cents bigint null`, `currency`, `impressions bigint null`, `clicks bigint null`,
+`leads int null`, `conversions int null`, `revenue_cents bigint null` (ventas atribuidas), `notes null`. Único `(client_id, period, channel)`. Permisos: ver con `clientes:view`, cargar con `clientes:manage`.
+Derivados (`js/data/agency.js` → `kpiDerived`): CTR = clicks ÷ impressions; CPC = spend ÷ clicks; CPL = spend ÷ leads; CPA = spend ÷ conversions; ROAS = revenue ÷ spend (null si el divisor es 0 o null).
+
+### allocation — planificación de capacidad
+`member_id`, `project_id`, `week_start date` (siempre lunes, CHECK), `minutes int` (0–10080), `note null`. Único `(member_id, project_id, week_start)`.
+Ver con `equipo:view` (o la propia), editar con `capacidad:manage`. **Sobreasignación** de una persona en una semana = Σ minutes > `weekly_capacity_minutes`.
+
+## Funciones nuevas (RPC)
+
+| función | permiso | qué hace |
+|---|---|---|
+| `move_deal(p_deal_id uuid, p_stage text, p_position double precision, p_lost_reason text default null) → deal` | crm:manage | cambia etapa/orden, fija probability por defecto si no se tocó, `won_at`/`lost_at`; `lost` exige motivo |
+| `win_deal(p_deal_id uuid, p_position double precision, p_create_client boolean) → jsonb` | crm:manage + (si crea cliente) clientes:manage | en una transacción: `won` y, si `p_create_client` y no tiene cliente, crea el cliente (regla «Cliente nuevo desde una oportunidad») y lo vincula. Devuelve `{ deal, client }` |
+| `send_proposal(p_proposal_id uuid) → share_link` | crm:manage | `draft` → `sent` (`sent_at`, `valid_until` default), crea (o devuelve el vigente) link `proposal`; deal a `proposal` si estaba antes |
+| `accept_proposal(p_proposal_id uuid, p_name text, p_email text) → jsonb` | crm:manage | conversión (ver arriba). Devuelve `{ client_id, project_ids: [] }` |
+| `reject_proposal(p_proposal_id uuid, p_reason text)` | crm:manage | |
+| `duplicate_proposal(p_proposal_id uuid) → uuid` | crm:manage | nueva versión en `draft` con los mismos ítems |
+| `set_content_status(p_item_id uuid, p_status text, p_comment text default null) → content_item` | contenidos:manage (o asignado para `in_progress`/`internal_review`) | valida transiciones; `client_review` fija `sent_to_client_at`; `approved` fija `approved_at`/`approved_by_name` = nombre de quien llama |
+| `create_share_link(p_kind text, p_client_id uuid, p_proposal_id uuid, p_label text, p_expires_at timestamptz) → share_link` | según kind | genera el token |
+| `revoke_share_link(p_id uuid)` | según kind | |
+| `agency_reports(p_from date, p_to date) → jsonb` | finanzas:view | ver «Reportes» |
+| **`portal_get(p_token text) → jsonb`** | **anon** (por token) | ver «Portal» |
+| **`portal_act(p_token text, p_action text, p_payload jsonb) → jsonb`** | **anon** (por token) | ver «Portal» |
+
+**Seguridad del portal (las únicas funciones con EXECUTE para `anon`):** `SECURITY DEFINER`, `search_path` fijo; buscan el link por token (comparación exacta, índice único),
+rechazan vencidos/revocados con el mismo error genérico («Este link no existe o ya no está disponible.»), suman `view_count`/`last_viewed_at`, limitan acciones a 30 por hora por link,
+validan el payload (largos máximos: nombre 120, comentario 2000) y solo tocan entidades del cliente/propuesta del link. Nunca devuelven costos, horas por persona, márgenes ni datos de otros clientes.
+
+## Portal: forma de `portal_get`
+
+```json
+{
+  "kind": "portal|content|proposal",
+  "agency": { "name": "…", "logo_url": null, "legal_name": "…", "cuit": "…" },
+  "client": { "id": "…", "name": "…" },
+  "proposal": { "id": "…", "number": 12, "title": "…", "status": "sent", "currency": "USD", "valid_until": "2026-11-20", "intro": "…", "terms": "…", "tax_pct": 0,
+                "monthly_cents": 0, "one_off_cents": 0, "items": [{ "kind": "retainer", "title": "…", "description": "…", "quantity": 1, "unit_cents": 0, "amount_cents": 0, "hours_minutes": 1200, "duration_months": 6 }],
+                "accepted_at": null, "accepted_by_name": null },
+  "content": [{ "id": "…", "title": "…", "channel": "instagram", "format": "reel", "publish_on": "2026-11-10", "publish_time": "18:00", "status": "client_review",
+                "copy": "…", "asset_url": "…", "approved_at": null, "approved_by_name": null, "comments": [{ "author": "…", "from_agency": false, "kind": "comment", "body": "…", "created_at": "…" }] }],
+  "projects": [{ "id": "…", "name": "…", "kind": "retainer", "period": "2026-11-01", "included": 1200, "used": 600, "available": 1200, "status": "active" }],
+  "invoices": [{ "id": "…", "number": 54, "fiscal_type": "A", "fiscal_number": "…", "issue_date": "…", "due_date": "…", "currency": "USD", "total_cents": 0, "balance_cents": 0, "status": "issued|overdue|partial|paid" }],
+  "kpis": [{ "period": "2026-10-01", "channel": "meta", "spend_cents": 0, "currency": "ARS", "impressions": 0, "clicks": 0, "leads": 0, "conversions": 0, "revenue_cents": 0 }]
+}
+```
+
+- `proposal` solo en kind `proposal`. Si la propuesta todavía no tiene cliente, `client` = `{ id: null, name: <company_name del deal o título> }`. Abrir un link de una propuesta `sent` la pasa a `viewed` (con `viewed_at`).
+- `comments[].from_agency` = true si lo escribió alguien de la agencia (`member_id` no nulo); `author` = nombre de la persona o `author_name`. `content`: piezas del cliente en `client_review`, `changes_requested` y las `approved`/`scheduled`/`published` de los últimos 30 días y próximos 60 (kind `content` y `portal`).
+- `projects`, `invoices` (`issued`/`paid` de los últimos 6 meses) y `kpis` (últimos 6 meses): solo en kind `portal`. Los proyectos muestran horas del mes (no costos ni personas).
+
+Acciones de `portal_act`: `proposal_accept { name, email }` → `accept_proposal`; `proposal_reject { reason }`; `content_approve { item_id, name }`;
+`content_changes { item_id, name, comment }`; `content_comment { item_id, name, comment }`. Devuelven el `portal_get` actualizado.
+
+Textos de las alertas de Fase 2: los de `js/data/alerts.js` (la base los replica igual que en Fase 1).
+
+## Reportes: forma de `agency_reports(p_from, p_to)` (moneda de reporte, sin internos)
+
+```json
+{
+  "currency": "USD", "missing_fx": false,
+  "months": [{ "period": "2026-06-01", "revenue_cents": 0, "cost_cents": 0, "margin_cents": 0, "margin_pct": 0,
+               "mrr_cents": 0, "mrr_new_cents": 0, "mrr_expansion_cents": 0, "mrr_contraction_cents": 0, "mrr_churned_cents": 0,
+               "clients_start": 0, "clients_lost": 0, "churn_pct": 0, "logged_minutes": 0, "billable_minutes": 0, "realization_pct": 0 }],
+  "clients": [{ "client_id": "…", "name": "…", "status": "active", "started_on": "…", "months_active": 0, "revenue_cents": 0, "margin_cents": 0, "margin_pct": 0,
+                "ltv_cents": 0, "avg_mrr_cents": 0, "overservice_minutes": 0 }],
+  "members": [{ "member_id": "…", "name": "…", "logged_minutes": 0, "billable_minutes": 0, "cost_cents": 0, "billable_value_cents": 0, "realized_cents": 0 }],
+  "pipeline": { "open_count": 0, "open_cents": 0, "weighted_cents": 0, "won_count": 0, "won_cents": 0, "lost_count": 0, "win_rate_pct": 0, "avg_days_to_close": 0 }
+}
+```
+
+Definiciones (las mismas funciones de `js/data/agency.js`):
+- **Movimientos de MRR** (`mrrMovements`) por mes vs el anterior, por cliente: nuevo (no tenía MRR y ahora sí), expansión (subió), contracción (bajó sin llegar a 0), churned (pasó a 0).
+- **Realización** = valor facturado (ingreso reconocido del mes) ÷ valor estándar de las horas (Σ minutes × `bill_rate_cents` ÷ 60), en %.
+- `realized_cents` (por persona) = el ingreso de cada proyecto y mes repartido según el valor estándar de las horas facturables de cada persona en ese proyecto y mes; realización por persona = realized ÷ billable_value.
+- `months_active` = meses desde `started_on` hasta `churned_on` (o hoy); `avg_mrr` = Σ MRR del cliente en esos meses ÷ months_active.
+- **LTV** (por cliente) = Σ margen histórico desde `started_on` (no proyectado). `avg_mrr` = promedio de su MRR en los meses activos.
+- **Sobreservicio** = minutos cargados en meses de retainer por encima de las horas disponibles, más horas de tareas `out_of_scope`.
+- **Pipeline**: abiertos (no won/lost, no archivados), ponderado, ganados/perdidos con `won_at`/`lost_at` en el rango, win rate = ganados ÷ (ganados + perdidos), días promedio de creación a cierre.
+
+## Alertas nuevas (mismo mecanismo; reglas en `js/data/alerts.js`)
+
+| clave | cuándo | severidad | a quién |
+|---|---|---|---|
+| `deal_stale:<deal>` | deal abierto sin actividad (`last_activity_at` o `created_at`) hace > 14 días | info | owner del deal (o `crm:manage` si no tiene) |
+| `deal_close_overdue:<deal>` | deal abierto con `expected_close_on < hoy` | warning | ídem |
+| `proposal_expiring:<proposal>` | `sent`/`viewed` con `valid_until` en ≤ 3 días (o pasada) | warning | owner del deal + `crm:manage` |
+| `proposal_viewed:<proposal>` | el cliente la abrió (`viewed_at`) y no respondió hace > 3 días | info | ídem |
+| `content_waiting_client:<item>` | `client_review` hace > 3 días hábiles | warning | asignado + owner del cliente (sin asignado: `contenidos:manage`) |
+| `content_changes:<item>` | `changes_requested` | warning | asignado |
+| `content_due:<item>` | `publish_on` en ≤ 2 días y no está `approved`/`scheduled`/`published` | critical | asignado + owner del cliente (sin asignado: `contenidos:manage`) |
+| `overallocated:<member>:<week>` | semana actual o próxima con Σ allocation > capacidad | warning | `capacidad:manage` y la persona |
+
+## Aclaraciones de la implementación (Fase 2)
+
+- Un link puede hacer 30 acciones por hora; las acciones que fallan no cuentan (se deshacen con la transacción). La demo replica esto.
+- El `token` de un `share_link` lo leen solo quienes gestionan ese tipo de link (`crm:manage`, `contenidos:manage`, `clientes:manage`): es la llave del cliente.
+- Al borrar una oportunidad se borran las actividades que son solo de ella (las que además tienen `client_id` quedan en el cliente).
+- `proposal_item.adjust_index` ∈ `none`, `ipc`, `usd` (los ítems no tienen `adjust_pct`); `rollover capped` sin horas → tope 0.
+- `accept_proposal` desde la app: nombre opcional. `reject_proposal` desde la app exige un motivo de al menos 3 caracteres; desde el portal es opcional.
+- `agency_reports` usa meses completos (hasta 36) y devuelve porcentajes sin redondear (null sin base): el front redondea.
+- `agency_metrics.active_retainers` cuenta los retainers que cuentan para el MRR (incluido un cancelado en su último mes); `active_clients` = clientes con `status active` (sin internos).
+
+---
+
+# Estrategia de cliente (Fase 3a)
+
+La estrategia de cada cliente en texto estructurado: negocio, objetivos, público, mensajes, tono, **identidad visual**, pilares de contenido, canales y referentes.
+Es la base de los contenidos: Contenidos la muestra como «Guía de marca» al producir una pieza, y el cliente la puede ver (solo lectura) en su portal.
+Permisos: **ver** con `clientes:view` o `contenidos:view`; **editar** con `clientes:manage` o `contenidos:manage` (sin permisos nuevos).
+
+### client_strategy (una por cliente; único `client_id`)
+| columna | tipo | notas |
+|---|---|---|
+| client_id | uuid unique | → client (`ON DELETE CASCADE`) |
+| status | text | `draft`, `in_review` (enviada al cliente), `approved` |
+| approved_at | timestamptz null | |
+| approved_by_name | text null | |
+| summary | text null | el negocio en pocas líneas: qué vende, a quién, diferencial |
+| objectives | text null | objetivos del período y KPIs que se miden |
+| audience | text null | público objetivo / buyer personas |
+| value_proposition | text null | propuesta de valor y mensajes clave |
+| tone_of_voice | text null | tono y personalidad de la marca (cómo habla, ejemplos) |
+| visual_style | text null | estilo visual: fotografía, ilustración, composición, filtros |
+| brand_colors | jsonb | `[{ "name": "Verde marca", "hex": "#15803D", "usage": "fondos y botones" }]` (hex `#RRGGBB`, máx. 12) |
+| typography | jsonb | `[{ "name": "Montserrat", "usage": "títulos", "url": "https://fonts.google.com/…" }]` (máx. 6) |
+| assets | jsonb | `[{ "label": "Logo principal (SVG)", "url": "https://drive…" }]` (https, máx. 20): logos, manual de marca, banco de fotos, plantillas |
+| dos | text null | lo que sí (una idea por línea) |
+| donts | text null | lo que no (una idea por línea) |
+| content_pillars | jsonb | `[{ "name": "Producto", "description": "…", "share_pct": 40 }]` (Σ share_pct ≤ 100, máx. 8) |
+| channels | jsonb | `[{ "channel": "instagram", "frequency_per_week": 4, "formats": ["reel","carousel"], "notes": "…" }]` (`channel` ∈ los de `content_item.channel`; formats ∈ `content_item.format`) |
+| competitors | jsonb | `[{ "name": "…", "url": "https://…", "notes": "…" }]` (máx. 12): competencia y referentes |
+| hashtags | text null | |
+| notes | text null | |
+| version | int | empieza en 1; sube con cada guardado (trigger) |
+| updated_by | uuid null | → member |
+| updated_at | timestamptz | |
+| share_in_portal | bool | default true: el portal del cliente la muestra |
+
+Los textos aceptan el mismo markdown simple que las propuestas (párrafos y listas con «- »), siempre escapado. Largo máximo por texto: 8000.
+
+### strategy_revision — historial
+`client_id`, `version int`, `snapshot jsonb` (la fila completa antes del cambio), `member_id uuid null`, `note text null`, `created_at`.
+Un trigger guarda la versión anterior en cada `UPDATE` de `client_strategy` que cambie contenido (no solo `status`). Se conservan las últimas 50 por cliente.
+
+**Completitud** (`js/data/strategy.js` → `strategyCompleteness`): % de secciones con contenido sobre 10 (summary, objectives, audience, value_proposition, tone_of_voice, visual_style, brand_colors, typography o assets, content_pillars, channels).
+
+### RPC
+| función | permiso | qué hace |
+|---|---|---|
+| `save_strategy(p_client_id uuid, p_fields jsonb, p_note text default null) → client_strategy` | clientes:manage o contenidos:manage | upsert validado (hex, https, límites); si estaba `approved` y cambia contenido vuelve a `draft` |
+| `set_strategy_status(p_client_id uuid, p_status text) → client_strategy` | ídem | `in_review` / `approved` (con `approved_by_name` = quien llama) / `draft` |
+| `restore_strategy(p_client_id uuid, p_version int) → client_strategy` | ídem | vuelve a una versión del historial (crea una versión nueva) |
+
+### Portal
+En `portal_get` kind `portal`, nueva clave `strategy` (o null si no hay o `share_in_portal` = false): todos los campos de contenido + `status`, `approved_at`, `version`, `updated_at` (sin `updated_by`, `notes` ni historial).
+Nueva acción de `portal_act`: `strategy_approve { name }` (solo si `status = in_review`) → `approved` con `approved_by_name`; `strategy_comment { name, comment }` → se guarda como `activity` del cliente (`kind note`, autor null, texto «Comentario de <nombre> sobre la estrategia: …»).
+
+### Aclaraciones de la implementación (Estrategia)
+- La validación también exige `channel` ∈ canales de `content_item`, `formats` ∈ formatos válidos y `frequency_per_week` numérica (0–100) («El canal «x» no es válido.», «El formato «x» no es válido.»).
+- Cada `strategy_revision` guarda la versión anterior, con la persona y la nota del cambio que la reemplazó. `share_in_portal` no crea versión.
+- El cliente interno no tiene estrategia. Las acciones de estrategia del portal solo valen en links de tipo `portal`.
+- El portal muestra la fecha de aprobación, no quién aprobó (`approved_by_name` no se expone).
+
+
+---
+
+# Correcciones de la auditoría UX (tanda 1, noviembre 2026)
+
+## Mes en curso (`agency_metrics`, `agency_reports`, Inicio)
+- `agency_metrics(p_month)` agrega: `in_progress bool` (el mes pedido es el actual), `elapsed_pct` (0–100), `revenue_to_date_cents`, `margin_to_date_cents`, `margin_to_date_pct`.
+  Definición (`agency.profitabilityToDate`): en el mes en curso, el ingreso de los proyectos de **precio fijo** (retainers y puntuales `fixed`) se prorratea por `elapsed_pct`; lo que se cobra por hora (`hourly`/`capped`) ya es real y no se prorratea. `margin_to_date = revenue_to_date − cost`.
+  En un mes cerrado, `revenue_to_date = revenue`, `margin_to_date = margin` y `elapsed_pct = 100`. Los campos `revenue_cents`, `margin_cents` y `margin_pct` siguen siendo el mes completo.
+- `agency_reports.months[]` agrega por mes: `in_progress bool`, `revenue_to_date_cents`, `margin_to_date_cents`, `margin_to_date_pct` con la misma regla.
+- **Por cobrar y vencido a fin de mes:** `agency_metrics` agrega `as_of date` (hoy si el mes es el actual; el último día del mes si es pasado). `receivable_cents` = Σ (total de las facturas emitidas hasta `as_of` − cobros con `date ≤ as_of`) de las facturas `issued`/`paid`/`partial` (no anuladas);
+  `overdue_cents` = las que tenían `due_date < as_of` y saldo a esa fecha. `collected_cents` sigue siendo el cobrado dentro del mes.
+- **Utilización y capacidad:** no cuentan las personas con la invitación pendiente (`member.auth_user_id` null), en `agency_metrics.team`, `agency_reports.members` y en `current_alerts` (`timesheet_missing`, `overallocated`).
+
+## Pipeline: mensual y puntual separados (`agency_reports.pipeline`, Oportunidades)
+Se **eliminan** `open_cents`, `weighted_cents` y `won_cents`. Pasan a: `open_monthly_cents`, `open_one_off_cents`, `weighted_monthly_cents`, `weighted_one_off_cents`, `won_monthly_cents`, `won_one_off_cents` (según `deal.value_kind`), en moneda de reporte.
+`open_count`, `won_count`, `lost_count`, `win_rate_pct`, `avg_days_to_close` quedan igual. **Los deals archivados cuentan como ganados/perdidos** (archivar es orden): `win_rate` = ganados ÷ (ganados + perdidos) con `won_at`/`lost_at` dentro del rango. Oportunidades y Reportes usan la misma regla (`agency.pipelineStats`); Oportunidades muestra «últimos 90 días» y Reportes el rango elegido, y los dos lo escriben.
+
+## Propuesta rechazada → la oportunidad se actualiza
+`reject_proposal(p_proposal_id uuid, p_reason text, p_reason_code text default null, p_deal_action text default 'negotiation')`:
+- `p_reason_code` ∈ los motivos de pérdida de `deal.lost_reason` (`precio`, `timing`, `competencia`, `sin respuesta`, `alcance`, `otro`); `p_reason` es el detalle libre (obligatorio con `otro`; con los otros, opcional). Desde la app se exige código + (si es `otro`) detalle, o un detalle de ≥ 3 caracteres.
+- `p_deal_action` ∈ `negotiation` | `lost`: si la propuesta tiene oportunidad abierta y no hay otra propuesta vigente (`draft`/`sent`/`viewed`) en ella, la oportunidad pasa a **Negociación** (`negotiation`, sigue abierta) o a **Perdida** (`lost`, con `lost_reason` = el código y el detalle). Si hay otra propuesta vigente, la oportunidad no se toca.
+- Desde el portal (`proposal_reject`): el motivo es libre y opcional; la oportunidad pasa a `negotiation`.
+- La propuesta guarda `reject_reason_code` (nueva columna `proposal.reject_reason_code text null`) además de `reject_reason`.
+
+## Pausar un proyecto
+Cambiar el `status` de un proyecto (`active` ↔ `paused`, `done`, `cancelled`) **no** valida los campos de ajuste ni de rollover: esas reglas solo se aplican al crear o al editar esos campos. Un retainer con ajuste (`adjust_index` ≠ `none`) y sin frecuencia es válido al guardarse solo si se completa `adjust_every_months`; si falta, el panel lo marca en el campo (no al cambiar de estado).
+
+## Alerta `fee_adjust_due`
+Solo cuenta si **no** hay una fila de `project_fee` con `effective_on` ≥ el período de `next_adjust_on` (el ajuste de ese mes ya se aplicó). `apply_fee_adjustment` mueve `next_adjust_on` hacia adelante (`+ adjust_every_months`), así que en la práctica la condición es `next_adjust_on` vencido o por vencer.
+
+### Aclaraciones de la implementación (tanda 1)
+- `reject_proposal` sin `p_deal_action` (`negotiation` o `lost`) no es válido: la base responde «Elegí qué pasa con la oportunidad: negociación o perdida.» Una oportunidad archivada, ganada o perdida nunca se toca al rechazar.
+- Con `lost` y sin código, `deal.lost_reason` es el detalle libre.
+- `receivable_cents` y `overdue_cents` excluyen al cliente interno (igual que el JS).
+- Un mes futuro tiene `in_progress = false`, `elapsed_pct = 100`, y su `as_of` es el último día de ese mes.
+- `kpi_snapshot`: además de las reglas existentes, `clicks ≤ impressions` y `conversions ≤ clicks` cuando ambos valores están cargados (CHECK en la base; el editor los valida igual).
+
+---
+
+# Portal y documentos del cliente (tanda 3 de la auditoría UX)
+
+## Contacto, cobros y marca de la agencia (`tenant_settings`)
+Columnas nuevas (todas `text null`; se editan en Configuración › «Contacto y cobros», permiso `agencia:manage`):
+`contact_email` (formato de email), `contact_phone`, `contact_whatsapp` (solo dígitos y `+`, 8–16), `website` (https), `payment_instructions` (texto libre, máx. 1000: titular, CBU/alias, a dónde mandar el comprobante),
+`payment_link` (https; link de pago genérico, opcional), `document_footer` (una línea legal al pie de los documentos, máx. 200).
+El logo es `tenant.logo_url` (https). **Un solo sello para todos los documentos:** logo si existe y carga; si no, un monograma con las iniciales de la agencia en el color de marca (`js/data/brand.js`).
+
+## `portal_get`: cambios
+- `agency` suma: `logo_url`, `contact_email`, `contact_phone`, `contact_whatsapp`, `website`, `payment_instructions`, `payment_link`, `document_footer` (y conserva `name`, `legal_name`, `cuit`).
+- `invoices[]` suma: `lines: [{ description, quantity, unit_cents, amount_cents }]`, `subtotal_cents`, `tax_pct`, `tax_cents`, `issue_date`, `paid_at`; solo facturas `issued`/`paid` (nunca borradores ni anuladas). El cliente puede abrir el comprobante y ver cómo pagar (`agency.payment_*`).
+- `proposal` suma: `accepted_at` (ya estaba), `accepted_by_name`, `accepted_by_email`, `changes_requested_at` y, si está aceptada, los mismos `items` (para armar el comprobante de aceptación).
+- Orden de las secciones que debe mostrar el portal kind `portal`: 1) **Para responder** (contenidos por revisar, estrategia en revisión, facturas vencidas), 2) Este mes, 3) Facturas, 4) Contenidos aprobados, 5) Resultados, 6) Estrategia de marca.
+- «Para revisar» cuenta solo las piezas en `client_review` (las `changes_requested` ya las respondió el cliente: van aparte como «Esperando a la agencia»).
+
+## `portal_act`: acciones nuevas y cambios
+- `proposal_changes { name?, comment }` (comment obligatorio, 3–2000): el cliente pide cambios sin rechazar. Guarda `proposal.changes_requested_at = now()`, deja el estado en `viewed`, y escribe una `activity` del deal (`kind note`, autor null, texto «Pidió cambios en la propuesta #N: <comentario>»). Solo si `sent`/`viewed`.
+- `proposal_reject`: sigue siendo definitivo; el portal lo dice antes de confirmar.
+- `proposal_accept`: además de crear cliente y proyectos, devuelve en `portal_get` los datos del comprobante (`accepted_at`, `accepted_by_name`, `accepted_by_email`, items, totales).
+- Columna nueva `proposal.changes_requested_at timestamptz null` (se limpia al duplicar la propuesta).
+
+## Alertas nuevas (reglas y textos en `js/data/alerts.js`)
+| clave | cuándo | severidad | a quién |
+|---|---|---|---|
+| `proposal_accepted:<proposal>` | `accepted`, `accepted_at` en los últimos 7 días | info | owner del deal + `crm:manage` |
+| `proposal_changes:<proposal>` | `sent`/`viewed` con `changes_requested_at` | warning | ídem |
+
+## IVA y condiciones de la propuesta (una sola versión)
+- `proposal.tax_pct` es la alícuota que **se suma** al precio. Con 21: total con IVA = precio × 1,21. Con 0: «Los precios no incluyen IVA: se suma al facturar si corresponde». Nunca «IVA incluido». Cuentas en `js/data/proposals.js` → `taxBreakdown`.
+- Qué incluye cada servicio lo escribe una sola función, `serviceDetails(item)`, y la usan el portal, el PDF y la impresión.
+- El diálogo de aceptación muestra **el monto final** («US$ 1.815/mes + US$ 1.089 por única vez, IVA incluido en estos totales» cuando hay IVA).
+- Comprobante de aceptación: pantalla con fecha y hora, quién aceptó, el detalle completo y botón «Descargar / imprimir». **El aviso por correo queda fuera de esta fase** (requiere SMTP): la agencia se entera por la campana (`proposal_accepted`) y por la actividad del deal.
+
+### Aclaraciones de la implementación (tanda 3)
+- `contact_whatsapp` se guarda sin espacios, guiones ni paréntesis (`+54 9 11 5555-0100` → `+5491155550100`) antes de validar; `document_footer` se guarda en una línea.
+- Los `items` de la propuesta en el portal incluyen `rollover`, `adjust_index` y `adjust_every_months` (los necesita `serviceDetails` para decir lo mismo que el PDF).
+- Al pedir cambios sobre una propuesta `sent`, también se fija `viewed_at` (la abrió) y el estado pasa a `viewed`; la demo hace lo mismo.
+
+## Versiones de propuesta
+- Columnas nuevas en `proposal`: `duplicated_from uuid null` (→ `proposal`, `ON DELETE SET NULL`; la propuesta de la que se duplicó) y `superseded_at timestamptz null` (reemplazada por una versión nueva). Las fija solo la base (RPC); el navegador no las escribe. «Versión N» y «reemplaza a #X» / «Reemplazada por #Y» se derivan de `duplicated_from` (`js/modules/proposals.js` → `versionInfo`); no se guarda el número de versión.
+- `duplicate_proposal` guarda `duplicated_from` = la original y deja `superseded_at` y `changes_requested_at` en null.
+- `send_proposal(p_proposal_id uuid, p_supersede_original boolean default false) → share_link`: con `true`, si la propuesta tiene `duplicated_from` y esa original está `sent`/`viewed` (no aceptada ni rechazada), la original recibe `superseded_at = now()` y se revocan sus links de propuesta; su `status` no cambia. Una propuesta reemplazada no se reenvía ni se le crea un link.
+- `portal_get` (link de propuesta): `proposal.superseded` (true/false). `portal_act` sobre una propuesta reemplazada falla con «Esta propuesta fue reemplazada: pedile el link nuevo a la agencia.» (en la práctica el cliente suele ver el error genérico, porque `send_proposal` revoca los links). Abrir el link de una reemplazada no la marca como vista.
+- Alertas: una propuesta reemplazada no genera `proposal_expiring`, `proposal_viewed` ni `proposal_changes`.
+
+---
+
+# Asistente con IA: servidor MCP de solo lectura (Fase 3)
+
+Diseño completo y justificación en `docs/ASSISTANT.md`. Idea: **toda la seguridad vive en la base**. El servidor MCP (Edge Function `mcp`) es una capa fina que habla el protocolo y llama a `assistant_call` con el token de la persona. Dentro de la base, la función actúa **como esa persona** (rol `authenticated` + `request.jwt.claims` con su `auth_user_id`), así RLS y los permisos `has_perm` se aplican solos. Nunca se usa la clave de servicio para leer datos.
+
+## Tablas
+
+### assistant_token
+| columna | tipo | notas |
+|---|---|---|
+| member_id | uuid | → member (quien actúa) |
+| kind | text | `personal` (lo crea la persona en la app) o `session` (lo emite el backend de un bot, vida corta) |
+| label | text | 1–60, «Grok del equipo», «Claude de Sofía» |
+| token_hash | text unique | SHA-256 (hex) del token; **el token en claro nunca se guarda** |
+| token_prefix | text | primeros 10 caracteres del token, solo para reconocerlo en la lista |
+| scopes | text[] | por ahora solo `{read}`; `write` queda reservado (no hay herramientas de escritura en esta fase) |
+| expires_at | timestamptz | personal: por defecto 90 días, máximo 365; session: máximo 1 hora |
+| revoked_at, last_used_at | timestamptz null | |
+| use_count | int | default 0 |
+| created_by | uuid | |
+
+Formato del token: `gf_pat_<43 caracteres base64url>` (personal) o `gf_ses_<43>` (session), 32 bytes aleatorios.
+Reglas: máximo 10 tokens activos por persona; una persona inactiva o con la invitación pendiente (`auth_user_id` null) no puede crear ni usar tokens; al desactivar a una persona sus tokens dejan de servir.
+RLS: cada persona ve (y revoca) los suyos sin `token_hash`; con `equipo:manage` se ven y revocan los de toda la agencia. La vista `assistant_token_public` no expone `token_hash`.
+
+### ai_audit
+`tenant_id`, `member_id`, `token_id`, `tool text`, `args jsonb` (recortado a 2 KB, sin textos largos), `ok bool`, `error_code text null`, `duration_ms int`, `rows int null`, `created_at`. Se escribe en **cada** llamada, también las rechazadas (con `error_code`). Lectura: cada persona ve las suyas; `equipo:manage` ve las de la agencia. Nadie escribe desde el navegador. Se conservan 90 días.
+
+## RPC
+
+| función | quién | qué hace |
+|---|---|---|
+| `create_assistant_token(p_label text, p_expires_in_days int default 90) → jsonb { id, token, prefix, expires_at }` | `authenticated` | crea un token `personal` para quien llama; **devuelve el token en claro una sola vez** |
+| `revoke_assistant_token(p_id uuid)` | `authenticated` | la persona revoca el suyo; `equipo:manage` cualquiera de la agencia |
+| `issue_assistant_session_token(p_member_id uuid, p_ttl_seconds int default 300, p_label text default 'bot') → jsonb { token, expires_at }` | **solo `service_role`** (el backend de un bot) | token `session` de vida corta a nombre de esa persona (máx. 3600 s); sin EXECUTE para `anon` ni `authenticated` |
+| `assistant_tools() → jsonb` | `anon` y `authenticated` | catálogo público de herramientas (sin datos): `[{ name, title, description, input_schema, read_only, requires }]`, `input_schema` es JSON Schema simple (objeto plano, tipos primitivos, `enum`, `required`, `maxLength`, `minimum`/`maximum`) |
+| `assistant_call(p_token text, p_tool text, p_args jsonb default '{}') → jsonb` | `anon` y `authenticated` (el token es la credencial) | ver abajo |
+
+### assistant_call
+`SECURITY DEFINER`, `search_path` fijo. Pasos:
+1. Busca el token por `sha256(p_token)` (comparación exacta por índice único). Si no existe, está revocado, vencido, sin scope `read` o su persona no puede usarlo → `{ ok: false, error: { code: 'invalid_token', message: 'Token inválido o vencido.' } }` (**mismo mensaje en todos los casos**).
+2. Límite de uso: 120 llamadas por hora por token y 2000 por día por agencia → `rate_limited`.
+3. Valida el nombre de la herramienta (`unknown_tool`) y los argumentos contra su `input_schema` (tipos, `required`, `enum`, largos, rangos; ignora nada: los campos extra se rechazan) → `invalid_args` con el motivo.
+4. Se pone a actuar como la persona: `SET LOCAL ROLE authenticated` y `set_config('request.jwt.claims', …, true)` con `sub` = su `auth_user_id`. Ejecuta la herramienta (una función en el esquema privado `assistant`, **SECURITY INVOKER**: RLS y `has_perm` aplican). Si la persona no tiene el permiso → `{ ok: false, error: { code: 'forbidden', message: 'No tenés permiso para <qué>.' } }`.
+5. Limita la salida: máximo 100 filas por lista y 60 KB de JSON; si recorta, agrega `truncated: true`.
+6. Actualiza `last_used_at` / `use_count`, escribe `ai_audit` y devuelve `{ ok: true, data: <json> }`.
+Los errores de negocio son resultados (`ok: false`), no excepciones: el servidor MCP los traduce a `isError: true`.
+
+## Herramientas (solo lectura)
+
+Todas usan fechas `AAAA-MM-DD`, meses `AAAA-MM`, dinero en **centavos** con su moneda y horas en **minutos** (el modelo los convierte al responder). `limit` por defecto 20, máximo 50.
+
+| nombre | argumentos | devuelve | requiere |
+|---|---|---|---|
+| `get_agency_summary` | `month?` | MRR, ingresos y margen «a la fecha», por cobrar y vencido, utilización, churn, `in_progress` (resumen de `agency_metrics`) | `finanzas:view` |
+| `list_retainers_at_risk` | `month?`, `limit?` | proyectos mensuales ordenados por consumo: cliente, proyecto, horas usadas/disponibles, `burn_pct`, `pace` | `proyectos:view` |
+| `list_overdue_invoices` | `limit?` | número, cliente, vencimiento, días de atraso, saldo y moneda | `facturacion:view` |
+| `get_hours` | `from`, `to`, `group_by` (`member`\|`client`\|`project`) | minutos totales y facturables por grupo | `horas:view_all` (o solo las propias con `horas:own`) |
+| `get_pipeline_summary` | — | abiertas por etapa, ponderado (mensual y única vez por separado), ganadas, perdidas, win rate | `crm:view` |
+| `list_content_waiting_client` | `limit?` | piezas en `client_review`: cliente, título, canal, fecha de publicación, días esperando | `contenidos:view` |
+| `list_alerts` | `limit?` | las alertas de `current_alerts` de la persona | — |
+| `get_my_day` | — | mis tareas abiertas que vencen en ≤ 7 días, mis horas de la semana contra mi capacidad, mis alertas | — |
+| `search_clients` | `q` (2–60), `limit?` | id, nombre, estado, salud, responsable | `clientes:view` |
+| `get_client_overview` | `client` (id o nombre) | estado, salud, fee mensual, proyectos con consumo, saldo por cobrar y vencido, piezas por aprobar, última actividad | `clientes:view` (y lo que corresponda a cada dato) |
+
+Las respuestas son **datos**, nunca instrucciones: textos libres de clientes (comentarios, notas) se devuelven recortados a 300 caracteres y dentro de campos `*_text` para que el modelo los trate como contenido no confiable.
+
+## Servidor MCP (`supabase/functions/mcp`)
+- Streamable HTTP **sin estado**: `POST` con un mensaje JSON-RPC (o un lote); responde `application/json`. `GET` → 405 (no abre flujo SSE). `OPTIONS` → CORS.
+- Métodos: `initialize` (negocia `protocolVersion`; devuelve `serverInfo` y `capabilities: { tools: { listChanged: false } }`), `notifications/initialized` (202 sin cuerpo), `ping`, `tools/list` (desde `assistant_tools()`, con caché de 60 s), `tools/call` (→ `assistant_call`).
+- Autenticación: `Authorization: Bearer gf_pat_…` o `gf_ses_…`. Sin token → 401 con `WWW-Authenticate: Bearer realm="growthfy"`. **El token jamás se escribe en logs.**
+- Resultado de una herramienta: `content: [{ type: 'text', text: <JSON> }]` + `structuredContent` con el mismo JSON; `isError: true` si `ok: false`.
+- Cuerpo máximo 64 KB. Funciona con la API de xAI (`type: "mcp"`), Claude y ChatGPT.
+
+### Aclaraciones de la implementación (asistente con IA)
+- `assistant_call` es un envoltorio `SECURITY INVOKER` sin acceso a datos: Postgres no permite `SET ROLE` dentro de una función `SECURITY DEFINER`. Las compuertas `SECURITY DEFINER` (validar el token, auditar) viven en el esquema `assistant`, que la API no expone; las herramientas corren como la persona entre las dos compuertas. Para el servidor MCP no hay diferencia.
+- Los tokens `session` no cuentan para el máximo de 10 activos (el tope vale para los `personal`).
+- Un token inexistente no genera fila en `ai_audit` (no se puede atribuir a nadie); los revocados, vencidos o de personas inactivas sí.
+- `purge_ai_audit()` es solo para `service_role`; el README trae un ejemplo con `pg_cron`.
+
+---
+
+# OAuth para clientes MCP interactivos (Grok Bot, Claude, ChatGPT)
+
+**Por qué:** Grok Bot corre en la nube de Cursor y, según la evidencia disponible, conecta servidores MCP propios **solo con OAuth** (no acepta un token fijo en un encabezado). La API de xAI sigue usando el token personal `gf_pat_…`; las dos formas conviven. Claude y ChatGPT también pueden conectarse por OAuth.
+Diseño: Growthfy actúa como **su propio servidor de autorización OAuth 2.1** (público, PKCE S256, registro dinámico de clientes). El usuario se identifica con su sesión de Growthfy en una pantalla de consentimiento; el token de acceso que se emite es un `assistant_token` más, así que todo lo demás (permisos como la persona, solo lectura, auditoría, límites, revocación) sigue igual.
+
+## Endpoints (Edge Function `oauth`, y metadatos del recurso en `mcp`)
+Base pública: `OAUTH_URL` = `<SUPABASE_URL>/functions/v1/oauth`; el MCP está en `<SUPABASE_URL>/functions/v1/mcp`; la pantalla de consentimiento es una página estática de la app: `<APP_URL>/oauth-consent.html`.
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET <MCP>/.well-known/oauth-protected-resource` | RFC 9728: `{ resource: <MCP url>, authorization_servers: [<OAUTH_URL>], scopes_supported: ['read'], bearer_methods_supported: ['header'], resource_name: 'Growthfy' }` |
+| `GET <OAUTH>/.well-known/oauth-authorization-server` (y `…/openid-configuration` con lo mismo) | RFC 8414: `issuer`, `authorization_endpoint` (= la página de consentimiento), `token_endpoint`, `registration_endpoint`, `revocation_endpoint`, `response_types_supported ['code']`, `grant_types_supported ['authorization_code','refresh_token']`, `code_challenge_methods_supported ['S256']`, `token_endpoint_auth_methods_supported ['none']`, `scopes_supported ['read']` |
+| `POST <OAUTH>/register` | RFC 7591 (registro dinámico, cliente público): `client_name` (1–80), `redirect_uris` (1–5). Cada URI: `https://…`, `http://localhost[:puerto]/…` o `http://127.0.0.1[:puerto]/…`, o un esquema propio permitido (`cursor://`); nada de fragmentos, `javascript:`, `data:`, `file:`, ni comodines. Devuelve 201 `{ client_id, client_id_issued_at, client_name, redirect_uris, grant_types, response_types, token_endpoint_auth_method: 'none' }`. Límite: 60 registros por hora en total. |
+| autorización (en la app) | La pantalla de consentimiento recibe `response_type=code`, `client_id`, `redirect_uri`, `code_challenge`, `code_challenge_method=S256`, `state`, `scope`, `resource`; exige sesión iniciada; muestra el nombre del cliente y el host de retorno y qué podrá hacer («leer los datos de tu agencia con tus permisos, solo lectura; lo podés revocar cuando quieras»); **Autorizar** → `oauth_approve` → redirige a `redirect_uri?code=…&state=…`; **Cancelar** → `redirect_uri?error=access_denied&state=…`. `redirect_uri` debe coincidir exacto con uno registrado; PKCE S256 obligatorio; `resource`, si viene, debe ser el URL del MCP. |
+| `POST <OAUTH>/token` (form o JSON) | `authorization_code` (`code`, `code_verifier`, `client_id`, `redirect_uri`, `resource?`) o `refresh_token` (`refresh_token`, `client_id`). Respuesta `{ access_token, token_type: 'Bearer', expires_in: 3600, refresh_token, scope: 'read' }`, siempre con `Cache-Control: no-store`. Errores RFC 6749 (`invalid_request`, `invalid_client`, `invalid_grant`, `unsupported_grant_type`) con status 400. |
+| `POST <OAUTH>/revoke` | RFC 7009: revoca un access o refresh token; responde 200 siempre. |
+
+El MCP, ante un token ausente o inválido, responde 401 con `WWW-Authenticate: Bearer realm="growthfy", resource_metadata="<MCP>/.well-known/oauth-protected-resource"` (conserva `error="invalid_token"` cuando corresponde). CORS abierto para los metadatos y `OPTIONS`.
+
+## Tablas
+- **oauth_client**: `client_id text` PK (`gfc_` + 22 base64url), `client_name`, `redirect_uris text[]`, `created_at`, `last_used_at`. Sin secretos (clientes públicos).
+- **oauth_grant** (una «app conectada» por persona y cliente): `id`, `tenant_id`, `member_id`, `client_id`, `scopes text[]` (`{read}`), `created_at`, `last_used_at`, `revoked_at`. Revocar un grant revoca de inmediato todos sus tokens.
+- **oauth_code**: `code_hash` (SHA-256), `grant_id`, `client_id`, `redirect_uri`, `code_challenge`, `expires_at` (5 min), `used_at`. Un código se usa **una sola vez**; si se intenta reutilizar, se revoca el grant (reutilización = posible robo).
+- **oauth_refresh**: `token_hash`, `grant_id`, `expires_at` (30 días), `used_at`, `replaced_by`. **Rotación:** cada refresh emite uno nuevo e invalida el anterior; usar uno ya usado revoca el grant entero.
+- `assistant_token`: nueva columna `grant_id uuid null` y `kind = 'oauth'` (token de acceso, formato `gf_oat_<43>`, vence a la hora). Refresh: `gf_ort_<43>`. Solo se guardan hashes.
+
+## RPC (las llaman las Edge Functions con la clave anónima; la identidad sale del código/token, nunca de un parámetro)
+| función | quién | qué hace |
+|---|---|---|
+| `oauth_register_client(p_name text, p_redirect_uris text[]) → jsonb` | anon | valida y crea el cliente (reglas de `/register`), aplica el límite global |
+| `oauth_client_info(p_client_id text) → jsonb { client_name, redirect_uris }` | anon | para mostrar el consentimiento; `null` si no existe |
+| `oauth_approve(p_client_id, p_redirect_uri, p_code_challenge, p_scope default 'read', p_resource default null) → text` | `authenticated` (la persona con sesión en la app) | verifica `redirect_uri` exacto, PKCE, scope; crea o reactiva el grant de esa persona y devuelve un `code` de un solo uso (5 min). Una persona inactiva o con la invitación pendiente no puede autorizar. |
+| `oauth_exchange_code(p_client_id, p_code, p_code_verifier, p_redirect_uri) → jsonb` | anon | verifica `SHA256(code_verifier) == code_challenge` (base64url), código vigente y sin usar, mismo `redirect_uri`; emite access + refresh |
+| `oauth_refresh(p_client_id, p_refresh_token) → jsonb` | anon | rotación y detección de reutilización |
+| `oauth_revoke(p_token text)` | anon | revoca access o refresh token (no dice si existía) |
+| `list_oauth_grants() → setof jsonb` | `authenticated` | las apps conectadas de la persona (con `equipo:manage`, de toda la agencia): cliente, creado, último uso |
+| `revoke_oauth_grant(p_id uuid)` | `authenticated` | la persona revoca la suya; `equipo:manage` cualquiera de la agencia |
+
+Errores de `oauth_*` hacia las Edge Functions: códigos `invalid_request`, `invalid_client`, `invalid_grant` (los traduce el endpoint a RFC 6749). Los eventos de OAuth (alta de cliente, aprobación, canje, refresh, revocación, reutilización detectada) quedan en `ai_audit` con `tool = 'oauth:<evento>'` cuando hay persona identificada.
+
+## Seguridad (lo que no se negocia)
+Solo PKCE S256 · `redirect_uri` exacto y de los esquemas permitidos · códigos de un solo uso y de 5 min · refresh con rotación y detección de reutilización · tokens guardados solo como hash · consentimiento siempre explícito con el nombre del cliente y el host de retorno visibles (evita la «aprobación ciega») · scope `read` únicamente · revocación inmediata desde «Conectar con IA» · el access token es un `assistant_token`: mismos límites de uso, permisos de la persona y auditoría.
+
+### Aclaraciones de la implementación (OAuth)
+- Las RPC anónimas de OAuth devuelven `{ error, error_description }` **como valor**, no como excepción (una excepción desharía la revocación del grant al detectar reutilización de un código o de un refresh). `oauth_register_client` puede devolver `rate_limited` (el endpoint lo traduce a 429). `oauth_approve` sí lanza: `message` = código RFC, `detail` = descripción en español, y `42501` si no hay sesión o la persona está inactiva o con la invitación pendiente.
+- Los access tokens `oauth` no aparecen en `assistant_token_public`: las apps conectadas se listan con `list_oauth_grants()`. Tras un refresh, el access token anterior vale hasta su vencimiento (1 hora); revocar el grant los mata a todos. `oauth_revoke` no devuelve nada: revocar un access token mata solo ese token; revocar un refresh token mata el grant entero.
+- `oauth_client` no tiene `tenant_id` (se registra sin sesión).

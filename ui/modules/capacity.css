@@ -1,0 +1,162 @@
+/* Estilos del módulo Capacidad (docs/MODULES.md): equipo × semanas, proyectos × semanas y herramientas de planificación. */
+
+.cap-page { --cap-free: var(--muted-foreground); --cap-ok: var(--success); --cap-full: oklch(0.5 0.15 255); --cap-over: var(--danger); }
+.cap-page .dim { opacity: 0.6; transition: opacity .15s; }
+.cap-page .minw-0 { min-width: 0; }
+.cap-page .row.wrap { flex-wrap: wrap; }
+.st-free { --cap: var(--cap-free); }
+.st-ok { --cap: var(--cap-ok); }
+.st-full { --cap: var(--cap-full); }
+.st-over { --cap: var(--cap-over); }
+
+.dark .cap-page { --cap-full: oklch(0.74 0.12 255); }
+.cap-head-actions, .cap-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.cap-pagehead > :first-child { flex: 1 1 20rem; min-width: 0; }
+.cap-head-actions { flex: 0 0 auto; margin-left: auto; justify-content: flex-end; }
+.cap-band { margin: 0 0 -0.5rem; }
+.cap-tools .dropdown-menu .btn .i.sm { margin-left: 0.125rem; }
+.cap-toolbar { row-gap: 0.75rem; }
+.cap-toolbar .week-nav { display: flex; align-items: center; gap: 0.375rem; }
+.cap-toolbar .week-label { font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.01em; margin-left: 0.25rem; white-space: nowrap; }
+.cap-n { font-size: 0.6875rem; font-weight: 600; line-height: 1; padding: 0.1875rem 0.375rem; border-radius: 999px; background: color-mix(in oklab, var(--warning) 18%, transparent); color: var(--warning); }
+.cap-switch { display: inline-flex; align-items: center; gap: 0.375rem; cursor: pointer; }
+.cap-own { display: flex; align-items: center; gap: 0.375rem; margin: 0; }
+.cap-stats .stat { cursor: default; }
+.cap-stats .stat:hover { background: none; }
+
+/* ---------- Grilla ---------- */
+.cap-grid { table-layout: fixed; min-width: 44rem; }
+.cap-grid .cap-who { width: 15.5rem; }
+.cap-grid thead th { vertical-align: bottom; }
+.cap-grid .cap-wk span { display: block; }
+.cap-grid .cap-wk span:first-child { color: var(--foreground); font-weight: 600; }
+.cap-grid thead .today { box-shadow: inset 0 -2px 0 var(--brand); }
+.cap-grid thead .today span:first-child { color: var(--brand); }
+.cap-grid td.today { background: color-mix(in oklab, var(--brand) 5%, transparent); }
+.cap-grid tbody th { font-weight: 400; color: inherit; background: none; white-space: normal; text-align: left; border-bottom: 1px solid var(--border); }
+.cap-grid tbody tr { cursor: default; }
+.cap-grid tbody:last-of-type tr:last-child td, .cap-grid tbody:last-of-type tr:last-child th { border-bottom: 1px solid var(--border); }
+
+.cap-person { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 0.5rem; width: 100%; cursor: pointer; border-radius: var(--radius); padding: 0.125rem; }
+.cap-person:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.cap-person > .minw-0 { display: grid; line-height: 1.3; }
+.cap-person .t-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cap-person .t-sub { font-size: 0.75rem; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cap-person .chev { color: var(--muted-foreground); transition: transform .15s; }
+tbody.open .cap-person .chev { transform: rotate(90deg); }
+.cap-card .cap-person[aria-expanded="true"] .chev { transform: rotate(180deg); }
+
+.cap-cell { padding: 0.5rem 0.625rem; vertical-align: middle; }
+.cap-meter { display: grid; gap: 0.3125rem; }
+.cap-bar { position: relative; height: 0.375rem; border-radius: 999px; background: var(--muted); }
+.cap-bar > span { position: absolute; inset: 0 auto 0 0; max-width: 100%; border-radius: inherit; background: var(--cap, var(--muted-foreground)); transition: width .2s; }
+.st-free .cap-bar > span { background: color-mix(in oklab, var(--cap-free) 55%, transparent); }
+.cap-bar > i.real { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--foreground); }
+.cap-fig { display: flex; align-items: baseline; gap: 0.25rem; font-size: 0.8125rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cap-fig b { font-weight: 600; font-size: 0.875rem; }
+.cap-fig .muted { font-size: 0.75rem; }
+.cap-fig .i { align-self: center; color: var(--cap-over); }
+.st-over .cap-fig b { color: var(--cap-over); }
+.st-over.cap-cell { background: color-mix(in oklab, var(--danger) 6%, transparent); }
+.cap-real { display: inline-flex; align-items: center; gap: 0.3125rem; color: var(--muted-foreground); white-space: nowrap; }
+.tick { display: inline-block; width: 2px; height: 0.625rem; border-radius: 1px; background: var(--foreground); }
+
+/* Detalle por proyecto */
+.cap-sub th, .cap-sub td { background: color-mix(in oklab, var(--muted) 22%, transparent); }
+.cap-sub .cap-proj { position: relative; padding: 0.375rem 4rem 0.375rem 2.875rem; font-size: 0.8125rem; }
+.cap-sub .cap-proj > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cap-row-acts { position: absolute; right: 0.375rem; top: 50%; translate: 0 -50%; display: inline-flex; gap: 0.125rem; }
+.cap-sub td.cap-edit { padding: 0.25rem 0.375rem; }
+.cap-add td { padding: 0.5rem 0.75rem 0.625rem 2.875rem; }
+.cap-add .select { max-width: 18rem; }
+
+.cap-in { box-sizing: border-box; width: 100%; height: 2rem; padding: 0 0.5rem; text-align: right; font-size: 0.8125rem; color: inherit;
+  border: 1px solid transparent; border-radius: calc(var(--radius) - 2px); background: transparent; transition: border-color .1s, background .1s; }
+.cap-in:hover:not(:disabled) { border-color: var(--border); background: var(--background); }
+.cap-in:focus { outline: none; border-color: var(--ring); background: var(--background); box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 25%, transparent); }
+.cap-in:disabled { cursor: default; color: var(--muted-foreground); }
+.cap-in::placeholder { color: color-mix(in oklab, var(--muted-foreground) 55%, transparent); }
+.cap-in.saving { opacity: 0.5; }
+
+.cap-grid tfoot th, .cap-grid tfoot td { padding: 0.4375rem 0.75rem; font-size: 0.8125rem; background: color-mix(in oklab, var(--muted) 35%, transparent); }
+.cap-grid tfoot th { text-align: left; font-weight: 500; color: var(--muted-foreground); }
+.cap-grid tfoot td { font-weight: 600; text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cap-grid tfoot td .muted { font-weight: 400; }
+.cap-grid tfoot tr:first-child > * { border-top: 1px solid var(--border); }
+
+/* Resaltado al llegar desde una alerta */
+tbody.flash > tr > *, .cap-card.flash { animation: cap-flash 2.4s ease-out; }
+@keyframes cap-flash { 0%, 35% { background: color-mix(in oklab, var(--warning) 22%, transparent); } }
+tbody.flash > tr.cap-row > th { box-shadow: inset 3px 0 0 var(--warning); }
+@media (prefers-reduced-motion: reduce) { tbody.flash > tr > *, .cap-card.flash { animation: none; background: color-mix(in oklab, var(--warning) 12%, transparent); } }
+
+.cap-legend { display: flex; flex-wrap: wrap; gap: 0.375rem 1rem; }
+.cap-legend span { display: inline-flex; align-items: center; gap: 0.375rem; }
+.cap-legend .sw { width: 0.75rem; height: 0.375rem; border-radius: 999px; background: var(--cap); }
+.cap-legend .sw.st-free { background: color-mix(in oklab, var(--cap-free) 55%, transparent); }
+
+/* ---------- Proyectos ---------- */
+.cap-pgrid td.num { text-align: right; padding-inline: 0.625rem; }
+.cap-pgrid th.cap-wk.num { text-align: right; }
+.cap-pgrid .cap-proj { padding: 0.5rem 0.75rem; }
+.cap-pgrid .cap-proj > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cap-pgrid .cap-proj .t-title { font-weight: 500; }
+.cap-pgrid tr.internal > * { background: color-mix(in oklab, var(--muted) 25%, transparent); }
+.cap-pgrid .cap-month { width: 14rem; white-space: normal; }
+.cap-pgrid td.cap-month { display: table-cell; }
+.mchk { display: inline-flex; align-items: center; gap: 0.25rem; margin: 0.125rem 0.5rem 0.125rem 0; font-size: 0.75rem; color: var(--muted-foreground); white-space: nowrap; }
+.mchk b { color: var(--foreground); font-weight: 600; }
+.mchk.over { color: var(--warning); font-weight: 500; }
+.mchk.over b { color: var(--warning); }
+.cap-mproj .mchk { margin-top: 0.125rem; }
+
+/* ---------- Herramientas ---------- */
+.cap-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.cap-people { border: 0; padding: 0; margin: 0; display: grid; gap: 0.125rem; }
+.cap-people legend { margin-bottom: 0.375rem; }
+.cap-person-opt { display: flex; align-items: center; gap: 0.5rem; padding: 0.375rem 0.5rem; border-radius: var(--radius); font-size: 0.875rem; cursor: pointer; }
+.cap-person-opt:hover { background: var(--muted); }
+.alert.cap-warn { color: var(--warning); border-color: color-mix(in oklab, var(--warning) 40%, var(--border)); }
+.alert.cap-warn section { color: var(--foreground); }
+
+/* ---------- Móvil: una semana por vez, personas como tarjetas ---------- */
+.week-strip { display: none; }
+@media (max-width: 40rem) {
+  .cap-head-actions, .cap-tools { width: 100%; }
+  .cap-tools > .btn { flex: 1 1 auto; }
+  .cap-toolbar .week-nav { width: 100%; }
+  .cap-toolbar .week-label { margin-left: auto; }
+  .cap-stats .stat { padding: 0.75rem 0.875rem; }
+  .cap-stats .stat-value { font-size: 1.375rem; }
+  .week-strip { display: flex; gap: 0.375rem; overflow-x: auto; padding-bottom: 0.125rem; scrollbar-width: none; }
+  .week-strip button { position: relative; flex: 0 0 auto; display: grid; justify-items: center; gap: 0.0625rem; min-width: 3.75rem; padding: 0.375rem 0.5rem; font: inherit;
+    color: var(--muted-foreground); cursor: pointer; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+  .week-strip button b { font-size: 0.875rem; color: var(--foreground); font-weight: 600; white-space: nowrap; }
+  .week-strip button.today b { color: var(--brand); }
+  .week-strip button[aria-pressed="true"] { border-color: var(--foreground); box-shadow: inset 0 0 0 1px var(--foreground); color: var(--foreground); }
+  .week-strip .cap-dot { position: absolute; top: 0.3125rem; right: 0.3125rem; width: 0.375rem; height: 0.375rem; border-radius: 50%; }
+  .week-strip .cap-dot.over { background: var(--danger); }
+  .cap-cards { display: grid; gap: 0.5rem; }
+  .cap-card { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); }
+  .cap-card.st-over { border-color: color-mix(in oklab, var(--danger) 45%, var(--border)); }
+  .cap-card .cap-fig { font-size: 0.875rem; }
+  .cap-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
+  .cap-state { font-weight: 500; color: var(--cap); }
+  .st-free .cap-state { color: var(--muted-foreground); }
+  .cap-card-body { display: grid; gap: 0.5rem; border-top: 1px solid var(--border); padding-top: 0.5rem; }
+  .cap-card-body p { margin: 0; }
+  .cap-card-body .select { min-width: 0; }
+  .cap-page .m-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.375rem 0; font-size: 0.875rem; }
+  .cap-page .m-row .t-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cap-page .m-row .t-sub { font-size: 0.75rem; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cap-card-body .cap-in { width: 5.5rem; flex-shrink: 0; height: 2.5rem; border-color: var(--border); background: var(--background); }
+  .cap-total { background: color-mix(in oklab, var(--muted) 35%, transparent); font-weight: 500; }
+  .list-wrap .cap-mproj { padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--border); }
+  .list-wrap .cap-mproj:last-child { border-bottom: 0; }
+  .cap-two { grid-template-columns: 1fr; }
+}
+.cap-page .tnum { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 40rem) {
+  .cap-card .cap-person { font-size: 0.875rem; }
+  .cap-switch { margin-left: auto; }
+}

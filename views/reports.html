@@ -1,0 +1,579 @@
+<section class="page rp" x-show="$store.app.page === 'reports'">
+  <div class="page-head">
+    <div>
+      <h1>Reportes</h1>
+      <p class="muted small"><span x-text="rangeLabel"></span><template x-if="canFin && activeTab !== 'kpis'"><span> · montos en <span x-text="cur"></span>, sin clientes internos</span></template></p>
+    </div>
+    <div class="rp-range" role="group" aria-label="Período del reporte">
+      <div class="segmented rp-presets" role="group" aria-label="Rango">
+        <template x-for="p in PRESETS" :key="p.id">
+          <button type="button" :aria-pressed="preset === p.id" @click="setPreset(p.id)" x-text="p.label"></button>
+        </template>
+      </div>
+      <template x-if="preset === 'custom'">
+        <div class="rp-custom">
+          <label class="sr-only" for="rp-from">Desde</label>
+          <input class="input sm" id="rp-from" type="month" :max="maxMonth" :value="range.from.slice(0, 7)" @change="setCustom('from', $event.target.value)" aria-label="Desde">
+          <span class="muted xs" aria-hidden="true">a</span>
+          <label class="sr-only" for="rp-to">Hasta</label>
+          <input class="input sm" id="rp-to" type="month" :max="maxMonth" :value="range.to.slice(0, 7)" @change="setCustom('to', $event.target.value)" aria-label="Hasta">
+        </div>
+      </template>
+    </div>
+  </div>
+
+  <div class="tabbar rp-tabbar" x-show="tabs.length > 1">
+    <div class="cl-tabs rp-tabs" role="tablist" aria-label="Secciones del reporte">
+      <template x-for="(t, i) in tabs" :key="t.id">
+        <button type="button" role="tab" :id="'rp-tab-' + t.id" :aria-selected="activeTab === t.id" :tabindex="activeTab === t.id ? 0 : -1"
+          aria-controls="rp-panel" @click="setTab(t.id)" @keydown="onTabKey($event, i)">
+          <svg class="i" aria-hidden="true"><use :href="'/ui/icons.svg#' + t.icon"/></svg><span x-text="t.label"></span></button>
+      </template>
+    </div>
+  </div>
+
+  <div id="rp-panel" role="tabpanel" :aria-labelledby="'rp-tab-' + activeTab" class="rp-panel">
+    <!-- ============================================================ avisos de las pestañas financieras -->
+    <template x-if="activeTab !== 'kpis' && rep.error">
+      <div class="alert" data-variant="destructive" role="alert">
+        <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+        <section><strong>No se pudo cargar el reporte.</strong> <span x-text="rep.error"></span>
+          <button type="button" class="btn" data-variant="outline" data-size="xs" @click="loadReports()">Reintentar</button></section>
+      </div>
+    </template>
+    <template x-if="activeTab !== 'kpis' && d?.missing_fx">
+      <div class="alert rp-warn" role="status">
+        <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+        <section><p>Falta el tipo de cambio de alguna moneda en el período: esos montos no se suman en <span x-text="cur"></span>.</p>
+          <template x-if="canOpenModule('agency')"><button type="button" class="link-btn rp-link" @click="$store.app.go('agency')">Cargalo en Agencia</button></template></section>
+      </div>
+    </template>
+    <template x-if="activeTab !== 'kpis' && rep.loading && !d">
+      <div class="stack-lg" aria-busy="true" aria-label="Cargando el reporte">
+        <div class="rp-kpis"><template x-for="i in 4" :key="i"><div class="rp-kpi"><div class="skeleton line short"></div><div class="skeleton rp-h-kpi"></div><div class="skeleton line"></div></div></template></div>
+        <div class="rp-grid2"><div class="skeleton panel"></div><div class="skeleton panel"></div></div>
+        <div class="skeleton panel"></div>
+      </div>
+    </template>
+
+    <!-- ============================================================ Ingresos y MRR -->
+    <template x-if="activeTab === 'revenue' && d && totals">
+      <div class="stack-lg" :class="{ 'is-stale': rep.loading }">
+        <div class="rp-kpis">
+          <div class="rp-kpi"><span class="rp-kpi-label">MRR al cierre</span>
+            <span class="rp-kpi-value money" x-text="money(totals.mrr_end)"></span>
+            <span class="rp-kpi-foot"><span :class="{ pos: totals.mrr_end > totals.mrr_start, neg: totals.mrr_end < totals.mrr_start }" x-text="signed(totals.mrr_end - totals.mrr_start)"></span> <span x-text="'desde ' + money(totals.mrr_start) + ' (cierre del mes anterior al período)'"></span></span></div>
+          <div class="rp-kpi"><span class="rp-kpi-label">Ingresos del período</span>
+            <span class="rp-kpi-value money" x-text="money(totals.revenue)"></span>
+            <span class="rp-kpi-foot" x-text="'Costo de entrega ' + money(totals.cost) + (totals.live ? ' · ' + mName(liveMonth.period) + ' (en curso) a la fecha' : '')"></span></div>
+          <div class="rp-kpi"><span class="rp-kpi-label">Margen del período</span>
+            <span class="rp-kpi-value money" :class="{ neg: totals.margin < 0 }" x-text="totals.margin < 0 ? signed(totals.margin) : money(totals.margin)"></span>
+            <span class="rp-kpi-foot" x-text="totals.margin_pct == null ? 'Sin ingresos en el período' : pctText(totals.margin_pct, 1) + ' del ingreso' + (totals.live ? ' · ' + mName(liveMonth.period) + ' a la fecha' : '')"></span></div>
+          <div class="rp-kpi"><span class="rp-kpi-label">Movimiento neto de MRR</span>
+            <span class="rp-kpi-value money" :class="{ pos: totals.net > 0, neg: totals.net < 0 }" x-text="signed(totals.net)"></span>
+            <span class="rp-kpi-foot"><span class="muted" x-show="prevPeriod" x-text="'Sobre ' + money(totals.mrr_start) + ' (cierre de ' + mName(prevPeriod) + ')'"></span><br x-show="prevPeriod"><span x-text="'Nuevo ' + money(totals.new) + ' · Exp. ' + money(totals.exp)"></span><br><span x-text="'Contr. ' + money(totals.con) + ' · Churned ' + money(totals.churn)"></span></span></div>
+        </div>
+
+        <div class="rp-grid2">
+          <figure class="viz-panel">
+            <div class="viz-head"><div><h2>MRR por mes</h2><p class="muted xs">Fees mensuales de los proyectos mensuales que cuentan en cada mes, en <span x-text="cur"></span>.</p></div></div>
+            <div class="viz-box" x-effect="d; drawMrr($el)"></div>
+          </figure>
+          <figure class="viz-panel">
+            <div class="viz-head"><div><h2>Movimientos de MRR</h2><p class="muted xs" x-text="hints.movements"></p></div></div>
+            <div class="viz-box" x-effect="d; drawMovements($el)"></div>
+          </figure>
+        </div>
+        <template x-if="hasArsFx">
+          <div class="alert rp-note" role="note"><svg class="i"><use href="/ui/icons.svg#coins"/></svg>
+            <section><p>Los fees mensuales en <span x-text="$store.app.cfg.CURRENCY || 'ARS'"></span> se convierten a <span x-text="cur"></span> con la cotización del cierre de cada mes:
+              cuando el dólar sube, su MRR en <span x-text="cur"></span> baja y aparece como <strong>contracción</strong> aunque el fee en pesos no haya cambiado.</p></section></div>
+        </template>
+        <div class="rp-grid2">
+          <figure class="viz-panel">
+            <div class="viz-head"><div><h2>Ingresos, costo y margen</h2><p class="muted xs">Ingreso reconocido y costo de entrega (horas × costo + gastos que no se pagan por cuenta del cliente).</p></div></div>
+            <p class="rp-live-note" x-show="liveMonth"><i aria-hidden="true"></i><span x-text="liveMonth ? '* ' + mLong(liveMonth.period) + ' (en curso, barras rayadas): ingreso y margen son a la fecha, con el fee prorrateado por los días transcurridos.' : ''"></span></p>
+            <div class="viz-box" x-effect="d; drawRevenue($el)"></div>
+          </figure>
+          <figure class="viz-panel">
+            <div class="viz-head"><div><h2>Margen %</h2><p class="muted xs">Margen ÷ ingreso de cada mes cerrado.</p></div></div>
+            <p class="rp-live-note" x-show="liveMonth"><i aria-hidden="true"></i><span x-text="liveMonth ? mLong(liveMonth.period) + ' (en curso), margen a la fecha: ' + pctOr(liveMonth.margin_to_date_pct) + '. No se grafica: faltan horas y gastos por cargar, no es comparable con los meses cerrados.' : ''"></span></p>
+            <div class="viz-box" x-effect="d; drawMarginPct($el)"></div>
+          </figure>
+        </div>
+
+        <section class="viz-panel" aria-labelledby="rp-rev-t">
+          <div class="viz-head"><h2 id="rp-rev-t">Mes a mes</h2>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="csvRevenue()"><svg class="i"><use href="/ui/icons.svg#download"/></svg>CSV</button></div>
+          <div class="list-wrap">
+            <table class="tbl static rp-tbl">
+              <thead><tr><th scope="col">Mes</th><th scope="col" class="num">MRR</th><th scope="col" class="num">Nuevo</th><th scope="col" class="num">Expansión</th><th scope="col" class="num">Contracción</th>
+                <th scope="col" class="num">Churned</th><th scope="col" class="num">Ingresos</th><th scope="col" class="num">Costo</th><th scope="col" class="num">Margen</th><th scope="col" class="num">Margen %</th></tr></thead>
+              <tbody>
+                <template x-for="m in months" :key="m.period">
+                  <tr :class="{ 'rp-live': m.in_progress }">
+                    <th scope="row" class="rp-main"><span x-text="mLong(m.period)"></span><template x-if="m.in_progress"><span class="badge" data-variant="outline" title="Ingreso y margen a la fecha">en curso</span></template></th>
+                    <td class="num money" data-label="MRR" x-text="money(m.mrr_cents)"></td>
+                    <td class="num money" data-label="Nuevo" :class="{ pos: m.mrr_new_cents }" x-text="m.mrr_new_cents ? signed(m.mrr_new_cents) : '—'"></td>
+                    <td class="num money" data-label="Expansión" :class="{ pos: m.mrr_expansion_cents }" x-text="m.mrr_expansion_cents ? signed(m.mrr_expansion_cents) : '—'"></td>
+                    <td class="num money" data-label="Contracción" :class="{ neg: m.mrr_contraction_cents }" x-text="m.mrr_contraction_cents ? signed(-m.mrr_contraction_cents) : '—'"></td>
+                    <td class="num money" data-label="Churned" :class="{ neg: m.mrr_churned_cents }" x-text="m.mrr_churned_cents ? signed(-m.mrr_churned_cents) : '—'"></td>
+                    <td class="num money" data-label="Ingresos"><span x-text="money(m.in_progress ? m.revenue_to_date_cents : m.revenue_cents)"></span><span class="rp-sub" x-show="m.in_progress">a la fecha</span></td>
+                    <td class="num money" data-label="Costo" x-text="money(m.cost_cents)"></td>
+                    <td class="num money" data-label="Margen" :class="{ neg: (m.in_progress ? m.margin_to_date_cents : m.margin_cents) < 0 }"><span x-text="signed0(m.in_progress ? m.margin_to_date_cents : m.margin_cents)"></span><span class="rp-sub" x-show="m.in_progress">a la fecha</span></td>
+                    <td class="num" data-label="Margen %"><span x-text="pctOr(m.in_progress ? m.margin_to_date_pct : m.margin_pct)"></span><span class="rp-sub" x-show="m.in_progress">a la fecha</span></td>
+                  </tr>
+                </template>
+              </tbody>
+              <tfoot><tr class="rp-total">
+                <th scope="row" class="rp-main">Total del período</th>
+                <td class="num money" data-label="MRR al cierre" x-text="'Cierre ' + money(totals.mrr_end)"></td>
+                <td class="num money" data-label="Nuevo" x-text="signed(totals.new)"></td>
+                <td class="num money" data-label="Expansión" x-text="signed(totals.exp)"></td>
+                <td class="num money" data-label="Contracción" x-text="signed(-totals.con)"></td>
+                <td class="num money" data-label="Churned" x-text="signed(-totals.churn)"></td>
+                <td class="num money" data-label="Ingresos" x-text="money(totals.revenue)"></td>
+                <td class="num money" data-label="Costo" x-text="money(totals.cost)"></td>
+                <td class="num money" data-label="Margen" x-text="money(totals.margin)"></td>
+                <td class="num" data-label="Margen %" x-text="pctOr(totals.margin_pct)"></td>
+              </tr></tfoot>
+            </table>
+          </div>
+        </section>
+      </div>
+    </template>
+
+    <!-- ============================================================ Clientes -->
+    <template x-if="activeTab === 'clients' && d">
+      <div class="stack-lg" :class="{ 'is-stale': rep.loading }">
+        <div class="rp-kpis">
+          <div class="rp-kpi"><span class="rp-kpi-label">Clientes en el período</span><span class="rp-kpi-value" x-text="num(clientStats.count, 0)"></span>
+            <span class="rp-kpi-foot">con trabajo o contrato en el rango</span></div>
+          <div class="rp-kpi"><span class="rp-kpi-label">Clientes perdidos</span><span class="rp-kpi-value" :class="{ neg: clientStats.lost > 0 }" x-text="num(clientStats.lost, 0)"></span>
+            <span class="rp-kpi-foot" x-text="clientStats.churnAvg == null ? 'Sin clientes al inicio' : 'Churn promedio ' + pctText(clientStats.churnAvg, 1) + ' por mes'"></span></div>
+          <div class="rp-kpi"><span class="rp-kpi-label">LTV promedio <span class="rp-help" tabindex="0" role="button" :aria-label="'Qué es el LTV: ' + hints.ltv" :title="hints.ltv">?</span></span>
+            <span class="rp-kpi-value money" x-text="money(clientStats.ltvAvg)"></span><span class="rp-kpi-foot">margen acumulado por cliente</span></div>
+          <div class="rp-kpi"><span class="rp-kpi-label">Sobreservicio <span class="rp-help" tabindex="0" role="button" :aria-label="'Qué es el sobreservicio: ' + hints.overservice" :title="hints.overservice">?</span></span>
+            <span class="rp-kpi-value" :class="{ neg: clientStats.over > 0 }" x-text="hrs1(clientStats.over)"></span>
+            <span class="rp-kpi-foot" x-text="clientStats.top ? 'Más: ' + clientStats.top.name : 'Nadie se pasó de las horas'"></span></div>
+        </div>
+
+        <template x-if="!clientRows.length">
+          <div class="empty-state"><div class="ic"><svg class="i"><use href="/ui/icons.svg#building"/></svg></div><strong>Sin clientes en el período</strong>
+            <span>Probá con un rango más largo o cargá clientes con proyectos mensuales o puntuales.</span></div>
+        </template>
+        <template x-if="clientRows.length">
+          <section class="viz-panel" aria-labelledby="rp-cl-t">
+            <div class="viz-head"><div><h2 id="rp-cl-t">Rentabilidad por cliente</h2><p class="muted xs">Ingreso y margen del período; LTV y MRR promedio desde que empezó. Tocá un cliente para abrir su ficha.</p></div>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="csvClients()"><svg class="i"><use href="/ui/icons.svg#download"/></svg>CSV</button></div>
+          <label class="rp-msort show-sm-flex"><span class="muted xs">Ordenar por</span>
+            <select class="select sm" :value="sortValue('c')" @change="setSort('c', $event.target.value)" aria-label="Ordenar clientes por">
+              <option value="revenue_cents:-1">Más ingresos</option><option value="margin_pct:-1">Mejor margen %</option><option value="margin_pct:1">Peor margen %</option>
+              <option value="ltv_cents:-1">Mayor LTV</option><option value="avg_mrr_cents:-1">Mayor MRR promedio</option><option value="overservice_minutes:-1">Más sobreservicio</option>
+              <option value="months_active:-1">Más antigüedad</option><option value="name:1">Nombre</option></select></label>
+            <div class="list-wrap">
+              <table class="tbl rp-tbl" :class="{ static: !canOpenModule('clients') }">
+                <thead><tr>
+                  <th scope="col" :aria-sort="ariaSort('c', 'name')"><button type="button" @click="sort('c', 'name')">Cliente <span aria-hidden="true" x-text="sortIcon('c', 'name')"></span></button></th>
+                  <th scope="col" class="num" :aria-sort="ariaSort('c', 'months_active')"><button type="button" @click="sort('c', 'months_active')">Meses <span aria-hidden="true" x-text="sortIcon('c', 'months_active')"></span></button></th>
+                  <th scope="col" class="num" :aria-sort="ariaSort('c', 'revenue_cents')"><button type="button" @click="sort('c', 'revenue_cents')">Ingresos <span aria-hidden="true" x-text="sortIcon('c', 'revenue_cents')"></span></button></th>
+                  <th scope="col" class="num" :aria-sort="ariaSort('c', 'margin_cents')"><button type="button" @click="sort('c', 'margin_cents')">Margen <span aria-hidden="true" x-text="sortIcon('c', 'margin_cents')"></span></button></th>
+                  <th scope="col" class="num" :aria-sort="ariaSort('c', 'margin_pct')"><button type="button" @click="sort('c', 'margin_pct')">Margen % <span aria-hidden="true" x-text="sortIcon('c', 'margin_pct')"></span></button></th>
+                  <th scope="col" class="num" :aria-sort="ariaSort('c', 'ltv_cents')"><button type="button" @click="sort('c', 'ltv_cents')">LTV <span aria-hidden="true" x-text="sortIcon('c', 'ltv_cents')"></span></button></th>
+                  <th scope="col" class="num" :aria-sort="ariaSort('c', 'avg_mrr_cents')"><button type="button" @click="sort('c', 'avg_mrr_cents')">MRR prom. <span aria-hidden="true" x-text="sortIcon('c', 'avg_mrr_cents')"></span></button></th>
+                  <th scope="col" class="num" :aria-sort="ariaSort('c', 'overservice_minutes')"><button type="button" @click="sort('c', 'overservice_minutes')">Sobreservicio <span aria-hidden="true" x-text="sortIcon('c', 'overservice_minutes')"></span></button></th>
+                </tr></thead>
+                <tbody>
+                  <template x-for="r in clientRows" :key="r.client_id">
+                    <tr :class="{ 'rp-hot': r.topOver }" :tabindex="canOpenModule('clients') ? 0 : null" @click="openClient(r.client_id)" @keydown.enter="openClient(r.client_id)"
+                      :aria-label="canOpenModule('clients') ? 'Abrir ' + r.name : null">
+                      <td class="rp-main"><div class="t-title" x-text="r.name"></div>
+                        <div class="t-sub row gap-sm wrap"><span class="badge" :data-variant="statusVariant(r.status)" x-text="lbl('clientStatus', r.status)"></span>
+                          <span x-show="r.started_on" x-text="'desde ' + fmtShort(r.started_on, true)"></span></div></td>
+                      <td class="num" data-label="Meses activo" x-text="num(r.months_active, 0)"></td>
+                      <td class="num money" data-label="Ingresos" x-text="money(r.revenue_cents)"></td>
+                      <td class="num money" data-label="Margen" :class="{ neg: r.margin_cents < 0 }" x-text="r.margin_cents < 0 ? signed(r.margin_cents) : money(r.margin_cents)"></td>
+                      <td class="num" data-label="Margen %" :class="{ neg: r.margin_pct < 0 }" x-text="pctOr(r.margin_pct)"></td>
+                      <td class="num money" data-label="LTV" :class="{ neg: r.ltv_cents < 0 }" x-text="money(r.ltv_cents)"></td>
+                      <td class="num money" data-label="MRR promedio" x-text="r.avg_mrr_cents ? money(r.avg_mrr_cents) : '—'"></td>
+                      <td class="num" data-label="Sobreservicio"><span class="rp-over" :class="{ hot: r.topOver }">
+                        <template x-if="r.topOver"><svg class="i sm" aria-hidden="true"><use href="/ui/icons.svg#alert"/></svg></template>
+                        <span x-text="r.overservice_minutes ? hrs1(r.overservice_minutes) : '—'"></span><span class="sr-only" x-show="r.topOver">(el más sobreservido)</span></span></td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </template>
+
+        <figure class="viz-panel">
+          <div class="viz-head"><div><h2>Churn por mes</h2><p class="muted xs">Clientes que pasaron a «Perdido» en el mes ÷ clientes activos al inicio del mes.</p></div></div>
+          <div class="viz-box" x-effect="d; drawChurn($el)"></div>
+        </figure>
+      </div>
+    </template>
+
+    <!-- ============================================================ Equipo -->
+    <template x-if="activeTab === 'team' && d">
+      <div class="stack-lg" :class="{ 'is-stale': rep.loading }">
+        <div class="rp-kpis">
+          <div class="rp-kpi"><span class="rp-kpi-label">Horas cargadas</span><span class="rp-kpi-value" x-text="hrs(teamStats.logged)"></span>
+            <span class="rp-kpi-foot">incluye las horas internas</span></div>
+          <div class="rp-kpi"><span class="rp-kpi-label">Facturables</span><span class="rp-kpi-value" x-text="pctOr(teamStats.billable_pct, 0)"></span>
+            <span class="rp-kpi-foot" x-text="hrs(teamStats.billable) + ' facturables'"></span></div>
+          <div class="rp-kpi"><span class="rp-kpi-label">Realización <span class="rp-help" tabindex="0" role="button" :aria-label="'Qué es la realización: ' + hints.realization" :title="hints.realization">?</span></span>
+            <span class="rp-kpi-value" :class="{ neg: teamStats.realization != null && teamStats.realization < 100, 'rp-revisar': realOut(teamStats.realization) }" x-text="realOut(teamStats.realization) ? 'revisar' : pctOr(teamStats.realization, 0)" :title="realOut(teamStats.realization) ? realTip(teamStats.realization) : null"></span>
+            <span class="rp-kpi-foot" x-text="realSkipsCurrent ? 'meses cerrados del período' : 'ingreso ÷ valor estándar de las horas'"></span></div>
+          <div class="rp-kpi"><span class="rp-kpi-label">Costo del equipo</span><span class="rp-kpi-value money" x-text="money(teamStats.cost)"></span>
+            <span class="rp-kpi-foot" x-text="'Valor facturable ' + money(teamStats.value)"></span></div>
+        </div>
+
+        <figure class="viz-panel">
+          <div class="viz-head"><div><h2>Realización por mes</h2><p class="muted xs" x-text="hints.realization + (realSkipsCurrent ? ' El mes en curso no se cuenta: el fee entero ya está y las horas se siguen cargando.' : '')"></p></div></div>
+          <div class="viz-box" x-effect="d; drawRealization($el)"></div>
+        </figure>
+
+        <template x-if="!memberRows.length">
+          <div class="empty-state"><div class="ic"><svg class="i"><use href="/ui/icons.svg#clock"/></svg></div><strong>Nadie cargó horas en el período</strong>
+            <span>Las horas se cargan en Horas: cuando haya, acá ves cuánto es facturable y cuánto se realiza.</span></div>
+        </template>
+        <template x-if="memberRows.length">
+          <section class="viz-panel" aria-labelledby="rp-tm-t">
+            <div class="viz-head"><div><h2 id="rp-tm-t">Por persona</h2><p class="muted xs">Realización por persona = ingreso de los proyectos repartido según su valor estándar ÷ valor de sus horas facturables.</p></div>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="csvTeam()"><svg class="i"><use href="/ui/icons.svg#download"/></svg>CSV</button></div>
+          <label class="rp-msort show-sm-flex"><span class="muted xs">Ordenar por</span>
+            <select class="select sm" :value="sortValue('m')" @change="setSort('m', $event.target.value)" aria-label="Ordenar personas por">
+              <option value="logged_minutes:-1">Más horas</option><option value="billable_pct:-1">Más % facturable</option><option value="realization_pct:-1">Mayor realización</option>
+              <option value="realization_pct:1">Menor realización</option><option value="cost_cents:-1">Mayor costo</option><option value="name:1">Nombre</option></select></label>
+            <div class="list-wrap">
+              <table class="tbl static rp-tbl">
+                <thead><tr>
+                  <th scope="col" :aria-sort="ariaSort('m', 'name')"><button type="button" @click="sort('m', 'name')">Persona <span aria-hidden="true" x-text="sortIcon('m', 'name')"></span></button></th>
+                  <th scope="col" class="num" :aria-sort="ariaSort('m', 'logged_minutes')"><button type="button" @click="sort('m', 'logged_minutes')">Cargadas <span aria-hidden="true" x-text="sortIcon('m', 'logged_minutes')"></span></button></th>
+                  <th scope="col" class="num" :aria-sort="ariaSort('m', 'billable_minutes')"><button type="button" @click="sort('m', 'billable_minutes')">Facturables <span aria-hidden="true" x-text="sortIcon('m', 'billable_minutes')"></span></button></th>
+                  <th scope="col" class="num" :aria-sort="ariaSort('m', 'billable_pct')"><button type="button" @click="sort('m', 'billable_pct')">% fact. <span aria-hidden="true" x-text="sortIcon('m', 'billable_pct')"></span></button></th>
+                  <th scope="col" class="num" :aria-sort="ariaSort('m', 'cost_cents')"><button type="button" @click="sort('m', 'cost_cents')">Costo <span aria-hidden="true" x-text="sortIcon('m', 'cost_cents')"></span></button></th>
+                  <th scope="col" class="num" :aria-sort="ariaSort('m', 'billable_value_cents')"><button type="button" @click="sort('m', 'billable_value_cents')">Valor fact. <span aria-hidden="true" x-text="sortIcon('m', 'billable_value_cents')"></span></button></th>
+                  <th scope="col" class="num" :aria-sort="ariaSort('m', 'realization_pct')"><button type="button" @click="sort('m', 'realization_pct')">Realización <span aria-hidden="true" x-text="sortIcon('m', 'realization_pct')"></span></button></th>
+                </tr></thead>
+                <tbody>
+                  <template x-for="r in memberRows" :key="r.member_id">
+                    <tr>
+                      <td class="rp-main"><span class="row gap-sm"><span class="av xs" :style="'--h:' + hue(r.member_id)" x-text="initials(r.name)" aria-hidden="true"></span><span class="t-title" x-text="r.name"></span></span></td>
+                      <td class="num" data-label="Cargadas" x-text="hrs(r.logged_minutes)"></td>
+                      <td class="num" data-label="Facturables" x-text="hrs(r.billable_minutes)"></td>
+                      <td class="num" data-label="% facturable" x-text="pctOr(r.billable_pct, 0)"></td>
+                      <td class="num money" data-label="Costo" x-text="money(r.cost_cents)"></td>
+                      <td class="num money" data-label="Valor facturable" x-text="r.billable_value_cents ? money(r.billable_value_cents) : '—'"></td>
+                      <td class="num" data-label="Realización" :class="{ neg: r.realization_pct != null && r.realization_pct < 100, 'rp-revisar': realOut(r.realization_pct) }" x-text="realOut(r.realization_pct) ? 'revisar' : pctOr(r.realization_pct, 0)" :title="realOut(r.realization_pct) ? realTip(r.realization_pct) : null"></td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </template>
+      </div>
+    </template>
+
+    <!-- ============================================================ Comercial -->
+    <template x-if="activeTab === 'sales' && d">
+      <div class="stack-lg" :class="{ 'is-stale': rep.loading || deals.loading }">
+        <template x-if="deals.error">
+          <div class="alert" data-variant="destructive" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <section><strong>No se pudieron cargar las oportunidades.</strong> <span x-text="deals.error"></span>
+              <button type="button" class="btn" data-variant="outline" data-size="xs" @click="loadDeals()">Reintentar</button></section></div>
+        </template>
+        <div class="rp-kpis" x-show="pipe">
+          <div class="rp-kpi"><span class="rp-kpi-label">Pipeline abierto</span>
+            <span class="rp-kpi-value sm money-pair"><span class="money" x-text="money(pipe?.open_monthly_cents)"></span><small>por mes</small></span>
+            <span class="rp-kpi-value sm money-pair"><span class="money" x-text="money(pipe?.open_one_off_cents)"></span><small>por única vez</small></span>
+            <span class="rp-kpi-foot" x-text="plural(pipe?.open_count || 0, 'oportunidad abierta', 'oportunidades abiertas') + ' · hoy'"></span></div>
+          <div class="rp-kpi"><span class="rp-kpi-label">Ponderado</span>
+            <span class="rp-kpi-value sm money-pair"><span class="money" x-text="money(pipe?.weighted_monthly_cents)"></span><small>por mes</small></span>
+            <span class="rp-kpi-value sm money-pair"><span class="money" x-text="money(pipe?.weighted_one_off_cents)"></span><small>por única vez</small></span>
+            <span class="rp-kpi-foot">valor × probabilidad de cada etapa</span></div>
+          <div class="rp-kpi"><span class="rp-kpi-label">Ganadas en el período</span>
+            <span class="rp-kpi-value sm money-pair"><span class="money pos" x-text="money(pipe?.won_monthly_cents)"></span><small>por mes</small></span>
+            <span class="rp-kpi-value sm money-pair"><span class="money pos" x-text="money(pipe?.won_one_off_cents)"></span><small>por única vez</small></span>
+            <span class="rp-kpi-foot" x-text="plural(pipe?.won_count || 0, 'ganada', 'ganadas') + ' · ' + plural(pipe?.lost_count || 0, 'perdida', 'perdidas') + ' · ' + closedRangeLabel"></span></div>
+          <div class="rp-kpi"><span class="rp-kpi-label">Win rate</span><span class="rp-kpi-value" x-text="pctOr(pipe?.win_rate_pct, 0)"></span>
+            <span class="rp-kpi-foot" x-text="pipe?.win_rate_pct == null ? 'Sin cierres en ' + closedRangeLabel : 'ganadas ÷ (ganadas + perdidas) · ' + closedRangeLabel + ' · incluye archivadas'"></span>
+            <span class="rp-kpi-foot" x-show="pipe?.avg_days_to_close != null" x-text="plural(pipe?.avg_days_to_close, 'día', 'días') + ' promedio para cerrar'"></span></div>
+        </div>
+
+        <template x-if="deals.loading && !deals.rows.length"><div class="rp-grid2"><div class="skeleton panel"></div><div class="skeleton panel"></div></div></template>
+        <template x-if="!deals.loading || deals.rows.length">
+          <div class="stack-lg">
+            <figure class="viz-panel">
+              <div class="viz-head"><div><h2>Ganadas y perdidas por mes</h2><p class="muted xs">Según la fecha de cierre de cada oportunidad.</p></div>
+                <button type="button" class="btn" data-variant="outline" data-size="sm" @click="csvSales()"><svg class="i"><use href="/ui/icons.svg#download"/></svg>CSV</button></div>
+              <div class="viz-box" x-effect="deals.rows; d; drawWonLost($el)"></div>
+            </figure>
+            <div class="rp-grid2">
+              <figure class="viz-panel">
+                <div class="viz-head"><div><h2>Motivos de pérdida</h2><p class="muted xs">Oportunidades perdidas en el período.</p></div></div>
+                <template x-if="dealData.reasons.length"><div class="viz-box" x-effect="deals.rows; d; drawReasons($el)"></div></template>
+                <template x-if="!dealData.reasons.length">
+                  <div class="empty-state compact bare"><div class="ic"><svg class="i"><use href="/ui/icons.svg#thumbs-up"/></svg></div><strong>No se perdió ninguna</strong><span>Cuando marques una oportunidad como perdida, acá ves por qué.</span></div>
+                </template>
+              </figure>
+              <figure class="viz-panel">
+                <div class="viz-head"><div><h2>Origen</h2><p class="muted xs">Oportunidades creadas o cerradas en el período, por canal de origen.</p></div></div>
+                <template x-if="dealData.sources.length"><div class="viz-box" x-effect="deals.rows; d; drawSources($el)"></div></template>
+                <template x-if="!dealData.sources.length">
+                  <div class="empty-state compact bare"><div class="ic"><svg class="i"><use href="/ui/icons.svg#funnel"/></svg></div><strong>Sin oportunidades en el período</strong><span>Cargalas en Comercial para ver de dónde llegan los clientes.</span></div>
+                </template>
+              </figure>
+            </div>
+            <template x-if="dealData.sources.length">
+              <section class="viz-panel" aria-labelledby="rp-src-t">
+                <div class="viz-head"><h2 id="rp-src-t">Por origen</h2></div>
+                <div class="list-wrap">
+                  <table class="tbl static rp-tbl">
+                    <thead><tr><th scope="col">Origen</th><th scope="col" class="num">Oportunidades</th><th scope="col" class="num">Ganadas</th><th scope="col" class="num">Perdidas</th>
+                      <th scope="col" class="num">Valor ganado</th><th scope="col" class="num">Win rate</th></tr></thead>
+                    <tbody>
+                      <template x-for="s in dealData.sources" :key="s.source">
+                        <tr><th scope="row" class="rp-main" x-text="lbl('dealSource', s.source)"></th>
+                          <td class="num" data-label="Oportunidades" x-text="s.count"></td><td class="num" data-label="Ganadas" x-text="s.won_count"></td>
+                          <td class="num" data-label="Perdidas" x-text="s.lost_count"></td><td class="num money" data-label="Valor ganado" x-text="kindMoney(s.won_monthly_cents, s.won_one_off_cents)"></td>
+                          <td class="num" data-label="Win rate" x-text="pctOr(s.win_rate_pct, 0)"></td></tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </template>
+          </div>
+        </template>
+      </div>
+    </template>
+
+    <!-- ============================================================ KPIs de performance -->
+    <template x-if="activeTab === 'kpis'">
+      <div class="stack-lg">
+        <div class="toolbar rp-kbar">
+          <label class="rp-client"><span class="sr-only">Cliente</span>
+            <svg class="i" aria-hidden="true"><use href="/ui/icons.svg#building"/></svg>
+            <select class="select sm" :value="kpi.client_id" @change="setKpiClient($event.target.value)" aria-label="Cliente" :disabled="!kpi.clients.length">
+              <template x-if="!kpi.clients.length"><option value="">Sin clientes</option></template>
+              <template x-for="c in kpi.clients" :key="c.id"><option :value="c.id" x-text="c.name" :selected="c.id === kpi.client_id"></option></template>
+            </select></label>
+          <template x-if="kr.channels.length > 1">
+            <div class="segmented rp-chan" role="group" aria-label="Canal">
+              <button type="button" :aria-pressed="!kpi.channel" @click="kpi.channel = ''">Todos</button>
+              <template x-for="ch in kr.channels" :key="ch"><button type="button" :aria-pressed="kpi.channel === ch" @click="kpi.channel = ch" x-text="lbl('kpiChannel', ch)"></button></template>
+            </div>
+          </template>
+          <span class="grow"></span>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" @click="csvKpis()" :disabled="!kr.periods.length"><svg class="i"><use href="/ui/icons.svg#download"/></svg>CSV</button>
+          <template x-if="canKpiManage">
+            <button type="button" class="btn" data-size="sm" @click="openKpiCreate()" :disabled="!kpi.client_id"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar KPIs<kbd class="kbd ml-xs hide-sm">C</kbd></button>
+          </template>
+        </div>
+        <div class="alert rp-note" role="note"><svg class="i"><use href="/ui/icons.svg#megaphone"/></svg>
+          <section><p><strong>Carga manual:</strong> en la Fase 3 se conectan Meta y Google Ads. Por ahora cargá cada mes la inversión, los resultados y las ventas atribuidas por canal.</p></section></div>
+        <template x-if="kpi.error">
+          <div class="alert" data-variant="destructive" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <section><strong>No se pudieron cargar los KPIs.</strong> <span x-text="kpi.error"></span>
+              <button type="button" class="btn" data-variant="outline" data-size="xs" @click="loadKpiClients()">Reintentar</button></section></div>
+        </template>
+        <template x-if="kr.missing_fx">
+          <div class="alert rp-warn" role="status"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <section><p>Hay KPIs en otra moneda sin tipo de cambio cargado: esos montos no se suman en los totales en <span x-text="kpiCur"></span>.</p></section></div>
+        </template>
+
+        <template x-if="(kpi.loading || kpi.clientsLoading) && !kpi.rows.length">
+          <div class="stack-lg" aria-busy="true" aria-label="Cargando KPIs">
+            <div class="rp-kpis"><template x-for="i in 4" :key="i"><div class="rp-kpi"><div class="skeleton line short"></div><div class="skeleton rp-h-kpi"></div></div></template></div>
+            <div class="skeleton panel"></div>
+          </div>
+        </template>
+
+        <template x-if="!kpi.loading && !kpi.clientsLoading && !kpi.clients.length && !kpi.error">
+          <div class="empty-state"><div class="ic"><svg class="i"><use href="/ui/icons.svg#building"/></svg></div><strong>Todavía no hay clientes</strong>
+            <span>Creá un cliente en Clientes y después cargá acá sus KPIs mensuales.</span></div>
+        </template>
+
+        <template x-if="!kpi.loading && kpi.client_id && !kr.periods.length && !kpi.error">
+          <div class="empty-state"><div class="ic"><svg class="i"><use href="/ui/icons.svg#target"/></svg></div>
+            <strong x-text="'Sin KPIs de ' + (kpiClient?.name || 'este cliente') + ' en el período'"></strong>
+            <span x-text="canKpiManage ? 'Cargá la inversión, los clics, los leads y las ventas de cada canal para ver CPL, CPA y ROAS.' : 'Cuando alguien del equipo cargue sus KPIs, los vas a ver acá. Probá con un rango más largo.'"></span>
+            <template x-if="canKpiManage"><button type="button" class="btn mt-sm" data-size="sm" @click="openKpiCreate()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar KPIs</button></template>
+          </div>
+        </template>
+
+        <template x-if="kr.periods.length">
+          <div class="stack-lg" :class="{ 'is-stale': kpi.loading }">
+            <div class="rp-kpis">
+              <div class="rp-kpi"><span class="rp-kpi-label">Inversión</span><span class="rp-kpi-value money" x-text="kMoney(kr.total.spend_cents)"></span>
+                <span class="rp-kpi-foot" x-text="'CPC ' + kMoney2(kr.total.cpc_cents) + ' · CTR ' + (kr.total.ctr_pct == null ? '—' : pctText(kr.total.ctr_pct, 2))"></span></div>
+              <div class="rp-kpi"><span class="rp-kpi-label">Leads</span><span class="rp-kpi-value" x-text="kNum(kr.total.leads)"></span>
+                <span class="rp-kpi-foot" x-text="'CPL ' + kMoney2(kr.total.cpl_cents)"></span></div>
+              <div class="rp-kpi"><span class="rp-kpi-label">Conversiones</span><span class="rp-kpi-value" x-text="kNum(kr.total.conversions)"></span>
+                <span class="rp-kpi-foot" x-text="'CPA ' + kMoney2(kr.total.cpa_cents)"></span></div>
+              <div class="rp-kpi"><span class="rp-kpi-label">ROAS</span><span class="rp-kpi-value" x-text="kRoas(kr.total.roas)"></span>
+                <span class="rp-kpi-foot" x-text="'Ventas atribuidas ' + kMoney(kr.total.revenue_cents)"></span></div>
+            </div>
+
+            <div class="rp-grid3">
+              <figure class="viz-panel"><div class="viz-head"><h2 x-text="hasRoas ? 'Inversión y ventas' : 'Inversión'">Inversión</h2></div><div class="viz-box" x-effect="kr; drawKpiSpend($el)"></div></figure>
+              <figure class="viz-panel"><div class="viz-head"><h2>Leads y conversiones</h2></div>
+                <template x-if="hasResults"><div class="viz-box" x-effect="kr; drawKpiResults($el)"></div></template>
+                <template x-if="!hasResults"><p class="viz-empty">Sin leads ni conversiones cargadas.</p></template></figure>
+              <figure class="viz-panel"><div class="viz-head"><h2>ROAS</h2></div>
+                <template x-if="hasRoas"><div class="viz-box" x-effect="kr; drawKpiRoas($el)"></div></template>
+                <template x-if="!hasRoas"><p class="viz-empty">Cargá inversión y ventas atribuidas para ver el ROAS.</p></template></figure>
+            </div>
+
+            <section class="viz-panel" aria-labelledby="rp-k-t">
+              <div class="viz-head"><div><h2 id="rp-k-t">Mes a mes por canal</h2><p class="muted xs">CTR = clics ÷ impresiones · CPC, CPL y CPA = inversión ÷ clics, leads o conversiones · ROAS = ventas ÷ inversión.</p></div></div>
+              <p class="muted xs" x-show="!kCols.conversions">Sin conversiones cargadas en este rango.</p>
+              <div class="list-wrap">
+                <table class="tbl rp-tbl rp-ktbl" :class="{ static: !canKpiManage }">
+                  <thead><tr><th scope="col">Canal</th><th scope="col" class="num">Inversión</th><th scope="col" class="num" x-show="kCols.impressions">Impr.</th><th scope="col" class="num" x-show="kCols.clicks">Clics</th><th scope="col" class="num" x-show="kCols.ctr">CTR</th>
+                    <th scope="col" class="num" x-show="kCols.cpc">CPC</th><th scope="col" class="num" x-show="kCols.leads">Leads</th><th scope="col" class="num" x-show="kCols.cpl">CPL</th><th scope="col" class="num" x-show="kCols.conversions">Conv.</th><th scope="col" class="num" x-show="kCols.cpa">CPA</th>
+                    <th scope="col" class="num" x-show="kCols.revenue">Ventas</th><th scope="col" class="num" x-show="kCols.roas">ROAS</th><template x-if="canKpiManage"><th scope="col" class="actions"><span class="sr-only">Acciones</span></th></template></tr></thead>
+                  <template x-for="p in kr.periods" :key="p.period">
+                    <tbody>
+                      <tr class="group-row rp-period">
+                        <th scope="rowgroup" :colspan="kColspan">
+                          <span class="rp-period-name" x-text="mLong(p.period)"></span>
+                          <template x-if="p.rows.length > 1">
+                            <span class="rp-period-sum muted" x-text="'Total: ' + [kMoney(p.total.spend_cents) + ' invertidos', p.total.leads != null ? kNum(p.total.leads) + ' leads' : '', p.total.conversions != null ? kNum(p.total.conversions) + ' conversiones' : '', p.total.roas != null ? 'ROAS ' + kRoas(p.total.roas) : ''].filter(Boolean).join(' · ')"></span>
+                          </template>
+                        </th>
+                      </tr>
+                      <template x-for="k in p.rows" :key="k.id">
+                        <tr :tabindex="canKpiManage ? 0 : null" @click="canKpiManage && openKpiEdit(k)" @keydown.enter="canKpiManage && openKpiEdit(k)">
+                          <td class="rp-main"><span class="rp-chip" :data-ch="k.channel" x-text="lbl('kpiChannel', k.channel)"></span>
+                            <template x-if="k.currency !== kpiCur"><span class="badge" data-variant="outline" x-text="k.currency"></span></template>
+                            <template x-if="k.notes"><span class="t-sub rp-knote" x-text="k.notes"></span></template></td>
+                          <td class="num money" data-label="Inversión" x-text="kMoney(k.spend_cents, k.currency)"></td>
+                          <td class="num" data-label="Impresiones" x-show="kCols.impressions" x-text="kNum(k.impressions)"></td>
+                          <td class="num" data-label="Clics" x-show="kCols.clicks" x-text="kNum(k.clicks)"></td>
+                          <td class="num" data-label="CTR" x-show="kCols.ctr" x-text="k.ctr_pct == null ? '—' : pctText(k.ctr_pct, 2)"></td>
+                          <td class="num money" data-label="CPC" x-show="kCols.cpc" x-text="kMoney2(k.cpc_cents, k.currency)"></td>
+                          <td class="num" data-label="Leads" x-show="kCols.leads" x-text="kNum(k.leads)"></td>
+                          <td class="num money" data-label="CPL" x-show="kCols.cpl" x-text="kMoney2(k.cpl_cents, k.currency)"></td>
+                          <td class="num" data-label="Conversiones" x-show="kCols.conversions" x-text="kNum(k.conversions)"></td>
+                          <td class="num money" data-label="CPA" x-show="kCols.cpa" x-text="kMoney2(k.cpa_cents, k.currency)"></td>
+                          <td class="num money" data-label="Ventas" x-show="kCols.revenue" x-text="kMoney(k.revenue_cents, k.currency)"></td>
+                          <td class="num" data-label="ROAS" x-show="kCols.roas" x-text="kRoas(k.roas)"></td>
+                          <template x-if="canKpiManage">
+                            <td class="actions"><span class="row-actions">
+                              <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Editar ' + lbl('kpiChannel', k.channel) + ' de ' + mLong(k.period)" :title="'Editar'" @click.stop="openKpiEdit(k)"><svg class="i"><use href="/ui/icons.svg#pencil"/></svg></button>
+                              <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Eliminar ' + lbl('kpiChannel', k.channel) + ' de ' + mLong(k.period)" :title="'Eliminar'" @click.stop="askDelete(k)"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
+                            </span></td>
+                          </template>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </template>
+                </table>
+              </div>
+            </section>
+          </div>
+        </template>
+      </div>
+    </template>
+  </div>
+</section>
+
+<!-- KPIs: alta y edición -->
+<dialog class="drawer rp-drawer" data-side="right" x-ref="kpiDrawer" aria-labelledby="rp-k-title" @click.self="closeKpiDrawer()" @close="formError = ''" @keydown="submitShortcut($event)">
+  <article>
+    <template x-if="draft">
+      <header>
+        <div class="row xs muted">
+          <svg class="i sm" aria-hidden="true"><use href="/ui/icons.svg#target"/></svg>
+          <span id="rp-k-title" x-text="draft.id ? 'Editar KPIs' : 'Cargar KPIs'"></span>
+          <span class="grow"></span>
+          <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="closeKpiDrawer()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+        </div>
+        <h2 class="title-md" x-text="kpiClient?.name || ''"></h2>
+      </header>
+    </template>
+    <template x-if="draft">
+      <section class="drawer-body"><form class="stack" id="rp-k-form" @submit.prevent="saveKpi()" novalidate>
+        <div class="grid2">
+          <div class="field" :data-invalid="!!kpiErrs.month"><label class="label" for="rp-k-month">Mes</label>
+            <input class="input" id="rp-k-month" type="month" :max="maxMonth" x-model="draft.month" :aria-invalid="!!kpiErrs.month" aria-describedby="rp-k-month-err">
+            <p class="field-error" id="rp-k-month-err" role="alert" x-show="kpiErrs.month" x-text="kpiErrs.month"></p></div>
+          <div class="field"><label class="label" for="rp-k-ch">Canal</label>
+            <select class="select" id="rp-k-ch" x-model="draft.channel">
+              <template x-for="c in KPI_CHANNELS" :key="c"><option :value="c" x-text="lbl('kpiChannel', c)" :selected="c === draft.channel"></option></template></select></div>
+        </div>
+        <template x-if="!draft.id && draftExisting">
+          <div class="alert rp-warn" role="status"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <section><p>Ya hay KPIs de <span x-text="lbl('kpiChannel', draft.channel)"></span> para ese mes: si guardás, se reemplazan.</p></section></div>
+        </template>
+        <div class="grid2">
+          <div class="field"><label class="label" for="rp-k-spend">Inversión <span class="muted">(opcional)</span></label>
+            <input class="input mono" id="rp-k-spend" inputmode="decimal" placeholder="0,00" x-model="draft.spend" autocomplete="off" :aria-invalid="!!kpiErrs.spend" aria-describedby="rp-k-spend-err">
+            <p class="field-error" id="rp-k-spend-err" role="alert" x-show="kpiErrs.spend" x-text="kpiErrs.spend"></p></div>
+          <div class="field"><label class="label" for="rp-k-cur">Moneda</label>
+            <select class="select" id="rp-k-cur" x-model="draft.currency">
+              <template x-for="c in CURRENCIES" :key="c"><option :value="c" x-text="c" :selected="c === draft.currency"></option></template></select></div>
+        </div>
+        <div class="grid2">
+          <div class="field" :data-invalid="!!kpiErrs.impressions"><label class="label" for="rp-k-imp">Impresiones</label><input class="input mono" id="rp-k-imp" inputmode="numeric" placeholder="0" x-model="draft.impressions" autocomplete="off" :aria-invalid="!!kpiErrs.impressions" aria-describedby="rp-k-imp-err">
+            <p class="field-error" id="rp-k-imp-err" role="alert" x-show="kpiErrs.impressions" x-text="kpiErrs.impressions"></p></div>
+          <div class="field" :data-invalid="!!kpiErrs.clicks"><label class="label" for="rp-k-clk">Clics</label><input class="input mono" id="rp-k-clk" inputmode="numeric" placeholder="0" x-model="draft.clicks" autocomplete="off" :aria-invalid="!!kpiErrs.clicks" aria-describedby="rp-k-clk-err">
+            <p class="field-error" id="rp-k-clk-err" role="alert" x-show="kpiErrs.clicks" x-text="kpiErrs.clicks"></p></div>
+        </div>
+        <div class="grid2">
+          <div class="field" :data-invalid="!!kpiErrs.leads"><label class="label" for="rp-k-leads">Leads</label><input class="input mono" id="rp-k-leads" inputmode="numeric" placeholder="0" x-model="draft.leads" autocomplete="off" :aria-invalid="!!kpiErrs.leads" aria-describedby="rp-k-leads-err">
+            <p class="field-error" id="rp-k-leads-err" role="alert" x-show="kpiErrs.leads" x-text="kpiErrs.leads"></p></div>
+          <div class="field" :data-invalid="!!kpiErrs.conversions"><label class="label" for="rp-k-conv">Conversiones</label><input class="input mono" id="rp-k-conv" inputmode="numeric" placeholder="0" x-model="draft.conversions" autocomplete="off" :aria-invalid="!!kpiErrs.conversions" aria-describedby="rp-k-conv-err">
+            <p class="field-error" id="rp-k-conv-err" role="alert" x-show="kpiErrs.conversions" x-text="kpiErrs.conversions"></p></div>
+        </div>
+        <div class="field"><label class="label" for="rp-k-rev">Ventas atribuidas <span class="muted">(opcional)</span></label>
+          <input class="input mono" id="rp-k-rev" inputmode="decimal" placeholder="0,00" x-model="draft.revenue" autocomplete="off" :aria-invalid="!!kpiErrs.revenue" aria-describedby="rp-k-rev-err">
+          <p class="field-error" id="rp-k-rev-err" role="alert" x-show="kpiErrs.revenue" x-text="kpiErrs.revenue"></p>
+          <span class="muted xs">En la misma moneda que la inversión. Sirve para el ROAS.</span></div>
+        <div class="field"><label class="label" for="rp-k-notes">Nota <span class="muted">(opcional)</span></label>
+          <textarea class="textarea" id="rp-k-notes" rows="2" maxlength="500" x-model="draft.notes" placeholder="Campaña de temporada, cambio de presupuesto…"></textarea></div>
+
+        <template x-if="draftPreview">
+          <dl class="rp-preview" aria-label="Indicadores calculados">
+            <div><dt>CTR</dt><dd x-text="draftPreview.ctr_pct == null ? '—' : pctText(draftPreview.ctr_pct, 2)"></dd></div>
+            <div><dt>CPC</dt><dd x-text="kMoney2(draftPreview.cpc_cents, draft.currency)"></dd></div>
+            <div><dt>CPL</dt><dd x-text="kMoney2(draftPreview.cpl_cents, draft.currency)"></dd></div>
+            <div><dt>CPA</dt><dd x-text="kMoney2(draftPreview.cpa_cents, draft.currency)"></dd></div>
+            <div><dt>ROAS</dt><dd x-text="kRoas(draftPreview.roas)"></dd></div>
+          </dl>
+        </template>
+
+      </form></section>
+    </template>
+    <template x-if="draft">
+      <footer>
+        <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="draft.id" @click="askDelete(kpi.rows.find(k => k.id === draft.id))" :disabled="busy"><svg class="i"><use href="/ui/icons.svg#trash"/></svg>Eliminar</button>
+        <span class="grow"></span>
+        <div class="form-summary" role="alert" x-show="kpiErrCount || formError">
+          <span x-text="kpiErrCount ? kpiErrSummary : formError"></span>
+          <button type="button" x-show="kpiErrCount" @click="showKpiError()">Ver</button></div>
+        <span class="form-summary muted" x-show="!kpiErrCount && !formError && draft.id && !kpiDirty">Sin cambios</span>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" @click="closeKpiDrawer()">Cancelar</button>
+        <button type="submit" form="rp-k-form" class="btn" data-size="sm" :disabled="busy">
+          <span x-text="busy ? 'Guardando…' : draft.id ? 'Guardar' : (draftExisting ? 'Reemplazar' : 'Cargar KPIs')"></span><kbd class="kbd ml-xs hide-sm" x-text="$store.app.isMac ? '⌘↵' : 'Ctrl↵'"></kbd></button>
+      </footer>
+    </template>
+  </article>
+</dialog>
+
+<dialog class="alert-dialog" x-ref="kpiConfirm" aria-labelledby="rp-del-title" aria-describedby="rp-del-desc" @close="toDelete = null">
+  <div>
+    <header>
+      <h2 id="rp-del-title">¿Eliminar estos KPIs?</h2>
+      <p id="rp-del-desc" x-text="toDelete ? lbl('kpiChannel', toDelete.channel) + ' · ' + mLong(toDelete.period) + ' de ' + (kpiClient?.name || '') + '. No se puede deshacer.' : ''"></p>
+    </header>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" data-variant="destructive" @click="confirmDelete()" :disabled="busy" x-text="busy ? 'Eliminando…' : 'Eliminar'"></button>
+    </footer>
+  </div>
+</dialog>

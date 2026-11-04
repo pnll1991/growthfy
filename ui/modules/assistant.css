@@ -1,0 +1,46 @@
+/* Conectar con IA (js/modules/assistant.js) */
+.drawer.as-drawer[data-side="right"] > article { width: min(100vw, 54rem); }
+.as-title { margin: 0.25rem 0 0; font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; }
+.as-how { display: grid; gap: 0.375rem; padding: 0.875rem 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.as-how p { margin: 0; }
+.as-examples { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.as-examples li { font-size: 0.8125rem; padding: 0.25rem 0.625rem; border-radius: 999px; background: var(--muted); }
+
+.as-reveal { padding: 1rem; border-radius: var(--radius); border: 1px solid oklch(0.82 0.13 85); background: oklch(0.975 0.035 90); }
+.dark .as-reveal { border-color: oklch(0.55 0.1 85); background: oklch(0.27 0.04 85); }
+.as-warn .i { color: oklch(0.62 0.15 70); }
+.as-warn { display: flex; gap: 0.5rem; align-items: flex-start; margin: 0; font-size: 0.8125rem; line-height: 1.45; }
+.as-warn .i { flex: none; margin-top: 0.125rem; color: var(--warning); }
+.as-token .input { min-width: 0; font-size: 0.8125rem; }
+
+.as-bar { gap: 0.5rem 1rem; }
+.as-bar p { margin: 0; min-width: 14rem; }
+.as-form { display: grid; gap: 0.75rem; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.as-form-foot { flex-wrap: wrap; }
+.as-form-foot .form-summary { max-width: none; }
+
+.as-table { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.as-table .tbl th, .as-table .tbl td { white-space: nowrap; }
+.as-table .tbl td:first-child { white-space: normal; min-width: 9rem; }
+.as-table .num { text-align: right; }
+.as-table td.actions { text-align: right; width: 1%; }
+.as-tokens tr.dim td:not(.actions) { color: var(--muted-foreground); }
+.as-tokens tr.dim .t-title { text-decoration: none; }
+
+.as-code { position: relative; }
+.as-code > .btn { position: absolute; top: 0.5rem; right: 0.5rem; z-index: 1; }
+.as-code pre { margin: 0; padding: 0.875rem 1rem; padding-right: 5.5rem; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--muted); font-size: 0.75rem; line-height: 1.55; tab-size: 2; }
+.as-drawer .as-code code { font-family: var(--font-mono); white-space: pre; background: none; padding: 0; }
+.as-fields dd { align-items: center; }
+.as-fields code { overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 0.8125rem; }
+.as-val { color: var(--foreground); }
+.as-drawer code { font-family: var(--font-mono); font-size: 0.8125em; background: var(--muted); padding: 0.0625rem 0.3125rem; border-radius: 4px; }
+
+/* Grok Bot: pasos numerados */
+.as-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.625rem; }
+.as-steps li { display: flex; gap: 0.75rem; align-items: flex-start; }
+.as-step-n { flex: none; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--brand); color: #fff; font-size: 0.8125rem; font-weight: 600; margin-top: 0.0625rem; }
+.as-step-body { display: flex; flex-wrap: wrap; gap: 0.375rem 0.75rem; align-items: center; min-width: 0; overflow-wrap: anywhere; font-size: 0.875rem; }
+.as-link { background: none; border: 0; padding: 0; color: var(--brand); text-decoration: underline; cursor: pointer; font: inherit; }
+.as-grants td:first-child { min-width: 9rem; }

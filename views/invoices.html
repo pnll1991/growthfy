@@ -1,0 +1,544 @@
+<!-- ===== Facturación ===== -->
+<section class="page billing" x-show="$store.app.page === 'invoices'">
+  <div class="page-head">
+    <div>
+      <h1>Facturación</h1>
+      <p class="muted small">Facturas de fees y re-facturación de gastos, cobros con tipo de cambio y saldos por cliente.</p>
+    </div>
+    <div class="row wrap" x-show="canManage">
+      <button type="button" class="btn" data-size="sm" @click="openCreate()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nueva factura <kbd class="kbd ml-xs">C</kbd></button>
+    </div>
+  </div>
+
+  <div class="empty-state" x-show="!canView">
+    <span class="ic"><svg class="i"><use href="/ui/icons.svg#lock"/></svg></span>
+    <strong>No tenés acceso a Facturación</strong>
+    <span class="small">Pedile a quien administra la agencia el permiso «Ver facturas y cobros».</span>
+  </div>
+
+  <template x-if="canView">
+  <div class="stack-lg">
+    <div class="alert" data-variant="destructive" x-show="loadError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+      <section><p x-text="loadError"></p><button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" @click="load()">Reintentar</button></section></div>
+
+    <!-- KPIs: una línea por moneda (nunca se suman monedas distintas) y el total convertido abajo -->
+    <div class="stats inv-stats" x-show="!loadError">
+      <button type="button" class="stat" data-tone="info" :aria-pressed="seg === 'open'" @click="seg = 'open'">
+        <span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#coins"/></svg>Por cobrar</span>
+        <span class="stat-value sm money-stack">
+          <template x-for="g in kpi.receivable" :key="g.currency"><span class="money" x-text="fmtCentsShort(g.cents, g.currency)"></span></template>
+          <span class="muted" x-show="!kpi.receivable.length && !loading">—</span>
+          <span class="skeleton line" x-show="loading && !invoices.length"></span>
+        </span>
+        <span class="stat-foot" x-text="kpi.open ? plural(kpi.open, 'factura', 'facturas') + (showTotal(kpi.receivable, kpi.receivableTotal) ? ' · ' + totalFoot(kpi.receivableTotal) : '') : 'Nada pendiente'"></span>
+      </button>
+      <button type="button" class="stat" data-tone="danger" :aria-pressed="seg === 'overdue'" @click="seg = seg === 'overdue' ? 'open' : 'overdue'">
+        <span class="stat-label"><svg class="i sm" :class="kpi.late ? 'danger' : ''"><use href="/ui/icons.svg#alert"/></svg>Vencido</span>
+        <span class="stat-value sm money-stack" :class="{ danger: kpi.late }">
+          <template x-for="g in kpi.overdue" :key="g.currency"><span class="money" x-text="fmtCentsShort(g.cents, g.currency)"></span></template>
+          <span class="muted" x-show="!kpi.overdue.length && !loading">—</span>
+        </span>
+        <span class="stat-foot" x-text="kpi.late ? plural(kpi.late, 'factura vencida', 'facturas vencidas') + (showTotal(kpi.overdue, kpi.overdueTotal) ? ' · ' + totalFoot(kpi.overdueTotal) : '') : 'Nada vencido'"></span>
+      </button>
+      <button type="button" class="stat" data-tone="income" :aria-pressed="seg === 'paid'" @click="seg = seg === 'paid' ? 'open' : 'paid'">
+        <span class="stat-label"><svg class="i sm success"><use href="/ui/icons.svg#check"/></svg>Cobrado este mes</span>
+        <span class="stat-value sm money-stack">
+          <template x-for="g in kpi.collected" :key="g.currency"><span class="money pos" x-text="fmtCentsShort(g.cents, g.currency)"></span></template>
+          <span class="muted" x-show="!kpi.collected.length && !loading">—</span>
+        </span>
+        <span class="stat-foot" x-text="kpi.paidCount ? plural(kpi.paidCount, 'cobro', 'cobros') + (showTotal(kpi.collected, kpi.collectedTotal) ? ' · ' + totalFoot(kpi.collectedTotal) : '') : 'Sin cobros todavía'"></span>
+      </button>
+      <button type="button" class="stat" data-tone="neutral" :aria-pressed="seg === 'draft'" @click="seg = seg === 'draft' ? 'open' : 'draft'">
+        <span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg>Borradores</span>
+        <span class="stat-value" x-text="loading && !invoices.length ? '…' : kpi.drafts"></span>
+        <span class="stat-foot" x-text="kpi.drafts ? 'Sin emitir' : 'Nada para emitir'"></span>
+      </button>
+    </div>
+
+    <!-- Por facturar -->
+    <section class="bill-todo" x-show="canManage && !loadError && todoCount" aria-labelledby="todo-title">
+      <header class="bill-todo-head">
+        <button type="button" class="link-btn row gap-sm" :aria-expanded="showTodo" aria-controls="bill-todo-body" @click="showTodo = !showTodo">
+          <svg class="i sm" :class="showTodo ? '' : 'rot-m90'"><use href="/ui/icons.svg#chevron-down"/></svg>
+          <strong id="todo-title">Por facturar</strong><span class="badge" data-variant="secondary" x-text="todoCount"></span>
+        </button>
+        <span class="muted xs hide-sm">Meses de fee mensual sin factura y gastos que se le cobran al cliente. «Crear borrador» no emite nada.</span>
+      </header>
+      <div id="bill-todo-body" class="bill-todo-body" x-show="showTodo">
+        <template x-for="t in todo" :key="t.project_id + t.period">
+          <div class="bill-todo-row">
+            <span class="logo-mark sm tint" :style="'--h:' + hue(t.client_id)"><svg class="i"><use href="/ui/icons.svg#repeat"/></svg></span>
+            <div class="grow minw-0">
+              <div class="t-title" x-text="t.client_name + ' · ' + t.name"></div>
+              <div class="muted xs"><span x-text="periodLabel(t.period)"></span> · <span class="money" x-text="fmtCents(t.fee_cents, t.currency)"></span>
+                <span class="warning" x-show="t.period < $store.app.today.slice(0, 8) + '01'"> · mes anterior</span></div>
+            </div>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="busy" @click="createFromPeriod(t)"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Crear borrador</button>
+          </div>
+        </template>
+        <template x-for="g in todoExpenses" :key="g.key">
+          <div class="bill-todo-row">
+            <span class="logo-mark sm tint" :style="'--h:' + hue(g.client_id)"><svg class="i"><use href="/ui/icons.svg#megaphone"/></svg></span>
+            <div class="grow minw-0">
+              <div class="t-title" x-text="g.client_name + ' · gastos para re-facturar'"></div>
+              <div class="muted xs"><span x-text="plural(g.items.length, 'gasto', 'gastos')"></span> · <span class="money" x-text="fmtCents(g.total_cents, g.currency)"></span> · al costo</div>
+            </div>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="billExpenses(g)"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Crear borrador</button>
+          </div>
+        </template>
+      </div>
+    </section>
+
+    <div class="stack">
+      <div class="toolbar">
+        <div class="segmented seg-scroll" role="group" aria-label="Estado">
+          <template x-for="s in SEGMENTS" :key="s.key">
+            <button type="button" :data-tone="s.tone || null" :aria-pressed="seg === s.key" @click="seg = s.key">
+              <span x-text="s.label"></span><span class="seg-n" x-show="s.key !== 'all' && segCount(s.key)" x-text="segCount(s.key)"></span></button>
+          </template>
+        </div>
+      </div>
+      <div class="toolbar">
+        <label class="search-field"><span class="sr-only">Buscar facturas</span>
+          <svg class="i"><use href="/ui/icons.svg#search"/></svg>
+          <input class="input" x-ref="search" type="search" placeholder="Cliente o número" x-model.debounce.150ms="q" @keydown.escape="q = ''; $el.blur()">
+          <kbd class="kbd" x-show="!q">/</kbd></label>
+        <div class="popover">
+          <button type="button" class="chip-btn" :class="{ on: fClient }" aria-expanded="false" aria-controls="pop-inv-client">
+            <svg class="i sm"><use href="/ui/icons.svg#building"/></svg><span x-text="(billedClients.find(c => c.id === fClient)?.name || 'Cliente')"></span><span class="n" x-show="fClient">1</span></button>
+          <div class="flush" id="pop-inv-client" data-popover aria-hidden="true" data-align="start">
+            <div class="options" role="listbox">
+              <template x-for="o in clientChoices" :key="o.id">
+                <div class="option" role="option" tabindex="0" :aria-selected="fClient === o.id" @click="fClient = o.id; $el.closest('.popover').querySelector('.chip-btn').click()" @keydown.enter.prevent="$el.click()">
+                  <svg class="i sm" :style="fClient === o.id ? '' : 'visibility: hidden'" aria-hidden="true"><use href="/ui/icons.svg#check"/></svg><span x-text="o.label"></span></div>
+              </template>
+            </div></div></div>
+        <div class="popover">
+          <button type="button" class="chip-btn" :class="{ on: fMonth }" aria-expanded="false" aria-controls="pop-inv-month">
+            <svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg><span x-text="(monthOptions.find(m => m.key === fMonth)?.label || 'Mes')"></span><span class="n" x-show="fMonth">1</span></button>
+          <div class="flush" id="pop-inv-month" data-popover aria-hidden="true" data-align="start">
+            <div class="options" role="listbox">
+              <template x-for="o in monthChoices" :key="o.id">
+                <div class="option" role="option" tabindex="0" :aria-selected="fMonth === o.id" @click="fMonth = o.id; $el.closest('.popover').querySelector('.chip-btn').click()" @keydown.enter.prevent="$el.click()">
+                  <svg class="i sm" :style="fMonth === o.id ? '' : 'visibility: hidden'" aria-hidden="true"><use href="/ui/icons.svg#check"/></svg><span x-text="o.label"></span></div>
+              </template>
+            </div></div></div>
+        <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="filtersActive" @click="clearFilters()">Limpiar <svg class="i sm"><use href="/ui/icons.svg#x"/></svg></button>
+        <span class="grow"></span>
+        <span class="muted xs hide-sm" x-show="!loading || invoices.length" x-text="plural(shown.length, 'factura', 'facturas')"></span>
+      </div>
+
+      <div class="list-wrap" x-show="loading && !invoices.length" aria-busy="true" aria-label="Cargando facturas">
+        <div class="stack-sm" style="padding: 0.75rem"><template x-for="k in 6" :key="k"><div class="skeleton row"></div></template></div>
+      </div>
+
+      <div class="list-wrap" x-show="shown.length">
+        <table class="tbl inv-table">
+          <thead><tr>
+            <th>Número</th><th>Cliente</th><th class="hide-md">Comprobante</th><th class="hide-sm">Emisión</th><th>Vence</th>
+            <th class="num">Total</th><th class="num hide-sm" x-show="seg !== 'paid'">Saldo</th><th>Estado</th>
+          </tr></thead>
+          <tbody>
+            <template x-for="r in shown" :key="r.id">
+              <tr tabindex="0" :aria-label="'Abrir ' + numText(r) + ' de ' + r.client_name" @click="openInvoice(r.id)" @keydown.enter.prevent="openInvoice(r.id)" @keydown.space.prevent="openInvoice(r.id)"
+                  :class="{ 'is-void': r.st === 'void' }">
+                <td class="c-num mono hide-sm" x-text="numText(r)"></td>
+                <td class="c-client"><div class="t-title" x-text="r.client_name"></div>
+                  <div class="t-sub show-sm" x-text="numText(r) + (r.fiscal_number ? ' · ' + fiscalText(r) : '')"></div></td>
+                <td class="c-fiscal hide-md"><span x-text="r.fiscal_type === 'none' ? '—' : 'Factura ' + r.fiscal_type"></span>
+                  <div class="t-sub mono" x-text="r.fiscal_number || (r.st === 'draft' || r.fiscal_type === 'none' ? '' : 'Sin número fiscal')"></div></td>
+                <td class="c-issue hide-sm" x-text="r.issue_date ? fmtShort(r.issue_date) : '—'"></td>
+                <td class="c-due"><span class="show-sm-inline muted" x-show="r.issue_date" x-text="'Emitida ' + fmtShort(r.issue_date) + (dueText(r) ? ' · ' : '')"></span>
+                  <span class="hide-sm" x-text="r.due_date ? fmtShort(r.due_date) : '—'"></span>
+                  <div class="t-sub" :class="{ danger: r.st === 'overdue' }" x-text="dueText(r)"></div></td>
+                <td class="c-total num"><span class="money" x-text="fmtCents(r.total_cents, r.currency)"></span>
+                  <div class="t-sub show-sm" x-show="r.balance && r.balance !== r.total_cents && r.st !== 'void'" x-text="'Saldo ' + fmtCents(r.balance, r.currency)"></div></td>
+                <td class="c-balance num hide-sm" x-show="seg !== 'paid'"><span class="money" :class="{ danger: r.st === 'overdue' }" x-text="['draft', 'void'].includes(r.st) ? '—' : r.balance ? fmtCents(r.balance, r.currency) : '—'"></span></td>
+                <td class="c-status"><span class="badge" data-variant="outline" :class="statusCls(r.st)" x-text="lbl('invoiceStatus', r.st)"></span></td>
+              </tr>
+            </template>
+          </tbody>
+          <tfoot x-show="listTotals.n > 1">
+            <tr>
+              <td class="hide-sm"></td>
+              <th scope="row" colspan="1"><span x-text="'Total de ' + plural(listTotals.n, 'factura', 'facturas')"></span><span class="t-sub muted" x-show="shown.some(r => r.st === 'void')">Sin contar las anuladas</span></th>
+              <td class="hide-md"></td><td class="hide-sm"></td><td></td>
+              <td class="num"><div class="money-stack"><template x-for="g in listTotals.total" :key="g.currency"><span class="money" x-text="fmtCents(g.cents, g.currency)"></span></template></div>
+                <div class="t-sub" x-show="showTotal(listTotals.total, listTotals.converted)" x-text="totalFoot(listTotals.converted)"></div></td>
+              <td class="num hide-sm" x-show="seg !== 'paid'"><div class="money-stack"><template x-for="g in listTotals.balance" :key="g.currency"><span class="money" x-text="fmtCents(g.cents, g.currency)"></span></template></div>
+                <div class="t-sub" x-show="showTotal(listTotals.balance, listTotals.convertedBalance)" x-text="totalFoot(listTotals.convertedBalance)"></div></td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <div class="empty-state" x-show="!loading && !loadError && !shown.length">
+        <span class="ic"><svg class="i"><use :href="'/ui/icons.svg#' + (invoices.length ? 'search' : 'receipt')"/></svg></span>
+        <strong x-text="!invoices.length ? 'Todavía no hay facturas' : filtersActive ? 'Nada coincide con la búsqueda' : seg === 'overdue' ? 'No hay facturas vencidas' : seg === 'open' ? 'No hay nada por cobrar' : 'No hay facturas en esta vista'"></strong>
+        <span class="small" x-show="!invoices.length && canManage">Creá la primera desde «Por facturar» o con «Nueva factura».</span>
+        <span class="small" x-show="invoices.length && !filtersActive && seg !== 'all'">Probá con «Todas».</span>
+        <button type="button" class="btn" data-size="sm" x-show="!invoices.length && canManage" @click="openCreate()">Nueva factura</button>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="filtersActive" @click="clearFilters()">Limpiar filtros</button>
+      </div>
+    </div>
+  </div>
+  </template>
+</section>
+
+<!-- Factura: alta, edición del borrador y detalle -->
+<dialog class="drawer inv-drawer" data-side="right" x-ref="drawer" id="inv-drawer" aria-labelledby="inv-drawer-title" @click.self="closeDrawer()">
+  <article>
+    <template x-if="form">
+    <header>
+      <div class="row xs muted">
+        <svg class="i sm"><use href="/ui/icons.svg#receipt"/></svg>
+        <span id="inv-drawer-title" x-text="form.id ? (current?.number != null ? 'Factura ' + numText(current) : 'Borrador de factura') : 'Nueva factura'"></span>
+        <span class="badge" data-variant="outline" x-show="current && current.status !== 'draft'" :class="statusCls(current?.st)" x-text="lbl('invoiceStatus', current?.st)"></span>
+        <span class="badge" data-variant="outline" x-show="!canManage"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="closeDrawer()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+    </header>
+    </template>
+    <template x-if="form">
+    <section class="drawer-body stack">
+      <div class="alert" role="note" x-show="lockedReason"><svg class="i"><use href="/ui/icons.svg#lock"/></svg><section x-text="lockedReason"></section></div>
+
+      <!-- Solo lectura: vista de documento, no un formulario deshabilitado -->
+      <template x-if="!canManage">
+        <dl class="kv">
+          <div><dt>Cliente</dt><dd x-text="clientName(form.client_id)"></dd></div>
+          <div><dt>Condición fiscal</dt><dd x-text="lbl('taxCondition', client(form.client_id)?.tax_condition) + (client(form.client_id)?.cuit ? ' · CUIT ' + cuitText(client(form.client_id).cuit) : '')"></dd></div>
+          <div><dt>Comprobante</dt><dd x-text="lbl('fiscalType', form.fiscal_type) + (form.fiscal_type === 'A' || form.fiscal_type === 'E' ? ' · IVA ' + pctText(form.tax_pct, 2) : '')"></dd></div>
+          <div><dt>Emisión</dt><dd x-text="form.issue_date ? fmtLong(form.issue_date) : '—'"></dd></div>
+          <div><dt>Vence</dt><dd><span x-text="form.due_date ? fmtLong(form.due_date) : '—'"></span> <span class="xs danger" x-show="current?.st === 'overdue'" x-text="'· ' + dueText(current)"></span></dd></div>
+          <div x-show="form.fiscal_number || form.cae"><dt>Comprobante fiscal informado</dt><dd class="mono" x-text="[form.fiscal_number, form.cae ? 'CAE ' + form.cae : ''].filter(Boolean).join(' · ')"></dd></div>
+          <div x-show="form.notes"><dt>Notas</dt><dd class="pre-wrap" x-text="form.notes"></dd></div>
+        </dl>
+      </template>
+      <template x-if="canManage">
+      <div class="stack">
+      <div class="grid2">
+        <div class="field" :data-invalid="!!errs.client"><label class="label" for="inv-client">Cliente</label>
+          <select class="select" id="inv-client" :value="form.client_id" @change="onClient($event.target.value)" :disabled="!editable" :aria-invalid="!!errs.client" aria-describedby="inv-client-err">
+            <option value="">Elegí un cliente…</option>
+            <template x-for="c in activeClients" :key="c.id"><option :value="c.id" x-text="c.name" :selected="c.id === form.client_id"></option></template>
+            <template x-if="form.client_id && !activeClients.some(c => c.id === form.client_id)"><option :value="form.client_id" selected x-text="clientName(form.client_id)"></option></template>
+          </select>
+          <span class="muted xs" x-show="client(form.client_id)" x-text="lbl('taxCondition', client(form.client_id)?.tax_condition) + (client(form.client_id)?.cuit ? ' · CUIT ' + cuitText(client(form.client_id).cuit) : '')"></span>
+          <p class="field-error" id="inv-client-err" role="alert" x-show="errs.client" x-text="errs.client"></p></div>
+        <div class="field" :data-invalid="!!errs.currency"><label class="label" for="inv-cur">Moneda</label>
+          <select class="select" id="inv-cur" x-model="form.currency" :disabled="!editable">
+            <template x-for="c in ['ARS', 'USD', 'EUR', 'BRL', 'CLP', 'UYU', 'PEN', 'MXN']" :key="c"><option :value="c" x-text="c" :selected="c === form.currency"></option></template></select></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label class="label" for="inv-type">Comprobante</label>
+          <select class="select" id="inv-type" :value="form.fiscal_type" @change="onFiscalType($event.target.value)" :disabled="!editable">
+            <template x-for="(label, k) in LABELS.fiscalType" :key="k"><option :value="k" x-text="label" :selected="k === form.fiscal_type"></option></template></select></div>
+        <div class="field"><label class="label" for="inv-tax">IVA (%)</label>
+          <input class="input mono" id="inv-tax" type="number" inputmode="decimal" min="0" max="100" step="0.5" x-model.number="form.tax_pct" :disabled="!editable" :aria-invalid="!!errs.tax" aria-describedby="inv-tax-err">
+          <p class="field-error" id="inv-tax-err" role="alert" x-show="errs.tax" x-text="errs.tax"></p></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label class="label" for="inv-issue">Emisión</label>
+          <input class="input" id="inv-issue" type="date" :value="form.issue_date" @change="onIssueDate($event.target.value)" :disabled="!editable">
+          <span class="muted xs" x-show="editable && !form.issue_date">Vacío: la fecha del día en que la emitas.</span></div>
+        <div class="field"><label class="label" for="inv-due">Vence</label>
+          <input class="input" id="inv-due" type="date" x-model="form.due_date" :min="form.issue_date || null" :disabled="!editable" :aria-invalid="!!errs.due" aria-describedby="inv-due-err">
+          <p class="field-error" id="inv-due-err" role="alert" x-show="errs.due" x-text="errs.due"></p>
+          <span class="muted xs" x-show="editable && !form.due_date">Vacío: 15 días después de la emisión.</span>
+          <span class="xs danger" x-show="current?.st === 'overdue'" x-text="dueText(current)"></span></div>
+      </div>
+      </div>
+      </template>
+
+      <!-- Líneas -->
+      <fieldset class="fieldset-reset stack-sm">
+        <legend class="label">Detalle</legend>
+        <template x-if="editable">
+          <div class="stack-sm">
+            <template x-for="(l, i) in form.lines" :key="l.key">
+              <div class="inv-line" :data-line="l.key" role="group" :aria-label="'Línea ' + (i + 1)">
+                <div class="inv-line-top">
+                  <input class="input" :id="'il-d-' + l.key" maxlength="300" placeholder="Descripción (p. ej. Fee mensual de noviembre)" x-model="l.description" :aria-label="'Descripción de la línea ' + (i + 1)" :aria-invalid="!!errs['l' + i + '_description']">
+                  <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :aria-label="'Quitar la línea ' + (i + 1)" title="Quitar línea" @click="removeLine(i)"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
+                </div>
+                <div class="inv-line-grid">
+                  <div class="field"><label class="label xs" :for="'il-k-' + l.key">Tipo</label>
+                    <select class="select" :id="'il-k-' + l.key" x-model="l.kind" :disabled="!!l.expense_id">
+                      <option value="fee" :selected="l.kind === 'fee'">Fee mensual</option><option value="hours" :selected="l.kind === 'hours'">Horas</option>
+                      <option value="expense" :selected="l.kind === 'expense'" :disabled="!l.expense_id">Gasto</option><option value="other" :selected="l.kind === 'other'">Otro</option></select></div>
+                  <div class="field"><label class="label xs" :for="'il-q-' + l.key">Cantidad</label>
+                    <input class="input mono" :id="'il-q-' + l.key" inputmode="decimal" x-model="l.qty" :disabled="!!l.expense_id" :aria-invalid="!!errs['l' + i + '_qty']"></div>
+                  <div class="field"><label class="label xs" :for="'il-u-' + l.key" x-text="'Precio (' + curLabel(form.currency) + ')'"></label>
+                    <input class="input mono" :id="'il-u-' + l.key" inputmode="decimal" placeholder="0,00" x-model="l.unit" :disabled="!!l.expense_id" :aria-invalid="!!errs['l' + i + '_unit'] || (i === 0 && !!errs.total)"></div>
+                  <div class="field inv-line-amount"><span class="label xs">Importe</span><span class="money mono" x-text="fmtCents(lineAmountOf(l), form.currency)"></span></div>
+                </div>
+                <div class="inv-line-grid two" x-show="!l.expense_id && (l.kind === 'fee' || l.kind === 'hours' || l.project_id)">
+                  <div class="field"><label class="label xs" :for="'il-p-' + l.key">Proyecto <span class="muted" x-show="l.kind !== 'fee'">(opcional)</span></label>
+                    <select class="select" :id="'il-p-' + l.key" x-model="l.project_id" @change="onLineProject(l)" :aria-invalid="!!errs['l' + i + '_project']">
+                      <option value="">Sin proyecto</option>
+                      <template x-for="p in formProjects" :key="p.id"><option :value="p.id" x-text="p.name" :selected="p.id === l.project_id"></option></template></select></div>
+                  <div class="field" x-show="l.kind === 'fee'"><label class="label xs" :for="'il-m-' + l.key">Mes facturado</label>
+                    <input class="input" :id="'il-m-' + l.key" type="month" x-model="l.month" @change="onLineProject(l)"></div>
+                </div>
+                <p class="field-error" role="alert" x-show="lineErr(i)" x-text="lineErr(i)"></p>
+                <div class="xs muted row gap-xs" x-show="l.expense_id"><svg class="i xs"><use href="/ui/icons.svg#link"/></svg>
+                  <span x-text="'Re-factura un gasto del ' + fmtShort(expenseOf(l.expense_id)?.date, true) + ' al costo. Para cambiar el importe, editá el gasto.'"></span></div>
+              </div>
+            </template>
+            <div class="row wrap">
+              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="addLine()" :aria-invalid="!!errs.lines"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Agregar línea</button>
+              <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="formExpenses.length" @click="addAllExpenses()">
+                <svg class="i sm"><use href="/ui/icons.svg#megaphone"/></svg><span x-text="'Sumar ' + plural(formExpenses.length, 'gasto re-facturable', 'gastos re-facturables')"></span></button>
+            </div>
+            <p class="field-error" role="alert" x-show="errs.lines || errs.total || errs.dup" x-text="errs.lines || errs.total || errs.dup"></p>
+          </div>
+        </template>
+        <template x-if="!editable">
+          <div class="mini-list">
+            <template x-for="(l, i) in formLines" :key="i">
+              <div class="mini-row items-start">
+                <div class="grow minw-0 wrap-text"><div x-text="l.description"></div>
+                  <div class="muted xs" x-text="[l.quantity !== 1 ? num(l.quantity, 2) + ' × ' + fmtCents(l.unit_cents, form.currency) : '', l.kind === 'fee' && l.period ? 'Mes ' + periodLabel(l.period) : '', l.kind === 'expense' ? 'Gasto re-facturado' : ''].filter(Boolean).join(' · ')"></div></div>
+                <span class="money mono" x-text="fmtCents(l.amount_cents, form.currency)"></span>
+              </div>
+            </template>
+            <div class="empty-state compact bare" x-show="!formLines.length"><strong>Sin líneas</strong></div>
+          </div>
+        </template>
+      </fieldset>
+
+      <dl class="inv-totals" aria-label="Totales">
+        <div><dt>Subtotal</dt><dd class="money" x-text="fmtCents(totals.subtotal_cents, form.currency)"></dd></div>
+        <div><dt x-text="'IVA ' + pctText(form.tax_pct, 2) + (['B', 'C'].includes(form.fiscal_type) ? ' (incluido en el precio al imprimir)' : '')"></dt><dd class="money" x-text="fmtCents(totals.tax_cents, form.currency)"></dd></div>
+        <div class="total"><dt>Total</dt><dd class="money" x-text="fmtCents(totals.total_cents, form.currency)"></dd></div>
+        <template x-if="current && ['issued', 'paid'].includes(current.status)">
+          <div><dt>Cobrado</dt><dd class="money" :class="{ pos: current.paid_cents > 0 }" x-text="fmtCents(current.paid_cents, form.currency)"></dd></div></template>
+        <template x-if="current && ['issued', 'paid'].includes(current.status)">
+          <div class="total"><dt>Saldo</dt><dd class="money" :class="{ danger: current.st === 'overdue' }" x-text="fmtCents(current.balance, form.currency)"></dd></div></template>
+        <template x-if="current?.fx_rate && current.currency !== cfg.CURRENCY && current.status !== 'draft'">
+          <div class="xs"><dt>Tipo de cambio de emisión</dt><dd class="mono" x-text="curLabel(cfg.CURRENCY) + ' ' + num(current.fx_rate, 4) + ' por cada ' + curLabel(current.currency) + ' 1'"></dd></div></template>
+      </dl>
+
+      <!-- Comprobante fiscal (carga manual en la Fase 1) -->
+      <fieldset class="fieldset-reset stack-sm" x-show="canManage && form.fiscal_type !== 'none'">
+        <legend class="label">Comprobante fiscal informado</legend>
+        <p class="muted xs m-0">Growthfy todavía no emite en ARCA: emití la factura <span x-text="form.fiscal_type"></span> ahí (o en tu sistema de facturación) y registrá acá el número y el CAE como referencia. La hoja que imprime Growthfy es siempre un comprobante interno.</p>
+        <div class="grid2">
+          <div class="field"><label class="label xs" for="inv-fn">Número de comprobante</label>
+            <input class="input mono" id="inv-fn" maxlength="20" placeholder="0003-00001234" x-model="form.fiscal_number" :disabled="!(editable || fiscalEditable)"></div>
+          <div class="field" :data-invalid="caeBad"><label class="label xs" for="inv-cae">CAE</label>
+            <input class="input mono" id="inv-cae" maxlength="14" inputmode="numeric" placeholder="14 dígitos" x-model="form.cae" :disabled="!(editable || fiscalEditable)" :aria-invalid="caeBad" aria-describedby="inv-cae-err">
+            <p class="field-error" id="inv-cae-err" role="alert" x-show="caeBad" x-text="'El CAE tiene 14 dígitos (sin espacios).'"></p></div>
+        </div>
+      </fieldset>
+
+      <div class="field" x-show="canManage"><label class="label" for="inv-notes">Notas <span class="muted">(opcional, salen impresas)</span></label>
+        <textarea class="textarea" id="inv-notes" rows="2" maxlength="2000" x-model="form.notes" :disabled="!(editable || fiscalEditable)" placeholder="Datos bancarios, CBU, condiciones de pago…"></textarea></div>
+
+      <!-- Cobros -->
+      <section class="stack-sm" x-show="current && ['issued', 'paid'].includes(current.status)" aria-labelledby="inv-pay-title">
+        <div class="row"><strong class="small" id="inv-pay-title">Cobros</strong><span class="grow"></span>
+          <button type="button" class="btn" data-size="sm" x-show="canManage && current?.status === 'issued'" @click="openPay()"><svg class="i sm"><use href="/ui/icons.svg#coins"/></svg>Registrar cobro</button></div>
+        <div class="mini-list">
+          <template x-for="p in formPayments" :key="p.id">
+            <div class="mini-row">
+              <div class="grow minw-0"><div><span x-text="fmtShort(p.date, true)"></span> · <span x-text="lbl('payMethod', p.method)"></span><span class="muted" x-show="p.reference" x-text="' · ' + p.reference"></span></div>
+                <div class="muted xs" x-show="p.currency !== cfg.CURRENCY" x-text="'TC ' + num(p.fx_rate, 4) + (fxDifference(p.amount_cents, p.fx_rate, current?.fx_rate) ? ' · diferencia de cambio ' + diffText(fxDifference(p.amount_cents, p.fx_rate, current?.fx_rate)) : '')"></div></div>
+              <span class="money mono pos" x-text="fmtCents(p.amount_cents, p.currency)"></span>
+              <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" aria-label="Imprimir recibo" title="Imprimir recibo" @click="printDoc(p.id)"><svg class="i sm"><use href="/ui/icons.svg#file"/></svg></button>
+              <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage" aria-label="Eliminar cobro" title="Eliminar cobro" @click="askDeletePayment(p)" :disabled="busy"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
+            </div>
+          </template>
+          <div class="empty-state compact bare" x-show="!formPayments.length"><span class="small">Todavía no se registraron cobros.</span></div>
+        </div>
+      </section>
+
+    </section>
+    </template>
+    <template x-if="form">
+    <footer>
+      <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="editable && form.id" @click="askDelete()" :disabled="busy"><svg class="i"><use href="/ui/icons.svg#trash"/></svg>Eliminar</button>
+      <button type="button" class="btn danger" data-variant="ghost" data-size="sm" x-show="canManage && current?.status === 'issued' && !formPayments.length" @click="askVoid()" :disabled="busy">Anular</button>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage && form.id" @click="duplicate()" :disabled="busy"><svg class="i sm"><use href="/ui/icons.svg#copy"/></svg>Duplicar</button>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="current && current.status !== 'draft'" @click="printDoc()"><svg class="i sm"><use href="/ui/icons.svg#file"/></svg>Imprimir</button>
+      <span class="grow"></span>
+      <div class="form-summary" role="alert" x-show="errCount || formError || caeBad">
+        <span x-text="errCount ? errSummary : caeBad ? 'El CAE tiene 14 dígitos (sin espacios).' : formError"></span>
+        <button type="button" x-show="errCount || caeBad" @click="showError()">Ver</button></div>
+      <span class="form-summary muted" x-show="!errCount && !formError && !caeBad && (editable && form.id && !dirty || fiscalEditable && !dirty)">Sin cambios</span>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="closeDrawer()" x-text="editable || fiscalEditable ? 'Cancelar' : 'Cerrar'"></button>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="fiscalEditable && dirty" @click="saveFiscal()" :disabled="busy">Guardar cambios</button>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="editable" @click="saveDraft()" :disabled="busy || (form.id && !dirty)">
+        <span x-text="busy ? 'Guardando…' : 'Guardar borrador'"></span><kbd class="kbd ml-xs hide-sm" x-text="$store.app.isMac ? '⌘↵' : 'Ctrl↵'"></kbd></button>
+      <button type="button" class="btn" data-size="sm" x-show="editable" @click="askIssue()" :disabled="busy"><svg class="i sm"><use href="/ui/icons.svg#send"/></svg>Emitir</button>
+      <button type="button" class="btn" data-size="sm" x-show="canManage && current?.status === 'issued'" @click="openPay()" :disabled="busy"><svg class="i sm"><use href="/ui/icons.svg#coins"/></svg>Registrar cobro</button>
+    </footer>
+    </template>
+  </article>
+</dialog>
+
+<!-- Registrar un cobro: una sola operación (record_payment) con clave de idempotencia por apertura del diálogo -->
+<dialog class="dialog" x-ref="payDialog" id="inv-pay" aria-labelledby="pay-title" aria-describedby="pay-desc">
+  <form class="sm:max-w-md" data-tone="income" @submit.prevent="savePay()">
+    <button type="button" aria-label="Cerrar" @click="closePay()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+    <header>
+      <h2 id="pay-title"><span class="tone-chip" aria-hidden="true"><svg class="i"><use href="/ui/icons.svg#arrow-in"/></svg></span><span x-text="'Registrar cobro · ' + (pay ? numText(pay.invoice) : '')"></span></h2>
+      <p id="pay-desc" x-show="pay"><span x-text="pay ? clientName(pay.invoice.client_id) : ''"></span> · saldo <strong class="mono" x-text="pay ? fmtCents(pay.invoice.balance, pay.invoice.currency) : ''"></strong></p>
+    </header>
+    <template x-if="pay">
+    <section class="stack">
+      <div class="grid2">
+        <div class="field" :data-invalid="!!payErrs.amount"><label class="label" for="pay-amount" x-text="'Importe (' + curLabel(pay.invoice.currency) + ')'"></label>
+          <input class="input mono" id="pay-amount" inputmode="decimal" x-model="pay.amount" :aria-invalid="!!payErrs.amount" aria-describedby="pay-live">
+          <p class="field-error" id="pay-live" role="alert" x-show="payErrs.amount" x-text="payErrs.amount"></p>
+          <button type="button" class="link-btn xs" x-show="payOver" @click="useBalance()">Usar el saldo</button></div>
+        <div class="field" :data-invalid="!!payErrs.date"><label class="label" for="pay-date">Fecha</label>
+          <input class="input" id="pay-date" type="date" :value="pay.date" :min="pay.invoice.issue_date" :max="$store.app.today" @change="onPayDate($event.target.value)" :aria-invalid="!!payErrs.date" aria-describedby="pay-date-err">
+          <p class="field-error" id="pay-date-err" role="alert" x-show="payErrs.date" x-text="payErrs.date"></p></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label class="label" for="pay-method">Medio</label>
+          <select class="select" id="pay-method" x-model="pay.method">
+            <template x-for="(label, k) in LABELS.payMethod" :key="k"><option :value="k" x-text="label" :selected="k === pay.method"></option></template></select></div>
+        <div class="field"><label class="label" for="pay-ref">Referencia <span class="muted">(opcional)</span></label>
+          <input class="input" id="pay-ref" maxlength="120" x-model="pay.reference" placeholder="N.º de operación, cheque…"></div>
+      </div>
+      <div class="field" x-show="payIsFx" :data-invalid="!!payErrs.fx"><label class="label" for="pay-fx" x-text="'Tipo de cambio (' + curLabel(cfg.CURRENCY) + ' por ' + curLabel(pay.invoice.currency) + ')'"></label>
+        <input class="input mono" id="pay-fx" inputmode="decimal" x-model="pay.fx" @input="pay.fxTouched = true" :aria-invalid="!!payErrs.fx" aria-describedby="pay-fx-err">
+        <p class="field-error" id="pay-fx-err" role="alert" x-show="payErrs.fx" x-text="payErrs.fx"></p>
+        <span class="muted xs" x-text="'Al emitir: ' + num(pay.invoice.fx_rate, 4) + '. Se propone la última cotización cargada al día del cobro.'"></span>
+        <span class="xs" x-show="payDiff" :class="payDiff > 0 ? 'success' : 'danger'" x-text="'Diferencia de cambio: ' + diffText(payDiff)"></span></div>
+      <div class="field"><label class="label" for="pay-note">Nota <span class="muted">(opcional)</span></label>
+        <input class="input" id="pay-note" maxlength="200" x-model="pay.note" placeholder="Pago a cuenta, retenciones…"></div>
+    </section>
+    </template>
+    <footer>
+      <div class="form-summary" role="alert" x-show="payError || (payTried && payErrCount)">
+        <span x-text="payError || 'Revisá los campos marcados.'"></span>
+        <button type="button" x-show="payTried && payErrCount" @click="focusPayError()">Ver</button></div>
+      <button type="button" class="btn" data-variant="outline" @click="closePay()">Cancelar</button>
+      <button type="submit" class="btn" :disabled="busy" x-text="busy ? 'Registrando…' : 'Registrar cobro'"></button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- Anular -->
+<dialog class="alert-dialog" x-ref="voidDialog" aria-labelledby="void-title" aria-describedby="void-desc">
+  <div>
+    <header>
+      <h2 id="void-title" x-text="'¿Anular la factura ' + (current ? numText(current) : '') + '?'"></h2>
+      <p id="void-desc">Queda en el historial como anulada, y sus meses de fee y gastos vuelven a «Por facturar». Si ya la emitiste en ARCA, hacé también la nota de crédito ahí.</p>
+    </header>
+    <section class="stack-sm py-sm">
+      <label class="label small" for="void-reason">Motivo</label>
+      <textarea class="textarea" id="void-reason" rows="2" maxlength="300" x-model="voidForm.reason" placeholder="Importe equivocado, se factura de nuevo…" :aria-invalid="!!voidForm.error" aria-describedby="void-err"></textarea>
+      <p class="field-error" id="void-err" role="alert" x-show="voidForm.error" x-text="voidForm.error"></p>
+    </section>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" data-variant="destructive" @click="confirmVoid()" :disabled="busy" x-text="busy ? 'Anulando…' : 'Anular factura'"></button>
+    </footer>
+  </div>
+</dialog>
+
+<!-- Confirmación genérica -->
+<dialog class="alert-dialog" x-ref="ask" aria-labelledby="inv-ask-title" aria-describedby="inv-ask-desc">
+  <div>
+    <header><h2 id="inv-ask-title" x-text="ask.title"></h2><p id="inv-ask-desc" x-text="ask.desc"></p></header>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" :data-variant="ask.destructive ? 'destructive' : null" @click="askOk()" x-text="ask.ok"></button>
+    </footer>
+  </div>
+</dialog>
+
+<!-- Vista para imprimir: solo aparece al imprimir (ui/modules/billing.css → @media print).
+     Growthfy todavía no emite facturas electrónicas: TODA hoja es un comprobante interno (nunca se presenta como factura válida). -->
+<div class="print-sheet" aria-hidden="true">
+  <template x-if="print">
+    <article class="ps ps-internal" :class="{ 'ps-void': print.inv.status === 'void' }">
+      <style x-text="print.pageCss"></style>
+      <div class="ps-banner" role="note"><strong x-text="print.layout.title"></strong><span>Este documento no reemplaza a la factura emitida en ARCA.</span></div>
+      <header class="ps-head">
+        <div class="ps-brand">
+          <span class="dmark" x-data="{ bad: false }" :style="'--h:' + print.mark.hue" :class="{ 'dmark-logo': print.mark.kind === 'logo' && !bad }">
+            <img x-show="print.mark.kind === 'logo' && !bad" :src="print.mark.url" alt="" @error="bad = true">
+            <b x-show="print.mark.kind !== 'logo' || bad" x-text="print.mark.initials"></b></span>
+          <div class="dag"><strong class="dag-name" x-text="print.agency.name"></strong>
+            <div class="ps-small" x-text="[print.agency.legal_name !== print.agency.name ? print.agency.legal_name : '', print.agency.cuit ? 'CUIT ' + cuitText(print.agency.cuit) : ''].filter(Boolean).join(' · ')"></div>
+            <div class="ps-small" x-show="print.agency.tax_condition" x-text="lbl('taxCondition', print.agency.tax_condition)"></div>
+            <div class="ps-small" x-text="print.agency.address"></div></div>
+        </div>
+        <div class="ps-doc">
+          <div class="ps-type" x-text="print.payment ? 'Recibo de cobro' : print.inv.number != null ? 'Factura interna' : 'Proforma'"></div>
+          <div x-show="!print.payment && print.inv.number != null" x-text="'N.º ' + String(print.inv.number).padStart(4, '0')"></div>
+          <div x-show="print.payment" x-text="print.label"></div>
+          <div x-show="!print.payment && ['A', 'B', 'C', 'E'].includes(print.inv.fiscal_type) && print.inv.number != null" x-text="'Corresponde a una Factura ' + print.inv.fiscal_type"></div>
+          <div x-show="print.payment || print.inv.issue_date" x-text="print.payment ? 'Fecha ' + fmtLong(print.payment.date) : 'Emisión ' + fmtLong(print.inv.issue_date)"></div>
+          <div x-show="!print.payment && print.inv.due_date" x-text="'Vence ' + fmtLong(print.inv.due_date)"></div>
+        </div>
+      </header>
+
+      <p class="ps-fiscal" x-show="print.layout.fiscalRef" x-text="print.layout.fiscalRef"></p>
+      <p class="ps-warn" x-show="print.inv.status === 'void'">Factura anulada.</p>
+
+      <section class="ps-client">
+        <div class="ps-k" x-text="print.payment ? 'Recibimos de' : 'Cliente'"></div>
+        <strong x-text="print.client.legal_name || print.client.name"></strong>
+        <div x-show="print.client.cuit" x-text="'CUIT ' + cuitText(print.client.cuit)"></div>
+        <div x-text="lbl('taxCondition', print.client.tax_condition)"></div>
+      </section>
+
+      <template x-if="!print.payment">
+        <div>
+          <table class="ps-lines">
+            <thead><tr><th>Descripción</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Importe</th></tr></thead>
+            <tbody>
+              <template x-for="l in print.lines" :key="l.id">
+                <tr><td x-text="l.description"></td><td class="num" x-text="num(l.quantity, 2)"></td><td class="num" x-text="fmtCents(l.unit_cents, print.inv.currency)"></td><td class="num" x-text="fmtCents(l.amount_cents, print.inv.currency)"></td></tr>
+              </template>
+            </tbody>
+          </table>
+          <dl class="ps-totals">
+            <template x-if="print.layout.itemizeTax">
+              <div class="ps-tax"><div><dt>Subtotal</dt><dd x-text="fmtCents(print.inv.subtotal_cents, print.inv.currency)"></dd></div>
+                <div><dt x-text="'IVA ' + pctText(print.inv.tax_pct, 2)"></dt><dd x-text="fmtCents(print.inv.tax_cents, print.inv.currency)"></dd></div></div>
+            </template>
+            <div class="total"><dt>Total</dt><dd x-text="fmtCents(print.inv.total_cents, print.inv.currency)"></dd></div>
+            <div class="ps-note" x-show="print.layout.taxNote"><dt></dt><dd x-text="print.layout.taxNote"></dd></div>
+            <div x-show="print.inv.paid_cents"><dt>Cobrado</dt><dd x-text="fmtCents(print.inv.paid_cents, print.inv.currency)"></dd></div>
+            <div x-show="print.inv.paid_cents"><dt>Saldo</dt><dd x-text="fmtCents(print.inv.balance, print.inv.currency)"></dd></div>
+          </dl>
+        </div>
+      </template>
+      <template x-if="print.payment">
+        <section class="ps-receipt">
+          <p>La suma de <strong x-text="fmtCents(print.payment.amount_cents, print.payment.currency)"></strong> en concepto de pago
+            <span x-text="print.payment.amount_cents < print.inv.total_cents ? 'a cuenta' : 'total'"></span> de la <strong x-text="print.inv.fiscal_number ? 'Factura ' + (print.inv.fiscal_type || '') + ' ' + print.inv.fiscal_number : print.label"></strong>.</p>
+          <dl class="ps-totals">
+            <div><dt>Medio</dt><dd x-text="lbl('payMethod', print.payment.method) + (print.payment.reference ? ' · ' + print.payment.reference : '')"></dd></div>
+            <div x-show="print.payment.currency !== cfg.CURRENCY"><dt>Tipo de cambio</dt><dd x-text="num(print.payment.fx_rate, 4)"></dd></div>
+            <div><dt>Total de la factura</dt><dd x-text="fmtCents(print.inv.total_cents, print.inv.currency)"></dd></div>
+            <div class="total"><dt>Saldo después de este cobro</dt><dd x-text="fmtCents(Math.max(0, print.inv.total_cents - print.payments.filter(p => p.date < print.payment.date || (p.date === print.payment.date && p.created_at <= print.payment.created_at)).reduce((a, p) => a + p.amount_cents, 0)), print.inv.currency)"></dd></div>
+          </dl>
+        </section>
+      </template>
+
+      <section class="ps-pay" x-show="print.pay">
+        <div class="ps-k">Cómo pagar</div>
+        <p class="ps-pay-text" x-show="print.pay?.text" x-text="print.pay?.text"></p>
+        <p x-show="print.pay?.link">Link de pago: <a :href="print.pay?.link" x-text="print.pay?.link"></a></p>
+      </section>
+
+      <footer class="ps-foot">
+        <p x-show="print.inv.notes" class="pre-wrap" x-text="print.inv.notes"></p>
+        <p x-show="print.agency.document_footer" x-text="print.agency.document_footer"></p>
+        <p class="ps-small" x-show="print.contacts.length" x-text="[print.agency.name, ...print.contacts].join(' · ')"></p>
+        <p class="ps-small" x-text="'Comprobante interno · ' + fmtLong($store.app.today) + ' · No válido como factura'"></p>
+      </footer>
+    </article>
+  </template>
+</div>

@@ -1,0 +1,162 @@
+<!-- ===== Consola de desarrollo (solo cuentas de app_developer) ===== -->
+<section class="page" x-show="$store.app.page === 'dev' && $store.app.isDev">
+  <div class="page-head">
+    <div>
+      <h1>Consola de desarrollo</h1>
+      <p class="muted small">Reportes de los usuarios y errores de la app, de todas las empresas. Solo la ven las cuentas de desarrollo.</p>
+    </div>
+    <div class="page-actions">
+      <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Actualizar" title="Actualizar" :disabled="loading" @click="load()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg></button>
+    </div>
+  </div>
+
+  <div class="alert" data-variant="destructive" x-show="error" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="error"></section></div>
+
+  <div class="stats" x-show="loaded && !error">
+    <button type="button" class="stat" :aria-pressed="tab === 'reports' && status === 'new'" @click="tab = 'reports'; status = 'new'">
+      <span class="stat-label"><svg class="i sm warning"><use href="/ui/icons.svg#bug"/></svg>Nuevos</span><span class="stat-value" x-text="stats.new"></span></button>
+    <button type="button" class="stat" :aria-pressed="tab === 'reports' && status === 'in_progress'" @click="tab = 'reports'; status = 'in_progress'">
+      <span class="stat-label"><svg class="i sm st-in_progress"><use href="/ui/icons.svg#st-in_progress"/></svg>En curso</span><span class="stat-value" x-text="stats.in_progress"></span></button>
+    <button type="button" class="stat" :aria-pressed="tab === 'reports' && status === 'resolved'" @click="tab = 'reports'; status = 'resolved'">
+      <span class="stat-label"><svg class="i sm st-done"><use href="/ui/icons.svg#st-done"/></svg>Resueltos</span><span class="stat-value" x-text="stats.resolved"></span></button>
+    <button type="button" class="stat" :aria-pressed="tab === 'logs' && level === 'error'" @click="tab = 'logs'; level = 'error'">
+      <span class="stat-label"><svg class="i sm danger"><use href="/ui/icons.svg#alert"/></svg>Errores 24 h</span><span class="stat-value" x-text="stats.errors24"></span>
+      <span class="stat-foot" x-text="plural(stats.users24, 'usuario afectado', 'usuarios afectados')"></span></button>
+  </div>
+
+  <div class="cl-tabs page-tabs" role="tablist" aria-label="Secciones de la consola">
+    <button type="button" role="tab" :aria-selected="tab === 'reports'" @click="tab = 'reports'">Reportes <span class="tab-count" x-show="loaded" x-text="reports.length"></span></button>
+    <button type="button" role="tab" :aria-selected="tab === 'logs'" @click="tab = 'logs'">Logs <span class="tab-count" x-show="loaded" x-text="logs.length"></span></button>
+  </div>
+
+  <div class="grid-cards" x-show="loading && !loaded"><template x-for="k in 3"><div class="skeleton h4"></div></template></div>
+
+  <!-- Reportes -->
+  <div class="stack" x-show="tab === 'reports' && loaded && !error">
+    <div class="toolbar">
+      <label class="search-field"><span class="sr-only">Buscar reporte</span><svg class="i"><use href="/ui/icons.svg#search"/></svg>
+        <input class="input" type="search" placeholder="Texto, persona o empresa…" x-model.debounce.150ms="q" @keydown.escape="q = ''; $el.blur()"></label>
+      <select class="select sm" aria-label="Estado" x-model="status">
+        <option value="open">Abiertos</option>
+        <template x-for="s in STATUSES" :key="s[0]"><option :value="s[0]" x-text="s[1]"></option></template>
+        <option value="all">Todos</option>
+      </select>
+      <span class="grow"></span><span class="muted xs" x-text="num(filteredReports.length, 0) + ' de ' + plural(reports.length, 'reporte', 'reportes')"></span>
+    </div>
+    <div class="list-wrap" x-show="filteredReports.length">
+      <table class="tbl">
+        <thead><tr><th>Reporte</th><th class="hide-sm">Quién</th><th>Estado</th><th class="hide-sm">Cuándo</th></tr></thead>
+        <tbody>
+          <template x-for="r in filteredReports" :key="r.id">
+            <tr tabindex="0" @click="openReport(r)" @keydown.enter.prevent="openReport(r)">
+              <td><div class="t-title clamp-2" x-text="r.message"></div>
+                <div class="t-sub"><span x-text="r.context?.module || r.page || 'sin pantalla'"></span><span x-show="errorsOf(r).length" x-text="' · ' + plural(errorsOf(r).length, 'error adjunto', 'errores adjuntos')"></span></div></td>
+              <td class="hide-sm"><div x-text="r.reporter_name || r.reporter_email || '—'"></div><div class="t-sub" x-text="r.tenant_name || 'sin empresa'"></div></td>
+              <td><span class="badge" data-variant="outline" :class="statusClass(r.status)" x-text="statusLabel(r.status)"></span></td>
+              <td class="hide-sm muted nowrap" :title="when(r.created_at)" x-text="relTime(r.created_at)"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+    <div class="empty-state" x-show="!filteredReports.length"><span class="ic"><svg class="i"><use href="/ui/icons.svg#inbox"/></svg></span>
+      <strong x-text="reports.length ? 'No hay reportes con este filtro' : 'Todavía no llegó ningún reporte'"></strong>
+      <span class="muted small" x-show="!reports.length">Los usuarios reportan desde su menú → «Reportar un error».</span></div>
+  </div>
+
+  <!-- Logs -->
+  <div class="stack" x-show="tab === 'logs' && loaded && !error">
+    <div class="toolbar">
+      <label class="search-field"><span class="sr-only">Buscar en los logs</span><svg class="i"><use href="/ui/icons.svg#search"/></svg>
+        <input class="input" type="search" placeholder="Mensaje, pantalla, persona…" x-model.debounce.150ms="q" @keydown.escape="q = ''; $el.blur()"></label>
+      <div class="segmented" role="group" aria-label="Nivel">
+        <button type="button" :aria-pressed="level === 'all'" @click="level = 'all'">Todo</button>
+        <button type="button" data-tone="danger" :aria-pressed="level === 'error'" @click="level = 'error'">Errores</button>
+        <button type="button" data-tone="warning" :aria-pressed="level === 'warn'" @click="level = 'warn'">Avisos</button>
+        <button type="button" data-tone="info" :aria-pressed="level === 'info'" @click="level = 'info'">Info</button>
+      </div>
+      <span class="grow"></span>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="busy || !logs.length" @click="clearLogs(7)">Borrar &gt; 7 días</button>
+      <button type="button" class="btn" data-variant="ghost" data-size="sm" :disabled="busy || !logs.length" @click="clearLogs(0)"><svg class="i"><use href="/ui/icons.svg#trash"/></svg>Vaciar</button>
+    </div>
+    <p class="muted xs">Se registran solos los errores de JavaScript y los mensajes de error que ve el usuario. Se guardan 30 días; acá se muestran los últimos 300.</p>
+    <div class="list-wrap" x-show="filteredLogs.length">
+      <table class="tbl">
+        <thead><tr><th class="nowrap">Cuándo</th><th>Nivel</th><th>Mensaje</th><th class="hide-sm">Quién</th></tr></thead>
+        <template x-for="l in filteredLogs" :key="l.id">
+          <tbody>
+            <tr tabindex="0" :aria-expanded="open === l.id" @click="toggleLog(l)" @keydown.enter.prevent="toggleLog(l)">
+              <td class="muted nowrap mono xs" :title="new Date(l.created_at).toLocaleString()" x-text="when(l.created_at)"></td>
+              <td><span class="badge" data-variant="outline" :class="levelClass(l.level)" x-text="LEVELS[l.level] || l.level"></span></td>
+              <td><div class="mono xs break" :class="{ 'clamp-2': open !== l.id }" x-text="l.message"></div>
+                <div class="t-sub"><span x-text="l.source"></span><span x-show="l.page" x-text="' · ' + l.page"></span></div></td>
+              <td class="hide-sm"><div x-text="l.user_name || '—'"></div><div class="t-sub" x-text="l.tenant_name || ''"></div></td>
+            </tr>
+            <tr class="log-detail" x-show="open === l.id"><td colspan="4"><pre class="code-block" x-text="json(l.detail)"></pre></td></tr>
+          </tbody>
+        </template>
+      </table>
+    </div>
+    <div class="empty-state" x-show="!filteredLogs.length"><span class="ic"><svg class="i"><use href="/ui/icons.svg#terminal"/></svg></span>
+      <strong x-text="logs.length ? 'No hay logs con este filtro' : 'No hay logs registrados'"></strong></div>
+  </div>
+</section>
+
+<!-- Detalle de un reporte -->
+<dialog class="drawer" data-side="right" x-ref="drawer" aria-labelledby="dev-drawer-title" @close="editError = ''">
+  <article>
+    <header>
+      <div class="row xs muted">
+        <svg class="i sm"><use href="/ui/icons.svg#bug"/></svg><span id="dev-drawer-title">Reporte</span>
+        <span class="badge" data-variant="outline" :class="statusClass(cur?.status)" x-text="statusLabel(cur?.status)"></span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Copiar reporte" title="Copiar reporte" @click="copyReport(cur)"><svg class="i"><use href="/ui/icons.svg#file"/></svg></button>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="closeReport()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+    </header>
+    <section class="drawer-body">
+      <template x-if="cur">
+        <div class="stack-lg">
+          <div class="stack-sm">
+            <p class="pre-wrap" x-text="cur.message"></p>
+            <div class="row xs muted">
+              <span class="av lg" :style="'--h:' + hue(cur.auth_user_id || cur.reporter_email)" x-text="initials(cur.reporter_name || cur.reporter_email)"></span>
+              <div><div><strong x-text="cur.reporter_name || '—'"></strong> · <span x-text="cur.reporter_email"></span></div>
+                <div x-text="(cur.tenant_name || 'sin empresa') + ' · ' + when(cur.created_at) + (cur.context?.module ? ' · en ' + cur.context.module : '')"></div></div>
+            </div>
+          </div>
+
+          <form class="stack-sm form-box" @submit.prevent="saveReport()">
+            <div class="field"><label class="label" for="dev-status">Estado</label>
+              <select class="select" id="dev-status" x-model="edit.status">
+                <template x-for="s in STATUSES" :key="s[0]"><option :value="s[0]" x-text="s[1]" :selected="edit.status === s[0]"></option></template>
+              </select></div>
+            <div class="field"><label class="label" for="dev-note">Nota interna</label>
+              <textarea class="textarea" id="dev-note" rows="3" maxlength="4000" placeholder="Qué encontraste, qué falta, en qué commit se arregló…" x-model="edit.note"
+                @keydown.ctrl.enter.prevent="saveReport()" @keydown.meta.enter.prevent="saveReport()"></textarea></div>
+            <div class="row end"><span class="form-summary" :class="{ muted: !editError }" :role="editError ? 'alert' : null" x-text="editError || (editDirty ? 'Hay cambios sin guardar' : 'Sin cambios')"></span><button type="submit" class="btn" data-size="sm" :disabled="busy || !editDirty" x-text="busy ? 'Guardando…' : 'Guardar'"></button></div>
+          </form>
+
+          <div class="stack-sm" x-show="errorsOf(cur).length">
+            <strong class="small">Últimos errores antes del reporte</strong>
+            <div class="mini-list">
+              <template x-for="(e, i) in errorsOf(cur)" :key="i">
+                <div class="mini-row">
+                  <span class="badge" data-variant="outline" :class="levelClass(e.level)" x-text="LEVELS[e.level] || e.level"></span>
+                  <span class="grow mono xs break" x-text="e.message"></span>
+                  <span class="muted xs nowrap" x-text="(e.page ? e.page + ' · ' : '') + when(e.at)"></span>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <div class="stack-sm">
+            <strong class="small">Contexto</strong>
+            <pre class="code-block" x-text="json(contextRest(cur))"></pre>
+          </div>
+          <p class="muted xs mono" x-text="'id ' + cur.id"></p>
+        </div>
+      </template>
+    </section>
+  </article>
+</dialog>

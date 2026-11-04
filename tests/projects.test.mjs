@@ -1,0 +1,175 @@
+// node --test tests/projects.test.mjs — funciones puras del módulo Proyectos (js/modules/projects.js)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+// core.js lee window/location al importarse: se simula un navegador mínimo en modo demo.
+globalThis.window ??= globalThis;
+globalThis.location ??= { search: '?demo', hash: '', pathname: '/' };
+const P = await import('../js/modules/projects.js');
+const A = await import('../js/data/agency.js');
+
+const retainer = (extra = {}) => ({ id: 'p1', client_id: 'c1', name: 'Social + Ads', kind: 'retainer', status: 'active', currency: 'ARS', fee_cents: 90000000, pricing: 'fixed',
+  hourly_rate_cents: null, hours_budget_minutes: 1200, rollover: 'none', rollover_cap_minutes: null, adjust_index: 'none', adjust_every_months: null, adjust_pct: null,
+  next_adjust_on: null, start_on: '2026-06-01', end_on: null, owner_id: 'm2', archived_at: null, ...extra });
+const oneOff = (extra = {}) => ({ ...retainer(), id: 'p2', kind: 'one_off', fee_cents: 65000000, hours_budget_minutes: 1440, start_on: '2026-10-01', end_on: '2026-11-15', ...extra });
+const e = (project_id, date, minutes, member_id = 'm1') => ({ project_id, date, minutes, member_id, billable: true });
+
+test('fechas de ajuste', () => {
+  assert.equal(P.addMonthsDate('2026-01-31', 1), '2026-02-28');
+  assert.equal(P.addMonthsDate('2026-11-12', 3), '2027-02-12');
+  const p = retainer({ adjust_index: 'ipc', adjust_every_months: 3, next_adjust_on: '2026-11-12' });
+  assert.equal(P.nextAdjustAfter(p, '2026-11-01'), '2027-02-12');
+  // ajuste muy atrasado: se corre hasta quedar después del mes del ajuste
+  assert.equal(P.nextAdjustAfter({ ...p, next_adjust_on: '2026-03-10' }, '2026-11-01'), '2026-12-10');
+  assert.equal(P.nextAdjustAfter(retainer(), '2026-11-01'), null, 'sin ajuste no inventa fecha');
+});
+
+test('fee sugerido y porcentaje', () => {
+  assert.equal(P.suggestFee(140000000, 9), 152600000);
+  assert.equal(P.suggestFee(100, 8.5), 109);
+  assert.equal(Math.round(P.pctChange(140000000, 152600000) * 10) / 10, 9);
+  assert.equal(P.pctChange(0, 100), null);
+});
+
+test('inputs de horas y dinero', () => {
+  assert.equal(P.minutesToInput(1200), '20');
+  assert.equal(P.minutesToInput(1230), '20:30');
+  assert.equal(P.minutesToInput(null), '');
+  assert.equal(P.centsToInput(140000000), '1.400.000');
+  assert.equal(P.centsToInput(150050), '1.500,5');
+  for (const [v, c] of [['1.400.000', 140000000], ['1400000', 140000000], ['1.500,50', 150050], ['1500.5', 150050], ['$ 800', 80000]]) assert.equal(P.parseMoney(v), c, v);
+  assert.equal(P.parseMoney('abc'), null);
+  // ida y vuelta
+  assert.equal(P.parseMoney(P.centsToInput(123456789)), 123456789);
+});
+
+test('validación (mismas reglas que la base)', () => {
+  assert.equal(P.validateProject(retainer()), '');
+  assert.match(P.validateProject(retainer({ client_id: null })), /cliente/);
+  assert.match(P.validateProject(retainer({ name: 'x' })), /al menos 2/);
+  assert.match(P.validateProject(retainer({ fee_cents: 0 })), /fee mensual/);
+  assert.match(P.validateProject(retainer({ rollover: 'capped' })), /tope de horas que pasan/);
+  assert.match(P.validateProject(retainer({ rollover: 'next_month', hours_budget_minutes: null })), /horas incluidas/);
+  assert.match(P.validateProject(retainer({ adjust_index: 'ipc' })), /cada cuántos meses/);
+  assert.match(P.validateProject(retainer({ adjust_index: 'ipc', adjust_every_months: 3 })), /próximo ajuste/);
+  assert.match(P.validateProject(retainer({ adjust_index: 'fixed_pct', adjust_every_months: 3, next_adjust_on: '2027-01-01' })), /porcentaje/);
+  assert.match(P.validateProject(retainer({ end_on: '2026-05-01' })), /anterior al inicio/);
+  assert.match(P.validateProject(retainer({ status: 'cancelled' })), /fecha de fin/);
+  assert.equal(P.validateProject(oneOff()), '');
+  assert.match(P.validateProject(oneOff({ fee_cents: 0 })), /precio total/);
+  assert.match(P.validateProject(oneOff({ pricing: 'hourly', fee_cents: 0 })), /tarifa/);
+  assert.match(P.validateProject(oneOff({ pricing: 'capped', hourly_rate_cents: 2800000, hours_budget_minutes: null })), /tope de horas/);
+  // proyecto interno (horas no facturables): sin precio ni tarifa
+  assert.equal(P.validateProject(oneOff({ fee_cents: 0 }), { internal: true }), '');
+  assert.match(P.validateProject(oneOff({ fee_cents: 0, name: 'x' }), { internal: true }), /al menos 2/);
+});
+
+test('normalizar limpia lo que no aplica', () => {
+  const r = P.normalizeProject(oneOff({ rollover: 'capped', rollover_cap_minutes: 60, adjust_index: 'ipc', adjust_every_months: 3, pricing: 'hourly', hourly_rate_cents: 100 }));
+  assert.equal(r.rollover, 'none'); assert.equal(r.adjust_index, 'none'); assert.equal(r.fee_cents, 0); assert.equal(r.rollover_cap_minutes, null);
+  const t = P.normalizeProject(retainer({ pricing: 'hourly', hourly_rate_cents: 5, adjust_index: 'ipc', adjust_pct: 8, rollover_cap_minutes: 60 }));
+  assert.equal(t.pricing, 'fixed'); assert.equal(t.hourly_rate_cents, null); assert.equal(t.adjust_pct, null); assert.equal(t.rollover_cap_minutes, null);
+});
+
+test('borrador ↔ fila', () => {
+  const p = retainer({ hours_budget_minutes: 1230, rollover: 'capped', rollover_cap_minutes: 240, adjust_index: 'fixed_pct', adjust_every_months: 6, adjust_pct: 7.5, next_adjust_on: '2027-01-01' });
+  const { row, error } = P.rowFromDraft(P.draftFrom(p));
+  assert.equal(error, undefined);
+  for (const k of ['fee_cents', 'hours_budget_minutes', 'rollover_cap_minutes', 'adjust_every_months', 'adjust_pct', 'next_adjust_on']) assert.equal(row[k], p[k], k);
+  const bad = P.rowFromDraft({ ...P.draftFrom(p), hours: 'mucho' });
+  assert.equal(bad.field, 'hours'); assert.match(bad.error, /20:30/);
+  const noFee = P.rowFromDraft({ ...P.draftFrom(p), fee: '' });
+  assert.equal(noFee.field, 'fee');
+});
+
+test('resumen de tarjeta: retainer', () => {
+  const p = retainer({ adjust_index: 'ipc', adjust_every_months: 3, next_adjust_on: '2026-11-10', end_on: '2026-11-30' });
+  const s = P.summarize(p, { today: '2026-11-03', entries: [e('p1', '2026-11-02', 1500)] });
+  assert.equal(s.used, 1500); assert.equal(s.available, 1200); assert.equal(s.pace, 'over'); assert.equal(s.bar_pct, 100);
+  assert.equal(s.adjustDays, 7); assert.equal(s.adjustDue, true); assert.equal(s.ending, true);
+  const ok = P.summarize(retainer(), { today: '2026-11-15', entries: [e('p1', '2026-11-02', 300)] });
+  assert.equal(ok.pace, 'ok');
+  assert.ok(s.risk > ok.risk, 'el que se pasó va primero');
+  const done = P.summarize(retainer({ status: 'done', end_on: '2026-10-31' }), { today: '2026-11-03', entries: [] });
+  assert.equal(done.live, false); assert.ok(done.risk < ok.risk);
+  // sin horas incluidas no hay ritmo
+  assert.equal(P.summarize(retainer({ hours_budget_minutes: null }), { today: '2026-11-03', entries: [] }).pace, null);
+});
+
+test('resumen de tarjeta: puntual', () => {
+  const s = P.summarize(oneOff(), { today: '2026-11-20', entries: [e('p2', '2026-10-10', 600), e('p2', '2026-11-02', 600)] });
+  assert.equal(s.used, 1200); assert.equal(s.available, 1440); assert.equal(s.pace, 'warn');
+  assert.equal(s.overdue, true); assert.equal(s.endDays, -5); assert.equal(s.elapsed_pct, 100);
+});
+
+test('meses del retainer', () => {
+  const p = retainer({ start_on: '2026-09-01', rollover: 'next_month' });
+  assert.deepEqual(P.periodWindow(p, '2026-11-03'), ['2026-11-01', '2026-10-01', '2026-09-01']);
+  assert.equal(P.periodWindow(retainer({ start_on: '2025-01-01' }), '2026-11-03').length, 6);
+  assert.deepEqual(P.periodWindow(retainer({ start_on: '2026-01-01', end_on: '2026-08-31' }), '2026-11-03')[0], '2026-08-01');
+  assert.deepEqual(P.periodWindow(retainer({ start_on: '2026-12-01' }), '2026-11-03'), []);
+  const fees = [{ project_id: 'p1', effective_on: '2026-09-01', fee_cents: 80000000 }, { project_id: 'p1', effective_on: '2026-11-01', fee_cents: 90000000 }];
+  const rows = P.computePeriods(p, P.periodWindow(p, '2026-11-03'), [e('p1', '2026-10-05', 1000), e('p1', '2026-11-02', 900)], fees, { '2026-10-01': 'inv1' });
+  assert.deepEqual(rows.map(r => [r.period, r.fee_cents, r.rollover_in, r.used, r.invoice_id]), [
+    ['2026-11-01', 90000000, 200, 900, null], ['2026-10-01', 80000000, 1200, 1000, 'inv1'], ['2026-09-01', 80000000, 0, 0, null]]);
+  // la vista usa el mismo cálculo de ritmo que agency.retainerPeriod
+  const v = P.periodView(p, rows[0], { today: '2026-11-03' });
+  const ref = A.retainerPeriod(p, '2026-11-01', [e('p1', '2026-10-05', 1000), e('p1', '2026-11-02', 900)], { today: '2026-11-03', fees });
+  assert.equal(v.available, ref.available); assert.equal(v.burn_pct, ref.burn_pct); assert.equal(v.pace, ref.pace);
+});
+
+test('horas por persona y mes sugerido de ajuste', () => {
+  assert.deepEqual(P.hoursByMember([e('p1', '2026-11-01', 60, 'a'), e('p1', '2026-11-02', 120, 'b'), { ...e('p1', '2026-11-03', 30, 'a'), billable: false }]),
+    [{ member_id: 'b', minutes: 120, billable: 120 }, { member_id: 'a', minutes: 90, billable: 60 }]);
+  const p = retainer({ next_adjust_on: '2027-01-15' });
+  assert.equal(P.suggestedEffective(p, [], '2026-11-03'), '2027-01-01');
+  assert.equal(P.suggestedEffective(retainer({ next_adjust_on: '2026-10-20' }), [], '2026-11-03'), '2026-11-01');
+  assert.equal(P.suggestedEffective(retainer(), [{ project_id: 'p1', effective_on: '2026-11-01' }], '2026-11-03'), '2026-12-01');
+});
+
+test('ajuste de fee vencido: no lo es si ya hay un fee desde el mes del ajuste (adjustApplied)', () => {
+  const p = retainer({ adjust_index: 'ipc', adjust_every_months: 3, next_adjust_on: '2026-10-29' });
+  const old = [{ project_id: 'p1', effective_on: '2026-06-01', fee_cents: 80000000 }];
+  const applied = [...old, { project_id: 'p1', effective_on: '2026-11-01', fee_cents: 90000000 }];
+  assert.equal(P.adjustApplied(p, old), false);
+  assert.equal(P.adjustApplied(p, applied), true, 'un fee desde noviembre cubre el ajuste de octubre');
+  assert.equal(P.adjustApplied(p, [{ project_id: 'otro', effective_on: '2026-11-01' }]), false);
+  assert.equal(P.adjustApplied(retainer(), applied), false, 'sin próximo ajuste no hay nada aplicado');
+  const today = '2026-11-04';
+  const vencido = P.summarize(p, { today, entries: [], fees: old });
+  assert.equal(vencido.adjustDays, -6); assert.equal(vencido.adjustApplied, false);
+  const ok = P.summarize(p, { today, entries: [], fees: applied });
+  assert.equal(ok.adjustApplied, true); assert.equal(ok.adjustDays, null); assert.equal(ok.adjustDue, false);
+});
+
+test('alerta fee_adjust_due: no se dispara si el ajuste ya está aplicado', async () => {
+  const { computeAlerts } = await import('../js/data/alerts.js');
+  const p = retainer({ adjust_index: 'ipc', adjust_every_months: 3, next_adjust_on: '2026-10-29' });
+  const run = fees => computeAlerts({ projects: [p], project_fee: fees, clients: [{ id: 'c1', name: 'X' }] }, { id: 'm2', permissions: ['proyectos:manage'] }, { today: '2026-11-04' })
+    .filter(a => a.rule === 'fee_adjust_due');
+  assert.equal(run([{ project_id: 'p1', effective_on: '2026-06-01', fee_cents: 1 }]).length, 1);
+  assert.equal(run([{ project_id: 'p1', effective_on: '2026-06-01', fee_cents: 1 }, { project_id: 'p1', effective_on: '2026-11-01', fee_cents: 2 }]).length, 0);
+});
+
+test('cambiar el estado no revalida rollover ni ajuste (pausar un retainer con el ajuste incompleto)', () => {
+  const roto = retainer({ adjust_index: 'usd', adjust_every_months: null, next_adjust_on: '2026-10-31' });
+  assert.match(P.validateProject(roto), /cada cuántos meses/);
+  assert.equal(P.validateProject({ ...roto, status: 'paused' }, { skipContract: true }), '');
+  assert.equal(P.isStatusPatch({ status: 'paused' }), true);
+  assert.equal(P.isStatusPatch({ status: 'done', end_on: '2026-11-03' }), true);
+  assert.equal(P.isStatusPatch({ archived_at: 'x' }), true);
+  assert.equal(P.isStatusPatch({ status: 'paused', name: 'otro' }), false);
+  assert.equal(P.isStatusPatch({}), false);
+  // terminar sigue pidiendo la fecha de fin
+  assert.match(P.validateProject({ ...roto, status: 'done' }, { skipContract: true }), /fecha de fin/);
+});
+
+test('meses cerrados: sin semáforo de ritmo; el mes en curso sí', () => {
+  const p = retainer({ start_on: '2026-09-01' });
+  const closed = P.periodView(p, { period: '2026-10-01', fee_cents: 1, included: 1200, rollover_in: 0, used: 1100 }, { today: '2026-11-04' });
+  assert.equal(closed.closed, true); assert.equal(closed.pace, null); assert.equal(closed.result, 'ok');
+  const over = P.periodView(p, { period: '2026-10-01', fee_cents: 1, included: 1200, rollover_in: 0, used: 1300 }, { today: '2026-11-04' });
+  assert.equal(over.result, 'over'); assert.equal(over.pace, null);
+  const cur = P.periodView(p, { period: '2026-11-01', fee_cents: 1, included: 1200, rollover_in: 0, used: 1100 }, { today: '2026-11-04' });
+  assert.equal(cur.closed, false); assert.equal(cur.pace, 'warn'); assert.equal(cur.result, null);
+});

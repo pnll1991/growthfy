@@ -1,0 +1,561 @@
+<!-- ===== Propuestas ===== -->
+<section class="page pp-page" x-show="$store.app.page === 'proposals'">
+  <div class="page-head">
+    <div>
+      <h1>Propuestas</h1>
+      <p class="muted small">Presupuestos con fee mensual y trabajos puntuales: se mandan por link y, al aceptarse, crean el cliente y sus proyectos.</p>
+    </div>
+    <div class="row wrap" x-show="canManage">
+      <button type="button" class="btn" data-size="sm" @click="openCreate()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nueva propuesta <kbd class="kbd ml-xs hide-sm">C</kbd></button>
+    </div>
+  </div>
+
+  <div class="empty-state" x-show="!canView">
+    <span class="ic"><svg class="i"><use href="/ui/icons.svg#lock"/></svg></span>
+    <strong>No tenés acceso a Propuestas</strong>
+    <span class="small">Pedile a quien administra la agencia el permiso «Ver oportunidades comerciales y propuestas».</span>
+  </div>
+
+  <template x-if="canView">
+  <div class="stack-lg">
+    <div class="alert" data-variant="destructive" x-show="loadError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+      <section><p x-text="loadError"></p><button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" @click="load()">Reintentar</button></section></div>
+
+    <!-- KPIs -->
+    <div class="stats pp-stats" x-show="!loadError">
+      <div class="stat static">
+        <span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#send"/></svg>Enviadas abiertas</span>
+        <span class="stat-value sm money-stack">
+          <template x-for="g in kpi.openByCurrency" :key="g.currency"><span class="money-pair">
+            <span class="money" x-show="g.monthly || !g.one_off" x-text="moneyText(g.monthly, g.currency) + '/mes'"></span>
+            <span class="money" x-show="g.one_off" x-text="(g.monthly ? '+ ' : '') + moneyText(g.one_off, g.currency) + ' única vez'"></span></span></template>
+          <span class="muted" x-show="!kpi.openByCurrency.length && !loading">—</span>
+          <span class="skeleton line" x-show="loading && !proposals.length"></span>
+        </span>
+        <span class="stat-foot" x-text="kpi.open ? plural(kpi.open, 'esperando respuesta', 'esperando respuesta') : 'Ninguna esperando respuesta'"></span>
+      </div>
+      <div class="stat static">
+        <span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#percent"/></svg>Tasa de aceptación</span>
+        <span class="stat-value" x-text="loading && !proposals.length ? '…' : kpi.acceptance_pct == null ? '—' : pctText(kpi.acceptance_pct, 0)"></span>
+        <span class="stat-foot" x-text="kpi.decided ? kpi.accepted + ' de ' + plural(kpi.decided, 'decidida', 'decididas') + ' · 90 días' : 'Sin respuestas en 90 días'"></span>
+      </div>
+      <div class="stat static">
+        <span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#clock"/></svg>Tiempo hasta respuesta</span>
+        <span class="stat-value" x-text="loading && !proposals.length ? '…' : kpi.avg_days == null ? '—' : num(kpi.avg_days, 1) + (Math.round(kpi.avg_days * 10) === 10 ? ' día' : ' días')"></span>
+        <span class="stat-foot" x-text="kpi.responses ? 'Promedio de ' + plural(kpi.responses, 'respuesta', 'respuestas') : 'Del envío a la respuesta'"></span>
+      </div>
+      <button type="button" class="stat" :aria-pressed="seg === 'accepted'" @click="seg = seg === 'accepted' ? 'active' : 'accepted'">
+        <span class="stat-label"><svg class="i sm success"><use href="/ui/icons.svg#handshake"/></svg>Aceptadas</span>
+        <span class="stat-value" x-text="loading && !proposals.length ? '…' : segCount('accepted')"></span>
+        <span class="stat-foot">Convertidas en clientes y proyectos</span>
+      </button>
+    </div>
+
+    <div class="stack">
+      <div class="toolbar">
+        <div class="segmented seg-scroll" role="group" aria-label="Estado">
+          <template x-for="s in SEGMENTS" :key="s.key">
+            <button type="button" :aria-pressed="seg === s.key" @click="seg = s.key">
+              <span x-text="s.label"></span><span class="seg-n" x-show="s.key !== 'all' && segCount(s.key)" x-text="segCount(s.key)"></span></button>
+          </template>
+        </div>
+      </div>
+      <div class="toolbar">
+        <label class="search-field"><span class="sr-only">Buscar propuestas</span>
+          <svg class="i"><use href="/ui/icons.svg#search"/></svg>
+          <input class="input" x-ref="search" type="search" placeholder="Título, prospecto, cliente o número" x-model.debounce.150ms="q" @keydown.escape="q = ''; $el.blur()">
+          <kbd class="kbd" x-show="!q">/</kbd></label>
+        <span class="grow"></span>
+        <span class="muted xs hide-sm" x-show="!loading || proposals.length" x-text="plural(shown.length, 'propuesta', 'propuestas')"></span>
+      </div>
+
+      <div class="list-wrap" x-show="loading && !proposals.length" aria-busy="true" aria-label="Cargando propuestas">
+        <div class="stack-sm" style="padding: 0.75rem"><template x-for="k in 5" :key="k"><div class="skeleton row"></div></template></div>
+      </div>
+
+      <div class="list-wrap" x-show="shown.length">
+        <table class="tbl pp-table">
+          <thead><tr>
+            <th class="hide-sm">#</th><th>Propuesta</th><th class="hide-md">Prospecto / cliente</th><th class="num">Total</th><th>Estado</th><th class="hide-sm">Válida hasta</th><th class="hide-md">Responsable</th>
+          </tr></thead>
+          <tbody>
+            <template x-for="r in shown" :key="r.id">
+              <tr tabindex="0" :aria-label="'Abrir propuesta ' + numText(r) + ': ' + r.title" @click="openProposal(r.id)" @keydown.enter.prevent="openProposal(r.id)" @keydown.space.prevent="openProposal(r.id)">
+                <td class="c-num mono hide-sm muted" x-text="numText(r)"></td>
+                <td class="c-title"><div class="t-title" x-text="r.title"></div>
+                  <div class="t-sub pp-sub-md"><span class="show-sm-inline mono" x-text="numText(r) + ' · '"></span><span x-text="r.party"></span><span class="muted" x-show="r.prospect"> · prospecto</span></div>
+                  <div class="t-sub" x-show="versionText(r)" x-text="versionText(r)"></div></td>
+                <td class="c-party hide-md"><span x-text="r.party"></span><div class="t-sub" x-text="r.prospect ? 'Prospecto' : 'Cliente'"></div></td>
+                <td class="c-total num">
+                  <div class="money" x-show="r.monthly_cents" x-text="moneyText(r.monthly_cents, r.currency) + '/mes'"></div>
+                  <div class="money" :class="{ 't-sub': r.monthly_cents }" x-show="r.one_off_cents" x-text="(r.monthly_cents ? '+ ' : '') + moneyText(r.one_off_cents, r.currency) + ' única vez'"></div>
+                  <div class="money muted" x-show="!r.monthly_cents && !r.one_off_cents" x-text="moneyText(0, r.currency)"></div></td>
+                <td class="c-status"><span class="badge" data-variant="outline" :class="statusCls(r.st)" x-text="lbl('proposalStatus', r.st)"></span>
+                  <span class="badge" data-variant="outline" x-show="isSuperseded(r)" title="Se mandó una versión nueva: el link de esta ya no funciona">Reemplazada</span>
+                  <div class="t-sub" x-show="r.st === 'viewed'" x-text="viewedSub(r)"></div>
+                  <div class="t-sub show-sm" :class="{ warning: r.st !== 'expired' }" x-show="validText(r)" x-text="validText(r)"></div></td>
+                <td class="c-valid hide-sm"><span x-text="r.valid_until ? fmtShort(r.valid_until) : '—'"></span>
+                  <div class="t-sub" :class="{ warning: ['sent', 'viewed'].includes(r.st) && validText(r).match(/hoy|mañana|en [1-3] días/) }" x-text="validText(r)"></div></td>
+                <td class="c-owner hide-md"><span x-text="r.owner || '—'"></span></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="empty-state" x-show="!loading && !loadError && !shown.length">
+        <span class="ic"><svg class="i"><use :href="'/ui/icons.svg#' + (proposals.length ? 'search' : 'file-text')"/></svg></span>
+        <strong x-text="!proposals.length ? 'Todavía no hay propuestas' : q ? 'Nada coincide con la búsqueda' : seg === 'active' ? 'No hay propuestas activas' : 'No hay propuestas en esta vista'"></strong>
+        <span class="small" x-show="!proposals.length && canManage">Armá la primera con un fee mensual y, si hace falta, un trabajo puntual de arranque.</span>
+        <span class="small" x-show="proposals.length && !q && seg !== 'all'">Probá con «Todas».</span>
+        <button type="button" class="btn" data-size="sm" x-show="!proposals.length && canManage" @click="openCreate()">Nueva propuesta</button>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="q" @click="q = ''">Limpiar búsqueda</button>
+      </div>
+    </div>
+  </div>
+  </template>
+</section>
+
+<!-- Propuesta: alta, edición del borrador y detalle -->
+<dialog class="drawer pp-drawer" data-side="right" x-ref="drawer" id="pp-drawer" aria-labelledby="pp-drawer-title" @click.self="closeDrawer()">
+  <article>
+    <template x-if="form">
+    <header>
+      <div class="row xs muted">
+        <svg class="i sm"><use href="/ui/icons.svg#file-text"/></svg>
+        <span id="pp-drawer-title" x-text="form.id ? 'Propuesta ' + numText(current) : 'Nueva propuesta'"></span>
+        <span class="badge" data-variant="outline" x-show="current" :class="statusCls(current?.st)" x-text="lbl('proposalStatus', current?.st)"></span>
+        <span class="badge" data-variant="outline" x-show="!canManage"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="closeDrawer()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+      <h2 class="title-md pp-head-title" x-show="!editable" x-text="form.title"></h2>
+    </header>
+    </template>
+
+    <template x-if="form">
+    <section class="drawer-body stack">
+      <!-- Resultado de la conversión -->
+      <template x-if="result && result.proposal_id === form.id">
+        <div class="pp-result" role="status">
+          <div class="row small"><svg class="i success"><use href="/ui/icons.svg#check"/></svg><strong class="grow">Propuesta convertida</strong></div>
+          <div class="mini-list">
+            <button type="button" class="mini-row pp-link-row" @click="goClient(result.client_id)" :disabled="!$store.app.has('clientes:view')">
+              <svg class="i sm"><use href="/ui/icons.svg#building"/></svg>
+              <span class="grow minw-0"><span x-text="client(result.client_id)?.name || partyOf(current || {})"></span>
+                <span class="muted xs" x-text="result.client_created ? ' · cliente nuevo (en onboarding)' : ' · cliente existente'"></span></span>
+              <svg class="i sm muted" x-show="$store.app.has('clientes:view')"><use href="/ui/icons.svg#chevron-right"/></svg></button>
+            <template x-for="pj in resultProjects" :key="pj.id">
+              <button type="button" class="mini-row pp-link-row" @click="goProject(pj.id)" :disabled="!$store.app.has('proyectos:view')">
+                <svg class="i sm"><use :href="'/ui/icons.svg#' + (isMonthly(pj.kind) ? 'repeat' : 'briefcase')"/></svg>
+                <span class="grow minw-0"><span x-text="pj.name"></span><span class="muted xs" x-text="' · proyecto ' + lbl('projectKind', pj.kind).toLowerCase()"></span></span>
+                <svg class="i sm muted" x-show="$store.app.has('proyectos:view')"><use href="/ui/icons.svg#chevron-right"/></svg></button>
+            </template>
+          </div>
+        </div>
+      </template>
+
+      <!-- Versiones: vínculo con la propuesta que reemplaza o que la reemplaza -->
+      <div class="pp-versions row wrap gap-sm small" x-show="current && versionText(current)">
+        <svg class="i sm muted"><use href="/ui/icons.svg#copy"/></svg><span x-text="versionText(current)"></span>
+        <button type="button" class="link-btn xs" x-show="versionOf(current).from" @click="openNumber(versionOf(current).from)" x-text="'Ver ' + numText(versionOf(current).from)"></button>
+        <button type="button" class="link-btn xs" x-show="versionOf(current).by" @click="openNumber(versionOf(current).by)" x-text="'Ver ' + numText(versionOf(current).by)"></button>
+        <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="canManage && versionOf(current).by && !current.superseded_at && ['sent', 'viewed'].includes(current.st)" :disabled="busy" @click="markSuperseded()">Marcar como reemplazada</button>
+      </div>
+
+      <!-- Estado y link (propuestas enviadas) -->
+      <template x-if="current && current.status !== 'draft'">
+        <div class="stack">
+          <div class="alert" role="note" x-show="canManage && ['sent', 'viewed', 'expired'].includes(current.st)"><svg class="i"><use href="/ui/icons.svg#lock"/></svg>
+            <section x-text="current.st === 'expired' ? 'Venció el ' + fmtLong(current.valid_until) + '. Para volver a ofrecerla, duplicala como nueva versión con una fecha nueva.' : 'Enviada: ya no se puede editar. Para cambiar algo, duplicala como nueva versión.'"></section></div>
+
+          <section class="pp-box stack-sm" x-show="['sent', 'viewed'].includes(current.st)" aria-labelledby="pp-link-title">
+            <div class="row small"><svg class="i"><use href="/ui/icons.svg#link"/></svg><strong class="grow" id="pp-link-title">Link para el cliente</strong>
+              <span class="muted xs" x-show="linkOf(current.id)" x-text="plural(linkOf(current.id)?.view_count || 0, 'apertura', 'aperturas') + (linkOf(current.id)?.last_viewed_at ? ' · última ' + relTime(linkOf(current.id).last_viewed_at) : '')"></span></div>
+            <template x-if="linkOf(current.id)">
+              <div class="stack-sm">
+                <div class="pp-url"><label class="sr-only" for="pp-link">Link de la propuesta</label>
+                  <input class="input mono" id="pp-link" readonly :value="urlOf(linkOf(current.id))" @focus="$el.select()">
+                  <button type="button" class="btn" data-size="sm" @click="copyLink()"><svg class="i sm"><use href="/ui/icons.svg#copy"/></svg>Copiar</button></div>
+                <div class="row wrap gap-sm">
+                  <a class="btn" data-variant="outline" data-size="sm" :href="urlOf(linkOf(current.id))" target="_blank" rel="noopener"><svg class="i sm"><use href="/ui/icons.svg#external"/></svg>Abrir vista del cliente</a>
+                  <a class="btn" data-variant="outline" data-size="sm" :href="waHref(current)" target="_blank" rel="noopener"><svg class="i sm"><use href="/ui/icons.svg#message"/></svg>WhatsApp</a>
+                  <a class="btn" data-variant="outline" data-size="sm" :href="mailHref(current)"><svg class="i sm"><use href="/ui/icons.svg#mail"/></svg>Email</a>
+                  <span class="grow"></span>
+                  <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="canManage" :disabled="busy" @click="regenerate()"><svg class="i sm"><use href="/ui/icons.svg#refresh"/></svg>Link nuevo</button>
+                  <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="canManage" :disabled="busy" @click="revoke()">Desactivar</button>
+                </div>
+                <p class="muted xs m-0" x-text="'Vence con la propuesta: ' + fmtLong(current.valid_until) + '. Cualquiera que tenga el link la puede ver.'"></p>
+              </div>
+            </template>
+            <div class="row wrap" x-show="!linkOf(current.id)">
+              <span class="muted small grow">No hay un link activo: el cliente no puede abrir la propuesta.</span>
+              <button type="button" class="btn" data-size="sm" x-show="canManage" :disabled="busy" @click="createLink()"><svg class="i sm"><use href="/ui/icons.svg#link"/></svg>Crear link</button>
+            </div>
+          </section>
+
+          <ol class="pp-timeline" aria-label="Historial">
+            <template x-for="t in timeline(current)" :key="t.k">
+              <li><span class="pp-dot"><svg class="i xs"><use :href="'/ui/icons.svg#' + t.ic"/></svg></span>
+                <div class="minw-0"><span x-text="t.k"></span> <span class="muted xs" x-text="fmtShort(dayIn(t.ts), true)"></span>
+                  <div class="muted xs wrap-text" x-show="t.sub" x-text="t.sub"></div></div></li>
+            </template>
+          </ol>
+        </div>
+      </template>
+
+      <!-- Datos -->
+      <template x-if="editable">
+        <div class="stack">
+          <div class="field" :data-invalid="!!err('pp-title')"><label class="label" for="pp-title">Título <span class="muted">(obligatorio)</span></label>
+            <input class="input" id="pp-title" maxlength="200" x-model="form.title" placeholder="Performance Google + Meta para Andes Outdoor" :aria-invalid="!!err('pp-title')" aria-describedby="pp-e-title">
+            <p class="field-error" id="pp-e-title" role="alert" x-show="err('pp-title')" x-text="err('pp-title')"></p></div>
+          <div class="grid2">
+            <div class="field"><label class="label" for="pp-deal">Oportunidad <span class="muted">(opcional)</span></label>
+              <select class="select" id="pp-deal" :value="form.deal_id" @change="onDeal($event.target.value)">
+                <option value="">Sin oportunidad</option>
+                <template x-for="d in dealOptions" :key="d.id"><option :value="d.id" :selected="d.id === form.deal_id" x-text="(d.company_name || client(d.client_id)?.name || '—') + ' · ' + d.title"></option></template>
+              </select></div>
+            <div class="field"><label class="label" for="pp-client">Cliente</label>
+              <select class="select" id="pp-client" x-model="form.client_id" :disabled="!!formDeal?.client_id">
+                <option value="" x-text="formDeal?.company_name ? 'Prospecto: ' + formDeal.company_name : 'Prospecto nuevo'"></option>
+                <template x-for="c in clientOptions" :key="c.id"><option :value="c.id" :selected="c.id === form.client_id" x-text="c.name"></option></template>
+              </select>
+              <span class="muted xs" x-show="!form.client_id">Al aceptarse se crea el cliente.</span></div>
+          </div>
+          <div class="pp-grid3">
+            <div class="field" :data-invalid="!!err('pp-cur')"><label class="label" for="pp-cur">Moneda</label>
+              <select class="select" id="pp-cur" x-model="form.currency" :aria-invalid="!!err('pp-cur')" aria-describedby="pp-e-cur">
+                <template x-for="c in CURRENCIES" :key="c"><option :value="c" x-text="c" :selected="c === form.currency"></option></template></select>
+              <p class="field-error" id="pp-e-cur" role="alert" x-show="err('pp-cur')" x-text="err('pp-cur')"></p></div>
+            <div class="field" :data-invalid="!!err('pp-valid')"><label class="label" for="pp-valid">Válida hasta</label>
+              <input class="input" id="pp-valid" type="date" x-model="form.valid_until" :min="$store.app.today" :aria-invalid="!!err('pp-valid')" aria-describedby="pp-e-valid">
+              <span class="muted xs" x-show="!form.valid_until && !err('pp-valid')">Sin fecha: 15 días desde que se envíe.</span>
+              <p class="field-error" id="pp-e-valid" role="alert" x-show="err('pp-valid')" x-text="err('pp-valid')"></p></div>
+            <div class="field" :data-invalid="!!err('pp-tax')"><label class="label" for="pp-tax">IVA a sumar (%)</label>
+              <input class="input" id="pp-tax" type="number" inputmode="decimal" min="0" max="100" step="0.5" x-model.number="form.tax_pct" :aria-invalid="!!err('pp-tax')" aria-describedby="pp-h-tax pp-e-tax">
+              <span class="muted xs" id="pp-h-tax" x-show="!err('pp-tax')" x-text="Number(form.tax_pct) ? 'Se suma al precio: el total con IVA queda más alto.' : '0 = precios sin IVA'"></span>
+              <p class="field-error" id="pp-e-tax" role="alert" x-show="err('pp-tax')" x-text="err('pp-tax')"></p></div>
+          </div>
+          <div class="field">
+            <div class="row"><label class="label grow" for="pp-intro">Presentación</label>
+              <button type="button" class="link-btn xs" :aria-pressed="preview.intro" @click="preview.intro = !preview.intro" x-text="preview.intro ? 'Editar' : 'Vista previa'"></button></div>
+            <textarea class="textarea" id="pp-intro" rows="4" maxlength="5000" x-show="!preview.intro" x-model="form.intro" placeholder="Hola Lucía, como hablamos…&#10;&#10;- Auditoría inicial&#10;- Campañas de búsqueda"></textarea>
+            <div class="pp-md pp-box" x-show="preview.intro">
+              <template x-for="(b, bi) in mdBlocks(form.intro)" :key="bi"><div>
+                <p x-show="b.type === 'p'" x-text="b.text"></p>
+                <ul x-show="b.type === 'ul'"><template x-for="(li, k) in b.items || []" :key="k"><li x-text="li"></li></template></ul></div></template>
+              <span class="muted small" x-show="!mdBlocks(form.intro).length">Sin texto.</span></div>
+            <span class="muted xs" x-show="!preview.intro">Párrafos separados por una línea en blanco; listas con «- » al principio.</span>
+          </div>
+        </div>
+      </template>
+      <template x-if="!editable">
+        <div class="stack-sm">
+          <dl class="kv">
+            <div><dt>Para</dt><dd><span x-text="partyOf(current || form)"></span><span class="muted" x-show="isProspect(current || form)"> · prospecto</span></dd></div>
+            <div x-show="formDeal"><dt>Oportunidad</dt><dd x-text="formDeal?.title"></dd></div>
+            <div x-show="formDeal?.owner_id"><dt>Responsable</dt><dd x-text="memberName(formDeal?.owner_id)"></dd></div>
+            <div><dt>Válida hasta</dt><dd x-text="form.valid_until ? fmtLong(form.valid_until) + (validText(current || {}) ? ' · ' + validText(current) : '') : 'Sin fecha (15 días desde que se envíe)'"></dd></div>
+            <div><dt>IVA</dt><dd x-text="Number(form.tax_pct) ? 'Se suma ' + pctText(form.tax_pct, 2) + ' al precio' : 'Precios sin IVA'"></dd></div>
+          </dl>
+          <div class="pp-md" x-show="form.intro">
+            <template x-for="(b, bi) in mdBlocks(form.intro)" :key="bi"><div>
+              <p x-show="b.type === 'p'" x-text="b.text"></p>
+              <ul x-show="b.type === 'ul'"><template x-for="(li, k) in b.items || []" :key="k"><li x-text="li"></li></template></ul></div></template>
+          </div>
+        </div>
+      </template>
+
+      <!-- Ítems -->
+      <fieldset class="fieldset-reset stack-sm">
+        <legend class="label">Servicios</legend>
+        <template x-if="editable">
+          <div class="stack-sm">
+            <template x-for="(it, i) in form.items" :key="it.key">
+              <div class="pp-item" :data-item="it.key" :data-kind="it.kind" role="group" :aria-label="'Ítem ' + (i + 1)">
+                <div class="pp-item-top">
+                  <div class="segmented pp-kind" role="group" :aria-label="'Tipo del ítem ' + (i + 1)">
+                    <button type="button" :aria-pressed="isMonthly(it.kind)" @click="it.kind = 'retainer'">Mensual</button>
+                    <button type="button" :aria-pressed="it.kind === 'one_off'" @click="it.kind = 'one_off'">Puntual</button></div>
+                  <span class="grow"></span>
+                  <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-move="-1" :disabled="i === 0" :aria-label="'Subir el ítem ' + (i + 1)" title="Subir" @click="moveItem(i, -1)"><svg class="i sm rot-180"><use href="/ui/icons.svg#chevron-down"/></svg></button>
+                  <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" data-move="1" :disabled="i === form.items.length - 1" :aria-label="'Bajar el ítem ' + (i + 1)" title="Bajar" @click="moveItem(i, 1)"><svg class="i sm"><use href="/ui/icons.svg#chevron-down"/></svg></button>
+                  <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Quitar el ítem ' + (i + 1)" title="Quitar" @click="removeItem(i)"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
+                </div>
+                <div class="field" :data-invalid="!!err('pt-' + it.key)">
+                  <input class="input" :id="'pt-' + it.key" maxlength="200" x-model="it.title" :placeholder="isMonthly(it.kind) ? 'Servicio mensual (p. ej. Performance Google + Meta)' : 'Trabajo puntual (p. ej. Setup y auditoría)'" :aria-label="'Título del ítem ' + (i + 1)"
+                    :aria-invalid="!!err('pt-' + it.key)" :aria-describedby="'pe-t-' + it.key">
+                  <p class="field-error" :id="'pe-t-' + it.key" role="alert" x-show="err('pt-' + it.key)" x-text="err('pt-' + it.key)"></p></div>
+                <textarea class="textarea" rows="2" maxlength="2000" x-model="it.description" placeholder="Qué incluye (opcional)" :aria-label="'Descripción del ítem ' + (i + 1)"></textarea>
+                <div class="pp-item-grid">
+                  <div class="field" :data-invalid="!!err('pq-' + it.key)"><label class="label xs" :for="'pq-' + it.key">Cantidad</label>
+                    <input class="input" :id="'pq-' + it.key" inputmode="decimal" x-model="it.qty" :aria-invalid="!!err('pq-' + it.key)" :aria-describedby="'pe-q-' + it.key">
+                    <p class="field-error" :id="'pe-q-' + it.key" role="alert" x-show="err('pq-' + it.key)" x-text="err('pq-' + it.key)"></p></div>
+                  <div class="field" :data-invalid="!!err('pu-' + it.key)"><label class="label xs" :for="'pu-' + it.key" x-text="(isMonthly(it.kind) ? 'Precio por mes' : 'Precio') + ' (' + sym(form.currency) + ')'"></label>
+                    <input class="input" :id="'pu-' + it.key" inputmode="decimal" placeholder="0" x-model="it.unit" :aria-invalid="!!err('pu-' + it.key)" :aria-describedby="'pe-u-' + it.key">
+                    <p class="field-error" :id="'pe-u-' + it.key" role="alert" x-show="err('pu-' + it.key)" x-text="err('pu-' + it.key)"></p></div>
+                  <div class="field" :data-invalid="!!err('ph-' + it.key)"><label class="label xs" :for="'ph-' + it.key" x-text="isMonthly(it.kind) ? 'Horas por mes' : 'Horas (presupuesto)'"></label>
+                    <input class="input" :id="'ph-' + it.key" inputmode="decimal" placeholder="Ej.: 40" x-model="it.hours" :aria-invalid="!!err('ph-' + it.key)" :aria-describedby="'pe-h-' + it.key">
+                    <p class="field-error" :id="'pe-h-' + it.key" role="alert" x-show="err('ph-' + it.key)" x-text="err('ph-' + it.key)"></p></div>
+                  <div class="field pp-amount"><span class="label xs">Importe</span><span class="money" x-text="lineAmountText(it, i) + (isMonthly(it.kind) ? '/mes' : '')"></span></div>
+                </div>
+                <div class="pp-item-grid pp-retainer" x-show="isMonthly(it.kind)">
+                  <div class="field"><label class="label xs" :for="'pr-' + it.key">Horas que no se usan</label>
+                    <select class="select" :id="'pr-' + it.key" x-model="it.rollover">
+                      <template x-for="r in ROLLOVERS" :key="r"><option :value="r" :selected="r === it.rollover" x-text="ROLLOVER_SHORT[r]"></option></template></select></div>
+                  <div class="field"><label class="label xs" :for="'pa-' + it.key">Ajuste del fee</label>
+                    <select class="select" :id="'pa-' + it.key" x-model="it.adjust_index">
+                      <template x-for="a in ADJUSTS" :key="a"><option :value="a" :selected="a === it.adjust_index" x-text="lbl('adjustIndex', a)"></option></template></select></div>
+                  <div class="field" x-show="it.adjust_index !== 'none'" :data-invalid="!!err('pe-' + it.key)"><label class="label xs" :for="'pe-' + it.key">Ajustar cada (meses)</label>
+                    <input class="input" :id="'pe-' + it.key" type="number" min="1" max="24" step="1" placeholder="3" x-model="it.every" :aria-invalid="!!err('pe-' + it.key)" :aria-describedby="'pe-e-' + it.key">
+                    <p class="field-error" :id="'pe-e-' + it.key" role="alert" x-show="err('pe-' + it.key)" x-text="err('pe-' + it.key)"></p></div>
+                  <div class="field" :data-invalid="!!err('pd-' + it.key)"><label class="label xs" :for="'pd-' + it.key">Permanencia (meses)</label>
+                    <input class="input" :id="'pd-' + it.key" type="number" min="1" max="60" step="1" placeholder="Sin mínimo" x-model="it.duration" :aria-invalid="!!err('pd-' + it.key)" :aria-describedby="'pe-d-' + it.key">
+                    <p class="field-error" :id="'pe-d-' + it.key" role="alert" x-show="err('pd-' + it.key)" x-text="err('pd-' + it.key)"></p></div>
+                </div>
+              </div>
+            </template>
+            <div class="stack-sm" id="pp-items" :data-invalid="!!err('pp-items')">
+            <div class="empty-state compact" x-show="!form.items.length"><strong>Sin servicios</strong><span>Sumá un fee mensual o un trabajo puntual.</span></div>
+            <p class="field-error" id="pp-e-items" role="alert" x-show="err('pp-items')" x-text="err('pp-items')"></p>
+            <div class="row wrap">
+              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="addItem('retainer')"><svg class="i sm"><use href="/ui/icons.svg#repeat"/></svg>Agregar mensual</button>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="addItem('one_off')"><svg class="i sm"><use href="/ui/icons.svg#briefcase"/></svg>Agregar puntual</button>
+            </div></div>
+          </div>
+        </template>
+        <template x-if="!editable">
+          <div class="mini-list">
+            <template x-for="it in itemsOf(form.id)" :key="it.id">
+              <div class="mini-row items-start">
+                <svg class="i sm muted mt-xs"><use :href="'/ui/icons.svg#' + (isMonthly(it.kind) ? 'repeat' : 'briefcase')"/></svg>
+                <div class="grow minw-0 wrap-text"><div><span x-text="it.title"></span> <span class="badge" data-variant="outline" x-text="lbl('proposalItemKind', it.kind)"></span></div>
+                  <div class="muted xs" x-show="it.description" x-text="it.description"></div>
+                  <div class="muted xs" x-text="[Number(it.quantity) !== 1 ? num(it.quantity, 2) + ' × ' + moneyText(it.unit_cents, form.currency) : ''].filter(Boolean).join(' · ')"></div>
+                  <ul class="pp-det" x-show="serviceDetails(it).length"><template x-for="(t, k) in serviceDetails(it)" :key="k"><li x-text="t"></li></template></ul></div>
+                <span class="money mono" x-text="moneyText(it.amount_cents, form.currency) + (isMonthly(it.kind) ? '/mes' : '')"></span>
+              </div>
+            </template>
+            <div class="empty-state compact bare" x-show="!itemsOf(form.id).length"><strong>Sin servicios</strong></div>
+          </div>
+        </template>
+      </fieldset>
+
+      <dl class="pp-totals" aria-label="Totales">
+        <template x-for="(r, k) in totalRows(editable ? totals : current, form.tax_pct, form.currency)" :key="k">
+          <div class="pp-trow" :class="{ strong: r.strong, first: r.first }"><dt x-text="r.l"></dt><dd class="money" x-text="r.v"></dd></div>
+        </template>
+        <p class="muted xs m-0" x-show="!Number(form.tax_pct)" x-text="taxNote(form.tax_pct)"></p>
+        <p class="muted xs m-0" x-show="Number(form.tax_pct)">El IVA se suma al precio de los servicios. El cliente ve estos mismos totales.</p>
+      </dl>
+
+      <!-- Condiciones -->
+      <div class="field" x-show="editable || form.terms">
+        <div class="row"><label class="label grow" for="pp-terms">Condiciones</label>
+          <button type="button" class="link-btn xs" x-show="editable" :aria-pressed="preview.terms" @click="preview.terms = !preview.terms" x-text="preview.terms ? 'Editar' : 'Vista previa'"></button></div>
+        <textarea class="textarea" id="pp-terms" rows="3" maxlength="5000" x-show="editable && !preview.terms" x-model="form.terms" placeholder="Forma de pago, ajuste, permanencia, preaviso…"></textarea>
+        <div class="pp-md" :class="{ 'pp-box': editable }" x-show="!editable || preview.terms">
+          <template x-for="(b, bi) in mdBlocks(form.terms)" :key="bi"><div>
+            <p x-show="b.type === 'p'" x-text="b.text"></p>
+            <ul x-show="b.type === 'ul'"><template x-for="(li, k) in b.items || []" :key="k"><li x-text="li"></li></template></ul></div></template>
+          <span class="muted small" x-show="!mdBlocks(form.terms).length">Sin texto.</span></div>
+      </div>
+
+    </section>
+    </template>
+
+    <template x-if="form">
+    <footer>
+      <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="editable && form.id" @click="askDelete()" :disabled="busy" aria-label="Eliminar borrador" title="Eliminar borrador"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="current" @click="printDoc()"><svg class="i sm"><use href="/ui/icons.svg#file"/></svg>Imprimir / PDF</button>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage && current && current.status !== 'draft'" @click="duplicate()" :disabled="busy"><svg class="i sm"><use href="/ui/icons.svg#copy"/></svg>Duplicar como nueva versión</button>
+      <span class="grow"></span>
+      <div class="form-summary" role="alert" x-show="summary"><span x-text="summary"></span><button type="button" x-show="Object.keys(fieldErrors).length" @click="showErrors()">Ver</button></div>
+      <span class="form-summary muted" x-show="editable && form.id && !dirty && !summary">Sin cambios</span>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage && current && ['sent', 'viewed'].includes(current.st)" @click="askReject()" :disabled="busy">Marcar rechazada</button>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="closeDrawer()" x-text="editable ? 'Cancelar' : 'Cerrar'"></button>
+      <button type="button" class="btn" data-size="sm" x-show="canManage && current && ['sent', 'viewed'].includes(current.st)" @click="askAccept()" :disabled="busy"><svg class="i sm"><use href="/ui/icons.svg#check"/></svg>Marcar aceptada</button>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="editable" @click="save()" :disabled="busy || (form.id && !dirty)">
+        <span x-text="busy ? 'Guardando…' : 'Guardar borrador'"></span></button>
+      <button type="button" class="btn" data-size="sm" x-show="editable" @click="askSend()" :disabled="busy"><svg class="i sm"><use href="/ui/icons.svg#send"/></svg>Enviar</button>
+    </footer>
+    </template>
+  </article>
+</dialog>
+
+<!-- Marcar aceptada: conversión en cliente + proyectos (accept_proposal) -->
+<dialog class="dialog" x-ref="acceptDialog" id="pp-accept" aria-labelledby="pp-acc-title" aria-describedby="pp-acc-desc">
+  <form class="sm:max-w-md" @submit.prevent="confirmAccept()">
+    <button type="button" aria-label="Cerrar" @click="closeGuardedDlg($el.closest('dialog'))"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+    <header>
+      <h2 id="pp-acc-title"><span x-text="'Marcar aceptada · ' + numText(current)"></span></h2>
+      <p id="pp-acc-desc">Por ejemplo, si el cliente la aceptó por teléfono o por WhatsApp. Se crean el cliente y los proyectos en un solo paso.</p>
+    </header>
+    <template x-if="acceptF">
+    <section class="stack">
+      <p class="pp-box small m-0" x-show="current"><strong>El cliente acepta: </strong><span x-text="acceptAmount"></span>.</p>
+      <div class="grid2">
+        <div class="field"><label class="label" for="pp-acc-name">Aceptó</label>
+          <input class="input" id="pp-acc-name" maxlength="120" required x-model="acceptF.name" placeholder="Nombre y apellido"></div>
+        <div class="field"><label class="label" for="pp-acc-email">Email <span class="muted">(opcional)</span></label>
+          <input class="input" id="pp-acc-email" type="email" maxlength="200" x-model="acceptF.email" placeholder="nombre@empresa.com"></div>
+      </div>
+      <template x-if="conversionPreview && !conversionPreview.error">
+        <div class="pp-box stack-xs small">
+          <strong class="xs muted">Se va a crear</strong>
+          <div class="row gap-sm" x-show="conversionPreview.client"><svg class="i sm"><use href="/ui/icons.svg#building"/></svg>
+            <span x-text="'Cliente «' + conversionPreview.client?.name + '» en onboarding'"></span></div>
+          <div class="row gap-sm" x-show="!conversionPreview.client"><svg class="i sm"><use href="/ui/icons.svg#building"/></svg>
+            <span x-text="'Proyectos para ' + (client(conversionPreview.client_id)?.name || 'el cliente')"></span></div>
+          <template x-for="(pj, k) in conversionPreview.projects" :key="k">
+            <div class="row gap-sm items-start"><svg class="i sm mt-xs"><use :href="'/ui/icons.svg#' + (isMonthly(pj.row.kind) ? 'repeat' : 'briefcase')"/></svg>
+              <div class="minw-0"><span x-text="pj.row.name"></span> · <span class="money" x-text="moneyText(pj.row.fee_cents, pj.row.currency) + (isMonthly(pj.row.kind) ? '/mes' : '')"></span>
+                <div class="muted xs" x-text="isMonthly(pj.row.kind) ? 'Desde el ' + fmtLong(pj.row.start_on) + (pj.row.end_on ? ' hasta el ' + fmtLong(pj.row.end_on) : ', sin fecha de fin') + (pj.row.start_on < $store.app.today ? ' (se factura ' + fmtMonth(pj.row.start_on) + ' completo)' : '') : 'Arranca hoy'"></div></div></div>
+          </template>
+          <div class="row gap-sm" x-show="formDeal"><svg class="i sm"><use href="/ui/icons.svg#handshake"/></svg><span>La oportunidad pasa a «Ganado».</span></div>
+        </div>
+      </template>
+      <div class="alert" data-variant="destructive" x-show="acceptF.error || conversionPreview?.error" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="acceptF.error || conversionPreview?.error"></section></div>
+    </section>
+    </template>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="closeGuardedDlg($el.closest('dialog'))">Cancelar</button>
+      <button type="submit" class="btn" :disabled="busy || !!conversionPreview?.error" x-text="busy ? 'Convirtiendo…' : 'Aceptar y crear proyectos'"></button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- Marcar rechazada: motivo fijo (los mismos que «Marcar como perdida») y qué pasa con la oportunidad -->
+<dialog class="dialog" x-ref="rejectDialog" aria-labelledby="pp-rej-title" aria-describedby="pp-rej-desc">
+  <form class="sm:max-w-md" @submit.prevent="confirmReject()" novalidate>
+    <button type="button" aria-label="Cerrar" @click="closeReject()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+    <header>
+      <h2 id="pp-rej-title" x-text="'Marcar rechazada la propuesta ' + numText(current)"></h2>
+      <p id="pp-rej-desc">El link deja de funcionar. Si después cambia algo, la podés duplicar como nueva versión.</p>
+    </header>
+    <template x-if="rejectF">
+    <section class="stack-md">
+      <div class="stack-xs" :data-invalid="rejectF.field === 'code'">
+        <span class="label" id="pp-rej-code-l">Motivo</span>
+        <div class="crm-reasons" role="radiogroup" aria-labelledby="pp-rej-code-l">
+          <template x-for="r in REJECT_CODES" :key="r">
+            <label class="crm-reason" :class="{ on: rejectF.code === r }">
+              <input type="radio" name="pp-rej-code" class="input" :value="r" x-model="rejectF.code" @change="rejectF.error = ''; rejectF.field = ''"><span x-text="lbl('lostReason', r)"></span></label>
+          </template>
+        </div>
+        <p class="field-error" role="alert" x-show="rejectF.field === 'code'" x-text="rejectF.error"></p></div>
+      <div class="field" :data-invalid="rejectF.field === 'detail'"><label class="label" for="pp-rej-reason">Detalle <span class="muted" x-text="rejectF.code === 'otro' ? '(obligatorio)' : '(opcional)'"></span></label>
+        <textarea class="textarea" id="pp-rej-reason" rows="2" maxlength="500" placeholder="Por ejemplo: eligieron un freelancer más barato" x-model="rejectF.detail" @input="rejectF.error = ''; rejectF.field = ''" :aria-invalid="rejectF.field === 'detail'"></textarea>
+        <p class="field-error" role="alert" x-show="rejectF.field === 'detail'" x-text="rejectF.error"></p></div>
+      <fieldset class="fieldset-reset stack-sm" x-show="current && deal(current.deal_id) && !['won', 'lost'].includes(deal(current.deal_id).stage)">
+        <legend class="label">¿Qué pasa con la oportunidad?</legend>
+        <p class="muted small m-0" x-show="rejectOutcome" x-text="rejectOutcome"></p>
+        <div class="crm-reasons" role="radiogroup" aria-label="Qué pasa con la oportunidad" x-show="!rejectOutcome">
+          <label class="crm-reason" :class="{ on: rejectF.action === 'negotiation' }"><input type="radio" name="pp-rej-action" class="input" value="negotiation" x-model="rejectF.action"><span>Volver a Negociación</span></label>
+          <label class="crm-reason" :class="{ on: rejectF.action === 'lost' }"><input type="radio" name="pp-rej-action" class="input" value="lost" x-model="rejectF.action"><span>Marcar como perdida</span></label>
+        </div>
+        <p class="muted xs m-0" x-show="!rejectOutcome" x-text="rejectF.action === 'lost' ? 'Pasa a Perdido con este motivo y sale del pipeline.' : 'Sigue abierta en el pipeline, en Negociación.'"></p>
+      </fieldset>
+      <div class="alert" data-variant="destructive" role="alert" x-show="rejectF.error && !['code', 'detail'].includes(rejectF.field)"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="rejectF.error"></section></div>
+    </section>
+    </template>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="closeReject()">Cancelar</button>
+      <button type="submit" class="btn" data-variant="destructive" :disabled="busy" x-text="busy ? 'Guardando…' : 'Marcar rechazada'"></button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- Confirmación genérica -->
+<dialog class="alert-dialog" x-ref="ask" aria-labelledby="pp-ask-title" aria-describedby="pp-ask-desc">
+  <div>
+    <header><h2 id="pp-ask-title" x-text="ask.title"></h2><p id="pp-ask-desc" x-text="ask.desc"></p>
+      <label class="crm-check on mt-sm" x-show="ask.option"><input type="checkbox" class="input" x-model="ask.checked"><span class="small" x-text="ask.option"></span></label></header>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" :data-variant="ask.destructive ? 'destructive' : null" @click="askOk()" x-text="ask.ok"></button>
+    </footer>
+  </div>
+</dialog>
+
+<!-- Vista para imprimir / PDF: solo aparece al imprimir (ui/modules/proposals.css → @media print) -->
+<div class="pp-sheet" aria-hidden="true">
+  <template x-if="print">
+    <article class="pps">
+      <style x-text="print.pageCss"></style>
+      <header class="pps-head">
+        <div class="pps-brand">
+          <span class="dmark" x-data="{ bad: false }" :style="'--h:' + print.mark.hue" :class="{ 'dmark-logo': print.mark.kind === 'logo' && !bad }">
+            <img x-show="print.mark.kind === 'logo' && !bad" :src="print.mark.url" alt="" @error="bad = true">
+            <b x-show="print.mark.kind !== 'logo' || bad" x-text="print.mark.initials"></b></span>
+          <div class="dag"><strong class="dag-name" x-text="print.agency.name"></strong>
+            <div class="pps-small" x-text="[print.agency.legal_name !== print.agency.name ? print.agency.legal_name : '', print.agency.cuit ? 'CUIT ' + cuitText(print.agency.cuit) : ''].filter(Boolean).join(' · ')"></div>
+            <div class="pps-small" x-show="print.agency.tax_condition" x-text="lbl('taxCondition', print.agency.tax_condition)"></div>
+            <div class="pps-small" x-text="print.agency.address"></div></div>
+        </div>
+        <div class="pps-doc">
+          <div class="pps-type">Propuesta</div>
+          <div x-text="'N.º ' + print.p.number"></div>
+          <div x-text="fmtLong(print.p.sent_at ? dayIn(print.p.sent_at) : $store.app.today)"></div>
+          <div class="pps-valid" x-show="print.p.valid_until" x-text="'Válida hasta el ' + fmtLong(print.p.valid_until)"></div>
+        </div>
+      </header>
+      <section class="pps-to">
+        <div class="pps-k">Para</div>
+        <strong x-text="print.party"></strong>
+        <div x-show="print.contact" x-text="print.contact"></div>
+      </section>
+      <h1 class="pps-title" x-text="print.p.title"></h1>
+      <div class="pps-md" x-show="print.p.intro">
+        <template x-for="(b, bi) in mdBlocks(print.p.intro)" :key="bi"><div>
+          <p x-show="b.type === 'p'" x-text="b.text"></p>
+          <ul x-show="b.type === 'ul'"><template x-for="(li, k) in b.items || []" :key="k"><li x-text="li"></li></template></ul></div></template>
+      </div>
+      <table class="pps-items">
+        <thead><tr><th>Servicio</th><th>Tipo</th><th class="num">Importe</th></tr></thead>
+        <tbody>
+          <template x-for="it in print.items" :key="it.id">
+            <tr><td><strong x-text="it.title"></strong><div class="pps-desc" x-show="it.description" x-text="it.description"></div>
+                <div class="pps-small" x-show="Number(it.quantity) !== 1" x-text="num(it.quantity, 2) + ' × ' + moneyText(it.unit_cents, print.p.currency)"></div>
+                <ul class="pps-det" x-show="serviceDetails(it).length"><template x-for="(t, k) in serviceDetails(it)" :key="k"><li x-text="t"></li></template></ul></td>
+              <td x-text="lbl('proposalItemKind', it.kind)"></td>
+              <td class="num" x-text="moneyText(it.amount_cents, print.p.currency) + (isMonthly(it.kind) ? '/mes' : '')"></td></tr><!-- lint-allow -->
+          </template>
+        </tbody>
+      </table>
+      <div class="pps-block">
+        <dl class="pps-totals">
+          <template x-for="(r, k) in print.rows" :key="k">
+            <div :class="{ total: r.strong, first: r.first }"><dt x-text="r.l"></dt><dd x-text="r.v"></dd></div>
+          </template>
+        </dl>
+        <p class="pps-note" x-show="!Number(print.p.tax_pct)" x-text="taxNote(print.p.tax_pct)"></p>
+      </div>
+      <div class="pps-end">
+      <section class="pps-terms" x-show="print.p.terms">
+        <div class="pps-k">Condiciones</div>
+        <template x-for="(b, bi) in mdBlocks(print.p.terms)" :key="bi"><div>
+          <p x-show="b.type === 'p'" x-text="b.text"></p>
+          <ul x-show="b.type === 'ul'"><template x-for="(li, k) in b.items || []" :key="k"><li x-text="li"></li></template></ul></div></template>
+      </section>
+      <section class="pps-contact" x-show="print.p.valid_until || print.contacts.length">
+        <div x-show="print.p.valid_until"><div class="pps-k">Validez</div><div x-text="'Propuesta válida hasta el ' + fmtLong(print.p.valid_until) + '.'"></div></div>
+        <div x-show="print.contacts.length"><div class="pps-k">Contacto</div><template x-for="(c, k) in print.contacts" :key="k"><div x-text="c"></div></template></div>
+      </section>
+      <section class="pps-accept" x-show="print.p.accepted_at">
+        <div class="pps-k">Aceptación</div>
+        <div x-text="'Aceptada' + (print.p.accepted_by_name ? ' por ' + print.p.accepted_by_name : '') + (print.p.accepted_by_email ? ' (' + print.p.accepted_by_email + ')' : '') + ' el ' + fmtLong(dayIn(print.p.accepted_at)) + '.'"></div>
+      </section>
+      <section class="pps-sign" x-show="!print.p.accepted_at">
+        <div class="pps-k">Conformidad</div>
+        <p class="pps-small">Si estás de acuerdo con esta propuesta, firmala y devolvela, o aceptala online desde el link que te enviamos.</p>
+        <div class="pps-sign-lines"><div><span>Firma</span></div><div><span>Aclaración</span></div><div><span>Fecha</span></div></div>
+      </section>
+      <footer class="pps-foot">
+        <p class="pps-small" x-show="print.agency.document_footer" x-text="print.agency.document_footer"></p>
+      </footer>
+      </div>
+    </article>
+  </template>
+</div>

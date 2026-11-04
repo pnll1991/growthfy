@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Autorizar una aplicación · Growthfy</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#070707" media="(prefers-color-scheme: dark)">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/basecoat-css@1.1.0/dist/basecoat.cdn.min.css">
+  <link rel="stylesheet" href="/ui/theme.css">
+  <link rel="stylesheet" href="/ui/oauth.css">
+  <script src="/js/oauth/theme.js"></script>
+  <script src="/config.js"></script>
+  <script type="module" src="/js/oauth/main.js"></script>
+</head>
+<body>
+<div class="oa" x-data="consent" x-cloak>
+  <header class="oa-top">
+    <img class="oa-logo" src="/assets/logo.svg" alt="" width="32" height="32">
+    <span class="oa-brand">Growthfy</span>
+  </header>
+
+  <main class="oa-main" id="oa-main" tabindex="-1">
+    <div class="alert oa-demo" x-show="demo" role="note"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section>
+      <strong>Modo demostración.</strong> No hay servidor: al autorizar no se redirige, se muestra la dirección a la que se volvería.</section></div>
+
+    <!-- Cargando -->
+    <section class="oa-card" x-show="status === 'loading'" aria-busy="true" aria-live="polite">
+      <span class="sr-only">Cargando…</span>
+      <div class="oa-skel w60"></div><div class="oa-skel"></div><div class="oa-skel tall"></div>
+    </section>
+
+    <!-- Pedido mal formado o aplicación desconocida: nunca se redirige -->
+    <section class="oa-card oa-center" x-show="status === 'invalid'" role="alert" aria-labelledby="oa-bad-title">
+      <span class="oa-ic bad"><svg class="i"><use href="/ui/icons.svg#alert"/></svg></span>
+      <h1 id="oa-bad-title" x-text="fatalTitle"></h1>
+      <p class="oa-muted" x-text="fatal"></p>
+      <p class="oa-muted oa-small">No se compartió nada con la aplicación. Podés cerrar esta pestaña.</p>
+      <a class="btn" data-variant="outline" href="/">Ir a Growthfy</a>
+    </section>
+
+    <!-- Sin sesión -->
+    <section class="oa-card" x-show="status === 'login'" aria-labelledby="oa-login-title">
+      <div class="oa-head">
+        <h1 id="oa-login-title">Iniciá sesión en Growthfy para continuar</h1>
+        <p class="oa-muted" x-show="clientName">Para que <strong x-text="clientName"></strong> se conecte, primero tenés que identificarte.</p>
+        <p class="oa-muted" x-show="!clientName">Para autorizar la aplicación, primero tenés que identificarte.</p>
+      </div>
+      <form class="oa-form" @submit.prevent="signIn()" novalidate>
+        <div class="field" :data-invalid="loginTried && loginErr.email ? 'true' : null">
+          <label class="label" for="oa-email">Email</label>
+          <input class="input" id="oa-email" type="email" autocomplete="username" placeholder="nombre@agencia.com" x-ref="email" x-model="login.email"
+            :aria-invalid="loginTried && loginErr.email ? 'true' : null" aria-describedby="oa-email-err">
+          <p class="field-error" id="oa-email-err" x-show="loginTried && loginErr.email" x-text="loginErr.email" role="alert"></p>
+        </div>
+        <div class="field" :data-invalid="loginTried && loginErr.password ? 'true' : null">
+          <label class="label" for="oa-pass">Contraseña</label>
+          <span class="pw-field"><input class="input" id="oa-pass" :type="pwShow ? 'text' : 'password'" autocomplete="current-password" x-ref="pass" x-model="login.password"
+            :aria-invalid="loginTried && loginErr.password ? 'true' : null" aria-describedby="oa-pass-err"><button type="button" class="btn pw-toggle" data-variant="ghost" data-size="icon-xs" :aria-label="pwShow ? 'Ocultar la contraseña' : 'Mostrar la contraseña'" :aria-pressed="pwShow" @click="pwShow = !pwShow"><svg class="i sm"><use href="/ui/icons.svg#eye"/></svg></button></span>
+          <p class="field-error" id="oa-pass-err" x-show="loginTried && loginErr.password" x-text="loginErr.password" role="alert"></p>
+        </div>
+        <div class="alert" data-variant="destructive" x-show="login.error" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="login.error"></section></div>
+        <button class="btn w-full" type="submit" :disabled="busy" x-text="busy ? 'Ingresando…' : 'Continuar'"></button>
+      </form>
+      <p class="oa-muted oa-small oa-center-text">Después de ingresar volvés a esta pantalla para autorizar. No se pierde nada del pedido.</p>
+    </section>
+
+    <!-- Consentimiento -->
+    <section class="oa-card" x-show="status === 'consent'" aria-labelledby="oa-title">
+      <div class="oa-head">
+        <h1 id="oa-title" x-ref="title" tabindex="-1"><span x-text="clientName"></span> quiere conectarse a tu agencia</h1>
+        <div class="oa-who">
+          <template x-if="showLogo"><img class="oa-mark" :src="mark.url" alt="" width="36" height="36" referrerpolicy="no-referrer" @error="logoFailed = true"></template>
+          <template x-if="!showLogo"><span class="oa-mark" aria-hidden="true" :style="markStyle" x-text="mark.initials"></span></template>
+          <div class="oa-who-text">
+            <div class="oa-agency" x-text="agency.name"></div>
+            <div class="oa-muted oa-small">Ingresaste como <strong x-text="person.name || person.email"></strong></div>
+          </div>
+          <button type="button" class="oa-link" :disabled="busy" @click="switchAccount()">¿No sos vos?</button>
+        </div>
+      </div>
+
+      <div class="oa-return">
+        <span class="oa-label">Vas a volver a</span>
+        <strong class="oa-host" x-text="hostLabel"></strong>
+        <span class="oa-muted oa-small">Solo seguí si reconocés este destino.</span>
+      </div>
+
+      <div class="oa-can">
+        <p><strong>Leer los datos de tu agencia con tus permisos.</strong> Solo lectura: no puede crear, cambiar ni borrar nada.</p>
+        <p class="oa-muted">Todo queda registrado y lo podés revocar cuando quieras desde «Conectar con IA».</p>
+      </div>
+
+      <div class="alert" data-variant="destructive" x-show="actionError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="actionError"></section></div>
+
+      <div class="oa-actions">
+        <button type="button" class="btn" x-ref="approve" :disabled="busy" @click="approve()"><svg class="i"><use href="/ui/icons.svg#check"/></svg><span x-text="busy ? 'Autorizando…' : 'Autorizar'"></span></button>
+        <button type="button" class="btn" data-variant="outline" :disabled="busy" @click="deny()">Cancelar</button>
+      </div>
+    </section>
+
+    <!-- Hecho: se redirige (o, en la demo, se muestra adónde) -->
+    <section class="oa-card oa-center" x-show="status === 'done'" role="status" aria-labelledby="oa-done-title">
+      <span class="oa-ic" :class="outcome === 'approved' ? 'ok' : ''"><svg class="i"><use :href="'/ui/icons.svg#' + (outcome === 'approved' ? 'check' : 'x')"/></svg></span>
+      <h1 id="oa-done-title" x-ref="done" tabindex="-1" x-text="outcome === 'approved' ? 'Listo, ' + clientName + ' quedó conectada' : 'No se conectó nada'"></h1>
+      <p class="oa-muted" x-show="!demo" x-text="'Te llevamos de vuelta a ' + hostLabel + '.'"></p>
+      <p class="oa-muted" x-show="demo">En la demo no se redirige. Esta es la dirección a la que volveríamos:</p>
+      <textarea class="input oa-url mono" readonly rows="5" aria-label="Dirección de retorno" x-show="demo" :value="redirectUrl" @focus="$el.select()"></textarea>
+      <a class="btn" data-variant="outline" :href="redirectUrl" x-show="!demo && redirectUrl" rel="noopener">Si no se abre, tocá acá</a>
+      <p class="oa-muted oa-small" x-show="!demo">Ya podés cerrar esta pestaña.</p>
+    </section>
+  </main>
+
+  <footer class="oa-foot">Growthfy · Podés ver y desconectar tus apps en «Conectar con IA».</footer>
+</div>
+</body>
+</html>

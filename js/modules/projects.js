@@ -1,0 +1,774 @@
+// Módulo Proyectos: retainers mensuales (kind = 'retainer') y proyectos puntuales (kind = 'one_off') en un solo concepto con tipo.
+// Lista con consumo del mes, panel con datos, meses, ajustes de fee, horas, tareas y rentabilidad. Docs: docs/MODULES.md y docs/DATA-MODEL.md.
+//
+// Modo real:
+//  * Horas: nunca se lee time_entry directo (las tarifas no se pueden leer y RLS deja ver solo las propias sin horas:view_all). Se usa la RPC
+//    project_usage(p_from, p_to, p_project_ids) y A.usageToEntries: tarjetas (mes anterior y actual; todo el historial de los puntuales),
+//    horas por persona del mes y rentabilidad (labor_cents, solo con finanzas:view).
+//  * Meses del retainer: RPC retainer_periods(p_project_id, p_from, p_to). Si todavía no está en el servidor, se calcula en el navegador
+//    con project_usage y las líneas `fee` de invoice_line (lo que deje ver RLS).
+//  * Ajustes: RPC apply_fee_adjustment. El primer project_fee de un retainer lo crea un trigger de la base (acá no se inserta).
+import { cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT } from '../core.js';
+import { table, requirePerm, delay, clone, fail, demoHas } from '../demo/db.js';
+import * as A from '../data/agency.js';
+import { adjustApplied } from '../data/alerts.js';
+
+export { adjustApplied };
+
+const VIEW = 'proyectos:view', MANAGE = 'proyectos:manage';
+const app = () => Alpine.store('app');
+const KINDS = ['retainer', 'one_off'], STATUSES = ['active', 'paused', 'done', 'cancelled'], PRICINGS = ['fixed', 'hourly', 'capped'];
+const ROLLOVERS = ['none', 'next_month', 'capped'], ADJUSTS = ['none', 'ipc', 'usd', 'fixed_pct'];
+const NAME_MIN = 2, NAME_MAX = 120;
+const pad = n => String(n).padStart(2, '0');
+const changed = (t, extra = {}) => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: t, source: 'projects', ...extra } }));
+
+// ================================================================ funciones puras (tests/projects.test.mjs)
+export { PACE_TEXT };
+
+/** Fecha desplazada n meses conservando el día (31 ene + 1 → 28/29 feb). */
+export function addMonthsDate(d, n) {
+  const day = Number(String(d).slice(8, 10)) || 1, p = A.addMonths(A.periodOf(d), n);
+  return p.slice(0, 8) + pad(Math.min(day, A.daysInPeriod(p)));
+}
+/** Fee sugerido con un porcentaje de ajuste (redondeado a centavos enteros). */
+export const suggestFee = (feeCents, pct) => Math.round((Number(feeCents) || 0) * (1 + (Number(pct) || 0) / 100));
+/** Porcentaje entre dos fees (null si no hay base). */
+export const pctChange = (from, to) => (from ? ((Number(to) - Number(from)) / Number(from)) * 100 : null);
+/** Próxima fecha de ajuste después de aplicar uno que vale desde `effectiveOn`: corre next_adjust_on cada adjust_every_months. */
+export function nextAdjustAfter(p, effectiveOn) {
+  const every = Number(p.adjust_every_months) || 0;
+  if (!every || !p.adjust_index || p.adjust_index === 'none') return p.next_adjust_on ?? null;
+  let next = addMonthsDate(p.next_adjust_on || effectiveOn, every);
+  while (next <= effectiveOn) next = addMonthsDate(next, every);
+  return next;
+}
+/** Minutos → texto para un input de horas: 1200 → «20», 1230 → «20:30». */
+export const minutesToInput = min => (min == null || min === '' ? '' : (Number(min) % 60 ? A.fmtDuration(min) : String(Number(min) / 60)));
+/** Centavos → texto para un input de dinero («1.400.000», «1.500,5»). */
+const inputNum = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+export const centsToInput = c => (c == null || c === '' ? '' : inputNum.format(Number(c) / 100));
+/** Texto de un input de dinero → centavos. Acepta «1.400.000», «1400000», «1.500,50» y «1500.5». null si no es un número. */
+export const parseMoney = v => A.toCents(v);
+
+/** Reglas del proyecto (las mismas que la base). Recibe la fila con centavos y minutos. Devuelve '' o el texto del error. */
+export function validateProject(r, { skipContract = false, internal = false } = {}) {
+  const name = String(r.name ?? '').trim();
+  if (!r.client_id) return 'Elegí el cliente.';
+  if (name.length < NAME_MIN) return `El nombre necesita al menos ${NAME_MIN} caracteres.`;
+  if (name.length > NAME_MAX) return `El nombre puede tener hasta ${NAME_MAX} caracteres.`;
+  if (!KINDS.includes(r.kind)) return 'Elegí si es un proyecto mensual o puntual.';
+  if (!STATUSES.includes(r.status)) return 'El estado no es válido.';
+  if (!/^[A-Z]{3}$/.test(r.currency || '')) return 'Elegí la moneda.';
+  if (!r.start_on) return 'Elegí la fecha de inicio.';
+  if (r.end_on && r.end_on < r.start_on) return 'La fecha de fin no puede ser anterior al inicio.';
+  if (['done', 'cancelled'].includes(r.status) && !r.end_on) return 'Para terminar o cancelar el proyecto indicá la fecha de fin.';
+  const hours = r.hours_budget_minutes, fee = Number(r.fee_cents) || 0, rate = Number(r.hourly_rate_cents) || 0;
+  if (hours != null && (!Number.isInteger(hours) || hours < 0)) return 'Las horas tienen que ser un número positivo.';
+  if (fee < 0 || rate < 0) return 'Los montos no pueden ser negativos.';
+  if (r.kind === 'retainer') {
+    if (r.pricing !== 'fixed') return 'Un proyecto mensual siempre tiene fee fijo.';
+    if (fee <= 0) return 'Escribí el fee mensual.';
+    if (skipContract) return '';   // cambiar el estado (pausar, terminar, archivar) no revalida rollover ni ajuste: docs/DATA-MODEL.md → «Pausar un proyecto»
+    if (!ROLLOVERS.includes(r.rollover)) return 'Elegí qué pasa con las horas que no se usan.';
+    if (r.rollover !== 'none' && !hours) return 'Para pasar horas al mes siguiente, indicá las horas incluidas por mes.';
+    if (r.rollover === 'capped' && !(Number(r.rollover_cap_minutes) > 0)) return 'Indicá el tope de horas que pasan al mes siguiente.';
+    if (!ADJUSTS.includes(r.adjust_index)) return 'Elegí cómo se ajusta el fee.';
+    if (r.adjust_index !== 'none') {
+      if (!(Number.isInteger(Number(r.adjust_every_months)) && Number(r.adjust_every_months) >= 1 && Number(r.adjust_every_months) <= 24)) return 'Indicá cada cuántos meses se ajusta el fee (de 1 a 24).';
+      if (!r.next_adjust_on) return 'Indicá la fecha del próximo ajuste.';
+      if (r.adjust_index === 'fixed_pct' && !(Number(r.adjust_pct) > 0 && Number(r.adjust_pct) <= 1000)) return 'Indicá el porcentaje de ajuste (mayor que 0).';
+    }
+  } else {
+    if (!PRICINGS.includes(r.pricing)) return 'Elegí cómo se cobra el proyecto.';
+    if (internal) return '';   // horas internas: no se cobra, no lleva precio ni tarifa
+    if (r.pricing === 'fixed' && fee <= 0) return 'Escribí el precio total del proyecto.';
+    if (r.pricing !== 'fixed' && rate <= 0) return 'Escribí la tarifa por hora.';
+    if (r.pricing === 'capped' && !hours) return 'Indicá el tope de horas.';
+  }
+  return '';
+}
+
+/** ¿El patch solo cambia el estado o el archivo del proyecto? (entonces no se revalidan rollover ni ajuste). */
+export const isStatusPatch = patch => Object.keys(patch || {}).length > 0 && Object.keys(patch).every(k => ['status', 'end_on', 'archived_at'].includes(k));
+
+/** Limpia los campos que no aplican al tipo y a la modalidad (así la base no guarda datos contradictorios). */
+export function normalizeProject(r) {
+  const x = { ...r, name: String(r.name ?? '').trim() };
+  if (x.kind === 'retainer') {
+    Object.assign(x, { pricing: 'fixed', hourly_rate_cents: null });
+    if (x.rollover !== 'capped') x.rollover_cap_minutes = null;
+    if (x.adjust_index === 'none') Object.assign(x, { adjust_every_months: null, adjust_pct: null, next_adjust_on: null });
+    else if (x.adjust_index !== 'fixed_pct') x.adjust_pct = null;
+  } else {
+    Object.assign(x, { rollover: 'none', rollover_cap_minutes: null, adjust_index: 'none', adjust_every_months: null, adjust_pct: null, next_adjust_on: null });
+    if (x.pricing === 'fixed') x.hourly_rate_cents = null;
+    else x.fee_cents = 0;
+  }
+  return x;
+}
+
+/** Fila de proyecto → borrador del formulario (textos). */
+export function draftFrom(p) {
+  return {
+    id: p.id || null, client_id: p.client_id || '', name: p.name || '', kind: p.kind || '', status: p.status || 'active', currency: p.currency || 'ARS',
+    fee: centsToInput(p.fee_cents || null), pricing: p.pricing || 'fixed', rate: centsToInput(p.hourly_rate_cents), hours: minutesToInput(p.hours_budget_minutes),
+    rollover: p.rollover || 'none', rollover_cap: minutesToInput(p.rollover_cap_minutes), adjust_index: p.adjust_index || 'none',
+    adjust_every_months: p.adjust_every_months == null ? '' : String(p.adjust_every_months), adjust_pct: p.adjust_pct == null ? '' : String(p.adjust_pct).replace('.', ','),
+    next_adjust_on: p.next_adjust_on || '', start_on: p.start_on || '', end_on: p.end_on || '', owner_id: p.owner_id || '',
+  };
+}
+
+/** Borrador → fila. Devuelve { row } o { error, field } con un mensaje para mostrar. */
+export function rowFromDraft(d, { internal = false } = {}) {
+  const money = (v, field, what) => { if (String(v ?? '').trim() === '') return { v: null }; const c = parseMoney(v); return c == null || c < 0 ? { error: `Revisá ${what}: escribí un número, por ejemplo 1.400.000.`, field } : { v: c }; };
+  const dur = (v, field, what) => { if (String(v ?? '').trim() === '') return { v: null }; const m = A.parseDuration(v); return m == null ? { error: `Revisá ${what}: escribí horas como «20» o «20:30».`, field } : { v: m }; };
+  const fee = money(d.fee, 'fee', d.kind === 'retainer' ? 'el fee' : 'el precio'), rate = money(d.rate, 'rate', 'la tarifa por hora');
+  const hours = dur(d.hours, 'hours', 'las horas'), cap = dur(d.rollover_cap, 'rollover_cap', 'el tope de rollover');
+  for (const x of [fee, rate, hours, cap]) if (x.error) return x;
+  const pctS = String(d.adjust_pct ?? '').trim().replace(',', '.'), pct = pctS === '' ? null : Number(pctS);
+  if (pct != null && !Number.isFinite(pct)) return { error: 'Revisá el porcentaje de ajuste: escribí un número, por ejemplo 8,5.', field: 'adjust_pct' };
+  const every = String(d.adjust_every_months ?? '').trim() === '' ? null : Number(d.adjust_every_months);
+  const row = normalizeProject({
+    client_id: d.client_id || null, name: d.name, kind: d.kind, status: d.status || 'active', currency: d.currency, fee_cents: fee.v ?? 0, pricing: d.kind === 'retainer' ? 'fixed' : d.pricing,
+    hourly_rate_cents: rate.v, hours_budget_minutes: hours.v, rollover: d.rollover, rollover_cap_minutes: cap.v, adjust_index: d.adjust_index,
+    adjust_every_months: every, adjust_pct: pct, next_adjust_on: d.next_adjust_on || null, start_on: d.start_on || null, end_on: d.end_on || null, owner_id: d.owner_id || null,
+  });
+  const error = validateProject(row, { internal });
+  if (error) return { error, field: fieldOf(error) };
+  return { row };
+}
+const FIELD_HINTS = [[/cliente/, 'client_id'], [/nombre/, 'name'], [/moneda/, 'currency'], [/inicio/, 'start_on'], [/fin/, 'end_on'], [/fee mensual|precio total/, 'fee'],
+  [/tarifa/, 'rate'], [/tope de horas que pasan/, 'rollover_cap'], [/horas incluidas|tope de horas|horas tienen/, 'hours'], [/cada cuántos/, 'adjust_every_months'],
+  [/próximo ajuste/, 'next_adjust_on'], [/porcentaje/, 'adjust_pct']];
+const fieldOf = msg => FIELD_HINTS.find(([re]) => re.test(msg))?.[1] || '';
+
+/** Agrupa time_entry por proyecto (para no recorrer todas las horas por cada tarjeta). */
+export function byProject(entries) { const m = {}; for (const e of entries) (m[e.project_id] ||= []).push(e); return m; }
+
+/**
+ * Resumen de una tarjeta. ctx = { today, entries (del proyecto), fees, warnPct, critPct, adjustNotice, contractNotice }.
+ * Retainer: período actual (A.retainerPeriod). Puntual: presupuesto (A.oneOffBudget) y % del plazo transcurrido.
+ */
+export function summarize(p, ctx) {
+  const { today, entries = [], fees = [], warnPct = 80, critPct = 100, adjustNotice = 15, contractNotice = 30 } = ctx;
+  const cur = A.periodOf(today), live = ['active', 'paused'].includes(p.status) && !p.archived_at;
+  const days = d => (d ? A.dayNum(d) - A.dayNum(today) : null);
+  const s = { id: p.id, live, endDays: days(p.end_on), adjustDays: null, risk: 0 };
+  if (p.kind === 'retainer') {
+    const per = A.retainerPeriod(p, cur, entries, { today, fees, warnPct, critPct });
+    Object.assign(s, { period: per, runs: A.retainerRunsIn(p, cur), fee_cents: A.feeFor(p, cur, fees), used: per.used, available: per.available, rollover_in: per.rollover_in,
+      burn_pct: per.burn_pct, bar_pct: Math.min(100, Number.isFinite(per.burn_pct) ? per.burn_pct : 100), elapsed_pct: per.elapsed_pct, pace: per.available || per.used ? per.pace : null });
+    s.adjustApplied = adjustApplied(p, fees);   // ya hay un fee desde el mes del ajuste: no está vencido
+    if (p.adjust_index && p.adjust_index !== 'none' && p.next_adjust_on && !s.adjustApplied) s.adjustDays = days(p.next_adjust_on);
+    s.adjustDue = s.adjustDays != null && s.adjustDays <= adjustNotice;
+    s.ending = s.endDays != null && s.endDays >= 0 && s.endDays <= contractNotice;
+  } else {
+    const b = A.oneOffBudget(p, entries, { warnPct, critPct });
+    const span = p.end_on ? A.dayNum(p.end_on) - A.dayNum(p.start_on) + 1 : 0;
+    const elapsed = span ? Math.max(0, Math.min(100, ((A.dayNum(today) - A.dayNum(p.start_on) + 1) / span) * 100)) : null;
+    Object.assign(s, { used: b.used, available: b.budget, burn_pct: b.burn_pct, bar_pct: Math.min(100, b.burn_pct), elapsed_pct: elapsed, pace: b.budget ? b.pace : null });
+    s.overdue = live && p.status === 'active' && s.endDays != null && s.endDays < 0;
+    s.ending = live && s.endDays != null && s.endDays >= 0 && s.endDays <= 7;
+  }
+  // riesgo: primero lo que ya se pasó, después lo que consume rápido, entregas vencidas, ajustes y contratos por vencer
+  s.risk = !live ? -1000 + (p.status === 'paused' ? 1 : 0)
+    : (s.pace === 'over' ? 100 : s.pace === 'warn' ? 50 : 0) + (s.overdue ? 80 : 0) + (s.adjustDays != null && s.adjustDays < 0 ? 30 : s.adjustDue ? 10 : 0)
+      + (s.ending ? 20 : 0) + Math.min(40, (Number.isFinite(s.burn_pct) ? s.burn_pct : 200) / 5) + (p.status === 'paused' ? -500 : 0);
+  return s;
+}
+
+/** Meses a mostrar de un retainer: hasta 6 hasta el actual, sin pasar el inicio ni el fin del contrato. Del más nuevo al más viejo. */
+export function periodWindow(p, today, n = 6) {
+  const cur = A.periodOf(today), start = A.periodOf(p.start_on);
+  const to = p.end_on && A.periodOf(p.end_on) < cur ? A.periodOf(p.end_on) : cur;
+  let from = A.addMonths(to, -(n - 1)); if (from < start) from = start;
+  return from > to ? [] : A.periodsBetween(from, to).reverse();
+}
+/**
+ * Meses de un retainer con la misma forma que la RPC retainer_periods: { period, fee_cents, included, rollover_in, used, invoice_id }.
+ * billed: { [period]: invoice_id } (líneas `fee` en facturas no anuladas).
+ */
+export function computePeriods(p, periods, entries, fees, billed = {}) {
+  return periods.map(per => { const r = A.retainerPeriod(p, per, entries, { fees }); return { period: per, fee_cents: r.fee_cents, included: r.included, rollover_in: r.rollover_in, used: r.used, invoice_id: billed[per] || null }; });
+}
+/** Fila de la RPC (o de computePeriods) → fila para mostrar, con consumo y ritmo calculados por A.retainerPeriod. */
+export function periodView(p, row, { today, warnPct = 80, critPct = 100 } = {}) {
+  const available = (Number(row.included) || 0) + (Number(row.rollover_in) || 0), used = Number(row.used) || 0;
+  // Se le pasa a retainerPeriod un proyecto sin rollover con las horas disponibles de ese mes: mismo cálculo de consumo y ritmo que el resto de la app.
+  const r = A.retainerPeriod({ ...p, rollover: 'none', hours_budget_minutes: available }, row.period, [{ project_id: p.id, date: row.period, minutes: used }], { today, warnPct, critPct });
+  const closed = !!today && row.period < A.periodOf(today);
+  // Mes cerrado: el estado sale del resultado final, no del ritmo (closedStatus). Mes en curso: ritmo.
+  return { ...row, closed, available, used, remaining: available - used, burn_pct: r.burn_pct, elapsed_pct: r.elapsed_pct, pace: closed ? null : (available || used ? r.pace : null),
+    result: closed ? (used > available && available ? 'over' : 'ok') : null,
+    bar_pct: Math.min(100, Number.isFinite(r.burn_pct) ? r.burn_pct : 100) };
+}
+/** Horas del mes por persona: [{ member_id, minutes, billable }] de mayor a menor. */
+export function hoursByMember(entries) {
+  const m = new Map();
+  for (const e of entries) { const x = m.get(e.member_id) || { member_id: e.member_id, minutes: 0, billable: 0 }; x.minutes += e.minutes; if (e.billable !== false) x.billable += e.minutes; m.set(e.member_id, x); }
+  return [...m.values()].sort((a, b) => b.minutes - a.minutes);
+}
+/** Mes del ajuste sugerido: el del próximo ajuste (si no pasó), o el actual; si ya hay un fee desde ese mes, el siguiente al último. */
+export function suggestedEffective(p, fees, today) {
+  const cur = A.periodOf(today), last = fees.filter(f => f.project_id === p.id).map(f => f.effective_on).sort().pop();
+  let eff = p.next_adjust_on && A.periodOf(p.next_adjust_on) > cur ? A.periodOf(p.next_adjust_on) : cur;
+  if (last && eff <= A.periodOf(last)) eff = A.addMonths(A.periodOf(last), 1);
+  return eff;
+}
+const monthName = per => new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(A.dayNum(per) * 864e5);
+
+// ================================================================ API real (Supabase)
+const tid = () => app().tenant.id;
+const memberTable = () => (app().has('finanzas:view') || app().has('equipo:manage') ? 'member' : 'member_public');
+/** PostgREST devuelve hasta 1000 filas por pedido: pide de a páginas. */
+async function fetchAll(build) {
+  const out = []; for (let i = 0; ; i += 1000) { const rows = check(await build().range(i, i + 999)); out.push(...rows); if (rows.length < 1000) return out; }
+}
+/** Horas agregadas de todo el equipo (RPC project_usage: sin columnas de tarifas; labor_cents solo con finanzas:view) → «entradas» de agency.js. */
+async function usage(from, to, ids = null) {
+  const rows = check(await db.rpc('project_usage', { p_from: from, p_to: to, p_project_ids: ids })) || [];
+  return A.usageToEntries(rows.map(r => (typeof r === 'string' ? JSON.parse(r) : r)));
+}
+
+const realApi = {
+  async list(today) {
+    const t = tid(), prev = A.addMonths(A.periodOf(today), -1);
+    const [projects, clients, members, fees, recent] = await Promise.all([
+      db.from('project').select('*').eq('tenant_id', t).order('name').then(check),
+      db.from('client').select('id, name, currency, is_internal, status, archived_at').eq('tenant_id', t).order('name').then(check),
+      db.from(memberTable()).select('id, name, active').eq('tenant_id', t).order('name').then(check),
+      fetchAll(() => db.from('project_fee').select('id, project_id, effective_on, fee_cents, reason').eq('tenant_id', t).order('effective_on')),
+      usage(prev, A.periodEnd(A.periodOf(today))),
+    ]);
+    // puntuales: también las horas anteriores al mes pasado (el presupuesto es de todo el proyecto)
+    const oneOff = projects.filter(p => p.kind === 'one_off' && !p.archived_at && A.periodOf(p.start_on) < prev);
+    const first = oneOff.map(p => A.periodOf(p.start_on)).sort()[0];
+    const older = oneOff.length ? await usage(first, A.addDays(prev, -1), oneOff.map(p => p.id)) : [];
+    return { projects, clients, members, fees, entries: [...recent, ...older] };
+  },
+  async count() {
+    const { count, error } = await db.from('project').select('id, client!inner(is_internal)', { count: 'exact', head: true })
+      .eq('tenant_id', tid()).eq('status', 'active').is('archived_at', null).eq('client.is_internal', false);
+    if (error) throw error; return count;
+  },
+  async create(row) { return check(await db.from('project').insert({ ...row, tenant_id: tid() }).select().single()); },   // el trigger crea el primer project_fee
+  async update(id, patch) { return check(await db.from('project').update(patch).eq('tenant_id', tid()).eq('id', id).select().single()); },
+  async setArchived(id, archived) { return this.update(id, { archived_at: archived ? new Date().toISOString() : null }); },
+  async applyAdjustment(id, effective_on, fee_cents, reason) {
+    check(await db.rpc('apply_fee_adjustment', { p_project_id: id, p_effective_on: effective_on, p_fee_cents: fee_cents, p_reason: reason }));
+  },
+  async fees(id) { return check(await db.from('project_fee').select('*').eq('tenant_id', tid()).eq('project_id', id).order('effective_on', { ascending: false })); },
+  async periods(p, periods, fees) {
+    if (!periods.length) return [];
+    const from = periods[periods.length - 1], to = periods[0];
+    try {
+      const rows = check(await db.rpc('retainer_periods', { p_project_id: p.id, p_from: from, p_to: to })) || [];
+      return rows.map(r => (typeof r === 'string' ? JSON.parse(r) : r)).map(r => ({ period: String(r.period).slice(0, 10), fee_cents: Number(r.fee_cents ?? 0),
+        included: Number(r.included ?? 0), rollover_in: Number(r.rollover_in ?? 0), used: Number(r.used ?? 0), invoice_id: r.invoice_id ?? null }))
+        .sort((a, b) => b.period.localeCompare(a.period));
+    } catch (e) {
+      if (!['PGRST202', '42883'].includes(e?.code)) throw e;
+      console.warn('Falta la RPC retainer_periods: los meses se calculan en el navegador.');
+      const t = tid();
+      const [entries, lines] = await Promise.all([
+        usage(A.addMonths(from, -1), A.periodEnd(to), [p.id]),
+        db.from('invoice_line').select('period, invoice_id, invoice!inner(status)').eq('tenant_id', t).eq('project_id', p.id).eq('kind', 'fee').neq('invoice.status', 'void').then(check).catch(() => []),
+      ]);
+      return computePeriods(p, periods, entries, fees, Object.fromEntries(lines.map(l => [String(l.period).slice(0, 10), l.invoice_id])));
+    }
+  },
+  async monthEntries(id, period) { return usage(period, A.periodEnd(period), [id]); },
+  async openTasks(id) {
+    return check(await db.from('task').select('id, title, status, priority, end_date, assigned_to').eq('tenant_id', tid()).eq('project_id', id).neq('status', 'done').order('end_date').limit(100));
+  },
+  async finance(p, from) {
+    const t = tid();
+    const [entries, expenses, rates] = await Promise.all([
+      usage(A.periodOf(p.start_on), A.periodEnd(A.periodOf(app().today)), [p.id]),   // todo el historial: «capped» reconoce ingreso acumulado
+      db.from('expense').select('*').eq('tenant_id', t).eq('project_id', p.id).gte('date', from).then(check),
+      db.from('fx_rate').select('currency, on_date, rate').eq('tenant_id', t).order('on_date').then(check),
+    ]);
+    return { entries, expenses, rates };
+  },
+};
+
+// ================================================================ API de la demo (mismas reglas y mensajes)
+const light = e => ({ project_id: e.project_id, member_id: e.member_id, date: e.date, minutes: e.minutes, billable: e.billable });
+const demoApi = {
+  async list() {
+    await delay(260); requirePerm(VIEW, 'No tenés permiso para ver proyectos.');
+    return {
+      projects: table('project').list().sort((a, b) => a.name.localeCompare(b.name)),
+      clients: table('client').list().map(c => ({ id: c.id, name: c.name, currency: c.currency, is_internal: c.is_internal, status: c.status, archived_at: c.archived_at })),
+      members: table('member').list().map(m => ({ id: m.id, name: m.name, active: m.active })),
+      fees: table('project_fee').list(),
+      entries: table('time_entry').rows().map(light),
+    };
+  },
+  async count() {
+    const internal = new Set(table('client').rows().filter(c => c.is_internal).map(c => c.id));
+    return table('project').rows().filter(p => p.status === 'active' && !p.archived_at && !internal.has(p.client_id)).length;
+  },
+  checkRefs(row) {
+    const c = table('client').get(row.client_id);
+    if (!c) fail('El cliente no existe o no tenés acceso.', 'P0002');
+    if (c.archived_at) fail('El cliente está archivado: restauralo antes de sumarle proyectos.');
+    if (row.owner_id && !table('member').get(row.owner_id)) fail('La persona responsable no existe.', 'P0002');
+  },
+  async create(row) {
+    await delay(); requirePerm(MANAGE, 'No tenés permiso para crear proyectos.');
+    const r = normalizeProject({ status: 'active', archived_at: null, ...row }), err = validateProject(r, { internal: !!table('client').get(r.client_id)?.is_internal }); if (err) fail(err);
+    this.checkRefs(r);
+    const p = table('project').insert(r);
+    if (p.kind === 'retainer') table('project_fee').insert({ project_id: p.id, effective_on: A.periodOf(p.start_on), fee_cents: p.fee_cents, reason: 'alta' });   // en la base lo hace un trigger
+    return p;
+  },
+  async update(id, patch, msg = 'No tenés permiso para editar proyectos.') {
+    await delay(); requirePerm(MANAGE, msg);
+    const cur = table('project').get(id); if (!cur) fail('El proyecto no existe o no tenés acceso.', 'P0002');
+    if (patch.kind && patch.kind !== cur.kind) fail('No se puede cambiar el tipo de un proyecto que ya existe. Creá uno nuevo.');
+    const r = normalizeProject({ ...cur, ...patch }), err = validateProject(r, { skipContract: isStatusPatch(patch), internal: !!table('client').get(r.client_id)?.is_internal }); if (err) fail(err);
+    this.checkRefs(r);
+    return table('project').update(id, r);
+  },
+  async setArchived(id, archived) { return this.update(id, { archived_at: archived ? new Date().toISOString() : null }, 'No tenés permiso para archivar proyectos.'); },
+  async applyAdjustment(id, effective_on, fee_cents, reason) {
+    await delay(); requirePerm(MANAGE, 'No tenés permiso para ajustar fees.');
+    const p = table('project').get(id); if (!p) fail('El proyecto no existe o no tenés acceso.', 'P0002');
+    if (p.kind !== 'retainer') fail('Solo los proyectos mensuales tienen ajustes de fee.');
+    if (!(Number.isInteger(fee_cents) && fee_cents > 0)) fail('Escribí el fee nuevo.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(effective_on || '')) fail('Elegí desde qué mes vale el ajuste.');
+    const eff = A.periodOf(effective_on);
+    const last = table('project_fee').list(f => f.project_id === id).map(f => f.effective_on).sort().pop();
+    if (last && eff <= A.periodOf(last)) fail(`El ajuste tiene que valer desde un mes posterior al último (${monthName(A.periodOf(last))}).`);
+    // todo o nada: se valida antes y después se escribe
+    table('project_fee').insert({ project_id: id, effective_on: eff, fee_cents, reason: String(reason || '').trim() || 'ajuste' });
+    table('project').update(id, { fee_cents, next_adjust_on: nextAdjustAfter(p, eff) });
+  },
+  async fees(id) { await delay(120); return table('project_fee').list(f => f.project_id === id).sort((a, b) => b.effective_on.localeCompare(a.effective_on)); },
+  async periods(p, periods, fees) {
+    await delay(160);
+    const voided = new Set(table('invoice').rows().filter(i => i.status === 'void').map(i => i.id)), billed = {};
+    for (const l of table('invoice_line').rows()) if (l.project_id === p.id && l.kind === 'fee' && l.period && !voided.has(l.invoice_id)) billed[l.period] = l.invoice_id;
+    return computePeriods(p, periods, table('time_entry').rows().filter(e => e.project_id === p.id).map(light), fees, billed);
+  },
+  async monthEntries(id, period) { await delay(120); const end = A.periodEnd(period); return table('time_entry').list(e => e.project_id === id && e.date >= period && e.date <= end).map(light); },
+  async openTasks(id) { await delay(120); return table('task').list(t => t.project_id === id && t.status !== 'done').sort((a, b) => (a.end_date || '').localeCompare(b.end_date || '')); },
+  async finance(p, from) {
+    await delay(160);
+    if (!demoHas('finanzas:view')) fail('No tenés permiso para ver la rentabilidad.', '42501');
+    return { entries: table('time_entry').list(e => e.project_id === p.id), expenses: table('expense').list(x => x.project_id === p.id && x.date >= from), rates: table('fx_rate').list() };
+  },
+};
+const api = () => (demo ? demoApi : realApi);
+
+// ================================================================ componente
+const EMPTY_DET = () => ({ loading: false, error: '', periods: [], fees: [], month: [], tasks: [], profit: [], profitTotal: null, missingFx: false, financeError: '' });
+
+function projectsPage() {
+  return {
+    ...helpers, isMonthly: x => x?.kind === 'retainer', LABELS, CURRENCIES, cfg, pctChange, A_toCents: parseMoney, A_parse: A.parseDuration,
+    loaded: false, loading: false, loadError: '',
+    projects: [], clients: [], members: [], fees: [], entries: [],
+    q: '', seg: 'retainer', fClient: '', fOwner: '', sort: 'risk', showInternal: false, showArchived: false,
+    // panel
+    mode: 'view', tab: 'datos', draft: draftFrom({}), original: '', formError: '', errField: '', busy: false, showInternalClients: false,
+    det: EMPTY_DET(), gen: 0,
+    adj: { effective: '', pct: '', fee: '', reason: '', error: '', busy: false },
+    st: { to: '', end_on: '', error: '', busy: false },
+    confirmBox: { title: '', desc: '', label: '', run: null },
+
+    init() {
+      const maybeLoad = () => { if (app().view === 'app' && app().page === 'projects' && !this.loaded) this.load(); };
+      this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
+      window.addEventListener('gf:context', () => {
+        this.loaded = false; this.projects = []; this.$refs.drawer?.open && this.$refs.drawer.close();
+        this.refreshCount(); maybeLoad();
+      });
+      window.addEventListener('gf:data-changed', e => {
+        const t = e.detail?.table;
+        if (e.detail?.source === 'projects' || !['project', 'project_fee', 'time_entry', 'task', 'client', 'member', 'invoice', 'invoice_line', 'expense', 'fx_rate'].includes(t)) return;
+        if (this.loaded) this.load(true); else this.refreshCount();
+        if (this.$refs.drawer?.open && this.current) this.loadDetail();
+      });
+      window.addEventListener('gf:key', e => this.onKey(e.detail));
+      this.refreshCount(); maybeLoad();
+    },
+    get canManage() { return app().has(MANAGE); },
+    get canFinance() { return app().has('finanzas:view'); },
+    get isMac() { return app().isMac; },
+    get today() { return app().today; },
+    get cur() { return A.periodOf(this.today); },
+    get alertCfg() { return app().settings?.alert_config || {}; },
+
+    async refreshCount() {
+      if (app().view !== 'app' || !app().has(VIEW)) { Alpine.store('counts').projects = null; return; }
+      try { Alpine.store('counts').projects = (await api().count()) || null; } catch (_) { /* el número del menú es opcional */ }
+    },
+    async load(quiet = false) {
+      this.loaded = true; if (!quiet) this.loading = true; this.loadError = '';
+      try {
+        const d = await api().list(this.today);
+        Object.assign(this, { projects: d.projects, clients: d.clients, members: d.members, fees: d.fees, entries: d.entries });
+        if (!quiet && !this.projects.some(p => p.kind === 'retainer' && this.isLive(p) && !this.isInternal(p))) this.seg = 'all';
+        Alpine.store('counts').projects = this.projects.filter(p => p.status === 'active' && !p.archived_at && !this.isInternal(p)).length || null;
+      } catch (e) { this.loadError = this.msg(e); app().toast('error', 'No se pudieron cargar los proyectos', this.msg(e)); }
+      this.loading = false;
+    },
+
+    // ---- datos derivados de la lista
+    client(id) { return this.clients.find(c => c.id === id) || null; },
+    clientName(id) { return this.client(id)?.name || 'Cliente'; },
+    memberName(id) { return this.members.find(m => m.id === id)?.name || ''; },
+    isInternal(p) { return !!this.client(p.client_id)?.is_internal; },
+    isLive(p) { return ['active', 'paused'].includes(p.status) && !p.archived_at; },
+    get entriesBy() { return byProject(this.entries); },
+    get summaries() {
+      const ctx = { today: this.today, fees: this.fees, warnPct: this.alertCfg.burn_warn_pct ?? 80, critPct: this.alertCfg.burn_crit_pct ?? 100,
+        adjustNotice: this.alertCfg.adjust_notice_days ?? 15, contractNotice: this.alertCfg.contract_notice_days ?? 30 }, by = this.entriesBy, out = {};
+      for (const p of this.projects) out[p.id] = summarize(p, { ...ctx, entries: by[p.id] || [] });
+      return out;
+    },
+    get cards() {
+      const s = this.summaries;
+      return this.projects.map(p => ({ ...p, s: s[p.id], clientName: this.clientName(p.client_id), ownerName: this.memberName(p.owner_id), internal: this.isInternal(p) }));
+    },
+    segOf(c) { return c.archived_at ? 'archived' : ['done', 'cancelled'].includes(c.status) ? 'ended' : c.kind; },
+    matchSeg(c, seg) { return seg === 'all' ? !c.archived_at : this.segOf(c) === seg; },
+    segCount(seg) { return this.cards.filter(c => !c.internal && this.matchSeg(c, seg)).length; },
+    get archivedCount() { return this.cards.filter(c => c.archived_at).length; },
+    get filtered() {
+      const q = this.q.trim().toLowerCase();
+      return this.cards.filter(c => (this.showArchived ? !!c.archived_at : this.matchSeg(c, this.seg))
+        && (!this.fClient || c.client_id === this.fClient) && (!this.fOwner || c.owner_id === this.fOwner)
+        && (!q || c.name.toLowerCase().includes(q) || c.clientName.toLowerCase().includes(q)));
+    },
+    sorted(list) {
+      const by = { risk: (a, b) => b.s.risk - a.s.risk, client: (a, b) => a.clientName.localeCompare(b.clientName) || a.name.localeCompare(b.name),
+        name: (a, b) => a.name.localeCompare(b.name), end: (a, b) => (a.end_on || '9999').localeCompare(b.end_on || '9999') }[this.sort];
+      return [...list].sort((a, b) => by(a, b) || a.name.localeCompare(b.name));
+    },
+    get shown() { return this.sorted(this.filtered.filter(c => !c.internal)); },
+    get internalShown() { return this.sorted(this.filtered.filter(c => c.internal)); },
+    get internalCount() { return this.cards.filter(c => c.internal && !c.archived_at).length; },
+    get filterClients() { return this.clients.filter(c => !c.is_internal && this.projects.some(p => p.client_id === c.id)); },
+    get filterOwners() { return this.members.filter(m => this.projects.some(p => p.owner_id === m.id)); },
+    get hasFilters() { return !!(this.q || this.fClient || this.fOwner); },
+    clearFilters() { this.q = ''; this.fClient = ''; this.fOwner = ''; },
+    get emptyText() {
+      if (this.hasFilters) return 'Nada coincide con los filtros';
+      if (this.showArchived) return 'No hay proyectos archivados';
+      return { retainer: 'No hay proyectos mensuales vigentes', one_off: 'No hay proyectos puntuales en curso', ended: 'Todavía no terminó ningún proyecto', all: 'Todavía no hay proyectos' }[this.seg];
+    },
+
+    // ---- textos de las tarjetas
+    paceText(pace) { return PACE_TEXT[pace] || ''; },
+    priceText(p) {
+      if (p.kind === 'retainer') return '';
+      if (p.pricing === 'fixed') return this.fmtCentsShort(p.fee_cents, p.currency);
+      const rate = this.fmtCentsShort(p.hourly_rate_cents, p.currency) + '/h';
+      return p.pricing === 'capped' && p.hours_budget_minutes ? rate + ' · tope ' + this.hoursText(p.hours_budget_minutes, 1) : rate;
+    },
+    hoursLine(c) {
+      const s = c.s; if (!s.available && !s.used) return c.kind === 'retainer' ? 'Sin horas incluidas' : 'Sin presupuesto de horas';
+      if (!s.available) return this.fmtHours(s.used) + ' h cargadas';
+      const left = s.available - s.used;
+      return this.fmtHours(s.used) + ' de ' + this.fmtHours(s.available) + ' h · ' + (left >= 0 ? 'quedan ' + this.fmtHours(left) : 'pasado por ' + this.fmtHours(-left));
+    },
+    monthTone(m) { return m.closed ? (m.result === 'over' ? 'over' : 'ok') : (m.pace || 'ok'); },
+    /** Meses cerrados: lo que usaron (sin ritmo). Mes en curso: cuánto queda. */
+    monthLine(m) {
+      if (!m.available) return m.closed ? 'Cerrado: sin horas incluidas' : 'Sin horas incluidas';
+      if (m.closed) return 'Cerrado: usó ' + this.fmtHours(m.used) + ' de ' + this.fmtHours(m.available) + ' h';
+      return 'Consumo ' + this.pctText(Number.isFinite(m.burn_pct) ? m.burn_pct : 0, 0) + (m.remaining < 0 ? ' · pasado por ' + this.fmtHours(-m.remaining) + ' h' : ' · quedan ' + this.fmtHours(m.remaining) + ' h');
+    },
+    get suggestedNext() { const c = this.current; return c ? nextAdjustAfter(c, A.periodOf(c.next_adjust_on)) : ''; },
+    /** Datos del proyecto como lista (vista de solo lectura). */
+    get docRows() {
+      const c = this.current; if (!c) return [];
+      if (this.isInt) return [['Cliente', c.clientName], ['Estado', this.lbl('projectStatus', c.status)], ['Responsable', c.ownerName || 'Sin asignar'], ['Inicio', this.fmtLong(c.start_on)], ['Fin', c.end_on ? this.fmtLong(c.end_on) : 'Sin fecha']];
+      const r = [['Cliente', c.clientName], ['Tipo', this.lbl('projectKind', c.kind)], ['Estado', this.lbl('projectStatus', c.status)], ['Responsable', c.ownerName || 'Sin asignar'], ['Moneda', c.currency]];
+      if (c.kind === 'retainer') {
+        r.push(['Fee mensual', this.fmtCents(c.fee_cents, c.currency)], ['Horas incluidas por mes', c.hours_budget_minutes ? this.fmtHours(c.hours_budget_minutes) + ' h' : 'Sin horas incluidas'],
+          ['Horas que no se usan', this.lbl('rollover', c.rollover)], ['Ajuste del fee', this.lbl('adjustIndex', c.adjust_index)]);
+        if (c.adjust_index !== 'none') r.push(['Ajuste', 'Cada ' + this.plural(c.adjust_every_months, 'mes', 'meses') + ' · próximo ' + this.fmtLong(c.next_adjust_on)]);
+      } else {
+        r.push(['Cómo se cobra', this.lbl('pricing', c.pricing)], [c.pricing === 'fixed' ? 'Precio total' : 'Tarifa por hora', this.priceText(c)]);
+        if (c.hours_budget_minutes) r.push([c.pricing === 'capped' ? 'Tope de horas' : 'Presupuesto de horas', this.fmtHours(c.hours_budget_minutes) + ' h']);
+      }
+      r.push(['Inicio', this.fmtLong(c.start_on)], [c.kind === 'retainer' ? 'Fin del contrato' : 'Entrega', c.end_on ? this.fmtLong(c.end_on) : 'Sin fecha']);
+      return r;
+    },
+    daysText(n) { return n === 0 ? 'hoy' : n === 1 ? 'mañana' : n === -1 ? 'ayer' : n > 0 ? 'en ' + n + ' días' : 'hace ' + -n + ' días'; },
+    hints(c) {
+      const s = c.s, out = [];
+      if (c.status === 'paused') out.push({ text: 'En pausa', tone: '', icon: 'pause' });
+      if (!s.live) { if (c.end_on) out.push({ text: (c.status === 'cancelled' ? 'Cancelado el ' : 'Terminó el ') + this.fmtShort(c.end_on), tone: '', icon: 'check' }); return out; }
+      if (c.kind === 'retainer') {
+        const adj = 'Ajuste ' + ({ ipc: 'IPC', usd: 'por dólar', fixed_pct: 'de fee' }[c.adjust_index] || 'de fee');
+        if (s.adjustDays != null) out.push({ text: s.adjustDays < 0 ? adj + ' vencido ' + this.daysText(s.adjustDays) : adj + (s.adjustDays > 30 ? ' el ' + this.fmtShort(c.next_adjust_on) : ' ' + this.daysText(s.adjustDays)),
+          tone: s.adjustDays < 0 ? 'danger' : s.adjustDue ? 'warn' : '', icon: 'percent' });
+        if (c.end_on) out.push({ text: s.endDays < 0 ? 'Contrato vencido ' + this.daysText(s.endDays) : 'Contrato hasta el ' + this.fmtShort(c.end_on), tone: s.endDays < 0 ? 'danger' : s.ending ? 'warn' : '', icon: 'calendar' });
+        if (!s.runs && c.start_on > this.today) out.push({ text: 'Empieza el ' + this.fmtShort(c.start_on), tone: '', icon: 'calendar' });
+      } else if (c.end_on) {
+        out.push({ text: s.overdue ? 'Entrega vencida ' + this.daysText(s.endDays) : 'Entrega ' + (s.endDays <= 7 ? this.daysText(s.endDays) : 'el ' + this.fmtShort(c.end_on)),
+          tone: s.overdue ? 'danger' : s.ending ? 'warn' : '', icon: 'calendar' });
+      } else out.push({ text: 'Sin fecha de entrega', tone: '', icon: 'calendar' });
+      return out;
+    },
+    statusVariant(st) { return st === 'active' ? 'secondary' : 'outline'; },
+
+    // ---- panel: abrir
+    get current() { return this.draft.id ? this.cards.find(c => c.id === this.draft.id) || null : null; },
+    get dirty() { return JSON.stringify(this.draft) !== this.original; },
+    /** Proyecto del cliente interno (horas no facturables de la agencia): sin precio, fee, rollover, ajustes ni rentabilidad. */
+    get isInt() { return !!this.client(this.draft.client_id)?.is_internal; },
+    get readOnly() { return !this.canManage || !!this.current?.archived_at; },
+    get tabs() {
+      const c = this.current; if (!c) return [];
+      if (this.isInt) return [['datos', 'Datos'], ['horas', 'Horas'], ['tareas', 'Tareas']];
+      return [['datos', 'Datos'], ...(c.kind === 'retainer' ? [['meses', 'Meses'], ['ajustes', 'Ajustes de fee']] : []), ['horas', 'Horas'], ['tareas', 'Tareas'],
+        ...(this.canFinance ? [['rentabilidad', 'Rentabilidad']] : [])];
+    },
+    setTab(k, focus = false) { this.tab = k; this.$nextTick(() => { const b = document.getElementById('pj-tab-' + k); b?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); if (focus) b?.focus(); }); },
+    tabKey(e) {
+      const ids = this.tabs.map(t => t[0]), i = ids.indexOf(this.tab);
+      const j = e.key === 'ArrowRight' ? (i + 1) % ids.length : e.key === 'ArrowLeft' ? (i - 1 + ids.length) % ids.length : e.key === 'Home' ? 0 : e.key === 'End' ? ids.length - 1 : -1;
+      if (j >= 0) { e.preventDefault(); this.setTab(ids[j], true); }
+    },
+    async openProject(id) {
+      if (app().page !== 'projects' && !(await app().go('projects'))) return;
+      if (!this.loaded || !this.projects.some(p => p.id === id)) await this.load(true);
+      const p = this.projects.find(x => x.id === id);
+      if (!p) return app().toast('error', 'No se encontró el proyecto', 'Puede que lo hayan archivado o que no tengas acceso.');
+      this.mode = 'view'; this.tab = 'datos'; this.setDraft(draftFrom(p)); this.showInternalClients = this.isInternal(p);
+      await this.showDrawer();
+      this.loadDetail();
+    },
+    async openCreate({ client_id } = {}) {
+      if (!this.canManage) return app().toast('error', 'No tenés permiso para crear proyectos.', 'Pedíselo a quien administra la agencia.');
+      if (app().page !== 'projects' && !(await app().go('projects'))) return;
+      if (!this.loaded) await this.load(true);
+      const cl = client_id ? this.client(client_id) : null;
+      this.mode = 'create'; this.tab = 'datos'; this.det = EMPTY_DET(); this.showInternalClients = !!cl?.is_internal;
+      const meIsMember = this.members.some(m => m.id === app().me?.id);
+      this.setDraft({ ...draftFrom({}), client_id: cl?.id || '', currency: cl?.currency || cfg.CURRENCY || 'ARS', owner_id: meIsMember ? app().me.id : '' });
+      await this.showDrawer();
+    },
+    /** Los diálogos se cierran con una animación (close() espera la transición): si se está cerrando, se espera y se vuelve a abrir. */
+    async showDrawer() {
+      const d = this.$refs.drawer;
+      if (d.dataset.closing) await new Promise(r => { d.addEventListener('close', r, { once: true }); setTimeout(r, 1000); });
+      if (!d.open) d.showModal();
+      guardDialog(d, () => this.dirty && (this.mode !== 'create' || !!this.draft.kind));
+    },
+    setDraft(d) { this.draft = d; this.original = JSON.stringify(d); this.formError = ''; this.errField = ''; },
+    pickKind(kind) {
+      const d = this.draft; d.kind = kind;
+      d.start_on = kind === 'retainer' ? this.cur : this.today;
+      if (kind === 'one_off') { d.rollover = 'none'; d.adjust_index = 'none'; }
+      this.original = JSON.stringify(d);   // elegir el tipo no cuenta como cambio sin guardar
+      this.$nextTick(() => (d.client_id ? this.$refs.nameInput : this.$refs.clientSelect)?.focus());
+    },
+    pickClient() { const c = this.client(this.draft.client_id); if (c && this.mode === 'create') this.draft.currency = c.currency; },
+    get clientOptions() {
+      return this.clients.filter(c => !c.archived_at && (this.showInternalClients ? true : !c.is_internal || c.id === this.draft.client_id))
+        .sort((a, b) => (a.is_internal - b.is_internal) || a.name.localeCompare(b.name));
+    },
+    get ownerOptions() { return this.members.filter(m => m.active !== false || m.id === this.draft.owner_id); },
+    rolloverHelp(r) {
+      const h = this.draft.hours ? A.parseDuration(this.draft.hours) : null, hh = h ? this.hoursText(h) : '20 h';
+      return { none: `Si en un mes usan menos de ${hh}, lo que sobra no se acumula.`,
+        next_month: `Lo que no se usa de las ${hh} del mes se suma al mes siguiente (solo un mes: no se acumula más).`,
+        capped: 'Lo que no se usa pasa al mes siguiente, pero como máximo el tope que indiques.' }[r];
+    },
+    adjustHelp(a) {
+      return { none: 'El fee queda fijo hasta que lo renegocien.', ipc: 'Cada tantos meses se actualiza según la inflación (IPC). En el ajuste cargás el porcentaje del período.',
+        usd: 'Cada tantos meses se actualiza según el dólar. En el ajuste cargás el porcentaje o el fee nuevo.', fixed_pct: 'Cada tantos meses sube un porcentaje acordado en el contrato.' }[a];
+    },
+    pricingHelp(p) {
+      return { fixed: 'Precio cerrado. Las horas son solo un presupuesto interno para controlar el consumo.', hourly: 'Se cobra cada hora facturable cargada, a la tarifa indicada.',
+        capped: 'Se cobra por hora hasta el tope de horas: lo que pase del tope no se factura.' }[p];
+    },
+    get feeLocked() { return this.mode !== 'create' && this.draft.kind === 'retainer'; },
+    fieldErr(f) { return this.errField === f; },
+
+    async save() {
+      if (this.readOnly && this.mode !== 'create') return;
+      const { row, error, field } = rowFromDraft(this.draft, { internal: this.isInt });
+      if (error) return this.showError(error, field);
+      this.busy = true; this.formError = ''; this.errField = '';
+      try {
+        if (this.mode === 'create') {
+          const p = await api().create(row);
+          app().toast('success', 'Proyecto creado', '«' + p.name + '» de ' + this.clientName(p.client_id) + '.');
+          changed('project', { id: p.id }); await this.load(true);
+          this.mode = 'view'; this.setDraft(draftFrom(p)); this.tab = 'datos'; this.loadDetail();
+        } else {
+          const patch = { ...row }; if (this.feeLocked) delete patch.fee_cents;
+          delete patch.kind; delete patch.status;
+          const p = await api().update(this.draft.id, patch);
+          app().toast('success', 'Cambios guardados', p.name);
+          changed('project', { id: p.id }); await this.load(true); this.setDraft(draftFrom(p)); this.loadDetail();
+        }
+      } catch (e) { this.showError(this.missingFeature(e, 'projects') || this.msg(e), '', true); }
+      this.busy = false;
+    },
+    /** Error en el campo + resumen en el pie + foco en el primero. `toast`: también aviso (fallas de guardado que no son de un campo). */
+    showError(msg, field = '', toast = false) {
+      this.formError = msg; this.errField = field;
+      if (toast) app().toast('error', 'No se pudo guardar', msg);
+      if (this.tab !== 'datos') this.tab = 'datos';
+      this.$nextTick(() => focusFirstError(this.$refs.drawer));
+      return false;
+    },
+    seeError() { if (!focusFirstError(this.$refs.drawer)) this.$refs.drawer.querySelector('.drawer-body')?.scrollTo({ top: 0, behavior: 'smooth' }); },
+    /** Cierra el panel; con cambios sin guardar pregunta antes. */
+    async closeDrawer() { return closeGuarded(this.$refs.drawer); },
+    async discard() {
+      if (this.mode === 'create') return this.closeDrawer();
+      const p = this.projects.find(x => x.id === this.draft.id); if (p) this.setDraft(draftFrom(p));
+    },
+    get formSummary() {
+      if (this.mode === 'create') return '';
+      return this.dirty ? 'Hay cambios sin guardar' : 'Sin cambios';
+    },
+    onDrawerClose() { this.gen++; this.formError = ''; this.adj.error = ''; },
+
+    // ---- estado y archivo
+    askStatus(to) {
+      const c = this.current; if (!c || !this.canManage) return;
+      if (to === 'active' || to === 'paused') return this.setStatus(to);
+      this.st = { to, end_on: c.end_on && c.end_on <= this.today ? c.end_on : this.today, error: '', busy: false };
+      this.$refs.statusDialog.showModal();
+    },
+    async setStatus(to, end_on) {
+      const c = this.current; if (!c) return;
+      const patch = { status: to }; if (end_on) patch.end_on = end_on;
+      if (to === 'active' && ['done', 'cancelled'].includes(c.status) && c.end_on && c.end_on <= this.today) patch.end_on = null;
+      this.st.busy = true; this.st.error = '';
+      try {
+        const p = await api().update(c.id, patch);
+        this.$refs.statusDialog.open && this.$refs.statusDialog.close();
+        app().toast('success', { active: 'Proyecto reactivado', paused: 'Proyecto en pausa', done: 'Proyecto terminado', cancelled: 'Proyecto cancelado' }[to], p.name);
+        changed('project', { id: p.id }); await this.load(true); this.setDraft(draftFrom(p)); this.loadDetail();
+      } catch (e) {
+        const msg = this.missingFeature(e, 'projects') || this.msg(e);
+        if (this.$refs.statusDialog.open) this.st.error = msg;
+        this.showError(msg, fieldOf(msg), true);   // en el campo, en el pie y con aviso: nunca solo al fondo del formulario
+      }
+      this.st.busy = false;
+    },
+    confirmStatus() { if (!this.st.end_on) return (this.st.error = 'Elegí la fecha de fin.'); this.setStatus(this.st.to, this.st.end_on); },
+    askArchive() {
+      const c = this.current; if (!c || this.busy) return;
+      if (c.archived_at) return this.toggleArchive();
+      this.confirmBox = { title: '¿Archivar «' + c.name + '»?', desc: 'Deja de aparecer en las listas y al cargar horas. Lo encontrás con el filtro «Archivados» y podés restaurarlo cuando quieras.', label: 'Archivar', run: () => this.toggleArchive() };
+      this.$refs.confirm.showModal();
+    },
+    async confirmRun() { const f = this.confirmBox.run; this.$refs.confirm.close(); if (f) await f(); },
+    async toggleArchive() {
+      const c = this.current; if (!c) return; this.busy = true; this.formError = '';
+      try {
+        const p = await api().setArchived(c.id, !c.archived_at);
+        app().toast('success', c.archived_at ? 'Se restauró «' + c.name + '»' : 'Se archivó «' + c.name + '»', c.archived_at ? '' : 'Lo encontrás con el filtro «Archivados».');
+        changed('project', { id: p.id }); await this.load(true); this.setDraft(draftFrom(p));
+      } catch (e) { this.showError(this.msg(e), '', true); }
+      this.busy = false;
+    },
+
+    // ---- panel: detalle (meses, ajustes, horas, tareas, rentabilidad)
+    async loadDetail() {
+      const c = this.current; if (!c) return;
+      const g = ++this.gen; this.det = { ...EMPTY_DET(), loading: true };
+      const periods = c.kind === 'retainer' ? periodWindow(c, this.today) : [];
+      const finFrom = A.addMonths(this.cur, -3);
+      try {
+        const fees = c.kind === 'retainer' ? await api().fees(c.id) : [];
+        const [rows, month, tasks, fin] = await Promise.all([
+          c.kind === 'retainer' ? api().periods(c, periods, fees) : [],
+          api().monthEntries(c.id, this.cur), api().openTasks(c.id).catch(() => null),
+          this.canFinance ? api().finance(c, finFrom).catch(e => ({ error: this.msg(e) })) : null,
+        ]);
+        if (g !== this.gen) return;
+        const opts = { today: this.today, warnPct: this.alertCfg.burn_warn_pct ?? 80, critPct: this.alertCfg.burn_crit_pct ?? 100 };
+        const det = { ...EMPTY_DET(), fees, periods: rows.map(r => periodView(c, r, opts)), month, tasks };
+        if (fin?.error) det.financeError = fin.error;
+        else if (fin) {
+          const currency = cfg.REPORT_CURRENCY || 'USD', ctx = { rates: fin.rates, base: cfg.CURRENCY || 'ARS', fees, entries: fin.entries, expenses: fin.expenses };
+          const pers = A.periodsBetween(finFrom, this.cur).reverse();
+          det.profit = pers.map(per => ({ period: per, ...A.profitability([c], [per], currency, ctx) }));
+          det.profitTotal = A.profitability([c], pers, currency, ctx);
+          det.missingFx = det.profitTotal.missing_fx;
+        }
+        this.det = det;
+        if (c.kind === 'retainer') this.resetAdj(fees);
+      } catch (e) { if (g === this.gen) this.det = { ...EMPTY_DET(), error: this.msg(e) }; }
+    },
+    get monthRows() { return hoursByMember(this.det.month); },
+    get monthTotal() { return A.sum(this.det.month, e => e.minutes); },
+    get monthBillable() { return A.sum(this.det.month.filter(e => e.billable !== false), e => e.minutes); },
+    monthLabel(per) { const s = this.fmtLong(per).replace(/^1 de /, ''); return s.charAt(0).toUpperCase() + s.slice(1); },
+    shortMonth(per) { return this.fmtShort(per, per.slice(0, 4) !== this.today.slice(0, 4)).replace(/^1 /, ''); },
+    async goInvoice(row) {
+      const c = this.current; if (!c || !row) return;
+      if (await app().go('invoices')) this.$nextTick(() => instanceOf('invoices')?.openCreate?.({ client_id: c.client_id, project_id: c.id, period: row.period }));
+    },
+    async goTime() { const c = this.current; if (!c) return; if (await app().go('time')) this.$nextTick(() => instanceOf('time')?.openLog?.({ project_id: c.id })); },
+    async goTasks() { const c = this.current; if (!c) return; if (await app().go('tasks')) this.$nextTick(() => instanceOf('tasks')?.filterBy?.({ project_id: c.id })); },
+    get canBill() { return app().has('facturacion:manage'); },
+    get canLog() { return app().hasAny('horas:own', 'horas:manage_all'); },
+    marginClass(m) { return m == null ? '' : m < 0 ? 'neg' : 'pos'; },
+
+    // ---- ajustes de fee
+    get lastFee() { return this.det.fees[0] || null; },
+    resetAdj(fees = this.det.fees) {
+      const c = this.current; if (!c) return;
+      const pct = c.adjust_index === 'fixed_pct' && c.adjust_pct ? String(c.adjust_pct).replace('.', ',') : '';
+      const eff = suggestedEffective(c, fees, this.today), base = A.feeFor(c, eff, fees);
+      this.adj = { effective: eff.slice(0, 7), pct, fee: pct ? centsToInput(suggestFee(base, Number(String(pct).replace(',', '.')))) : '',
+        reason: { ipc: 'ajuste IPC', usd: 'ajuste por dólar', fixed_pct: 'ajuste ' + (pct || '') + ' %', none: 'renegociación' }[c.adjust_index] || 'ajuste', error: '', busy: false };
+    },
+    get adjBase() { const c = this.current; return c ? A.feeFor(c, (this.adj.effective || this.cur.slice(0, 7)) + '-01', this.det.fees) : 0; },
+    adjFromPct() { const n = Number(String(this.adj.pct).replace(',', '.')); this.adj.fee = String(this.adj.pct).trim() && Number.isFinite(n) ? centsToInput(suggestFee(this.adjBase, n)) : ''; },
+    adjFromFee() { const c = parseMoney(this.adj.fee), p = c != null ? pctChange(this.adjBase, c) : null; this.adj.pct = p == null ? '' : String(Math.round(p * 100) / 100).replace('.', ','); },
+    async applyAdj() {
+      const c = this.current; if (!c) return;
+      const fee = parseMoney(this.adj.fee), eff = /^\d{4}-\d{2}$/.test(this.adj.effective) ? this.adj.effective + '-01' : '';
+      if (!eff) return (this.adj.error = 'Elegí desde qué mes vale el ajuste.');
+      if (fee == null || fee <= 0) return (this.adj.error = 'Escribí el fee nuevo o el porcentaje de ajuste.');
+      if (fee === this.adjBase) return (this.adj.error = 'El fee nuevo es igual al vigente.');
+      this.adj.busy = true; this.adj.error = '';
+      try {
+        await api().applyAdjustment(c.id, eff, fee, this.adj.reason.trim() || 'ajuste');
+        app().toast('success', 'Ajuste aplicado', this.fmtCents(fee, c.currency) + ' desde ' + this.monthLabel(eff).toLowerCase() + '.');
+        changed('project_fee', { id: c.id }); await this.load(true); this.setDraft(draftFrom(this.projects.find(p => p.id === c.id))); await this.loadDetail();
+      } catch (e) { this.adj.error = this.missingFeature(e, 'fee_adjustments') || this.msg(e); }
+      this.adj.busy = false;
+    },
+
+    // ---- atajos y paleta
+    onKey(e) {
+      if (app().page !== 'projects') return;
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && this.$refs.drawer.open && this.tab === 'datos') { e.preventDefault(); if ((this.dirty || this.mode === 'create') && !this.busy) this.save(); return; }
+      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      if (e.key === '/') { e.preventDefault(); this.$refs.search.focus(); }
+      else if (e.key.toLowerCase() === 'c' && this.canManage) { e.preventDefault(); this.openCreate(); }
+    },
+    search(q) {
+      if (!q || !app().has(VIEW)) return [];
+      return this.cards.filter(c => !c.archived_at && (c.name.toLowerCase().includes(q) || c.clientName.toLowerCase().includes(q))).slice(0, 7)
+        .map(c => ({ label: c.name, sub: c.clientName + ' · ' + this.lbl('projectKind', c.kind), icon: c.kind === 'retainer' ? 'repeat' : 'briefcase', run: () => this.openProject(c.id) }));
+    },
+    commands() { return this.canManage ? [{ label: 'Crear proyecto', icon: 'plus', run: () => this.openCreate() }] : []; },
+  };
+}
+
+register({
+  id: 'projects', path: 'proyectos', label: 'Proyectos', icon: 'briefcase', group: 'Clientes', order: 30,
+  permission: ['proyectos:view'], template: '/views/projects.html', component: projectsPage,
+  badge: () => Alpine.store('counts').projects,
+  search: q => instanceOf('projects')?.search(q) || [],
+  commands: () => instanceOf('projects')?.commands() || [],
+});

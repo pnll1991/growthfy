@@ -1,0 +1,797 @@
+// Módulo Contenidos: calendario editorial por cliente (mes, semana, tablero por estado y lista), panel de la pieza con su copy,
+// material y comentarios, flujo de aprobación (interna → cliente → aprobado → programado → publicado) y el link de aprobación
+// que se le manda al cliente (share_link kind 'content', sin cuenta).
+//
+// Permisos (la base los vuelve a validar; la demo aplica las mismas reglas y mensajes):
+//  * contenidos:view → ve el calendario.
+//  * contenidos:manage → crea, edita, mueve de fecha, cambia cualquier estado y comparte el link de aprobación.
+//  * Sin manage, la persona asignada puede pasar su pieza a «En producción» o «Revisión interna» (set_content_status).
+import { cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { table, delay, fail, deny, demoMeId, demoHas, nowIso, uid } from '../demo/db.js';
+import { shareUrl, newToken } from '../data/share.js';
+import * as A from '../data/agency.js';
+import { brandGuide } from '../data/strategy.js';
+
+const VIEW = 'contenidos:view', MANAGE = 'contenidos:manage';
+export const NO_EDIT = 'No tenés permiso para editar este contenido.';
+export const STATUSES = Object.keys(LABELS.contentStatus);
+export const CHANNELS = Object.keys(LABELS.contentChannel);
+export const FORMATS = Object.keys(LABELS.contentFormat);
+const DONE = ['approved', 'scheduled', 'published'];
+const MODES = ['calendar', 'week', 'board', 'list'];
+const MODE_LABEL = { calendar: 'calendario', week: 'semana', board: 'tablero', list: 'lista' };
+
+/** Transiciones válidas de estado (las mismas que valida set_content_status). */
+export const TRANSITIONS = {
+  idea: ['in_progress'],
+  in_progress: ['idea', 'internal_review'],
+  internal_review: ['in_progress', 'client_review'],
+  client_review: ['approved', 'changes_requested', 'internal_review'],
+  changes_requested: ['in_progress', 'internal_review', 'client_review'],
+  approved: ['scheduled', 'published', 'in_progress', 'client_review'],
+  scheduled: ['published', 'approved'],
+  published: [],
+};
+/** Estados a los que puede mover su pieza la persona asignada sin contenidos:manage. */
+export const ASSIGNEE_TARGETS = ['in_progress', 'internal_review'];
+/** Texto del botón de cada cambio de estado en el panel. */
+export const ACTION_LABEL = {
+  idea: 'Volver a idea', in_progress: 'Pasar a producción', internal_review: 'Enviar a revisión interna', client_review: 'Enviar al cliente',
+  approved: 'Marcar aprobado', changes_requested: 'Pedir cambios', scheduled: 'Marcar programada', published: 'Marcar publicada',
+};
+/** Ícono de cada estado (los mismos de las acciones del panel): el estado nunca se distingue solo por color. */
+export const STATUS_ICON = { idea: 'inbox', in_progress: 'pencil', internal_review: 'eye', client_review: 'send', changes_requested: 'message',
+  approved: 'thumbs-up', scheduled: 'clock', published: 'globe' };
+/** Tablero en 4 carriles (caben en 1280 px sin scroll lateral). Soltar una tarjeta en un carril:
+ *  - mismo carril: pregunta a cuál de los otros estados del carril (nunca cambia sola);
+ *  - otro carril con un único estado válido (según TRANSITIONS y los permisos): lo aplica;
+ *  - otro carril con varios estados válidos: abre una elección corta;
+ *  - ninguno válido: avisa a qué estados se puede pasar desde el actual. */
+export const LANES = [
+  { id: 'produccion', label: 'Producción', statuses: ['idea', 'in_progress'] },
+  { id: 'revision', label: 'Revisión', statuses: ['internal_review', 'client_review', 'changes_requested'] },
+  { id: 'listas', label: 'Listas', statuses: ['approved', 'scheduled'] },
+  { id: 'publicadas', label: 'Publicadas', statuses: ['published'] },
+];
+export const laneOf = status => LANES.find(l => l.statuses.includes(status))?.id || null;
+/** Estados del carril `laneId` a los que se puede pasar la pieza (excluye el actual). */
+export const laneTargets = (item, laneId, who) => (LANES.find(l => l.id === laneId)?.statuses || []).filter(s => s !== item?.status && !statusError(item, s, who));
+/** Largo máximo (o recomendado) del texto por canal. */
+export const CHANNEL_LIMITS = {
+  instagram: { max: 2200, hint: 'Instagram corta el texto a las 2200 letras y muestra ~125 antes del «más».' },
+  facebook: { max: 63206, hint: 'Facebook: los primeros ~80 caracteres son los que se leen sin abrir el post.' },
+  tiktok: { max: 2200, hint: 'TikTok: hasta 2200 caracteres con hashtags incluidos.' },
+  linkedin: { max: 3000, hint: 'LinkedIn: hasta 3000 caracteres; se ven ~210 antes del «ver más».' },
+  x: { max: 280, hint: 'X: 280 caracteres por posteo (los links cuentan como 23).' },
+  youtube: { max: 5000, hint: 'YouTube: descripción de hasta 5000 caracteres; el título, hasta 100.' },
+  ads: { max: 125, hint: 'Anuncios: Meta recomienda hasta 125 caracteres de texto principal.', soft: true },
+  email: { max: null, hint: 'Email: asunto de menos de 50 caracteres y un solo llamado a la acción.' },
+  blog: { max: null, hint: 'Blog: pensá en un título de menos de 60 caracteres para buscadores.' },
+  other: { max: null, hint: '' },
+};
+/** Sigla del canal para los chips del calendario. */
+export const CHANNEL_SHORT = { instagram: 'IG', facebook: 'FB', tiktok: 'TT', linkedin: 'IN', x: 'X', youtube: 'YT', blog: 'BL', email: 'EM', ads: 'AD', other: '··' };
+
+// ---- funciones puras
+export const isHttps = v => { if (!v) return true; try { const u = new URL(String(v).trim()); return u.protocol === 'https:' && !!u.hostname; } catch (_) { return false; } };
+export const timeText = t => (t ? String(t).slice(0, 5) : '');
+export const canTransition = (from, to) => !!TRANSITIONS[from]?.includes(to);
+/** '' si la persona puede pasar la pieza a `to`; si no, el motivo (mismo texto que la base). */
+export function statusError(item, to, { canManage = false, meId = null } = {}) {
+  if (!LABELS.contentStatus[to]) return 'Estado de contenido inválido.';
+  if (!canManage && !(item?.assigned_to && item.assigned_to === meId && ASSIGNEE_TARGETS.includes(to))) return NO_EDIT;
+  if (!canTransition(item?.status, to)) return `No se puede pasar de «${LABELS.contentStatus[item?.status] || item?.status}» a «${LABELS.contentStatus[to]}».`;
+  return '';
+}
+/** Estados a los que se puede pasar desde el actual con esos permisos. */
+export const allowedTargets = (item, who) => (TRANSITIONS[item?.status] || []).filter(to => !statusError(item, to, who));
+/** ¿Pide acción de la persona asignada? Cambios pedidos, o se publica en ≤ 2 días y no está aprobada. */
+export const needsAction = (ci, today) => ci.status === 'changes_requested'
+  || (!!ci.publish_on && !DONE.includes(ci.status) && dayNum(ci.publish_on) - dayNum(today) <= 2);
+/** Lunes de la semana de `d`. */
+export const weekStart = d => A.weekStart(d);
+export const weekDays = d => { const m = weekStart(d); return Array.from({ length: 7 }, (_, i) => addDays(m, i)); };
+/** Cuadrícula del mes (lunes a domingo): semanas completas que cubren el mes, con los días de los meses vecinos marcados. */
+export function monthGrid(month, today) {
+  const first = A.periodOf(month), last = A.periodEnd(first), weeks = [];
+  for (let w = weekStart(first); w <= last; w = addDays(w, 7)) {
+    weeks.push(Array.from({ length: 7 }, (_, i) => {
+      const date = addDays(w, i);
+      return { date, day: Number(date.slice(8)), inMonth: date.slice(0, 7) === first.slice(0, 7), isToday: date === today, weekend: i >= 5, past: date < today };
+    }));
+  }
+  return weeks;
+}
+/** Agrupa piezas por fecha de publicación (ordenadas por hora y título). */
+export function byDay(items) {
+  const map = new Map();
+  for (const ci of items) { if (!ci.publish_on) continue; const k = ci.publish_on; map.has(k) ? map.get(k).push(ci) : map.set(k, [ci]); }
+  for (const list of map.values()) list.sort(cmpItems);
+  return map;
+}
+export const cmpItems = (a, b) => (a.publish_on || '9999').localeCompare(b.publish_on || '9999') || timeText(a.publish_time || '99').localeCompare(timeText(b.publish_time || '99'))
+  || String(a.title).localeCompare(String(b.title));
+/** ¿Editar estos campos de una pieza aprobada la vuelve a revisión interna? (trigger de la base) */
+export const clearsApproval = (prev, patch) => prev?.status === 'approved'
+  && (('copy' in patch && (patch.copy || null) !== (prev.copy || null)) || ('asset_url' in patch && (patch.asset_url || null) !== (prev.asset_url || null)));
+/** Valida una pieza completa. Devuelve el primer error o ''. */
+export function itemErrors(ci) {
+  const title = String(ci.title || '').trim(), e = {};
+  if (!ci.client_id) e.client_id = 'Elegí el cliente.';
+  if (!title || title.length > 200) e.title = 'Escribí un título (hasta 200 caracteres).';
+  if (!LABELS.contentChannel[ci.channel]) e.channel = 'Elegí el canal.';
+  if (!LABELS.contentFormat[ci.format]) e.format = 'Elegí el formato.';
+  if (ci.publish_on && !/^\d{4}-\d{2}-\d{2}$/.test(ci.publish_on)) e.publish_on = 'La fecha de publicación no es válida.';
+  if (ci.publish_time && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(ci.publish_time)) e.publish_time = 'La hora tiene que tener la forma 18:30.';
+  else if (ci.publish_time && !ci.publish_on) e.publish_on = 'Elegí la fecha antes de la hora.';
+  if (ci.copy && ci.copy.length > 10000) e.copy = 'El texto es demasiado largo (máximo 10.000 caracteres).';
+  if (!isHttps(ci.asset_url)) e.asset_url = 'El link del material tiene que empezar con https:// (Drive, Canva, Figma…).';
+  if (!isHttps(ci.published_url)) e.published_url = 'El link de la publicación tiene que empezar con https://.';
+  return e;
+}
+export function validateItem(ci) { return Object.values(itemErrors(ci))[0] || ''; }
+
+const WRITABLE = ['client_id', 'project_id', 'title', 'channel', 'format', 'publish_on', 'publish_time', 'copy', 'asset_url', 'assigned_to', 'task_id', 'published_url'];
+const pick = (o, keys) => Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]]));
+const EMPTY = { id: null, client_id: '', project_id: '', title: '', channel: 'instagram', format: 'post', publish_on: '', publish_time: '', status: 'idea',
+  copy: '', asset_url: '', assigned_to: '', task_id: '', published_url: '' };
+const EMPTY_FILTERS = () => ({ q: '', clients: [], channels: [], formats: [], statuses: [], assignees: [], quick: null, mine: false });
+const fmtCache = new Map();
+const fmt = (opts, d) => {
+  const k = JSON.stringify(opts);
+  if (!fmtCache.has(k)) { try { fmtCache.set(k, new Intl.DateTimeFormat(cfg.LOCALE || 'es-AR', { ...opts, timeZone: 'UTC' })); } catch (_) { fmtCache.set(k, new Intl.DateTimeFormat('es-AR', { ...opts, timeZone: 'UTC' })); } }
+  return fmtCache.get(k).format(new Date(dayNum(d) * 864e5)).replace(/\./g, '').replace(/ de /g, ' ');
+};
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+const app = () => Alpine.store('app');
+const changed = (t = 'content_item') => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: t, source: 'content' } }));
+
+// ---------------------------------------------------------------------------
+// Datos: Supabase real o demo en memoria (misma interfaz y mismos errores)
+// ---------------------------------------------------------------------------
+const realApi = {
+  async load(tid) {
+    const people = app().has('finanzas:view') || app().has('equipo:manage') ? 'member' : 'member_public';
+    const none = Promise.resolve({ data: [] });
+    const [items, clients, projects, members, tasks, links] = await Promise.all([
+      db.from('content_item').select('*').eq('tenant_id', tid).order('publish_on', { nullsFirst: false }),
+      db.from('client').select('id, name, is_internal, archived_at, owner_id').eq('tenant_id', tid).order('name'),
+      db.from('project').select('id, name, client_id, kind, status, archived_at').eq('tenant_id', tid).order('name'),
+      db.from(people).select('id, name, title, active').eq('tenant_id', tid).order('name'),
+      app().hasAny('tareas:view', 'tareas:manage') ? db.from('task').select('id, title, project_id, status').eq('tenant_id', tid).order('created_at', { ascending: false }).limit(1000) : none,
+      app().has(MANAGE) ? db.from('share_link').select('*').eq('tenant_id', tid).eq('kind', 'content').is('revoked_at', null).order('created_at', { ascending: false }) : none,
+    ]).then(r => r.map(check));
+    return { items, clients, projects, members, tasks, links };
+  },
+  async myActionCount(tid, meId) {
+    const rows = check(await db.from('content_item').select('id, status, publish_on').eq('tenant_id', tid).eq('assigned_to', meId).not('status', 'in', '(approved,scheduled,published)'));
+    return rows.filter(r => needsAction(r, app().today)).length;
+  },
+  async save(tid, id, values) {
+    const q = id ? db.from('content_item').update(values).eq('tenant_id', tid).eq('id', id)
+                 : db.from('content_item').insert({ ...values, tenant_id: tid });
+    return check(await q.select().single());
+  },
+  async setStatus(_, id, status, comment) { return check(await db.rpc('set_content_status', { p_item_id: id, p_status: status, p_comment: comment || null })); },
+  async remove(tid, id) { check(await db.from('content_item').delete().eq('tenant_id', tid).eq('id', id).select('id').single()); },
+  async comments(tid, id) { return check(await db.from('content_comment').select('*').eq('tenant_id', tid).eq('content_item_id', id).order('created_at')); },
+  async addComment(tid, id, body) {
+    return check(await db.from('content_comment').insert({ tenant_id: tid, content_item_id: id, member_id: app().me.id, author_name: null, kind: 'comment', body }).select().single());
+  },
+  async createLink(_, client_id, label) {
+    return check(await db.rpc('create_share_link', { p_kind: 'content', p_client_id: client_id, p_proposal_id: null, p_label: label, p_expires_at: null }));
+  },
+  async revokeLink(_, id) { check(await db.rpc('revoke_share_link', { p_id: id })); },
+  // Guía de marca: la estrategia del cliente (docs/DATA-MODEL.md → «Estrategia de cliente»)
+  async strategy(tid, cid) { return check(await db.from('client_strategy').select('*').eq('tenant_id', tid).eq('client_id', cid).maybeSingle()); },
+};
+
+const CI = () => table('content_item');
+const demoGet = id => { if (!demoHas(VIEW)) fail('No existe o no tenés acceso.', 'P0002'); const r = CI().get(id); if (!r) fail('No existe o no tenés acceso.', 'P0002'); return r; };
+function demoCheck(next) {
+  const err = validateItem(next); if (err) fail(err);
+  const cl = table('client').get(next.client_id); if (!cl) fail('El cliente no existe.', 'P0002');
+  if (next.project_id) { const p = table('project').get(next.project_id); if (!p) fail('El proyecto no existe.', 'P0002'); if (p.client_id !== next.client_id) fail('El proyecto no es de ese cliente.'); }
+  if (next.assigned_to && !table('member').get(next.assigned_to)) fail('La persona no existe.', 'P0002');
+  if (next.task_id && !table('task').get(next.task_id)) fail('La tarea no existe.', 'P0002');
+}
+const clean = v => { const o = { ...v }; for (const k of ['project_id', 'publish_on', 'publish_time', 'copy', 'asset_url', 'assigned_to', 'task_id', 'published_url']) if (k in o && !o[k]) o[k] = null; return o; };
+const demoApi = {
+  async load() {
+    await delay(300);
+    if (!demoHas(VIEW)) deny('No tenés permiso para ver los contenidos.');
+    return {
+      items: CI().list(),
+      clients: table('client').list().map(({ id, name, is_internal, archived_at, owner_id }) => ({ id, name, is_internal, archived_at, owner_id })),
+      projects: table('project').list().map(({ id, name, client_id, kind, status, archived_at }) => ({ id, name, client_id, kind, status, archived_at })),
+      members: table('member').list().map(({ id, name, title, active }) => ({ id, name, title, active })),
+      tasks: demoHas('tareas:view') || demoHas('tareas:manage') ? table('task').list().map(({ id, title, project_id, status }) => ({ id, title, project_id, status })) : [],
+      links: demoHas(MANAGE) ? table('share_link').list(l => l.kind === 'content' && !l.revoked_at).sort((a, b) => b.created_at.localeCompare(a.created_at)) : [],
+    };
+  },
+  async myActionCount() { return CI().list(c => c.assigned_to === demoMeId() && needsAction(c, app().today)).length; },
+  async save(_, id, values) {
+    await delay();
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    const v = clean(pick(values, WRITABLE));
+    if ('title' in v) v.title = String(v.title).trim();
+    const prev = id ? demoGet(id) : null, next = { ...(prev || { ...EMPTY, id: undefined }), ...v };
+    demoCheck(next);
+    if (!prev) {
+      const status = ['idea', 'in_progress'].includes(values.status) ? values.status : 'idea';
+      const { id: _x, ...blank } = clean(EMPTY);
+      return CI().insert({ ...blank, ...v, status, sent_to_client_at: null, approved_at: null, approved_by_name: null });
+    }
+    if (clearsApproval(prev, v)) Object.assign(v, { status: 'internal_review', approved_at: null, approved_by_name: null });   // trigger de la base
+    return CI().update(id, v);
+  },
+  async setStatus(_, id, status, comment) {
+    await delay(180);
+    const ci = demoGet(id), me = table('member').get(demoMeId());
+    const err = statusError(ci, status, { canManage: demoHas(MANAGE), meId: demoMeId() });
+    if (err) err === NO_EDIT ? deny(err) : fail(err);
+    const body = String(comment || '').trim();
+    if (status === 'changes_requested' && !body) fail('Escribí qué cambios hacen falta.');
+    if (body.length > 2000) fail('El comentario es demasiado largo (máximo 2000 caracteres).');
+    const patch = { status };
+    if (status === 'client_review') patch.sent_to_client_at = nowIso();
+    if (status === 'approved' && ci.status === 'client_review') Object.assign(patch, { approved_at: nowIso(), approved_by_name: me.name });
+    if (['idea', 'in_progress', 'internal_review', 'client_review', 'changes_requested'].includes(status)) Object.assign(patch, { approved_at: null, approved_by_name: null });
+    const row = CI().update(id, patch);
+    const kind = status === 'changes_requested' ? 'changes' : status === 'approved' && ci.status === 'client_review' ? 'approval' : body ? 'comment' : null;
+    if (kind) table('content_comment').insert({ content_item_id: id, member_id: me.id, author_name: null, kind, body: body || null });
+    return row;
+  },
+  async remove(_, id) {
+    await delay(); if (!demoHas(MANAGE)) deny(NO_EDIT); demoGet(id);
+    const cc = table('content_comment').rows(); for (let i = cc.length - 1; i >= 0; i--) if (cc[i].content_item_id === id) cc.splice(i, 1);   // ON DELETE CASCADE
+    CI().remove(id);
+  },
+  async comments(_, id) { await delay(120); demoGet(id); return table('content_comment').list(c => c.content_item_id === id).sort((a, b) => a.created_at.localeCompare(b.created_at)); },
+  async addComment(_, id, body) {
+    await delay(150);
+    const ci = demoGet(id);
+    if (!demoHas(MANAGE) && ci.assigned_to !== demoMeId()) deny('No tenés permiso para comentar este contenido.');
+    const b = String(body || '').trim();
+    if (!b) fail('Escribí el comentario.');
+    if (b.length > 2000) fail('El comentario es demasiado largo (máximo 2000 caracteres).');
+    return table('content_comment').insert({ content_item_id: id, member_id: demoMeId(), author_name: null, kind: 'comment', body: b });
+  },
+  async createLink(_, client_id, label) {
+    await delay(); if (!demoHas(MANAGE)) deny('No tenés permiso para compartir contenidos.');
+    const cl = table('client').get(client_id); if (!cl) fail('El cliente no existe.', 'P0002');
+    if (cl.is_internal) fail('El cliente interno no tiene link de aprobación.');
+    return table('share_link').insert({ id: uid('sl'), kind: 'content', client_id, proposal_id: null, token: newToken(), label: label || null, expires_at: null, revoked_at: null,
+      last_viewed_at: null, view_count: 0, created_by: demoMeId() });
+  },
+  async revokeLink(_, id) {
+    await delay(); if (!demoHas(MANAGE)) deny('No tenés permiso para compartir contenidos.');
+    const l = table('share_link').get(id); if (!l || l.kind !== 'content') fail('No existe o no tenés acceso.', 'P0002');
+    table('share_link').update(id, { revoked_at: nowIso() });
+  },
+  async strategy(_, cid) { await delay(120); if (!demoHas(VIEW)) deny('No tenés permiso para ver la estrategia.'); return table('client_strategy').find(s => s.client_id === cid); },
+};
+const api = () => (demo ? demoApi : realApi);
+
+// ---------------------------------------------------------------------------
+// Componente
+// ---------------------------------------------------------------------------
+function contentPage() {
+  return {
+    ...helpers, cfg, LABELS, STATUSES, CHANNELS, FORMATS, CHANNEL_SHORT,
+    loaded: false, loading: false, busy: false, gen: 0, error: '',
+    mode: MODES.includes(store.get('gf:contentView')) ? store.get('gf:contentView') : 'calendar',
+    items: [], clients: [], projects: [], members: [], tasks: [], links: [],
+    filters: EMPTY_FILTERS(), sort: { key: 'date', dir: 1 }, listVisible: 60,
+    month: null, week: null,
+    draft: { ...EMPTY }, original: { ...EMPTY }, draftError: '', tried: false, openId: null,
+    comments: [], commentsFor: null, commentText: '', commentBusy: false, commentsError: '',
+    ask: null, pick: null, share: { client_id: '', busy: false, error: '', copied: false }, revokeMode: 'revoke',
+    dragId: null, dropKey: null, dragJustEnded: false,
+    brand: null, brandFor: null, brandLoading: false, brandError: '', brandOpen: store.get('gf:brandOpen') !== '0', brandCopied: '',
+
+    init() {
+      const active = () => app().view === 'app' && app().page === 'content';
+      const maybeLoad = () => { if (active() && !this.loaded) this.load(); };
+      this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
+      window.addEventListener('gf:context', () => {
+        this.loaded = false; this.items = []; this.links = []; this.gen++;
+        for (const r of ['drawer', 'ask', 'pick', 'share', 'revoke']) if (this.$refs[r]?.open) this.$refs[r].close();
+        Alpine.store('counts').content = null; this.refreshCount(); maybeLoad();
+      });
+      window.addEventListener('gf:data-changed', e => {
+        const t = e.detail?.table;
+        if (e.detail?.source === 'content') return;
+        if (['content_item', 'content_comment', 'share_link', 'client', 'project', 'member', 'task'].includes(t)) this.loaded ? this.refresh(true) : this.refreshCount();
+      });
+      window.addEventListener('gf:key', e => this.onKey(e.detail));
+      this.$watch('draft.client_id', cid => this.loadBrand(cid));
+      window.addEventListener('gf:data-changed', e => { if (e.detail?.table === 'client_strategy') this.brandFor = null; });
+      if (app().view === 'app') this.refreshCount();
+      maybeLoad();
+    },
+
+    get me() { return app().me; },
+    get today() { return app().today; },
+    get isMac() { return app().isMac; },
+    get canManage() { return app().has(MANAGE); },
+    get who() { return { canManage: this.canManage, meId: this.me?.id }; },
+    canMove(ci) { return allowedTargets(ci, this.who).length > 0; },
+
+    // ---- carga
+    async load() { this.loaded = true; this.month ||= A.periodOf(this.today); this.week ||= weekStart(this.today); await this.refresh(); },
+    async refresh(quiet = false) {
+      if (!app().tenant || !this.me || !app().has(VIEW)) return;
+      const gen = ++this.gen;
+      if (!quiet) { this.loading = true; this.error = ''; }
+      try {
+        const d = await api().load(app().tenant.id);
+        if (gen !== this.gen) return;
+        Object.assign(this, d); this.error = '';
+        this.updateCount();
+      } catch (e) {
+        if (gen !== this.gen) return;
+        if (!quiet) { this.error = this.msg(e); app().toast('error', 'No se pudieron cargar los contenidos', this.msg(e)); }
+      }
+      this.loading = false;
+      if (this.openId) this.openPending();
+    },
+    updateCount() { Alpine.store('counts').content = this.items.filter(c => c.assigned_to === this.me?.id && needsAction(c, this.today)).length || null; },
+    async refreshCount() {
+      if (!app().tenant || !this.me || !app().has(VIEW)) { Alpine.store('counts').content = null; return; }
+      try { Alpine.store('counts').content = (await api().myActionCount(app().tenant.id, this.me.id)) || null; } catch (_) { /* el número del menú es opcional */ }
+    },
+    openPending() {
+      const ci = this.items.find(x => x.id === this.openId); this.openId = null;
+      if (ci) this.openItem(ci.id); else app().toast('info', 'El contenido ya no está', 'Puede que lo hayan borrado o que ya no tengas acceso.');
+    },
+
+    // ---- nombres
+    clientName(id) { return this.clients.find(c => c.id === id)?.name || ''; },
+    projectName(id) { return this.projects.find(p => p.id === id)?.name || ''; },
+    userName(id) { return this.members.find(m => m.id === id)?.name || 'Sin asignar'; },
+    taskTitle(id) { return this.tasks.find(t => t.id === id)?.title || 'Tarea vinculada'; },
+    statusLabel(s) { return LABELS.contentStatus[s] || s; },
+    /** Etiqueta corta para las pastillas angostas (Semana); el nombre completo va en el title. */
+    statusShort(s) { return s === 'client_review' ? 'Con el cliente' : s === 'internal_review' ? 'Rev. interna' : this.statusLabel(s); },
+    channelLabel(c) { return LABELS.contentChannel[c] || c; },
+    formatLabel(f) { return LABELS.contentFormat[f] || f; },
+    timeText,
+
+    // ---- filtros y métricas
+    get activeFilters() { const f = this.filters; return !!(f.q || f.clients.length || f.channels.length || f.formats.length || f.statuses.length || f.assignees.length || f.quick || f.mine); },
+    get weekEnd() { return addDays(weekStart(this.today), 6); },
+    quickMatch(ci, k) {
+      if (k === 'waiting') return ci.status === 'client_review';
+      if (k === 'changes') return ci.status === 'changes_requested';
+      if (k === 'due') return !!ci.publish_on && ci.publish_on >= this.today && ci.publish_on <= this.weekEnd && !DONE.includes(ci.status);
+      if (k === 'published') return ci.status === 'published' && (ci.publish_on || '').slice(0, 7) === this.today.slice(0, 7);
+      return true;
+    },
+    get filtered() {
+      const f = this.filters, q = f.q.trim().toLowerCase();
+      return this.items.filter(ci =>
+        (!q || [ci.title, ci.copy, this.clientName(ci.client_id), this.channelLabel(ci.channel), this.userName(ci.assigned_to)].join(' ').toLowerCase().includes(q))
+        && (!f.clients.length || f.clients.includes(ci.client_id))
+        && (!f.channels.length || f.channels.includes(ci.channel))
+        && (!f.formats.length || f.formats.includes(ci.format))
+        && (!f.statuses.length || f.statuses.includes(ci.status))
+        && (!f.assignees.length || f.assignees.includes(ci.assigned_to || ''))
+        && (!f.mine || ci.assigned_to === this.me?.id)
+        && (!f.quick || this.quickMatch(ci, f.quick)));
+    },
+    get stats() {
+      const waiting = this.items.filter(c => c.status === 'client_review');
+      const oldest = waiting.reduce((m, c) => (c.sent_to_client_at && this.dayIn(c.sent_to_client_at) < m ? this.dayIn(c.sent_to_client_at) : m), this.today);
+      return { waiting: waiting.length, waitingDays: dayNum(this.today) - dayNum(oldest),
+        changes: this.items.filter(c => this.quickMatch(c, 'changes')).length, due: this.items.filter(c => this.quickMatch(c, 'due')).length,
+        published: this.items.filter(c => this.quickMatch(c, 'published')).length,
+        // Piezas del mes en curso que ya se publicaron o están programadas para publicarse
+        monthPlanned: this.items.filter(c => ['scheduled', 'published'].includes(c.status) && (c.publish_on || '').slice(0, 7) === this.today.slice(0, 7)).length };
+    },
+    get clientOptions() {
+      return this.clients.filter(c => !c.is_internal && (!c.archived_at || this.items.some(i => i.client_id === c.id)))
+        .map(c => ({ id: c.id, name: c.name, count: this.items.filter(i => i.client_id === c.id).length }));
+    },
+    get assigneeOptions() {
+      return [...this.members.filter(m => m.active || this.items.some(i => i.assigned_to === m.id)).map(m => ({ id: m.id, name: m.name, count: this.items.filter(i => i.assigned_to === m.id).length })),
+        { id: '', name: 'Sin asignar', count: this.items.filter(i => !i.assigned_to).length }];
+    },
+    countBy(key, v) { return this.items.filter(i => i[key] === v).length; },
+    toggleIn(list, v) { const i = list.indexOf(v); i < 0 ? list.push(v) : list.splice(i, 1); },
+    toggleQuick(k) { this.filters.quick = this.filters.quick === k ? null : k; },
+    clearFilters() { Object.assign(this.filters, EMPTY_FILTERS()); },
+    setMode(m) { this.mode = MODES.includes(m) ? m : 'calendar'; store.set('gf:contentView', this.mode); },
+
+    // ---- calendario y semana
+    get dayMap() { return byDay(this.filtered); },
+    dayItems(date) { return this.dayMap.get(date) || []; },
+    get grid() { return monthGrid(this.month || A.periodOf(this.today), this.today); },
+    get monthLabel() { return cap(fmt({ month: 'long', year: 'numeric' }, this.month || this.today)); },
+    get weekdayNames() { return weekDays('2026-11-02').map(d => cap(fmt({ weekday: 'short' }, d))); },
+    get weekList() { return weekDays(this.week || this.today); },
+    get weekLabel() { const d = this.weekList; return this.fmtShort(d[0]) + ' – ' + this.fmtShort(d[6], d[6].slice(0, 4) !== this.today.slice(0, 4)); },
+    get undated() { return this.filtered.filter(c => !c.publish_on).sort(cmpItems); },
+    /** Agenda del mes (móvil): días con piezas, y hoy aunque no tenga. */
+    get agenda() {
+      const m = (this.month || this.today).slice(0, 7), days = [...this.dayMap.keys()].filter(d => d.slice(0, 7) === m);
+      if (this.today.slice(0, 7) === m && !days.includes(this.today)) days.push(this.today);
+      return days.sort().map(date => ({ date, items: this.dayItems(date), isToday: date === this.today, past: date < this.today }));
+    },
+    dayTitle(d) { return cap(fmt({ weekday: 'long', day: 'numeric', month: 'long' }, d)); },
+    dayShort(d) { return cap(fmt({ weekday: 'short' }, d)); },
+    shiftPeriod(dir) {
+      if (this.mode === 'week') this.week = addDays(this.week || weekStart(this.today), dir * 7);
+      else this.month = A.addMonths(this.month || A.periodOf(this.today), dir);
+    },
+    goToday() { this.month = A.periodOf(this.today); this.week = weekStart(this.today); },
+    showWeekOf(date) { this.week = weekStart(date); this.setMode('week'); },
+    dayClick(e, date) {
+      if (this.dragJustEnded) { this.dragJustEnded = false; return; }
+      if (e.target.closest('.cc-chip, .cc-card, button, a')) return;
+      if (this.canManage) this.openCreate({ publish_on: date });
+    },
+    when(ci) {
+      if (!ci.publish_on) return { text: 'Sin fecha', cls: '' };
+      const d = dayNum(ci.publish_on) - dayNum(this.today), t = timeText(ci.publish_time), late = d < 0 && ci.status !== 'published';
+      const text = d === 0 ? 'Hoy' : d === 1 ? 'Mañana' : d === -1 ? 'Ayer' : this.fmtShort(ci.publish_on);
+      return { text: text + (t ? ' · ' + t : ''), cls: late ? 'late' : d >= 0 && d <= 2 && !DONE.includes(ci.status) ? 'soon' : '' };
+    },
+    statusIcon(s) { return STATUS_ICON[s] || 'arrow-right'; },
+    /** Siglas del cliente y su matiz estable (el mismo hue() de los avatares): reconocer de quién es una pieza sin leer. */
+    clientInitials(id) { return this.initials(this.clientName(id)); },
+    chipLabel(ci) { return `${ci.title}. ${this.clientName(ci.client_id)}. ${this.channelLabel(ci.channel)}, ${this.formatLabel(ci.format)}. ${this.statusLabel(ci.status)}${ci.publish_time ? ', ' + timeText(ci.publish_time) : ''}.`; },
+
+    // ---- tablero y lista
+    LANES, laneOf,
+    byLane(l) { return this.filtered.filter(c => l.statuses.includes(c.status)).sort((a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || cmpItems(a, b)); },
+    laneCount(l, s) { return this.filtered.filter(c => c.status === s).length; },
+    byStatus(s) { return this.filtered.filter(c => c.status === s).sort(cmpItems); },
+    sortBy(key) { this.sort = { key, dir: this.sort.key === key ? -this.sort.dir : 1 }; },
+    get sortedList() {
+      const { key, dir } = this.sort, val = c => key === 'title' ? c.title.toLowerCase() : key === 'client' ? this.clientName(c.client_id).toLowerCase()
+        : key === 'status' ? STATUSES.indexOf(c.status) : key === 'channel' ? this.channelLabel(c.channel) : key === 'assignee' ? this.userName(c.assigned_to) : (c.publish_on || '9999') + timeText(c.publish_time);
+      return [...this.filtered].sort((a, b) => { const x = val(a), y = val(b); return (x < y ? -1 : x > y ? 1 : 0) * dir || cmpItems(a, b); });
+    },
+
+    // ---- arrastre (eventos de puntero, como en Tareas): a un día cambia la fecha; a una columna, el estado
+    dragStart(e, ci) {
+      this.dragJustEnded = false;
+      if (e.button !== 0 || e.pointerType === 'touch') return;
+      const byDate = this.mode !== 'board';
+      if (byDate ? !this.canManage : !this.canMove(ci)) return;
+      const card = e.currentTarget, sx = e.clientX, sy = e.clientY, sel = byDate ? '[data-day]' : '[data-col]';
+      let ghost = null, dx = 0, dy = 0;
+      const at = (x, y) => { const el = document.elementFromPoint(x, y)?.closest(sel); return el ? (byDate ? el.dataset.day : el.dataset.col) : null; };
+      const move = ev => {
+        if (!ghost) {
+          if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
+          const r = card.getBoundingClientRect(); dx = sx - r.left; dy = sy - r.top;
+          ghost = card.cloneNode(true); ghost.classList.add('card-ghost'); ghost.removeAttribute('data-id'); ghost.removeAttribute('tabindex');
+          ghost.style.width = r.width + 'px'; document.body.append(ghost); document.body.classList.add('is-dragging'); this.dragId = ci.id;
+        }
+        ev.preventDefault();
+        ghost.style.left = (ev.clientX - dx) + 'px'; ghost.style.top = (ev.clientY - dy) + 'px';
+        this.dropKey = at(ev.clientX, ev.clientY);
+      };
+      const end = (ev, cancel) => {
+        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', abort); window.removeEventListener('keydown', esc, true);
+        if (!ghost) return;
+        ghost.remove(); document.body.classList.remove('is-dragging'); this.dragJustEnded = true;
+        const k = cancel ? null : at(ev.clientX, ev.clientY);
+        this.dragId = null; this.dropKey = null;
+        if (k != null) byDate ? this.moveDate(ci, k === 'none' ? null : k) : this.dropOnLane(ci, k);
+      };
+      const up = ev => end(ev, false), abort = ev => end(ev, true);
+      const esc = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); end(ev, true); } };
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', abort); window.addEventListener('keydown', esc, true);
+    },
+    itemClick(ci) { if (this.dragJustEnded) { this.dragJustEnded = false; return; } this.openItem(ci.id); },
+    async moveDate(ci, date) {
+      const t = this.items.find(x => x.id === ci.id); if (!t || (t.publish_on || null) === (date || null)) return;
+      if (!this.canManage) return app().toast('error', 'Sin permiso', NO_EDIT);
+      const prev = t.publish_on; t.publish_on = date;   // optimista
+      try {
+        Object.assign(t, await api().save(app().tenant.id, t.id, { publish_on: date, ...(date ? {} : { publish_time: null }) }));
+        app().toast('success', date ? 'Fecha cambiada' : 'Quedó sin fecha', t.title + (date ? ' · ' + this.fmtShort(date) : ''));
+        this.updateCount(); changed();
+      } catch (e) { t.publish_on = prev; app().toast('error', 'No se pudo cambiar la fecha', this.msg(e)); }
+    },
+    /** Soltar una pieza en un carril del tablero (regla en LANES). */
+    dropOnLane(ci, laneId) {
+      const t = this.items.find(x => x.id === ci.id) || ci, lane = LANES.find(l => l.id === laneId);
+      if (!t || !lane) return;
+      const options = laneTargets(t, laneId, this.who), same = laneOf(t.status) === laneId;
+      if (!options.length) {
+        if (same) return;
+        const ok = allowedTargets(t, this.who).map(s => '«' + this.statusLabel(s) + '»');
+        const msg = statusError(t, lane.statuses[0], this.who) === NO_EDIT ? NO_EDIT
+          : `Desde «${this.statusLabel(t.status)}» ${ok.length ? 'solo se puede pasar a ' + ok.join(' o ') + '.' : 'no se puede pasar a otro estado.'}`;
+        return app().toast('error', 'No se puede mover a ' + lane.label, msg);
+      }
+      if (options.length === 1 && !same) return this.requestStatus(t, options[0]);
+      this.pick = { id: t.id, title: t.title, lane: lane.label, from: t.status, options };
+      this.$refs.pick.showModal();
+    },
+    choose(to) { const p = this.pick; this.$refs.pick.close(); const ci = this.items.find(x => x.id === p?.id); if (ci) this.requestStatus(ci, to); },
+    /** Pide pasar la pieza a `to`. Los estados que necesitan un dato (cambios, publicado) abren un diálogo. */
+    requestStatus(ci, to) {
+      const t = this.items.find(x => x.id === ci.id) || ci;
+      if (!t || t.status === to) return;
+      const err = statusError(t, to, this.who);
+      if (err) return app().toast('error', 'No se puede cambiar el estado', err);
+      if (to === 'changes_requested') return this.openAsk('changes', t);
+      if (to === 'published') return this.openAsk('publish', t);
+      return this.applyStatus(t, to);
+    },
+    async applyStatus(ci, to, comment = null, extra = null) {
+      const t = this.items.find(x => x.id === ci.id); if (!t) return false;
+      const prev = { ...t }; t.status = to;
+      try {
+        let row = await api().setStatus(app().tenant.id, t.id, to, comment);
+        if (extra) row = await api().save(app().tenant.id, t.id, extra);
+        Object.assign(t, row);
+        if (this.draft.id === t.id) { this.original = { ...this.original, ...this.toDraft(row), status: row.status }; Object.assign(this.draft, { status: row.status, published_url: row.published_url || '' }); this.loadComments(t.id); }
+        app().toast('success', this.statusLabel(to), t.title);
+        this.updateCount(); changed(); return true;
+      } catch (e) { Object.assign(t, prev); app().toast('error', 'No se pudo cambiar el estado', this.msg(e)); return false; }
+    },
+    openAsk(mode, ci) { this.ask = { mode, id: ci.id, title: ci.title, text: mode === 'publish' ? (ci.published_url || '') : '', error: '' }; this.$refs.ask.showModal(); this.$nextTick(() => this.$refs.askInput?.focus()); },
+    async confirmAsk() {
+      const a = this.ask, ci = this.items.find(x => x.id === a.id), text = a.text.trim();
+      if (a.mode === 'changes' && !text) { a.error = 'Escribí qué cambios hacen falta: lo ve la persona asignada.'; this.$nextTick(() => this.$refs.askInput?.focus()); return; }
+      if (a.mode === 'publish' && text && !isHttps(text)) return (a.error = 'El link de la publicación tiene que empezar con https://.');
+      this.busy = true;
+      const ok = await this.applyStatus(ci, a.mode === 'changes' ? 'changes_requested' : 'published', a.mode === 'changes' ? text : null, a.mode === 'publish' && text ? { published_url: text } : null);
+      this.busy = false;
+      if (ok) this.$refs.ask.close();
+    },
+
+    // ---- panel de la pieza
+    toDraft(ci) {
+      return { ...EMPTY, ...ci, project_id: ci.project_id || '', publish_on: ci.publish_on || '', publish_time: timeText(ci.publish_time), copy: ci.copy || '', asset_url: ci.asset_url || '',
+        assigned_to: ci.assigned_to || '', task_id: ci.task_id || '', published_url: ci.published_url || '' };
+    },
+    /** Abre una pieza por id. Si el módulo no cargó todavía, la abre al terminar. */
+    async openItem(id) {
+      if (app().page !== 'content' && !(await app().go('content'))) return;
+      if (this.$refs.drawer.open && !(await closeGuarded(this.$refs.drawer))) return;
+      const ci = this.items.find(x => x.id === id);
+      if (!ci || !this.loaded || this.loading) {
+        this.openId = id;
+        if (!this.loaded && app().view === 'app') this.load(); else if (this.loaded && !this.loading) this.openPending();
+        return;
+      }
+      this.original = this.toDraft(ci); this.draft = this.toDraft(ci); this.draftError = ''; this.tried = false; this.commentText = '';
+      this.loadComments(ci.id); this.loadBrand(ci.client_id);
+      if (!this.$refs.drawer.open) this.$refs.drawer.showModal();
+      guardDialog(this.$refs.drawer, () => this.dirty && this.canManage);
+    },
+    /** Panel para crear una pieza, con el cliente y la fecha elegidos si vienen. */
+    async openCreate({ client_id = '', publish_on = '' } = {}) {
+      if (app().page !== 'content' && !(await app().go('content'))) return;
+      if (!this.canManage) return app().toast('error', 'Sin permiso', 'No tenés permiso para crear contenidos.');
+      if (this.$refs.drawer.open && !(await closeGuarded(this.$refs.drawer))) return;
+      if (!this.loaded && app().view === 'app') this.load();
+      const cid = client_id || (this.filters.clients.length === 1 ? this.filters.clients[0] : '');
+      const d = { ...EMPTY, client_id: cid, publish_on: publish_on || '', assigned_to: this.me?.id || '' };
+      d.project_id = this.defaultProject(cid);
+      this.loadBrand(cid);
+      this.original = { ...d }; this.draft = { ...d }; this.draftError = ''; this.tried = false; this.comments = []; this.commentsFor = null; this.commentText = '';
+      if (!this.$refs.drawer.open) this.$refs.drawer.showModal();
+      guardDialog(this.$refs.drawer, () => this.dirty && this.canManage);
+      this.$nextTick(() => this.$refs.titleInput?.focus());
+    },
+    /** Filtra por cliente (desde Clientes). */
+    async filterBy({ client_id } = {}) { if (app().page !== 'content' && !(await app().go('content'))) return; this.clearFilters(); if (client_id) this.filters.clients = [client_id]; },
+
+    get draftClients() { return this.clients.filter(c => !c.is_internal && (!c.archived_at || c.id === this.draft.client_id)); },
+    projectsOf(cid) { return this.projects.filter(p => p.client_id === cid && p.kind === 'retainer' && ((!p.archived_at && ['active', 'paused'].includes(p.status)) || p.id === this.draft.project_id)); },
+    defaultProject(cid) { return this.projects.find(p => p.client_id === cid && p.kind === 'retainer' && p.status === 'active' && !p.archived_at)?.id || ''; },
+    onClientChange() { if (!this.projectsOf(this.draft.client_id).some(p => p.id === this.draft.project_id)) this.draft.project_id = this.defaultProject(this.draft.client_id); },
+    get draftTasks() { return this.tasks.filter(t => (this.draft.project_id && t.project_id === this.draft.project_id && t.status !== 'done') || t.id === this.draft.task_id); },
+    get assignable() { return this.members.filter(m => m.active || m.id === this.draft.assigned_to); },
+    get readOnly() { return !this.canManage; },
+    /** Errores por campo (solo después de intentar guardar). */
+    get errs() {
+      if (!this.tried) return {};
+      const e = itemErrors(this.norm(this.draft));
+      if (this.copyOver && !this.limit.soft) e.copy = `El texto supera el máximo de ${this.channelLabel(this.draft.channel)} (${this.num(this.limit.max, 0)} caracteres).`;
+      return e;
+    },
+    get errCount() { return Object.keys(this.errs).length; },
+    closeDrawer() { return closeGuarded(this.$refs.drawer); },
+    focusErr() { focusFirstError(this.$refs.drawer); },
+    /** Por qué no se puede guardar (queda escrito al lado del botón, nunca un botón apagado sin explicación). */
+    get saveHint() { return this.draft.id && !this.dirty ? 'Sin cambios' : ''; },
+    get limit() { return CHANNEL_LIMITS[this.draft.channel] || CHANNEL_LIMITS.other; },
+    get copyLen() { return [...(this.draft.copy || '')].length; },
+    get copyOver() { return this.limit.max != null && this.copyLen > this.limit.max; },
+    get assetOk() { return isHttps(this.draft.asset_url) && !!this.draft.asset_url; },
+    norm(d) { return { ...pick(d, WRITABLE), title: (d.title || '').trim() }; },
+    get dirty() { return JSON.stringify(this.norm(this.draft)) !== JSON.stringify(this.norm(this.original)) || (!this.draft.id && this.draft.status !== this.original.status); },
+    get willResetApproval() { return !!this.draft.id && clearsApproval(this.original, { copy: this.draft.copy, asset_url: this.draft.asset_url }); },
+    get draftTargets() { return this.draft.id ? allowedTargets(this.original, this.who) : []; },
+    get isAssignee() { return !!this.draft.id && this.original.assigned_to === this.me?.id; },
+    actionLabel(to) { return to === 'in_progress' && this.original.status === 'changes_requested' ? 'Retomar los cambios' : ACTION_LABEL[to]; },
+    actionVariant(to) { return to === 'changes_requested' ? 'outline' : ['approved', 'client_review', 'published'].includes(to) ? '' : 'outline'; },
+    actionIcon(to) { return { approved: 'thumbs-up', changes_requested: 'message', client_review: 'send', published: 'globe', scheduled: 'clock', internal_review: 'eye', in_progress: 'pencil', idea: 'inbox' }[to] || 'arrow-right'; },
+
+    async saveDraft({ close = true } = {}) {
+      const d = this.draft;
+      const values = { ...this.norm(d) };
+      this.tried = true;
+      if (this.errCount) { this.draftError = ''; this.$nextTick(() => focusFirstError(this.$refs.drawer)); return null; }
+      this.busy = true; this.draftError = '';
+      const isNew = !d.id, reset = this.willResetApproval;
+      if (!isNew) for (const k of Object.keys(values)) if (JSON.stringify(values[k] || null) === JSON.stringify(this.norm(this.original)[k] || null)) delete values[k];
+      for (const k of Object.keys(values)) if (values[k] === '') values[k] = null;
+      if (isNew) values.status = d.status;
+      let row = null;
+      try {
+        row = await api().save(app().tenant.id, d.id, values);
+        const i = this.items.findIndex(x => x.id === row.id); i < 0 ? this.items.push(row) : (this.items[i] = row);
+        app().toast(reset ? 'info' : 'success', isNew ? 'Contenido creado' : reset ? 'Volvió a revisión interna' : 'Cambios guardados',
+          reset ? 'Cambiaste el texto o el material de una pieza aprobada: hay que volver a aprobarla.' : row.title);
+        this.updateCount(); changed();
+        if (close) this.$refs.drawer.close(); else { this.original = this.toDraft(row); this.draft = this.toDraft(row); }
+      } catch (e) { this.draftError = this.msg(e); app().toast('error', 'No se pudo guardar', this.msg(e)); }
+      this.busy = false;
+      return row;
+    },
+    async drawerStatus(to) {
+      if (this.dirty && this.canManage) { const row = await this.saveDraft({ close: false }); if (!row) return; }
+      this.requestStatus(this.original, to);
+    },
+    askDelete() { this.$refs.confirm.showModal(); },
+    async confirmDelete() {
+      this.busy = true;
+      try {
+        await api().remove(app().tenant.id, this.original.id);
+        this.items = this.items.filter(x => x.id !== this.original.id);
+        this.$refs.confirm.close(); this.$refs.drawer.close();
+        app().toast('success', 'Contenido eliminado', this.original.title); this.updateCount(); changed();
+      } catch (e) { this.$refs.confirm.close(); this.draftError = this.msg(e); }
+      this.busy = false;
+    },
+    // Los botones que salen a otro módulo pasan por app().go(): si el panel tiene cambios, pregunta antes de descartarlos.
+    async createTask() {
+      const pid = this.draft.project_id, tasks = instanceOf('tasks');
+      if (!tasks?.openCreate) return app().toast('error', 'No se pudo crear la tarea', 'El módulo Tareas no está disponible.');
+      if (await app().go('tasks')) setTimeout(() => instanceOf('tasks')?.openCreate({ project_id: pid }), 50);
+    },
+    async openTask() { const id = this.draft.task_id; if (await app().go('tasks')) setTimeout(() => instanceOf('tasks')?.openTask(id), 50); },
+    get canOpenTasks() { return app().hasAny('tareas:view', 'tareas:manage', 'horas:own') && app().isEnabled('tasks'); },
+
+    // ---- guía de marca (la estrategia del cliente, de solo lectura: se edita en Estrategia)
+    async loadBrand(cid, force = false) {
+      if (!cid) { this.brand = null; this.brandFor = null; return; }
+      if (!force && this.brandFor === cid) return;
+      this.brandFor = cid; this.brandLoading = true; this.brandError = '';
+      try { const s = await api().strategy(app().tenant.id, cid); if (this.brandFor === cid) this.brand = brandGuide(s); }
+      catch (e) { if (this.brandFor === cid) { this.brand = null; this.brandError = this.missingFeature(e, '20261106000100_strategy') || this.msg(e); } }
+      if (this.brandFor === cid) this.brandLoading = false;
+    },
+    toggleBrand(open) { this.brandOpen = open; store.set('gf:brandOpen', open ? '1' : '0'); },
+    get canEditStrategy() { return app().hasAny('clientes:manage', 'contenidos:manage'); },
+    get canOpenStrategy() { return app().isEnabled('strategy') && app().hasAny('clientes:view', 'contenidos:view'); },
+    async openStrategy() {
+      const cid = this.draft.client_id; if (!cid) return;
+      if (await app().go('strategy')) setTimeout(() => instanceOf('strategy')?.openStrategy(cid), 50);
+    },
+    async copyBrandHex(hex) {
+      try { await navigator.clipboard.writeText(hex); this.brandCopied = hex; app().toast('success', 'Color copiado', hex); setTimeout(() => { if (this.brandCopied === hex) this.brandCopied = ''; }, 1600); }
+      catch (_) { app().toast('info', 'Copialo a mano', hex); }
+    },
+
+    // ---- comentarios
+    async loadComments(id) {
+      this.commentsFor = id; this.commentsError = '';
+      try { const list = await api().comments(app().tenant.id, id); if (this.commentsFor === id) this.comments = list; }
+      catch (e) { if (this.commentsFor === id) { this.comments = []; this.commentsError = this.msg(e); } }
+    },
+    commentAuthor(c) { return c.member_id ? this.userName(c.member_id) : (c.author_name || 'Cliente'); },
+    get canComment() { return this.canManage || this.isAssignee; },
+    async addComment() {
+      const body = this.commentText.trim(), id = this.draft.id;
+      if (!body) return (this.commentsError = 'Escribí el comentario.');
+      this.commentBusy = true; this.commentsError = '';
+      try { const c = await api().addComment(app().tenant.id, id, body); if (this.commentsFor === id) this.comments.push(c); this.commentText = ''; changed('content_comment'); }
+      catch (e) { this.commentsError = this.msg(e); }
+      this.commentBusy = false;
+    },
+
+    // ---- link de aprobación para el cliente
+    get shareClients() { return this.clients.filter(c => !c.is_internal && !c.archived_at); },
+    linkOf(cid) { return this.links.find(l => l.client_id === cid && !l.revoked_at && (!l.expires_at || l.expires_at > nowIso())) || null; },
+    get shareLink() { return this.linkOf(this.share.client_id); },
+    get shareHref() { return this.shareLink ? shareUrl(this.shareLink.token, { demo }) : ''; },
+    get sharePending() { return this.items.filter(i => i.client_id === this.share.client_id && i.status === 'client_review').length; },
+    get waText() { return `Hola! Te paso el link para revisar y aprobar los contenidos de ${this.clientName(this.share.client_id)}: ${this.shareHref}`; },
+    get waHref() { return 'https://wa.me/?text=' + encodeURIComponent(this.waText); },
+    get mailHref() { return 'mailto:?subject=' + encodeURIComponent('Contenidos para aprobar · ' + this.clientName(this.share.client_id)) + '&body=' + encodeURIComponent(this.waText + '\n\nPodés aprobar cada pieza o pedir cambios sin crear una cuenta.'); },
+    openShare(client_id) {
+      if (!this.canManage) return app().toast('error', 'Sin permiso', 'No tenés permiso para compartir contenidos.');
+      if (app().page !== 'content') app().go('content');
+      if (!this.loaded && app().view === 'app') this.load();
+      const fromFilter = this.filters.clients.length === 1 ? this.filters.clients[0] : '';
+      const cid = client_id || fromFilter || this.shareClients.find(c => this.items.some(i => i.client_id === c.id && i.status === 'client_review'))?.id || this.shareClients[0]?.id || '';
+      this.share = { client_id: cid, busy: false, error: '', copied: false };
+      this.$refs.share.showModal();
+    },
+    async createLink() {
+      const cid = this.share.client_id; if (!cid) return (this.share.error = 'Elegí el cliente.');
+      this.share.busy = true; this.share.error = '';
+      try {
+        const l = await api().createLink(app().tenant.id, cid, 'Aprobaciones de ' + this.clientName(cid));
+        this.links = [l, ...this.links.filter(x => x.id !== l.id)];
+        app().toast('success', 'Link creado', 'Copialo y mandáselo a ' + this.clientName(cid) + '.'); changed('share_link');
+      } catch (e) { this.share.error = this.missingFeature(e, 'fase2') || this.msg(e); }
+      this.share.busy = false;
+    },
+    askRevoke(mode) { this.revokeMode = mode; this.$refs.revoke.showModal(); },
+    async confirmRevoke() {
+      const l = this.shareLink; if (!l) return this.$refs.revoke.close();
+      this.share.busy = true; this.share.error = '';
+      try {
+        await api().revokeLink(app().tenant.id, l.id);
+        this.links = this.links.filter(x => x.id !== l.id); this.$refs.revoke.close(); changed('share_link');
+        if (this.revokeMode === 'regenerate') { this.share.busy = false; await this.createLink(); }
+        else app().toast('success', 'Link revocado', 'El link anterior ya no funciona.');
+      } catch (e) { this.$refs.revoke.close(); this.share.error = this.msg(e); }
+      this.share.busy = false;
+    },
+    async copyLink() {
+      const url = this.shareHref; if (!url) return;
+      let ok = false;
+      try { await navigator.clipboard.writeText(url); ok = true; } catch (_) {
+        const el = this.$refs.shareInput; if (el) { el.focus(); el.select(); try { ok = document.execCommand('copy'); } catch (_) { ok = false; } }
+      }
+      this.share.copied = ok;
+      ok ? app().toast('success', 'Link copiado', 'Pegalo en WhatsApp o en un email.') : app().toast('info', 'Copialo a mano', 'El link quedó seleccionado: usá Ctrl+C.');
+      if (ok) setTimeout(() => { this.share.copied = false; }, 2000);
+    },
+
+    // ---- atajos y búsqueda global
+    onKey(e) {
+      if (app().page !== 'content') return;
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && this.$refs.drawer.open) { e.preventDefault(); if (this.dirty && this.canManage && !this.busy) this.saveDraft(); return; }
+      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      const k = e.key.toLowerCase();
+      if (e.key === '/') { e.preventDefault(); this.$refs.search.focus(); }
+      else if (k === 'c' && this.canManage) { e.preventDefault(); this.openCreate(); }
+      else if (k === 'v') this.setMode(MODES[(MODES.indexOf(this.mode) + 1) % MODES.length]);
+      else if (k === 't' && ['calendar', 'week'].includes(this.mode)) this.goToday();
+      else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && ['calendar', 'week'].includes(this.mode)) { e.preventDefault(); this.shiftPeriod(e.key === 'ArrowLeft' ? -1 : 1); }
+    },
+    search(q) {
+      if (!this.loaded && app().view === 'app' && app().has(VIEW)) { this.load(); return []; }
+      const list = q ? this.items.filter(c => (c.title + ' ' + this.clientName(c.client_id) + ' ' + this.channelLabel(c.channel)).toLowerCase().includes(q))
+                     : this.items.filter(c => c.assigned_to === this.me?.id && needsAction(c, this.today));
+      return list.sort(cmpItems).map(c => ({ label: c.title, sub: [this.clientName(c.client_id), this.channelLabel(c.channel), this.statusLabel(c.status), c.publish_on ? this.fmtShort(c.publish_on) : ''].filter(Boolean).join(' · '),
+        icon: 'calendar-check', run: () => this.openItem(c.id) }));
+    },
+    commands() {
+      if (!app().has(VIEW)) return [];
+      const go = fn => async () => { if (await app().go('content')) fn(); };
+      return [
+        this.canManage && { label: 'Nuevo contenido', icon: 'plus', key: 'C', run: () => this.openCreate() },
+        this.canManage && { label: 'Link de aprobación de contenidos', icon: 'share', run: () => this.openShare() },
+        ...MODES.map(m => ({ label: 'Ver contenidos como ' + MODE_LABEL[m], icon: { calendar: 'calendar', week: 'layout', board: 'board', list: 'list' }[m], run: go(() => this.setMode(m)) })),
+        { label: 'Contenidos esperando al cliente', icon: 'calendar-check', run: go(() => { this.clearFilters(); this.filters.quick = 'waiting'; }) },
+        { label: 'Contenidos con cambios pedidos', icon: 'message', run: go(() => { this.clearFilters(); this.filters.quick = 'changes'; }) },
+      ].filter(Boolean);
+    },
+  };
+}
+
+register({
+  id: 'content', path: 'contenidos', label: 'Contenidos', icon: 'calendar-check', group: 'Operación', order: 45,
+  permission: ['contenidos:view'], template: '/views/content.html', component: contentPage,
+  badge: () => Alpine.store('counts').content,
+  search: q => instanceOf('content')?.search(q) || [],
+  commands: () => instanceOf('content')?.commands() || [],
+});

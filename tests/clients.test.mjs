@@ -1,0 +1,122 @@
+// node --test tests/  — funciones puras del módulo Clientes (js/modules/clients.js)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+// core.js lee window/location al importarse: con ?demo no crea el cliente de Supabase.
+globalThis.window ??= {};
+globalThis.location ??= { search: '?demo', hash: '' };
+const C = await import('../js/modules/clients.js');
+
+const base = { name: 'Panadería López', tax_condition: 'RI', cuit: '30712345671', country: 'AR', currency: 'ARS', status: 'active', health: 'good' };
+const norm = d => C.normalizeClient(d, '2026-11-03');
+
+test('normalizeClient: CUIT sin guiones, fecha de inicio al activar y baja solo si está perdido', () => {
+  const r = norm({ ...base, cuit: '30-71234567-1', name: '  Panadería López ', churned_on: '2026-10-01' });
+  assert.equal(r.cuit, '30712345671');
+  assert.equal(r.name, 'Panadería López');
+  assert.equal(r.started_on, '2026-11-03');
+  assert.equal(r.churned_on, null);
+  assert.equal(norm({ ...base, status: 'onboarding' }).started_on, null);
+  assert.equal(norm({ ...base, started_on: '2026-01-05' }).started_on, '2026-01-05');
+  assert.equal(norm({ ...base, status: 'churned', churned_on: '2026-10-01' }).churned_on, '2026-10-01');
+  assert.equal(norm({ ...base, legal_name: '   ' }).legal_name, null);
+});
+
+test('validateClient: nombre, CUIT obligatorio y válido, web https, baja con fecha', () => {
+  assert.equal(C.validateClient(norm(base)), null);
+  assert.equal(C.validateClient(norm({ ...base, name: 'A' })).field, 'name');
+  assert.equal(C.validateClient(norm({ ...base, cuit: '' })).field, 'cuit');
+  assert.equal(C.validateClient(norm({ ...base, cuit: '30712345675' })).field, 'cuit');
+  assert.equal(C.validateClient(norm({ ...base, cuit: '', tax_condition: 'EXTERIOR', country: 'UY' })), null);
+  assert.equal(C.validateClient(norm({ ...base, cuit: '', tax_condition: 'CF' })), null);
+  assert.equal(C.validateClient(norm({ ...base, website: 'http://x.com' })).field, 'website');
+  assert.equal(C.validateClient(norm({ ...base, website: 'https://panaderialopez.com.ar' })), null);
+  assert.equal(C.validateClient(norm({ ...base, status: 'churned' })).field, 'churned_on');
+  assert.equal(C.validateClient(norm({ ...base, status: 'churned', started_on: '2026-05-01', churned_on: '2026-04-01' })).field, 'churned_on');
+  assert.equal(C.validateClient(norm({ ...base, tax_condition: 'XX' })).field, 'tax_condition');
+});
+
+test('contactos: email, teléfono y enlaces', () => {
+  assert.equal(C.validateContact(C.normalizeContact({ name: 'Ana', email: 'ana@x.com' })), null);
+  assert.equal(C.validateContact(C.normalizeContact({ name: 'Ana', email: 'mal' })).field, 'email');
+  assert.equal(C.validateContact(C.normalizeContact({ name: '' })).field, 'name');
+  assert.equal(C.normalizeContact({ name: 'Ana', whatsapp: true, phone: '' }).whatsapp, false);
+  assert.equal(C.waLink('+54 9 11 5555-1234'), 'https://wa.me/5491155551234');
+  assert.equal(C.waLink(''), '');
+  assert.equal(C.telHref('+54 9 11 5555-1234'), 'tel:+5491155551234');
+});
+
+test('accesos: nunca contraseñas; otorgado completa la fecha', () => {
+  assert.equal(C.validateAccess({ platform: 'meta_bm', status: 'requested', account_ref: 'BM 123', notes: null }), null);
+  assert.equal(C.validateAccess({ platform: 'meta_bm', status: 'granted', notes: 'password: 1234' }).field, 'notes');
+  assert.equal(C.validateAccess({ platform: 'meta_bm', status: 'granted', account_ref: 'clave = hola' }).field, 'account_ref');
+  assert.equal(C.validateAccess({ platform: 'nada', status: 'granted' }).field, 'platform');
+  assert.equal(C.normalizeAccess({ platform: 'ga4', status: 'granted' }, '2026-11-03').granted_on, '2026-11-03');
+  assert.equal(C.normalizeAccess({ platform: 'ga4', status: 'requested', granted_on: '2026-01-01' }, '2026-11-03').granted_on, null);
+});
+
+test('onboarding y actividad', () => {
+  assert.equal(C.validateItemTitle('  '), 'Escribí el ítem del checklist.');
+  assert.equal(C.validateItemTitle('Kickoff'), '');
+  const now = Date.parse('2026-11-03T12:00:00Z');
+  assert.equal(C.validateActivity({ kind: 'call', body: 'Hola', happened_at: '2026-11-03T11:00:00Z' }, now), '');
+  assert.match(C.validateActivity({ kind: 'call', body: 'Hola', happened_at: '2026-11-04T11:00:00Z' }, now), /futura/);
+  assert.match(C.validateActivity({ kind: 'call', body: ' ', happened_at: '2026-11-03T11:00:00Z' }, now), /qué pasó/);
+  assert.match(C.validateActivity({ kind: 'fax', body: 'x', happened_at: '2026-11-03T11:00:00Z' }, now), /tipo/);
+});
+
+test('fee mensual y saldo por moneda (nunca se mezclan)', () => {
+  const projects = [
+    { id: 'p1', client_id: 'c1', kind: 'retainer', status: 'active', currency: 'ARS', fee_cents: 100, start_on: '2026-01-01', end_on: null },
+    { id: 'p2', client_id: 'c1', kind: 'retainer', status: 'active', currency: 'USD', fee_cents: 50, start_on: '2026-01-01', end_on: null },
+    { id: 'p3', client_id: 'c1', kind: 'retainer', status: 'paused', currency: 'ARS', fee_cents: 999, start_on: '2026-01-01', end_on: null },
+    { id: 'p4', client_id: 'c1', kind: 'retainer', status: 'active', currency: 'ARS', fee_cents: 70, start_on: '2025-01-01', end_on: '2026-06-30' },
+    { id: 'p5', client_id: 'c1', kind: 'one_off', status: 'active', currency: 'ARS', fee_cents: 500, start_on: '2026-11-01', end_on: null },
+  ];
+  const fees = [{ project_id: 'p1', effective_on: '2026-01-01', fee_cents: 80 }, { project_id: 'p1', effective_on: '2026-10-01', fee_cents: 120 }];
+  assert.deepEqual(C.monthlyFees(projects, 'c1', '2026-11-01', fees), [{ currency: 'ARS', cents: 120 }, { currency: 'USD', cents: 50 }]);
+  const inv = [
+    { client_id: 'c1', status: 'issued', currency: 'ARS', total_cents: 1000, paid_cents: 400, due_date: '2026-10-01' },
+    { client_id: 'c1', status: 'issued', currency: 'ARS', total_cents: 500, paid_cents: 0, due_date: '2026-12-01' },
+    { client_id: 'c1', status: 'paid', currency: 'USD', total_cents: 300, paid_cents: 300, due_date: '2026-09-01' },
+    { client_id: 'c1', status: 'draft', currency: 'USD', total_cents: 300, paid_cents: 0, due_date: null },
+    { client_id: 'c2', status: 'issued', currency: 'ARS', total_cents: 9, paid_cents: 0, due_date: '2026-01-01' },
+  ];
+  const b = C.balances(inv, 'c1', '2026-11-03');
+  assert.deepEqual(b.open, [{ currency: 'ARS', cents: 1100 }]);
+  assert.deepEqual(b.overdue, [{ currency: 'ARS', cents: 600 }]);
+  assert.equal(b.overdueCount, 1);
+});
+
+test('búsqueda y filtros', () => {
+  const c = { name: 'Café Martínez', legal_name: 'Martínez S.A.', cuit: '30712345671', industry: 'Gastronomía' };
+  assert.ok(C.matchClient(c, 'cafe'));
+  assert.ok(C.matchClient(c, 'GASTRO'));
+  assert.ok(C.matchClient(c, '30-7123'));
+  assert.ok(!C.matchClient(c, 'panadería'));
+  assert.equal(C.statusGroup('onboarding'), 'active');
+  assert.equal(C.statusGroup('paused'), 'paused');
+  assert.equal(C.cuitRequired('CF'), false);
+  assert.equal(C.safeHttps('http://x.com'), '');
+});
+
+test('consumo y rentabilidad del cliente', () => {
+  const p = { id: 'p1', client_id: 'c1', kind: 'retainer', status: 'active', currency: 'USD', fee_cents: 100000, hours_budget_minutes: 600, rollover: 'none', start_on: '2026-01-01', end_on: null };
+  const entries = [{ project_id: 'p1', date: '2026-11-02', minutes: 300, billable: true, cost_rate_cents: 1000, rate_currency: 'USD' }];
+  const b = C.projectBurn(p, entries, [], '2026-11-03');
+  assert.equal(b.used, 300); assert.equal(b.total, 600); assert.equal(b.pace, 'warn');   // 50 % con el 10 % del mes transcurrido
+  const r = C.profitRows([p], '2026-11-03', 'USD', { rates: [], base: 'USD', fees: [], entries, expenses: [] });
+  assert.equal(r.rows.length, 4); assert.equal(r.rows[0].period, '2026-11-01'); assert.equal(r.rows[0].current, true);
+  assert.equal(r.rows[0].revenue, 100000); assert.equal(r.rows[0].labor, 5000);
+  assert.equal(r.closed.revenue, 300000);
+  assert.deepEqual(C.missingRates(['ARS', 'USD', 'EUR'], [{ currency: 'USD', on_date: '2026-01-01', rate: 1000 }], 'ARS', ['2026-11-30']), ['EUR']);
+});
+
+test('clientErrors: devuelve todos los campos con error (uno por campo) y validateClient el primero', () => {
+  const r = norm({ ...base, name: 'X', cuit: '123' });
+  const errs = C.clientErrors(r);
+  assert.deepEqual(errs.map(e => e.field), ['name', 'cuit']);
+  assert.equal(C.validateClient(r).field, 'name');
+  assert.deepEqual(C.clientErrors(norm(base)), []);
+  assert.equal(C.validateClient(norm(base)), null);
+});
