@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Growthfy">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1c1c"/><stop offset="1" stop-color="#000"/></linearGradient>
+    <linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#9a9a9a"/></linearGradient>
+  </defs>
+  <rect x=".5" y=".5" width="63" height="63" rx="14" fill="url(#g)" stroke="#fff" stroke-opacity=".16"/>
+  <rect x="13" y="36" width="9" height="15" rx="2.5" fill="#fff" fill-opacity=".38"/>
+  <rect x="27.5" y="26" width="9" height="25" rx="2.5" fill="#fff" fill-opacity=".66"/>
+  <rect x="42" y="14" width="9" height="37" rx="2.5" fill="url(#b)"/>
+</svg>
