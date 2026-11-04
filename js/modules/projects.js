@@ -595,7 +595,7 @@ function projectsPage() {
     fieldErr(f) { return this.errField === f; },
 
     async save() {
-      if (this.readOnly && this.mode !== 'create') return;
+      if (this.busy || (this.readOnly && this.mode !== 'create')) return;   // busy: un segundo clic o Ctrl+Enter mantenido no duplica el alta
       const { row, error, field } = rowFromDraft(this.draft, { internal: this.isInt });
       if (error) return this.showError(error, field);
       this.busy = true; this.formError = ''; this.errField = '';

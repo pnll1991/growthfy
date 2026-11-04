@@ -1169,3 +1169,7 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 .tm-cell span { color: var(--muted-foreground); }
 .notif-btns { display: flex; flex-direction: column; gap: 0.125rem; align-items: center; }
 .option .tick:not(.on) { background: transparent; }
+
+/* UX: las acciones del encabezado nunca se cortan (en móvil pasan a otra línea) y los atajos de teclado no se muestran donde no hay teclado */
+.page-head > .row, .page-head > .page-actions { flex-wrap: wrap; }
+@media (max-width: 48rem), (hover: none) { .btn .kbd, .page-head .kbd { display: none; } }

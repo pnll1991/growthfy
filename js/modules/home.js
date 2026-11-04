@@ -4,7 +4,7 @@
 //  * Retainers del mes (proyectos:view), Mi día (todos) y Cobranzas (facturacion:view).
 //
 // Las funciones puras de arriba no tocan window ni Alpine: tests/home.test.mjs las importa en Node.
-import { cfg, demo, db, check, helpers, register, instanceOf, modules } from '../core.js';
+import { cfg, demo, db, check, helpers, register, instanceOf, modules, store } from '../core.js';
 import { demoDb, delay, clone, requirePerm, demoMeId, demoToday } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import * as viz from '../charts.js';
@@ -158,6 +158,23 @@ export function expectedByToday(weeklyCapacity, today) {
   return Math.round(Math.min(5, A.workdays(from, today)) * (Number(weeklyCapacity) || 0) / 5);
 }
 
+/**
+ * Primeros pasos de una agencia nueva. `counts` = cuántas cosas hay cargadas ({ clients, projects, members, entries, invoices }); `can(perm)` = permisos de la persona.
+ * Solo aparecen los pasos que esa persona puede hacer. Cada uno sabe si ya está hecho, a qué pantalla lleva y qué método abre (docs/MODULES.md → «Comunicación entre módulos»).
+ */
+export function setupSteps(counts = {}, can = () => true) {
+  const all = [
+    { key: 'clients', perm: 'clientes:manage', module: 'clients', method: 'openCreate', icon: 'building', title: 'Cargá tu primer cliente', hint: 'Con sus datos fiscales y contactos. Al crearlo se arma su checklist de onboarding.', cta: 'Nuevo cliente', done: (counts.clients || 0) > 0 },
+    { key: 'projects', perm: 'proyectos:manage', module: 'projects', method: 'openCreate', icon: 'briefcase', title: 'Creá su primer proyecto', hint: 'Mensual (fee y horas incluidas) o puntual. Es lo que después te dice cuánto consume y cuánto rinde.', cta: 'Crear proyecto', done: (counts.projects || 0) > 0 },
+    { key: 'team', perm: 'equipo:manage', module: 'team', method: 'openInvite', icon: 'users', title: 'Invitá a tu equipo', hint: 'Cada persona entra con su rol y solo ve lo que le corresponde.', cta: 'Invitar', done: (counts.members || 0) > 1 },
+    { key: 'time', perm: 'horas:own', module: 'time', method: 'openLog', icon: 'timer', title: 'Cargá tus primeras horas', hint: 'Con el cronómetro o a mano («1:30»). Sin horas no hay rentabilidad.', cta: 'Cargar horas', done: (counts.entries || 0) > 0 },
+    { key: 'invoices', perm: 'facturacion:manage', module: 'invoices', method: 'openCreate', icon: 'receipt', title: 'Armá tu primera factura', hint: 'Queda como borrador: no se emite hasta que lo confirmes.', cta: 'Nueva factura', done: (counts.invoices || 0) > 0 },
+  ].filter(x => can(x.perm));
+  const done = all.filter(x => x.done).length;
+  return { steps: all, done, total: all.length, pct: all.length ? Math.round(done / all.length * 100) : 0, complete: all.length > 0 && done === all.length,
+    next: all.find(x => !x.done)?.key || '' };
+}
+
 // ================================================================ datos
 const app = () => Alpine.store('app');
 const tid = () => app().tenant.id;
@@ -194,6 +211,19 @@ const realApi = {
     return { tasks: (check(tasks) || []).map(t => ({ ...t, project_name: t.project?.name || '', client_name: t.client?.name || '' })),
       entries: check(entries) || [], capacity: Number(check(mem)?.weekly_capacity_minutes) || 0 };
   },
+  /** Cuántas cosas hay cargadas, solo conteos (sin traer filas). Lo que la persona no puede ver no se cuenta: setupSteps no le muestra ese paso. */
+  async setupCounts(meId) {
+    const n = async (q) => { const { count, error } = await q; if (error) throw error; return count || 0; };
+    const t = tid(), head = { count: 'exact', head: true };
+    const [clients, projects, members, entries, invoices] = await Promise.all([
+      n(db.from('client').select('id', head).eq('tenant_id', t).eq('is_internal', false)),
+      n(db.from('project').select('id, client!inner(is_internal)', head).eq('tenant_id', t).eq('client.is_internal', false)),
+      n(db.from('member_public').select('id', head).eq('tenant_id', t).eq('active', true)),
+      n(db.from('time_entry').select('id', head).eq('tenant_id', t).eq('member_id', meId)),
+      n(db.from('invoice').select('id', head).eq('tenant_id', t)),
+    ]);
+    return { clients, projects, members, entries, invoices };
+  },
   async overdueInvoices(today) {
     const list = check(await db.from('invoice').select('id, number, client_id, status, due_date, issue_date, currency, total_cents, paid_cents, client:client_id(name)')
       .eq('tenant_id', tid()).eq('status', 'issued').lt('due_date', today).order('due_date').limit(50)) || [];
@@ -219,6 +249,12 @@ const demoApi = {
       .map(t => ({ ...t, project_name: projects.get(t.project_id)?.name || '', client_name: clients.get(t.client_id ?? projects.get(t.project_id)?.client_id)?.name || '' }));
     const entries = demoDb.time_entry.filter(e => e.member_id === meId && e.date >= from && e.date <= to);
     return clone({ tasks, entries, capacity: Number(demoDb.members.find(m => m.id === meId)?.weekly_capacity_minutes) || 0 });
+  },
+  async setupCounts(meId) {
+    await delay(60);
+    const internal = new Set(demoDb.clients.filter(c => c.is_internal).map(c => c.id));
+    return { clients: demoDb.clients.filter(c => !c.is_internal).length, projects: demoDb.projects.filter(p => !internal.has(p.client_id)).length,
+      members: demoDb.members.filter(m => m.active !== false).length, entries: demoDb.time_entry.filter(e => e.member_id === meId).length, invoices: demoDb.invoice.length };
   },
   async overdueInvoices(today) {
     await delay(); requirePerm('facturacion:view', 'No tenés permiso para ver las facturas.');
@@ -265,6 +301,7 @@ function homePage() {
     ret: { loading: false, error: '', rows: [] },
     day: { loading: false, error: '', groups: { overdue: [], today: [], week: [] }, logged: 0, billable: 0, capacity: 0, expected: 0 },
     coll: { loading: false, error: '', rows: [], count: 0 },
+    counts: null, guideHidden: false,
 
     init() {
       const maybeLoad = () => { if (app().view === 'app' && app().page === 'home' && !this.loaded) this.load(); };
@@ -321,7 +358,7 @@ function homePage() {
     async load(soft = false) {
       this.loaded = true;
       if (!this.month) this.month = this.currentMonth;
-      await Promise.all([this.loadMonth(soft), this.loadDay(soft), this.loadCollections(soft)]);
+      await Promise.all([this.loadMonth(soft), this.loadDay(soft), this.loadCollections(soft), this.loadSetup()]);
     },
     /** Lo que depende del mes elegido: finanzas y retainers. Un contador descarta respuestas viejas si se cambia de mes rápido. */
     async loadMonth(soft = false) {
@@ -369,6 +406,17 @@ function homePage() {
       } catch (e) { this.coll.error = this.msg(e); }
       this.coll.loading = false;
     },
+    // ---- primeros pasos (guía para una agencia nueva; no es crítica: si falla, simplemente no se muestra)
+    get guideKey() { return 'gf.setup.hidden.' + (app().tenant?.id || ''); },
+    async loadSetup() {
+      const me = app().me?.id; if (!me) return;
+      this.guideHidden = store.get(this.guideKey, '') === '1';
+      try { this.counts = await api().setupCounts(me); } catch (_) { this.counts = null; }
+    },
+    get guide() { return this.counts ? setupSteps(this.counts, p => this.can(p)) : null; },
+    get showGuide() { const g = this.guide; return !!g && g.total > 0 && !g.complete && !this.guideHidden; },
+    hideGuide() { this.guideHidden = true; store.set(this.guideKey, '1'); app().toast('info', 'Ocultamos los primeros pasos', 'No vuelven a aparecer en este navegador.'); },
+    runStep(st) { return this.openIn(st.module, st.method); },
     setMonth(v) { if (v && v !== this.month) { this.month = v; this.loadMonth(); } },
     retry() { this.load(); },
 

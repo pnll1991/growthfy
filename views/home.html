@@ -15,6 +15,44 @@
     </template>
   </div>
 
+  <!-- ============================================================ primeros pasos (agencia nueva) -->
+  <template x-if="showGuide">
+    <section class="card setup-card" aria-labelledby="setup-title">
+      <header>
+        <div class="setup-head">
+          <div>
+            <h2 id="setup-title">Primeros pasos</h2>
+            <p class="muted small">Cinco minutos para dejar la agencia andando. Podés hacerlos en cualquier orden.</p>
+          </div>
+          <div class="setup-progress" role="img" :aria-label="guide.done + ' de ' + guide.total + ' pasos hechos'">
+            <span class="setup-count"><b x-text="guide.done"></b> de <span x-text="guide.total"></span></span>
+            <span class="setup-bar" aria-hidden="true"><i :style="'width:' + guide.pct + '%'"></i></span>
+          </div>
+        </div>
+      </header>
+      <section>
+        <ol class="setup-list">
+          <template x-for="st in guide.steps" :key="st.key">
+            <li class="setup-step" :class="{ done: st.done, next: st.key === guide.next }">
+              <span class="setup-mark" aria-hidden="true">
+                <svg class="i" x-show="st.done"><use href="/ui/icons.svg#check"/></svg>
+                <svg class="i" x-show="!st.done"><use :href="'/ui/icons.svg#' + st.icon"/></svg>
+              </span>
+              <div class="setup-text">
+                <strong x-text="st.title"></strong><span class="sr-only" x-text="st.done ? ' (hecho)' : ' (pendiente)'"></span>
+                <span class="muted xs" x-text="st.hint" x-show="!st.done"></span>
+              </div>
+              <button type="button" class="btn" :data-variant="st.key === guide.next ? 'primary' : 'outline'" data-size="sm" x-show="!st.done && canOpen(st.module)" @click="runStep(st)" x-text="st.cta"></button>
+            </li>
+          </template>
+        </ol>
+      </section>
+      <footer class="setup-foot">
+        <button type="button" class="btn" data-variant="ghost" data-size="sm" @click="hideGuide()">Ocultar esta guía</button>
+      </footer>
+    </section>
+  </template>
+
   <!-- ============================================================ finanzas -->
   <template x-if="canFin">
     <div class="home-block">

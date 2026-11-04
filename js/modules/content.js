@@ -621,6 +621,7 @@ function contentPage() {
     actionIcon(to) { return { approved: 'thumbs-up', changes_requested: 'message', client_review: 'send', published: 'globe', scheduled: 'clock', internal_review: 'eye', in_progress: 'pencil', idea: 'inbox' }[to] || 'arrow-right'; },
 
     async saveDraft({ close = true } = {}) {
+      if (this.busy) return null;   // un segundo clic o Ctrl+Enter mantenido no duplica la pieza
       const d = this.draft;
       const values = { ...this.norm(d) };
       this.tried = true;

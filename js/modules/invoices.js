@@ -625,6 +625,7 @@ function invoicesPage() {
 
     /** Guarda el borrador y devuelve su id (o null si hubo error). */
     async saveDraft({ quiet = false } = {}) {
+      if (this.busy) return null;   // un segundo clic no duplica el borrador
       if (!this.editable) return this.form?.id || null;
       const f = { ...this.form, lines: this.formLines };
       if (!this.validate(false)) return null;

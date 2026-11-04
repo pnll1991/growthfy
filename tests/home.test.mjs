@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 globalThis.window ??= globalThis;
 globalThis.location ??= { search: '?demo', hash: '' };
-const { buildAgencyMetrics, invoiceBalancesAsOf, asOfFor, buildRetainers, groupMyTasks, weekOf, expectedByToday, utilizationWindow, byRisk } = await import('../js/modules/home.js');
+const { buildAgencyMetrics, invoiceBalancesAsOf, asOfFor, buildRetainers, groupMyTasks, weekOf, expectedByToday, utilizationWindow, byRisk, setupSteps } = await import('../js/modules/home.js');
 const { demoDb, demoToday } = await import('../js/demo/db.js');
 const A = await import('../js/data/agency.js');
 
@@ -183,4 +183,26 @@ test('la invitación pendiente no cuenta para la utilización', () => {
     clients: [], projects: [], time_entry: [], invoice: [], payment: [] };
   const x = buildAgencyMetrics(data, '2026-11-01', { today: '2026-11-04', base: 'ARS', currency: 'USD' });
   assert.deepEqual(x.team.map(t => t.member_id), ['a']);
+});
+
+test('primeros pasos: qué falta según lo cargado y los permisos', () => {
+  const vacio = setupSteps({ clients: 0, projects: 0, members: 1, entries: 0, invoices: 0 });
+  assert.equal(vacio.total, 5); assert.equal(vacio.done, 0); assert.equal(vacio.pct, 0); assert.equal(vacio.complete, false);
+  assert.equal(vacio.next, 'clients', 'el primer paso pendiente es el cliente');
+
+  const medio = setupSteps({ clients: 2, projects: 1, members: 3, entries: 0, invoices: 0 });
+  assert.deepEqual(medio.steps.filter(s => s.done).map(s => s.key), ['clients', 'projects', 'team']);
+  assert.equal(medio.pct, 60); assert.equal(medio.next, 'time');
+
+  const listo = setupSteps({ clients: 1, projects: 1, members: 2, entries: 4, invoices: 1 });
+  assert.equal(listo.complete, true); assert.equal(listo.next, '');
+
+  // Solo ve los pasos que puede hacer: quien solo carga horas no ve «Invitá a tu equipo» ni «Armá tu primera factura».
+  const soloHoras = setupSteps({ entries: 0 }, p => p === 'horas:own');
+  assert.deepEqual(soloHoras.steps.map(s => s.key), ['time']);
+  // Sin ningún permiso no hay guía (total 0), y nunca se marca como completa.
+  const nada = setupSteps({}, () => false);
+  assert.equal(nada.total, 0); assert.equal(nada.complete, false); assert.equal(nada.pct, 0);
+  // Cada paso lleva a una pantalla y abre un método que existe.
+  for (const s of vacio.steps) assert.ok(s.module && s.method && s.cta && s.title);
 });

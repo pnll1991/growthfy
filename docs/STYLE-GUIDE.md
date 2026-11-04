@@ -86,3 +86,6 @@ Campos con `<label>`; botones de ícono con `aria-label`; errores con `aria-inva
 - `[role=menuitemradio][aria-checked=true]` muestra un check y fondo suave (tema y persona de la demo).
 - `utilPace(pct)`, `UTIL_BANDS` y `UTIL_LEGEND` (`js/core.js`): el semáforo de utilización de Equipo e Inicio (verde 60–100 %, naranja < 60 %, rojo > 100 %).
 - `.pw-field` + `.pw-toggle`: campo de contraseña con «mostrar». `.tnum`: números tabulares sin pasar a monoespaciada.
+- **Primeros pasos** (Inicio): `setupSteps(counts, can)` en `js/modules/home.js` arma la guía de una agencia nueva (cliente → proyecto → equipo → horas → factura), solo con los pasos que la persona puede hacer. Se oculta sola al completarse o con «Ocultar esta guía».
+- **Guardar es idempotente:** todo `save`/`saveDraft` empieza con `if (this.busy) return` para que un segundo clic o un Ctrl+Enter mantenido no duplique el registro.
+- **Acciones del page-head en móvil:** pasan a otra línea (nunca se cortan) y los atajos de teclado (`kbd`) no se muestran donde no hay teclado.

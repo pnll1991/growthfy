@@ -415,6 +415,7 @@ function tasksPage() {
     closeDrawer() { return closeGuarded(this.$refs.drawer); },
     focusErr() { focusFirstError(this.$refs.drawer); },
     async saveDraft() {
+      if (this.busy) return;   // un segundo clic o Ctrl+Enter mantenido no duplica la tarea
       const d = this.normalize(this.draft);
       this.tried = true;
       if (this.statusOnly) {

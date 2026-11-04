@@ -532,6 +532,7 @@ function proposalsPage() {
       return this.missingFeature(e, 'phase2') || this.msg(e);
     },
     async save({ quiet = false } = {}) {
+      if (this.busy) return null;   // un segundo clic no duplica la propuesta
       if (!this.editable) return this.form?.id || null;
       const f = { ...this.form, items: this.formItems };
       this.tried = true; this.trySend = false; this.formError = '';
