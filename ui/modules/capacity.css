@@ -116,8 +116,6 @@ tbody.flash > tr.cap-row > th { box-shadow: inset 3px 0 0 var(--warning); }
 .cap-people legend { margin-bottom: 0.375rem; }
 .cap-person-opt { display: flex; align-items: center; gap: 0.5rem; padding: 0.375rem 0.5rem; border-radius: var(--radius); font-size: 0.875rem; cursor: pointer; }
 .cap-person-opt:hover { background: var(--muted); }
-.alert.cap-warn { color: var(--warning); border-color: color-mix(in oklab, var(--warning) 40%, var(--border)); }
-.alert.cap-warn section { color: var(--foreground); }
 
 /* ---------- Móvil: una semana por vez, personas como tarjetas ---------- */
 .week-strip { display: none; }

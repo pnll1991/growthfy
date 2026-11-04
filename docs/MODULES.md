@@ -101,7 +101,7 @@ Las alertas (`js/alerts.js`) usan `openProject`, `openClient`, `openInvoice`, `o
 - Métricas: `.stat` / franjas de KPI (`.kpi-*`), estados vacíos `.empty-state` (con ícono, `strong` y una pista de qué hacer), carga con `.skeleton`.
 - Crear/editar: `<dialog class="drawer" data-side="right">` con `article > header / section.drawer-body / footer`. Confirmaciones destructivas: `.alert-dialog`.
 - Botones Basecoat 1.1.0: `class="btn" data-variant="outline|ghost|destructive|secondary" data-size="sm|xs|icon-sm|icon-xs"`; badges `class="badge" data-variant="outline|secondary|destructive"`.
-- Errores: `<div class="alert" data-variant="destructive" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section>…</section></div>`. Avisos: `app().toast('success'|'error'|'info', título, detalle)`.
+- Errores: `<div class="alert" data-variant="destructive" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section>…</section></div>`. Avisos en línea: `.alert` con `data-variant="warning|success|destructive"` (sin variante = info), ver STYLE-GUIDE §4. Avisos efímeros: `app().toast('success'|'error'|'info', título, detalle)`.
 - Íconos: `<svg class="i"><use href="/ui/icons.svg#nombre"/></svg>`. Los disponibles están en `ui/icons.svg` (`grep -o 'symbol id="[^"]*"' ui/icons.svg`).
 - Consumo de horas: `<div class="burn pace-warn"><span :style="'width:' + pct + '%'"></span><i :style="'left:' + elapsed + '%'"></i></div>` y `.pace-dot`/`.pace-text` con `pace-ok|warn|over`.
 - Montos: `<span class="money">`; positivos/negativos `.pos`/`.neg`.

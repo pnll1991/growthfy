@@ -42,10 +42,10 @@
       </div>
     </template>
     <template x-if="activeTab !== 'kpis' && d?.missing_fx">
-      <div class="alert rp-warn" role="status">
+      <div class="alert" data-variant="warning" role="status">
         <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
         <section><p>Falta el tipo de cambio de alguna moneda en el período: esos montos no se suman en <span x-text="cur"></span>.</p>
-          <template x-if="canOpenModule('agency')"><button type="button" class="link-btn rp-link" @click="$store.app.go('agency')">Cargalo en Agencia</button></template></section>
+          <template x-if="canOpenModule('agency')"><button type="button" class="link-btn" @click="$store.app.go('agency')">Cargalo en Agencia</button></template></section>
       </div>
     </template>
     <template x-if="activeTab !== 'kpis' && rep.loading && !d">
@@ -85,7 +85,7 @@
           </figure>
         </div>
         <template x-if="hasArsFx">
-          <div class="alert rp-note" role="note"><svg class="i"><use href="/ui/icons.svg#coins"/></svg>
+          <div class="alert" role="note"><svg class="i"><use href="/ui/icons.svg#coins"/></svg>
             <section><p>Los fees mensuales en <span x-text="$store.app.cfg.CURRENCY || 'ARS'"></span> se convierten a <span x-text="cur"></span> con la cotización del cierre de cada mes:
               cuando el dólar sube, su MRR en <span x-text="cur"></span> baja y aparece como <strong>contracción</strong> aunque el fee en pesos no haya cambiado.</p></section></div>
         </template>
@@ -373,7 +373,7 @@
             <button type="button" class="btn" data-size="sm" @click="openKpiCreate()" :disabled="!kpi.client_id"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar KPIs<kbd class="kbd ml-xs hide-sm">C</kbd></button>
           </template>
         </div>
-        <div class="alert rp-note" role="note"><svg class="i"><use href="/ui/icons.svg#megaphone"/></svg>
+        <div class="alert" role="note"><svg class="i"><use href="/ui/icons.svg#megaphone"/></svg>
           <section><p><strong>Carga manual:</strong> en la Fase 3 se conectan Meta y Google Ads. Por ahora cargá cada mes la inversión, los resultados y las ventas atribuidas por canal.</p></section></div>
         <template x-if="kpi.error">
           <div class="alert" data-variant="destructive" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
@@ -381,7 +381,7 @@
               <button type="button" class="btn" data-variant="outline" data-size="xs" @click="loadKpiClients()">Reintentar</button></section></div>
         </template>
         <template x-if="kr.missing_fx">
-          <div class="alert rp-warn" role="status"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+          <div class="alert" data-variant="warning" role="status"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
             <section><p>Hay KPIs en otra moneda sin tipo de cambio cargado: esos montos no se suman en los totales en <span x-text="kpiCur"></span>.</p></section></div>
         </template>
 
@@ -507,7 +507,7 @@
               <template x-for="c in KPI_CHANNELS" :key="c"><option :value="c" x-text="lbl('kpiChannel', c)" :selected="c === draft.channel"></option></template></select></div>
         </div>
         <template x-if="!draft.id && draftExisting">
-          <div class="alert rp-warn" role="status"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+          <div class="alert" data-variant="warning" role="status"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
             <section><p>Ya hay KPIs de <span x-text="lbl('kpiChannel', draft.channel)"></span> para ese mes: si guardás, se reemplazan.</p></section></div>
         </template>
         <div class="grid2">

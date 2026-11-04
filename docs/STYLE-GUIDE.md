@@ -70,6 +70,7 @@ Contraste mínimo 4,5:1 en tema claro y oscuro; objetivos táctiles/clic ≥ 32 
 - **Panel lateral (drawer):** encabezado (etiqueta chica + título), cuerpo, pie fijo. Pie: acciones secundarias/destructivas a la izquierda, **«Cancelar» + primario a la derecha** (ese orden). Todo según «Formularios y paneles» de `docs/MODULES.md`.
 - **Solo lectura:** vista de documento (etiqueta/valor), badge «Solo lectura» con candado junto al título, un único «Cerrar». Nunca un formulario deshabilitado ni un aviso rojo.
 - **Estados vacíos:** tres tipos distintos — *nunca hubo datos* (explica y ofrece crear), *el filtro no encontró* («Limpiar filtros»), *sin permiso* (qué falta y a quién pedirlo). Nunca el mismo texto para los tres.
+- **Avisos en línea (`.alert`):** una sola implementación con cuatro severidades por `data-variant`: sin variante = info (azul), `warning` = atención (ámbar), `success` = bien (verde), `destructive` = error (rojo, con `role="alert"`). Estructura fija `svg.i + section > p` (el texto va en un `<p>`, nunca suelto: `section` es una grilla). Los enlaces son `button.link-btn` y toman el tono de la severidad. Prohibido crear variantes por módulo (`.xx-warn`, `.xx-ok`).
 - **Toasts:** éxito (verde), error (rojo, más permanente), info (azul): se distinguen a simple vista.
 - **Confirmaciones:** destructivas piden escribir el nombre; reversibles (archivar) piden confirmar y ofrecen deshacer.
 - **Selectores de proyecto/cliente:** siempre «Cliente · Proyecto».

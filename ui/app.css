@@ -431,6 +431,18 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .alert > section strong { color: var(--foreground); font-weight: 600; }
 .alert[data-variant="destructive"] { background: color-mix(in oklch, var(--danger) 10%, var(--card)); border-color: color-mix(in oklch, var(--danger) 30%, transparent); color: color-mix(in oklch, var(--danger) 72%, var(--foreground)); }
 .alert[data-variant="destructive"] > section { color: inherit; }
+/* Severidades (docs/STYLE-GUIDE.md §3): sin variante = info (azul) · warning = atención (ámbar) · success = bien (verde) · destructive = error (rojo).
+   Ícono + texto siempre; el color solo refuerza. Los enlaces dentro del aviso toman el tono de su severidad. */
+.alert[data-variant="warning"] { background: color-mix(in oklch, var(--warning) 9%, var(--card)); border-color: color-mix(in oklch, var(--warning) 40%, transparent); }
+.alert[data-variant="warning"] > svg { color: var(--warning); }
+.alert[data-variant="success"] { background: color-mix(in oklch, var(--success) 8%, var(--card)); border-color: color-mix(in oklch, var(--success) 35%, transparent); }
+.alert[data-variant="success"] > svg { color: var(--success); }
+.alert[data-variant="warning"] > section, .alert[data-variant="success"] > section { color: var(--foreground); }
+.alert > section > p { margin: 0; }
+.alert[data-variant="warning"] .link-btn { color: color-mix(in oklch, var(--warning) 75%, var(--foreground)); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.alert[data-variant="success"] .link-btn { color: color-mix(in oklch, var(--success) 75%, var(--foreground)); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.alert[data-variant="destructive"] .link-btn { color: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.alert:not([data-variant]) .link-btn { color: var(--transfer); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
 
 /* Estados de stock */
 .badge.warn { color: var(--warning); border-color: color-mix(in oklch, var(--warning) 40%, transparent); }
@@ -1053,7 +1065,7 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 .btn.report-btn > svg, .btn.report-btn > svg.warning { color: var(--muted-foreground); }
 
 /* Avisos informativos y estados vacíos: acento de marca en el ícono */
-.alert:not([data-variant]) > svg { color: var(--brand); }
+.alert:not([data-variant]) > svg { color: var(--transfer); }
 .empty-state .ic { color: var(--brand); border-color: color-mix(in oklab, var(--brand) 25%, var(--border)); background: color-mix(in oklab, var(--brand) 7%, var(--card)); }
 .chip-btn .n { background: var(--brand-solid); color: oklch(0.99 0 0); }
 .option .tick.on { background: var(--brand-solid); border-color: var(--brand-solid); color: oklch(0.99 0 0); }

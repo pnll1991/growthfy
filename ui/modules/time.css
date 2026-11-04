@@ -97,8 +97,6 @@
 .dur-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-top: -0.5rem; }
 .dur-chips .chip-btn { height: 1.75rem; font-size: 0.75rem; }
 .log-note-internal { margin: -0.75rem 0 0; }
-.alert.log-ok { color: var(--success); border-color: color-mix(in oklab, var(--success) 40%, var(--border)); }
-.alert.log-ok section { color: var(--foreground); }
 
 /* ---------- Equipo ---------- */
 .tm-team tbody tr.st-low td:first-child { box-shadow: inset 3px 0 0 var(--pace-warn); }

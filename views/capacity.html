@@ -352,7 +352,7 @@
               </template>
             </div>
             <p class="xs muted" x-show="retainers.length" x-text="'Incluidas en el proyecto: ' + hText(projectById(tool.project_id)?.hours_budget_minutes || 0) + ' h por mes.' + (retainerPreview.others ? ' Otras personas ya tienen ' + hText(retainerPreview.others) + ' h planificadas ese mes.' : '') + ' A quienes elijas se les reemplaza lo planificado en este proyecto ese mes.'"></p>
-            <div class="alert cap-warn" x-show="retainerPreview.rows.length && retainerPreview.min + retainerPreview.others > (projectById(tool.project_id)?.hours_budget_minutes || 0)" role="status">
+            <div class="alert" data-variant="warning" x-show="retainerPreview.rows.length && retainerPreview.min + retainerPreview.others > (projectById(tool.project_id)?.hours_budget_minutes || 0)" role="status">
               <svg class="i"><use href="/ui/icons.svg#alert"/></svg><section>Con esto el mes queda con más horas planificadas que las incluidas: riesgo de sobreservicio.</section></div>
           </div>
         </template>

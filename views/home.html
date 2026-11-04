@@ -65,10 +65,10 @@
       </template>
 
       <template x-if="d?.missing_fx">
-        <div class="alert home-fx" role="status">
+        <div class="alert" data-variant="warning" role="status">
           <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-          <section>Falta el tipo de cambio de alguna moneda para <span x-text="monthName"></span>: esos montos no se suman en <span x-text="cur"></span>.
-            <template x-if="canOpen('agency')"><button type="button" class="link-btn home-link" @click="openIn('agency', 'openTab', 'money')">Cargalo en Configuración › Monedas y cambio</button></template></section>
+          <section><p>Falta el tipo de cambio de alguna moneda para <span x-text="monthName"></span>: esos montos no se suman en <span x-text="cur"></span>.</p>
+            <template x-if="canOpen('agency')"><button type="button" class="link-btn" @click="openIn('agency', 'openTab', 'money')">Cargalo en Configuración › Monedas y cambio</button></template></section>
         </div>
       </template>
 

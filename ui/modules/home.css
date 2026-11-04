@@ -7,8 +7,6 @@
 .home-link { color: var(--brand); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
 .home-link:hover { text-decoration-thickness: 2px; }
 .home-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 2px; }
-.home-fx { border-color: color-mix(in oklch, var(--warning) 40%, transparent); background: color-mix(in oklch, var(--warning) 9%, var(--card)); }
-.home-fx > .i { color: var(--warning); }
 .is-stale { opacity: 0.6; transition: opacity 0.15s; }
 
 /* ---------- KPIs: tarjetas (no .stats: el «?» necesita poder salir del recuadro) ---------- */

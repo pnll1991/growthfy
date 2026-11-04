@@ -316,7 +316,7 @@
       <div class="stat static"><span class="stat-label">Utilización facturable</span><span class="stat-value md" x-text="pctText(team.total.billable_pct, 0)"></span><span class="stat-foot">facturables ÷ <span x-text="team.partial ? 'esperable a hoy' : 'capacidad'"></span> · meta típica 70–85 %</span></div>
     </div>
 
-    <div class="alert" role="note" x-show="!teamLoading && (team.low || team.over || team.ahead)"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+    <div class="alert" data-variant="warning" role="note" x-show="!teamLoading && (team.low || team.over || team.ahead)"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
       <section><p><span x-show="team.low" x-text="plural(team.low, 'persona cargó', 'personas cargaron') + ' menos de la mitad de lo esperable' + (team.partial ? ' a hoy' : '') + ': probablemente faltan horas. '"></span>
         <span x-show="team.over" x-text="plural(team.over, 'persona superó', 'personas superaron') + ' la capacidad del período. '"></span>
         <span x-show="team.ahead" x-text="plural(team.ahead, 'persona va', 'personas van') + ' por encima del ritmo esperable a hoy, dentro de su capacidad.'"></span></p></section></div>
@@ -467,7 +467,7 @@
       <p class="xs muted log-note-internal" x-show="logInternal">Proyecto interno: las horas no se facturan (cuentan para la utilización).</p>
       <div class="field"><label class="label" for="log-note">Nota <span class="muted">(opcional)</span></label>
         <input class="input" id="log-note" maxlength="1000" autocomplete="off" placeholder="Qué hiciste" x-model="log.note"></div>
-      <div class="alert log-ok" x-show="logSaved" role="status"><svg class="i"><use href="/ui/icons.svg#check"/></svg><section x-text="logSaved"></section></div>
+      <div class="alert" data-variant="success" x-show="logSaved" role="status"><svg class="i"><use href="/ui/icons.svg#check"/></svg><section x-text="logSaved"></section></div>
       </div>
     </section>
     <footer class="log-foot">

@@ -532,7 +532,7 @@
       <div role="tabpanel" id="pj-panel-rentabilidad" aria-labelledby="pj-tab-rentabilidad" x-show="tab === 'rentabilidad'" class="stack-md">
         <p class="muted xs" x-text="'En ' + (cfg.REPORT_CURRENCY || 'USD') + '. Ingreso reconocido menos horas (a costo de cada persona) y gastos del proyecto. La pauta que se re-factura no cuenta.'"></p>
         <template x-if="det.loading"><div class="skeleton panel"></div></template>
-        <div class="alert" x-show="det.missingFx" role="status"><svg class="i warn"><use href="/ui/icons.svg#alert"/></svg>
+        <div class="alert" data-variant="warning" x-show="det.missingFx" role="status"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
           <section>Falta el tipo de cambio de algún mes: esos montos no se sumaron. Cargalo en Agencia → Tipos de cambio.</section></div>
         <div class="alert" data-variant="destructive" x-show="det.financeError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="det.financeError"></section></div>
         <table class="tbl static pj-tbl" x-show="det.profit.length">

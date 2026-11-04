@@ -27,10 +27,6 @@
 .crm-stats .money-pair .money { font-size: 1.25rem; }
 .crm-stats .money-pair .money + .money { font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); }
 .crm-stats .money-pair.pos .money + .money { color: inherit; opacity: 0.85; }
-.crm-fx { border-color: color-mix(in oklch, var(--warning) 35%, transparent); }
-.crm-fx > svg { color: var(--warning); }
-.crm-warn { background: color-mix(in oklch, var(--warning) 8%, var(--card)); border-color: color-mix(in oklch, var(--warning) 35%, transparent); }
-.crm-warn > svg { color: var(--warning); }
 
 /* ---------- Filtros: chips con popover; la vista (Tablero / Lista) y el contador quedan a la derecha ---------- */
 [data-module="crm"] .toolbar .popover { position: relative; }
@@ -40,8 +36,6 @@
 .crm-seereports { display: block; margin-top: 0.125rem; padding: 0; font-size: 0.75rem; text-decoration: underline; color: var(--muted-foreground); }
 [data-module="crm"] .toolbar .search-field { flex: 0 1 13rem; width: auto; min-width: 9rem; }
 .crm-diff { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--warning); font-weight: 500; }
-.crm-diffbox { border-color: color-mix(in oklch, var(--warning) 35%, transparent); background: color-mix(in oklch, var(--warning) 8%, var(--card)); }
-.crm-diffbox > svg { color: var(--warning); }
 
 /* ---------- Tablero: 4 columnas abiertas; 2 × 2 en anchos medios; en angosto, una etapa por vez con el segmentado ---------- */
 [data-module="crm"] .board.crm-board { grid-template-columns: minmax(0, 1fr); }
@@ -129,10 +123,6 @@
 .crm-value-row .segmented button:disabled { cursor: default; opacity: 0.75; }
 .crm-drawer fieldset:disabled .input, .crm-drawer fieldset:disabled .select, .crm-drawer fieldset:disabled .textarea { opacity: 0.85; cursor: default; }
 .crm-wa { color: var(--success) !important; }
-.crm-won { background: color-mix(in oklch, var(--success) 8%, var(--card)); border-color: color-mix(in oklch, var(--success) 35%, transparent); }
-.crm-won > svg { color: var(--success); }
-.crm-lost { background: color-mix(in oklch, var(--danger) 6%, var(--card)); }
-.crm-lost > svg { color: var(--danger); }
 
 /* Propuestas de la oportunidad */
 .crm-prop { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--border); cursor: pointer; }

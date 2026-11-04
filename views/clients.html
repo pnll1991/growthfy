@@ -542,7 +542,7 @@
           <section><span x-text="'No se pudo calcular la rentabilidad: ' + workError"></span> <button type="button" class="link-btn link-u" @click="loadWork(true)">Reintentar</button></section></div>
         <template x-if="profit">
           <div class="stack-md">
-            <div class="alert" role="alert" x-show="profit.rows.some(r => r.missing_fx) || profit.closed.missing_fx"><svg class="i warn"><use href="/ui/icons.svg#alert"/></svg>
+            <div class="alert" data-variant="warning" role="alert" x-show="profit.rows.some(r => r.missing_fx) || profit.closed.missing_fx"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
               <section><p x-text="profit.missing.length ? 'Falta el tipo de cambio de ' + profit.missing.join(', ') + ' en algún mes: esos montos no se suman. Cargalo en Configuración → Tipos de cambio.' : 'Falta algún tipo de cambio: hay montos que no se pudieron convertir.'"></p></section></div>
             <div class="stack-xs">
               <strong class="small">Últimos 3 meses cerrados <span class="muted" x-text="'· en ' + (profit.currency === 'USD' ? 'dólares (US$)' : profit.currency)"></span></strong>

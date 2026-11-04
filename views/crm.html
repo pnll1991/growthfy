@@ -41,7 +41,7 @@
       <span class="stat-foot" x-text="'Promedio, últimos ' + kpis.window_days + ' días'"></span></div>
   </div>
 
-  <div class="alert crm-fx" role="status" x-show="ready && missing.length">
+  <div class="alert" data-variant="warning" role="status" x-show="ready && missing.length">
     <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
     <section><span x-text="'Falta el tipo de cambio de ' + missing.join(', ') + ' a ' + currency + ': esas oportunidades no suman en los totales.'"></span>
       <span class="muted"> Cargalo en Configuración → Tipos de cambio.</span></section>
@@ -282,7 +282,7 @@
             </div>
           </template>
           <template x-if="current && current.stage === 'won'">
-            <div class="alert crm-won" role="status"><svg class="i"><use href="/ui/icons.svg#thumbs-up"/></svg>
+            <div class="alert" data-variant="success" role="status"><svg class="i"><use href="/ui/icons.svg#thumbs-up"/></svg>
               <section><strong x-text="'Ganada ' + (current.won_at ? fmtShort(dayIn(current.won_at)) : '')"></strong>
                 <div class="row gap-sm wrap mt-xs">
                   <button type="button" class="btn" data-size="sm" data-variant="outline" x-show="canProjects && current.client_id" @click="win.deal = current; winNext('project')"><svg class="i"><use href="/ui/icons.svg#folder"/></svg>Crear proyecto</button>
@@ -292,7 +292,7 @@
                 </div></section></div>
           </template>
           <template x-if="current && current.stage === 'lost'">
-            <div class="alert crm-lost" role="status"><svg class="i"><use href="/ui/icons.svg#x"/></svg>
+            <div class="alert" data-variant="destructive" role="status"><svg class="i"><use href="/ui/icons.svg#x"/></svg>
               <section><strong x-text="'Perdida ' + (current.lost_at ? fmtShort(dayIn(current.lost_at)) : '')"></strong>
                 <span x-show="current.lost_reason" x-text="' · ' + lostLabel(current)"></span>
                 <div class="mt-xs"><button type="button" class="btn" data-size="sm" data-variant="ghost" @click="reopen()">Reabrir</button></div></section></div>
@@ -300,7 +300,7 @@
         </div>
 
         <!-- La propuesta vigente no coincide con el valor estimado -->
-        <div class="alert crm-diffbox" role="status" x-show="dmode === 'view' && current && valueDiff(current)">
+        <div class="alert" data-variant="warning" role="status" x-show="dmode === 'view' && current && valueDiff(current)">
           <svg class="i"><use href="/ui/icons.svg#file-text"/></svg>
           <section><strong x-text="'La propuesta ' + (valueDiff(current)?.proposal ? '#' + valueDiff(current).proposal.number : '') + ' dice ' + diffText(current || {})"></strong>
             <span class="muted" x-text="' y el valor estimado de la oportunidad es ' + (current ? valueFull(current) : '') + '.'"></span>
@@ -399,7 +399,7 @@
 
       <!-- Actividad -->
       <div class="stack-md" role="tabpanel" id="crm-panel-actividad" aria-labelledby="crm-tab-actividad" x-show="dmode === 'view' && tab === 'actividad'">
-        <div class="alert crm-warn" role="status" x-show="current && stale(current)"><svg class="i"><use href="/ui/icons.svg#clock"/></svg>
+        <div class="alert" data-variant="warning" role="status" x-show="current && stale(current)"><svg class="i"><use href="/ui/icons.svg#clock"/></svg>
           <section x-text="'Sin actividad hace ' + idle(current || {}) + ' días. Anotá el próximo contacto para que no se enfríe.'"></section></div>
         <form class="mini-list form-box cl-form crm-form" x-show="canManage && !current?.archived_at" @submit.prevent="addActivity()" novalidate>
           <div class="grid2">
