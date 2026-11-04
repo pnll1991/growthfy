@@ -112,6 +112,7 @@ const realApi = {
     return check(await (r.id ? db.from('fx_rate').update(v).eq('tenant_id', tid).eq('id', r.id) : db.from('fx_rate').insert({ ...v, tenant_id: tid })).select().single());
   },
   async deleteFx(tid, id) { check(await db.from('fx_rate').delete().eq('tenant_id', tid).eq('id', id).select('id').single()); },
+  async setFxAuto(tid, source) { return check(await db.from('tenant_settings').update({ fx_auto_source: source }).eq('tenant_id', tid).select().single()); },
 };
 
 const demoApi = {
@@ -134,6 +135,7 @@ const demoApi = {
     return r.id ? table('fx_rate').update(r.id, v) : table('fx_rate').insert(v);
   },
   async deleteFx(_, id) { await delay(); requirePerm(MANAGE, 'No tenés permiso para borrar tipos de cambio.'); table('fx_rate').remove(id); },
+  async setFxAuto(_, source) { await delay(); requirePerm(MANAGE, 'No tenés permiso para cambiar la configuración de la agencia.'); demoDb.settings.fx_auto_source = source; return clone(demoDb.settings); },
 };
 const api = () => (demo ? demoApi : realApi);
 
@@ -285,6 +287,19 @@ function agencyPage() {
     get onbIsFactory() { return JSON.stringify(this.f.onb.map(x => x.title.trim())) === JSON.stringify(ONBOARDING_TEMPLATE); },
 
     // ---- tipos de cambio
+    /** Fuente de las cotizaciones automáticas: 'BNA', 'MEP' o null (todo a mano). Se guarda al elegir. */
+    get fxAuto() { return this.saved && 'fx_auto_source' in this.saved ? this.saved.fx_auto_source : null; },
+    get fxAutoAvailable() { return !!this.saved && 'fx_auto_source' in this.saved && this.base === 'ARS'; },
+    async setFxAuto(source) {
+      if (!this.canManage || this.busy || source === this.fxAuto) return;
+      this.busy = true;
+      try {
+        const row = await api().setFxAuto(this.tid, source);
+        this.saved = { ...this.saved, fx_auto_source: row.fx_auto_source ?? null };
+        app().toast('success', source ? 'Cotizaciones automáticas activadas' : 'Cotizaciones automáticas apagadas', source ? `Se actualizan solas cada día hábil (${source}).` : 'Vas a cargarlas a mano.');
+      } catch (e) { app().toast('error', 'No se pudo cambiar', this.explain(e)); }
+      this.busy = false;
+    },
     get base() { return this.saved?.currency || 'ARS'; },
     get latest() { return latestRates(this.fx, this.today); },
     /** Monedas que hacen falta convertir: las de clientes y proyectos activos y la de reporte. */

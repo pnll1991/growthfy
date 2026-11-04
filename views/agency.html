@@ -159,6 +159,13 @@
             <p class="muted small" x-text="'Cuántos ' + base + ' vale 1 unidad de cada moneda. Para convertir un monto de una fecha se usa la última cotización hasta ese día.'"></p></div>
             <button type="button" class="btn" data-size="sm" @click="openFx()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar cotización de hoy</button></header>
 
+          <div class="row wrap" x-show="fxAutoAvailable"><span class="small">Actualizar solas cada día hábil</span>
+            <div class="segmented" role="group" aria-label="Fuente de las cotizaciones automáticas" :disabled="!canManage || busy">
+              <button type="button" :aria-pressed="fxAuto === 'BNA'" @click="setFxAuto('BNA')">BNA</button>
+              <button type="button" :aria-pressed="fxAuto === 'MEP'" @click="setFxAuto('MEP')">MEP</button>
+              <button type="button" :aria-pressed="!fxAuto" @click="setFxAuto(null)">Manual</button></div>
+            <span class="muted xs">Dólar BNA oficial o MEP (bolsa), euro y real del BNA. Las que cargues a mano no se pisan.</span></div>
+
           <template x-for="w in fxWarnings" :key="w.cur">
             <div class="alert" :data-variant="w.kind === 'missing' ? 'destructive' : null" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
               <section><p x-text="w.text"></p><button type="button" class="btn mt-sm" data-variant="outline" data-size="xs" @click="openFx(null, w.cur)" x-text="'Cargar ' + w.cur + ' de hoy'"></button></section></div>
