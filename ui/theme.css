@@ -1,7 +1,7 @@
 /* Tema de Growthfy: lo único que hay que cambiar para otra marca.
    Basecoat usa los mismos tokens que shadcn/ui; acá se agregan los de estado y prioridad. */
 :root {
-  --radius: 0.5rem;                      /* Basecoat trae 0.625rem; con 0.5rem los botones e inputs quedan en 6 px */
+  --radius: 0.75rem;                     /* más redondeado (premium): botones, campos y tarjetas */
   --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, monospace;
 
@@ -33,9 +33,9 @@
   --expense-solid: oklch(0.52 0.2 27);
 
   /* Acción principal en el color de marca (Basecoat trae negro / blanco) */
-  --primary: var(--brand-solid);
+  --primary: oklch(0.18 0 0);            /* negro tinta, como Vercel: el verde queda solo para marca y dinero */
   --primary-foreground: oklch(0.99 0 0);
-  --ring: var(--brand);
+  --ring: oklch(0.55 0 0);
 
   /* Sombras (las usan tarjetas, segmentados y la barra de guardado) */
   --shadow-xs: 0 1px 2px rgb(0 0 0 / 4%);
@@ -61,6 +61,7 @@
   --warning: oklch(0.68 0.16 65);
   --success: oklch(0.6 0.15 155);
   --accent-2: oklch(0.72 0.14 300);
-  --primary: var(--brand-solid);
-  --primary-foreground: oklch(0.99 0 0);
+  --primary: oklch(0.97 0 0);
+  --primary-foreground: oklch(0.18 0 0);
+  --ring: oklch(0.7 0 0);
 }
