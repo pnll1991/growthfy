@@ -104,7 +104,7 @@ const realApi = {
   },
   async save(tid, t, s) {
     const tenant = check(await db.from('tenant').update(t).eq('id', tid).select().single());
-    const settings = check(await db.from('tenant_settings').upsert({ ...s, tenant_id: tid }, { onConflict: 'tenant_id' }).select().single());
+    const settings = check(await db.from('tenant_settings').update(s).eq('tenant_id', tid).select().single());
     return { tenant, settings };
   },
   async saveFx(tid, r) {
