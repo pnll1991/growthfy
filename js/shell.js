@@ -11,8 +11,6 @@ let enabledIds = null;
 // Módulos de desarrollo (devOnly): solo para las cuentas de app_developer, en cualquier agencia. La base vuelve a validarlo.
 let devMode = false;
 const isOn = m => m.devOnly ? devMode : (!enabledIds || ALWAYS_ON.includes(m.id) || enabledIds.includes(m.id));
-// En la demo, «Sofía» hace de desarrolladora para poder ver la consola.
-const DEMO_DEV = 'm1';
 const BASE_CFG = { ...cfg };   // lo que dice el servidor: lo que se usa si la agencia no configuró nada
 const hashSlug = () => (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]) || '';
 /** Módulo de la URL si la persona puede verlo; si no, el primero que sí puede (siempre está Inicio). `can(m)` = tiene el permiso. */
@@ -162,7 +160,7 @@ export function createShell() {
     /** ¿La cuenta es de un desarrollador? (is_app_developer en la base). Si la migración no está, nadie lo es. */
     async loadDev() {
       let dev = false;
-      try { dev = demo ? this.me?.id === DEMO_DEV : !!check(await db.rpc('is_app_developer')); } catch (_) { dev = false; }
+      try { dev = demo ? false : !!check(await db.rpc('is_app_developer')); } catch (_) { dev = false; }
       devMode = this.isDev = dev;
       this.page = this.resolvePage();
     },
