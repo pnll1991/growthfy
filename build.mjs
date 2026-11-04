@@ -17,6 +17,7 @@ function vercelConfig() {
   const revalidate = [{ key: 'Cache-Control', value: 'public, max-age=0, must-revalidate' }];
   return {
     $schema: 'https://openapi.vercel.sh/vercel.json',
+    framework: null,   // sin framework: si no, Vercel toma server.mjs como servidor y no publica dist/
     buildCommand: 'node build.mjs',
     outputDirectory: 'dist',
     cleanUrls: false,

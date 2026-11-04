@@ -25,3 +25,4 @@ supabase/.branches/
 supabase/functions/**/.env*
 supabase/tests/local/.pgdata*/
 .pgdata*/
+.vercel
