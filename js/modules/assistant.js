@@ -6,7 +6,7 @@ import { cfg, demo, db, check, helpers, register, instanceOf, guardDialog, close
 import { delay, fail, clone, table, demoMeId, demoHas, requirePerm, uid } from '../demo/db.js';
 import {
   EXPIRY_OPTIONS, DEFAULT_EXPIRY_DAYS, EXAMPLES, MAX_ACTIVE_TOKENS, LABEL_MAX, TOOL_LABELS, STATUS_TEXT, STATUS_TONE,
-  toolLabel, errorLabel, maskToken, grokBotSteps, activeGrants, tokenStatus, activeCount, tokenErrors, daysLeft, mcpUrl, grokCurl, connectorFields, inspectorCommand, listToolsCurl,
+  toolLabel, errorLabel, maskToken, scopeText, canWrite, grokBotSteps, activeGrants, tokenStatus, activeCount, tokenErrors, daysLeft, mcpUrl, grokCurl, connectorFields, inspectorCommand, listToolsCurl,
 } from '../data/assistant.js';
 
 const app = () => Alpine.store('app');
@@ -29,7 +29,7 @@ const realApi = {
     return check(await q);
   },
   async people(tid) { return check(await db.from('member_public').select('id, name').eq('tenant_id', tid)); },
-  async create(label, days) { return check(await db.rpc('create_assistant_token', { p_label: label, p_expires_in_days: days })); },
+  async create(label, days, write = false) { return check(await db.rpc('create_assistant_token', { p_label: label, p_expires_in_days: days, p_write: !!write })); },
   async revoke(id) { check(await db.rpc('revoke_assistant_token', { p_id: id })); },
   async grants() { return check(await db.rpc('list_oauth_grants')) || []; },
   async revokeGrant(id) { check(await db.rpc('revoke_oauth_grant', { p_id: id })); },
@@ -72,7 +72,7 @@ const demoApi = {
     return clone(demoState().audit.filter(a => (all && demoAll()) || a.member_id === mine).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, AUDIT_LIMIT));
   },
   async people() { await delay(60); return table('member').list().map(m => ({ id: m.id, name: m.name })); },
-  async create(label, days) {
+  async create(label, days, write = false) {
     await delay(); const mine = demoMe(), s = demoState();
     const m = table('member').get(mine);
     if (!m || m.auth_user_id === null || m.active === false) fail('Tu invitación todavía está pendiente: aceptala para crear tokens.');
@@ -81,9 +81,9 @@ const demoApi = {
     if (!EXPIRY_OPTIONS.some(o => o.days === days)) fail('El vencimiento puede ser de 30, 90 o 365 días.');
     if (activeCount(s.tokens.filter(t => t.member_id === mine)) >= MAX_ACTIVE_TOKENS) fail(`Ya tenés ${MAX_ACTIVE_TOKENS} tokens vigentes. Revocá alguno para crear otro.`);
     const token = 'gf_pat_DEMO' + rand(39), id = uid('at');
-    const row = { id, member_id: mine, kind: 'personal', label: l, token_prefix: token.slice(0, 10), scopes: ['read'], expires_at: inDays(days), revoked_at: null, last_used_at: null, use_count: 0, created_at: new Date().toISOString() };
+    const row = { id, member_id: mine, kind: 'personal', label: l, token_prefix: token.slice(0, 10), scopes: write ? ['read', 'write'] : ['read'], expires_at: inDays(days), revoked_at: null, last_used_at: null, use_count: 0, created_at: new Date().toISOString() };
     s.tokens.push(row);
-    return { id, token, prefix: row.token_prefix, expires_at: row.expires_at };
+    return { id, token, prefix: row.token_prefix, expires_at: row.expires_at, scopes: row.scopes };
   },
   async revoke(id) {
     await delay(); const s = demoState(), t = s.tokens.find(x => x.id === id);
@@ -109,9 +109,9 @@ const timeFmt = () => new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute
 
 function assistantDialog() {
   return {
-    ...helpers, demo, EXPIRY_OPTIONS, EXAMPLES, MAX_ACTIVE_TOKENS, LABEL_MAX, TOOL_LABELS, STATUS_TEXT, STATUS_TONE, toolLabel, maskToken,
+    ...helpers, demo, EXPIRY_OPTIONS, EXAMPLES, MAX_ACTIVE_TOKENS, LABEL_MAX, TOOL_LABELS, STATUS_TEXT, STATUS_TONE, toolLabel, maskToken, scopeText, canWrite,
     open: false, loading: false, loadError: '', tokens: [], audit: [], grants: [], grantsError: '', gTarget: null, gRevoking: false, names: {}, scope: 'mine', who: '',
-    tab: 'tokens', kit: 'grokbot', showForm: false, form: { label: '', days: DEFAULT_EXPIRY_DAYS }, tried: false, busy: false, formError: '',
+    tab: 'tokens', kit: 'grokbot', showForm: false, form: { label: '', days: DEFAULT_EXPIRY_DAYS, write: false }, tried: false, busy: false, formError: '',
     reveal: null,                // { id, label, token, expires_at, copied } — el único lugar donde vive el token en claro
     target: null, revoking: false, copiedKey: '', gen: 0,
 
@@ -157,7 +157,7 @@ function assistantDialog() {
     // ---- abrir, cargar, cerrar
     async openConnect() {
       if (app().view !== 'app') return;
-      this.clearReveal(); Object.assign(this, { tab: 'tokens', kit: 'grokbot', showForm: false, tried: false, formError: '', scope: 'mine', who: '', form: { label: '', days: DEFAULT_EXPIRY_DAYS } });
+      this.clearReveal(); Object.assign(this, { tab: 'tokens', kit: 'grokbot', showForm: false, tried: false, formError: '', scope: 'mine', who: '', form: { label: '', days: DEFAULT_EXPIRY_DAYS, write: false } });
       this.open = true;
       this.$refs.dlg.showModal();
       await this.load();
@@ -191,8 +191,8 @@ function assistantDialog() {
       if (Object.keys(this.errors).length) { this.tried = true; this.$nextTick(() => focusFirstError(this.$refs.formEl)); return; }
       this.busy = true; this.formError = '';
       try {
-        const r = await api().create(this.form.label.trim(), Number(this.form.days));
-        this.reveal = { id: r.id, label: this.form.label.trim(), token: r.token, expires_at: r.expires_at, copied: false };
+        const r = await api().create(this.form.label.trim(), Number(this.form.days), this.form.write);
+        this.reveal = { id: r.id, label: this.form.label.trim(), token: r.token, expires_at: r.expires_at, write: !!this.form.write, copied: false };
         this.showForm = false; this.form = { label: '', days: DEFAULT_EXPIRY_DAYS }; this.tried = false;
         app().toast('success', 'Token creado', demo ? 'Es un token de demostración.' : 'Copialo ahora: no lo vas a poder ver de nuevo.');
         await this.load();

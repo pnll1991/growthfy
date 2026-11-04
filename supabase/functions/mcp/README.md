@@ -1,6 +1,6 @@
-# Función `mcp`: servidor MCP de solo lectura
+# Función `mcp`: servidor MCP (lectura y escritura)
 
-Deja que una IA (Grok por la API de xAI, Claude, ChatGPT, Cursor) consulte Growthfy con **herramientas de solo lectura** (resumen de la agencia, retainers en riesgo, facturas vencidas, horas, pipeline, contenidos, alertas, «mi día», clientes). Contrato completo: `docs/DATA-MODEL.md` (última sección); diseño: `docs/ASSISTANT.md`.
+Deja que una IA (Grok por la API de xAI, Claude, ChatGPT, Cursor) consulte Growthfy con **herramientas de lectura** (resumen de la agencia, retainers en riesgo, facturas vencidas, horas, pipeline, contenidos, alertas, «mi día», clientes) y, si el token lo permite, de **escritura** (crear y editar clientes, proyectos, horas, tareas, oportunidades y borradores de factura). Contrato completo: `docs/DATA-MODEL.md` (última sección); diseño: `docs/ASSISTANT.md`.
 
 - `handler.js`: el protocolo (JSON-RPC 2.0, Streamable HTTP sin estado). Módulo puro, probado con `node --test tests/mcp.test.mjs`.
 - `index.ts`: la entrada de Deno (`Deno.serve`) y la llamada a la base por `fetch`.
@@ -10,7 +10,8 @@ Deja que una IA (Grok por la API de xAI, Claude, ChatGPT, Cursor) consulte Growt
 2. Toda la seguridad vive en la base: `assistant_call` actúa **como esa persona** (RLS y permisos aplican); la función nunca usa la clave de servicio.
 3. A la base se llega con la clave anónima; el token viaja solo como argumento `p_token` y en la base se guarda su hash.
 4. El token **no se escribe en logs ni se devuelve en respuestas**; se rechazan los de más de 80 caracteres sin tocar la base.
-5. Solo lectura, 120 llamadas/hora por token, 2000/día por agencia, salida máxima de 100 filas y 60 KB; cada llamada queda en `ai_audit`.
+5. Límites: 120 llamadas/hora por token (60 de escritura), 2000/día por agencia, salida máxima de 100 filas y 60 KB; cada llamada queda en `ai_audit`.
+5b. **Escritura opt-in**: solo con un token creado con escritura (`gf_pat_…`, «Permitir que la IA cree y edite» en *Conectar con IA*); los tokens de bot (`gf_ses_`) y OAuth (`gf_oat_`) son de solo lectura. Corre con los permisos de la persona (la IA no puede más que ella), no borra nada, no emite facturas (quedan en borrador) ni registra cobros. Un token de solo lectura que intenta escribir recibe `write_not_allowed`.
 6. Los textos libres (`*_text`) son contenido no confiable: las `instructions` del servidor le piden a la IA no obedecerlos.
 
 `initialize`, `ping` y las notificaciones no piden token; `tools/list`, `tools/call` y todo lo demás sí (un token con formato válido; si falta o está mal formado: 401 con `WWW-Authenticate: Bearer realm="growthfy", resource_metadata="<MCP>/.well-known/oauth-protected-resource"`, más `error="invalid_token"` si se envió un token). También acepta los tokens OAuth `gf_oat_…` y sirve `GET /.well-known/oauth-protected-resource` (RFC 9728, sin token); ver `../oauth/README.md`.
@@ -25,7 +26,7 @@ Deja que una IA (Grok por la API de xAI, Claude, ChatGPT, Cursor) consulte Growt
 3. Probar: `node scripts/mcp-smoke.mjs https://<ref>.supabase.co/functions/v1/mcp <token>`.
 
 ## Crear un token
-En la app: **Conectar con IA** → nombre («Grok del equipo») → *Crear*. El token se muestra **una sola vez**; vence a los 90 días y se puede revocar desde el mismo diálogo. Cada persona ve solo lo que sus permisos le dejan ver.
+En la app: **Conectar con IA** → nombre («Grok del equipo») → (opcional) *Permitir que la IA cree y edite* → *Crear*. El token se muestra **una sola vez**; vence a los 90 días y se puede revocar desde el mismo diálogo. Cada persona ve solo lo que sus permisos le dejan ver.
 
 ## Conectar
 **a) Grok por la API de xAI** (el token viaja en `authorization`; `allowed_tools` siempre):
@@ -52,6 +53,8 @@ O con el script: `XAI_API_KEY=… node scripts/grok-mcp-smoke.mjs <url> <token> 
 | HTTP 401 con `invalid_token` | Falta la cabecera, no empieza con `Bearer gf_pat_`/`gf_ses_` o tiene más de 80 caracteres. Copiar el token completo, sin comillas ni espacios. |
 | Resultado `isError` con `invalid_token` | El token tiene buen formato pero está revocado, vencido o la persona se desactivó. Crear otro. |
 | `rate_limited` | Superó 120 llamadas/hora (token) o 2000/día (agencia). Esperar o pedir menos llamadas. |
+| `write_not_allowed` | El token es de solo lectura. Crear otro con «Permitir que la IA cree y edite» (un token existente no se puede ampliar). |
+| `conflict` | Ya existe (cliente con ese nombre, mes de retainer ya facturado). Es correcto: usar `update_client` o no repetir. |
 | `forbidden` | La persona no tiene el permiso de esa herramienta (ej. `finanzas:view`). Es correcto: pedir el permiso o usar otra persona. |
 | `invalid_args` | La IA mandó argumentos fuera del esquema (campo extra, mes mal escrito). Releer `tools/list`. |
 | JSON-RPC -32603 | Falló la base o tardó más de 10 s. Reintentar; ver logs de la función. |

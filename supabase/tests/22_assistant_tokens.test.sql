@@ -15,7 +15,7 @@ GRANT SELECT ON t.ids TO service_role;
 SELECT t.as_m('a2');
 CREATE TEMP TABLE c1 AS SELECT public.create_assistant_token('  Grok del equipo ') AS j;
 GRANT SELECT ON c1 TO authenticated;
-SELECT t.eq('devuelve id, token en claro, prefijo y vencimiento', (SELECT string_agg(k, ',' ORDER BY k) FROM c1, jsonb_object_keys(j) k), 'expires_at,id,prefix,token');
+SELECT t.eq('devuelve id, token en claro, prefijo y vencimiento', (SELECT string_agg(k, ',' ORDER BY k) FROM c1, jsonb_object_keys(j) k), 'expires_at,id,prefix,scopes,token');
 SELECT t.ok((SELECT (j ->> 'token') ~ '^gf_pat_[A-Za-z0-9_-]{43}$' FROM c1), 'formato gf_pat_ + 43 caracteres base64url');
 SELECT t.eq('prefijo = primeros 10 caracteres', (SELECT (j ->> 'prefix') = left(j ->> 'token', 10) FROM c1), true);
 SELECT t.ok((SELECT abs(extract(epoch FROM (j ->> 'expires_at')::timestamptz - now()) - 90 * 86400) < 5 FROM c1), 'vence a los 90 días por defecto');

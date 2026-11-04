@@ -61,14 +61,14 @@ SELECT t.set_id('tid_' || k, (SELECT id FROM public.assistant_token WHERE label 
 
 -- ---------------------------------------------------------------- catálogo (anon)
 SELECT t.as_anon();
-SELECT t.eq('assistant_tools: las 10 herramientas, en orden', (SELECT string_agg(e ->> 'name', ',' ORDER BY o) FROM jsonb_array_elements(public.assistant_tools()) WITH ORDINALITY z(e, o)),
+SELECT t.eq('assistant_tools: las 10 de lectura, en orden', (SELECT string_agg(e ->> 'name', ',' ORDER BY o) FROM jsonb_array_elements(public.assistant_tools()) WITH ORDINALITY z(e, o) WHERE (e -> 'read_only') = 'true'::jsonb),
     'get_agency_summary,list_retainers_at_risk,list_overdue_invoices,get_hours,get_pipeline_summary,list_content_waiting_client,list_alerts,get_my_day,search_clients,get_client_overview');
 SELECT t.ok((SELECT bool_and(e ?& ARRAY['name', 'title', 'description', 'input_schema', 'read_only', 'requires'] AND (e -> 'read_only') = 'true'::jsonb AND e #>> '{input_schema,type}' = 'object'
-                             AND (e #> '{input_schema,additionalProperties}') = 'false'::jsonb AND jsonb_typeof(e -> 'requires') = 'array') FROM jsonb_array_elements(public.assistant_tools()) e), 'cada herramienta: forma y esquema simple, solo lectura');
-SELECT t.eq('requiere (para mostrar en la app)', (SELECT string_agg((e ->> 'name') || '=' || (e ->> 'requires'), ';' ORDER BY o) FROM jsonb_array_elements(public.assistant_tools()) WITH ORDINALITY z(e, o)),
+                             AND (e #> '{input_schema,additionalProperties}') = 'false'::jsonb AND jsonb_typeof(e -> 'requires') = 'array') FROM jsonb_array_elements(public.assistant_tools()) e WHERE (e -> 'read_only') = 'true'::jsonb), 'cada herramienta: forma y esquema simple, solo lectura');
+SELECT t.eq('requiere (para mostrar en la app)', (SELECT string_agg((e ->> 'name') || '=' || (e ->> 'requires'), ';' ORDER BY o) FROM jsonb_array_elements(public.assistant_tools()) WITH ORDINALITY z(e, o) WHERE (e -> 'read_only') = 'true'::jsonb),
     'get_agency_summary=["finanzas:view"];list_retainers_at_risk=["proyectos:view"];list_overdue_invoices=["facturacion:view"];get_hours=["horas:view_all"];get_pipeline_summary=["crm:view"];list_content_waiting_client=["contenidos:view"];list_alerts=[];get_my_day=[];search_clients=["clientes:view"];get_client_overview=["clientes:view"]');
 SELECT t.eq('argumentos: month, limit, from/to/group_by, q, client', (SELECT string_agg(e ->> 'name' || ':' || (SELECT string_agg(k, '+' ORDER BY k) FROM jsonb_object_keys(e #> '{input_schema,properties}') k), ' ' ORDER BY o)
-       FROM jsonb_array_elements(public.assistant_tools()) WITH ORDINALITY z(e, o) WHERE (e #> '{input_schema,properties}') <> '{}'::jsonb),
+       FROM jsonb_array_elements(public.assistant_tools()) WITH ORDINALITY z(e, o) WHERE (e #> '{input_schema,properties}') <> '{}'::jsonb AND (e -> 'read_only') = 'true'::jsonb),
     'get_agency_summary:month list_retainers_at_risk:limit+month list_overdue_invoices:limit get_hours:from+group_by+to list_content_waiting_client:limit list_alerts:limit search_clients:limit+q get_client_overview:client');
 SELECT t.fails('SELECT assistant.catalog()', 'permission denied', 'anon no entra al esquema assistant más que por las compuertas');
 SELECT t.fails($$SELECT assistant.t_get_my_day('{}')$$, 'permission denied', 'ni ejecuta una herramienta directamente');

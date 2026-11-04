@@ -59,10 +59,10 @@ const mcp = async (token, method, params) => {
 };
 const call = (token, name, args = {}) => mcp(token, 'tools/call', { name, arguments: args });
 
-async function mintToken(uidN, label) {
+async function mintToken(uidN, label, write = false) {
     await c.query('BEGIN');
     await c.query("SELECT set_config('role', 'authenticated', true), set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: `00000000-0000-0000-0000-${String(uidN).padStart(12, '0')}`, role: 'authenticated' })]);
-    const r = (await c.query('SELECT public.create_assistant_token($1) AS r', [label])).rows[0].r;
+    const r = (await c.query('SELECT public.create_assistant_token($1, 90, $2) AS r', [label, write])).rows[0].r;
     await c.query('COMMIT');
     return r;
 }
@@ -79,16 +79,20 @@ try {
     await c.query("SELECT t.as_postgres()");
     console.log(`Postgres embebido en 127.0.0.1:${port}; migraciones y fixture listos`);
 
-    const owner = await mintToken(101, 'Dueña');       // a1 OWNER (Agencia Norte)
+    const owner = await mintToken(101, 'Dueña');       // a1 OWNER (Agencia Norte), solo lectura
+    const ownerW = await mintToken(101, 'Dueña (escritura)', true);
     const spec = await mintToken(103, 'Especialista'); // a3 SPECIALIST
     const south = await mintToken(201, 'Sur');         // b1 dueño de la Agencia Sur
     assert.match(owner.token, /^gf_pat_[A-Za-z0-9_-]{43}$/);
 
     // 1) catálogo
     const list = await mcp(owner.token, 'tools/list');
-    assert.equal(list.json.result.tools.length, 10);
-    assert.ok(list.json.result.tools.every((t) => t.annotations.readOnlyHint && t.inputSchema.type === 'object'));
-    ok('tools/list devuelve las 10 herramientas con esquema y readOnlyHint');
+    assert.equal(list.json.result.tools.length, 18);
+    const tl = list.json.result.tools;
+    assert.ok(tl.every((t) => t.inputSchema.type === 'object' && !('x-max-bytes' in t.inputSchema)));
+    assert.equal(tl.filter((t) => t.annotations.readOnlyHint).length, 10);
+    assert.equal(tl.filter((t) => !t.annotations.readOnlyHint && t.annotations.destructiveHint === false).length, 8);
+    ok('tools/list devuelve las 18 herramientas con esquema (10 de lectura con readOnlyHint, 8 de escritura sin destructiveHint)');
     assert.equal((await mcp(null, 'tools/list')).status, 401);
     ok('tools/list sin token: 401');
 
@@ -104,6 +108,34 @@ try {
     const day = await call(spec.token, 'get_my_day');
     assert.ok(!day.json.result.isError, day.body);
     ok('la especialista sí obtiene get_my_day');
+
+    // 2b) escritura de punta a punta: HTTP → handler → PostgREST simulado → assistant_call
+    const ro = await call(owner.token, 'create_client', { name: 'Cliente por IA' });
+    assert.equal(ro.status, 200); assert.equal(ro.json.result.isError, true);
+    assert.equal(ro.json.result.structuredContent.error.code, 'write_not_allowed');
+    ok('un token de solo lectura no escribe: write_not_allowed (200 con isError, no 401)');
+    const made = await call(ownerW.token, 'create_client', { name: 'Cliente por IA', currency: 'ARS' });
+    assert.ok(!made.json.result.isError, made.body);
+    const newId = made.json.result.structuredContent.client.id;
+    assert.match(newId, /^[0-9a-f-]{36}$/);
+    const proj = await call(ownerW.token, 'create_project', { client: newId, name: 'Retainer por IA', kind: 'retainer', fee_cents: 5000000, hours_budget_minutes: 600, start_on: '2026-11-01' });
+    assert.ok(!proj.json.result.isError, proj.body);
+    const hrs = await call(ownerW.token, 'log_hours', { project: 'Retainer por IA', minutes: 90, date: '2026-11-10', note: 'Prueba' });
+    assert.ok(!hrs.json.result.isError, hrs.body);
+    const inv = await call(ownerW.token, 'create_retainer_invoice', { project: 'Retainer por IA', month: '2026-11' });
+    assert.ok(!inv.json.result.isError, inv.body);
+    assert.equal(inv.json.result.structuredContent.invoice.status, 'draft');
+    const seen = await call(ownerW.token, 'search_clients', { q: 'por IA' });
+    assert.ok(JSON.stringify(seen.json.result.structuredContent).includes('Cliente por IA'));
+    const south2 = await call(south.token, 'search_clients', { q: 'por IA' });
+    assert.ok(!JSON.stringify(south2.json.result.structuredContent).includes('Cliente por IA'));
+    ok('crear cliente, retainer, horas y borrador de factura por MCP; se ve al buscar y la otra agencia no lo ve');
+    const dupe = await call(ownerW.token, 'create_client', { name: 'cliente por ia' });
+    assert.equal(dupe.json.result.structuredContent.error.code, 'conflict');
+    const spw = await mintToken(103, 'Especialista (escritura)', true);
+    const forb = await call(spw.token, 'create_client', { name: 'No debería existir' });
+    assert.equal(forb.json.result.structuredContent.error.code, 'forbidden');
+    ok('duplicado: conflict; la especialista con token de escritura sigue sin poder crear clientes: forbidden');
 
     // 3) argumentos inválidos y herramienta desconocida: resultado isError, no error de protocolo
     const bad = await call(owner.token, 'get_hours', { from: 'x' });
@@ -156,7 +188,7 @@ try {
     });
     const s1 = await smoke([owner.token, 'get_my_day']);
     assert.equal(s1.code, 0, s1.stdout + s1.stderr);
-    assert.match(s1.stdout, /tools\/list OK: 10/);
+    assert.match(s1.stdout, /tools\/list OK: 18/);
     assert.ok(!s1.stdout.includes(owner.token));
     ok('scripts/mcp-smoke.mjs corre completo contra el servidor local (initialize, tools/list, tools/call)');
     const s2 = await smoke(['gf_pat_' + 'Q'.repeat(43), 'get_my_day']);

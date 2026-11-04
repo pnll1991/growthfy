@@ -140,3 +140,17 @@ Inyección de prompts desde contenido de clientes · fuga entre agencias por un 
 2. Estabilidad del servidor OAuth de Supabase para MCP.
 3. Límites y términos de datos de Grok (consola y DPA).
 4. Tarifa oficial de WhatsApp en Argentina.
+
+## Escritura por MCP (implementada el 2026-11-04)
+
+Decisión: el servidor MCP **también escribe**, pero solo si la persona lo activa al crear el token («Permitir que la IA cree y edite»). Sin eso, cualquier herramienta de escritura responde `write_not_allowed`.
+Esto relaja el principio 2 de arriba («las escrituras se devuelven como propuesta y se ejecutan al confirmar») para el caso de una IA de escritorio (Claude, ChatGPT, Grok) que ya pide confirmación a la persona en su propio chat. Lo que lo compensa:
+
+- **Opt-in por token**: un token existente no se amplía; los tokens de bot (`gf_ses_`) y OAuth (`gf_oat_`) siguen siendo de solo lectura.
+- **Mismos permisos que la persona**: corre como ella (RLS, disparadores y `has_perm`). Lo que no puede en la app, no lo hace su IA.
+- **Solo crea y edita lo básico**: clientes, proyectos, horas, tareas, oportunidades y **borradores** de factura. No borra, no emite facturas, no registra cobros, no da de baja ni archiva clientes.
+- **Anti-duplicados y errores claros**: un cliente con el mismo nombre responde `conflict`; las reglas de la app (CUIT válido, fechas, tarifas) devuelven su mensaje en español para que la IA lo corrija.
+- **Límite y rastro**: 60 cambios por hora y por token; cada llamada queda en `ai_audit` (los pedidos grandes solo con la marca `_truncated`).
+
+Pendiente: OAuth con scope `write` (hoy los conectores que entran por OAuth solo leen) y una pantalla de «lo que hizo mi IA» con deshacer.
+Contrato de las 8 herramientas: `docs/DATA-MODEL.md` → «Herramientas de escritura».

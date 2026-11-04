@@ -86,7 +86,7 @@ SELECT t.ok((SELECT length(t.sv('f1:code')) = 43), 'el código tiene 43 caracter
 SELECT t.eq('assistant_call con el access token: corre como la persona (a2: capacidad 2400)', t.call('f1') #>> '{data,hours,capacity_minutes}', '2400');
 SELECT t.eq('mismos permisos que su dueña: a2 no ve finanzas', t.call('f1', 'get_agency_summary') #>> '{error,code}', 'forbidden');
 SELECT t.eq('sí ve lo suyo (clientes)', t.call('f1', 'search_clients', '{"q":"Cliente"}') ->> 'ok', 'true');
-SELECT t.eq('assistant_tools sigue igual', jsonb_array_length(public.assistant_tools()), 10);
+SELECT t.eq('assistant_tools sigue igual (10 de lectura + 8 de escritura)', jsonb_array_length(public.assistant_tools()), 18);
 SELECT t.as_postgres();
 SELECT t.eq('el token de acceso es un assistant_token: kind oauth, scope read, ~1 hora, etiqueta = nombre del cliente, ligado al grant',
     t.val($$SELECT kind || '/' || scopes::text || '/' || label || '/' || (grant_id IS NOT NULL) || '/' || (abs(extract(epoch FROM expires_at - now()) - 3600) < 10) || '/' || use_count FROM public.assistant_token WHERE token_hash = private.token_hash(t.sv('f1:at'))$$),

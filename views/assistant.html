@@ -17,7 +17,7 @@
 
       <!-- Cómo funciona -->
       <div class="as-how">
-        <p><strong>Tu IA lee los datos de tu agencia con tus permisos, solo lectura.</strong> Nunca ve más de lo que ves vos y todo queda registrado.</p>
+        <p><strong>Tu IA lee los datos de tu agencia con tus permisos y, si vos lo permitís, también carga y edita.</strong> Nunca puede más de lo que podés vos, no borra nada, no emite facturas (las deja en borrador) y todo queda registrado.</p>
         <p class="muted small">Podés preguntarle, por ejemplo:</p>
         <ul class="as-examples">
           <template x-for="q in EXAMPLES" :key="q"><li x-text="'«' + q + '»'"></li></template>
@@ -43,7 +43,7 @@
                 <svg class="i"><use :href="'/ui/icons.svg#' + (copiedKey === 'token' ? 'check' : 'copy')"/></svg><span x-text="copiedKey === 'token' ? 'Copiado' : 'Copiar'"></span></button>
             </div>
             <div class="row small muted">
-              <span x-text="'Vence el ' + fmtShort(dayIn(reveal.expires_at), true) + '. Solo lectura.'"></span><span class="grow"></span>
+              <span x-text="'Vence el ' + fmtShort(dayIn(reveal.expires_at), true) + (reveal.write ? '. Lee y edita.' : '. Solo lectura.')"></span><span class="grow"></span>
               <button type="button" class="btn" data-variant="outline" data-size="sm" @click="goKit()">Ver cómo conectar mi IA</button>
               <button type="button" class="btn" data-variant="ghost" data-size="sm" @click="dismissReveal()">Ya lo guardé</button>
             </div>
@@ -79,6 +79,8 @@
                 <template x-for="o in EXPIRY_OPTIONS" :key="o.days"><option :value="o.days" x-text="o.label" :selected="o.days === form.days"></option></template></select>
               <p class="field-error" x-show="show('days')" x-text="errors.days" role="alert"></p></div>
           </div>
+          <label class="row small check as-write"><input class="input" type="checkbox" role="switch" x-model="form.write" aria-describedby="as-write-hint">
+            <span><strong>Permitir que la IA cree y edite</strong> <span class="muted" id="as-write-hint">(clientes, proyectos, horas, tareas, oportunidades y borradores de factura). Sin esto, solo lee.</span></span></label>
           <div class="row as-form-foot">
             <span class="form-summary" :class="{ muted: !tried && !formError && !errors.limit }" :role="tried || formError ? 'alert' : null" x-show="formHint || formError"><span x-text="formError || formHint"></span></span>
             <span class="grow"></span>
@@ -91,7 +93,7 @@
         <div class="empty-state compact" data-kind="never" x-show="!loading && !loadError && !tokens.length">
           <svg class="i"><use href="/ui/icons.svg#key"/></svg>
           <strong x-text="all ? 'Nadie creó tokens todavía' : 'Todavía no creaste ningún token'"></strong>
-          <span>Un token es la llave con la que tu IA lee los datos. Creá uno y seguí los pasos de «Conectar tu IA».</span>
+          <span>Un token es la llave con la que tu IA lee (y, si lo permitís, edita) los datos. Creá uno y seguí los pasos de «Conectar tu IA».</span>
         </div>
         <div class="as-table" x-show="tokens.length">
           <table class="tbl static as-tokens">
@@ -99,7 +101,7 @@
             <tbody>
               <template x-for="t in tokens" :key="t.id">
                 <tr :class="{ dim: status(t) !== 'active' }">
-                  <td><div class="t-title" x-text="t.label"></div><div class="t-sub mono" x-text="maskToken(t.token_prefix)"></div></td>
+                  <td><div class="t-title" x-text="t.label"></div><div class="t-sub"><span class="mono" x-text="maskToken(t.token_prefix)"></span> · <span x-text="scopeText(t)"></span></div></td>
                   <td x-show="all" x-text="person(t.member_id)"></td>
                   <td x-text="fmtShort(dayIn(t.created_at))"></td>
                   <td x-text="lastUsed(t)"></td>

@@ -12,7 +12,7 @@ export const EXPIRY_OPTIONS = [
 ];
 export const DEFAULT_EXPIRY_DAYS = 90;
 
-/** Las 10 herramientas del servidor MCP, en español claro (nombre técnico → qué hace para la persona). */
+/** Las herramientas del servidor MCP (10 de lectura y 8 de escritura), en español claro (nombre técnico → qué hace para la persona). */
 export const TOOL_LABELS = {
   get_agency_summary: 'Resumen de la agencia',
   list_retainers_at_risk: 'Proyectos mensuales en riesgo',
@@ -24,7 +24,13 @@ export const TOOL_LABELS = {
   get_my_day: 'Mi día',
   search_clients: 'Búsqueda de clientes',
   get_client_overview: 'Ficha de un cliente',
+  create_client: 'Crear cliente', update_client: 'Editar cliente', create_project: 'Crear proyecto mensual o puntual', log_hours: 'Cargar horas',
+  create_invoice: 'Crear borrador de factura', create_retainer_invoice: 'Crear borrador del fee mensual', create_task: 'Crear tarea', create_deal: 'Crear oportunidad',
 };
+/** Las que cambian datos (el resto solo lee). */
+export const WRITE_TOOLS = ['create_client', 'update_client', 'create_project', 'log_hours', 'create_invoice', 'create_retainer_invoice', 'create_task', 'create_deal'];
+export const canWrite = token => Array.isArray(token?.scopes) && token.scopes.includes('write');
+export const scopeText = token => (canWrite(token) ? 'Lee y edita' : 'Solo lectura');
 export const toolLabel = name => TOOL_LABELS[name] || name || '';
 
 /** Preguntas de ejemplo para mostrar qué se puede consultar. */
@@ -38,7 +44,8 @@ export const EXAMPLES = [
 /** Códigos de error de `ai_audit.error_code` en palabras. */
 export const ERROR_LABELS = {
   invalid_token: 'Token inválido o vencido', rate_limited: 'Demasiadas consultas', unknown_tool: 'Herramienta desconocida',
-  invalid_args: 'Argumentos inválidos', forbidden: 'Sin permiso',
+  invalid_args: 'Argumentos inválidos', forbidden: 'Sin permiso', write_not_allowed: 'Token de solo lectura',
+  conflict: 'Ya existía', not_found: 'No encontrado', ambiguous: 'Nombre ambiguo',
 };
 export const errorLabel = code => ERROR_LABELS[code] || code || 'Error';
 

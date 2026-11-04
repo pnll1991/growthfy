@@ -155,7 +155,7 @@ try {
     // 5) MCP con el token OAuth
     const list = await mcp(at, 'tools/list');
     assert.equal(list.status, 200, list.body);
-    assert.equal(list.json.result.tools.length, 10);
+    assert.equal(list.json.result.tools.length, 18);
     const sum = await call(at, 'get_agency_summary');
     assert.ok(!sum.json.result.isError, sum.body);
     ok('MCP: tools/list y get_agency_summary con el access token gf_oat_');

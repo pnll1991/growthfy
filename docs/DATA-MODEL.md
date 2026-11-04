@@ -648,7 +648,7 @@ El logo es `tenant.logo_url` (https). **Un solo sello para todos los documentos:
 
 ---
 
-# Asistente con IA: servidor MCP de solo lectura (Fase 3)
+# Asistente con IA: servidor MCP (lectura y, con permiso del token, escritura) (Fase 3)
 
 Diseño completo y justificación en `docs/ASSISTANT.md`. Idea: **toda la seguridad vive en la base**. El servidor MCP (Edge Function `mcp`) es una capa fina que habla el protocolo y llama a `assistant_call` con el token de la persona. Dentro de la base, la función actúa **como esa persona** (rol `authenticated` + `request.jwt.claims` con su `auth_user_id`), así RLS y los permisos `has_perm` se aplican solos. Nunca se usa la clave de servicio para leer datos.
 
@@ -711,6 +711,22 @@ Todas usan fechas `AAAA-MM-DD`, meses `AAAA-MM`, dinero en **centavos** con su m
 | `get_my_day` | — | mis tareas abiertas que vencen en ≤ 7 días, mis horas de la semana contra mi capacidad, mis alertas | — |
 | `search_clients` | `q` (2–60), `limit?` | id, nombre, estado, salud, responsable | `clientes:view` |
 | `get_client_overview` | `client` (id o nombre) | estado, salud, fee mensual, proyectos con consumo, saldo por cobrar y vencido, piezas por aprobar, última actividad | `clientes:view` (y lo que corresponda a cada dato) |
+
+### Herramientas de escritura (migración `20261112000100_assistant_write.sql`)
+Se ven en `tools/list` con `read_only: false`. Solo andan con un token **con escritura** (`create_assistant_token(label, días, p_write := true)` → `scopes {read,write}`); con uno de solo lectura responden `write_not_allowed`. Los tokens de sesión (bot) y OAuth siguen siendo de solo lectura. Cada una corre **como la persona** (RLS, disparadores y permisos de la app), así que «lo que no podés hacer en la app, tu IA tampoco». Importes en centavos, horas en minutos, fechas `AAAA-MM-DD`. Límite: 60 llamadas de escritura por hora y por token.
+
+| Herramienta | Argumentos (`*` = obligatorio) | Qué hace | Permiso |
+|---|---|---|---|
+| `create_client` | `name`*, `legal_name?`, `cuit?`, `tax_condition?`, `country?`, `currency?`, `status?` (`onboarding`\|`active`\|`paused`), `industry?`, `website?`, `notes?`, `started_on?`, `owner?` | alta de cliente; mismo nombre → `conflict` | `clientes:manage` |
+| `update_client` | `client`* (id o nombre) + los campos a cambiar, `health?` | edita solo lo enviado (null limpia un opcional); no da de baja ni archiva | `clientes:manage` |
+| `create_project` | `client`*, `name`*, `kind`* (`retainer`\|`one_off`), `currency?`, `fee_cents?`, `pricing?`, `hourly_rate_cents?`, `hours_budget_minutes?`, `rollover?`, `rollover_cap_minutes?`, `start_on?`, `end_on?`, `owner?` | proyecto mensual o puntual (el retainer es siempre de precio fijo y crea su primer fee) | `proyectos:manage` |
+| `log_hours` | `project`* (id o nombre), `minutes`* (1–1440), `date?`, `billable?`, `note?`, `member?` | carga horas (de otra persona solo con `horas:manage_all`; no futuras) | `horas:own` |
+| `create_invoice` | `client`*, `lines`* (1–30: `description`*, `quantity?`, `unit_cents`*), `currency?`, `tax_pct?`, `due_date?`, `notes?` | **borrador** con tipo de comprobante e IVA según la condición fiscal | `facturacion:manage` |
+| `create_retainer_invoice` | `project`*, `month`* (`AAAA-MM`), `include_expenses?` | **borrador** del fee de ese mes (usa `invoice_from_period`) | `facturacion:manage` |
+| `create_task` | `title`*, `project?`, `client?`, `description?`, `priority?`, `assignee?`, `start_date?`, `end_date?`, `estimate_minutes?` | tarea (opcionalmente asignada) | `tareas:manage` |
+| `create_deal` | `title`*, `company?` o `client?`, `contact_*?`, `source?`, `stage?`, `value_cents?`, `currency?`, `value_kind?`, `probability?`, `expected_close_on?`, `notes?` | oportunidad; la probabilidad por defecto sale de la etapa | `crm:manage` |
+
+Lo que **no** hay, a propósito: borrar, emitir facturas, registrar cobros, dar de baja o archivar clientes. Los clientes, proyectos y personas se pueden nombrar por id o por nombre; un nombre ambiguo responde `ambiguous` y uno que no existe `not_found`. Errores nuevos: `write_not_allowed`, `conflict` (ya existe / mes ya facturado), y `invalid_args` con el motivo en español de la app.
 
 Las respuestas son **datos**, nunca instrucciones: textos libres de clientes (comentarios, notas) se devuelven recortados a 300 caracteres y dentro de campos `*_text` para que el modelo los trate como contenido no confiable.
 

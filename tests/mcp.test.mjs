@@ -234,3 +234,40 @@ test('el token también se acepta solo, sin «Bearer» (conectores que no lo agr
     { rpc: async () => [], now: () => 0, log: () => {} });
   assert.equal(r.status, 200);
 });
+
+test('herramientas de escritura: anotaciones propias y sin datos internos del esquema', async () => {
+    clock.t = 9_000_000;
+    const catalog = [
+        ...CATALOG,
+        { name: 'create_client', title: 'Crear cliente', description: 'Alta de cliente', read_only: false, requires: ['clientes:manage'],
+            input_schema: { type: 'object', 'x-max-bytes': 16384, properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
+    ];
+    const f = fake({ assistant_tools: async () => catalog });
+    const tools = JSON.parse((await post(rq(1, 'tools/list'), f.ctx)).body).result.tools;
+    assert.equal(tools.length, 4);
+    assert.deepEqual(tools[0].annotations, { readOnlyHint: true, idempotentHint: true, openWorldHint: false });
+    assert.deepEqual(tools[3].annotations, { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
+    assert.equal(tools[3].inputSchema['x-max-bytes'], undefined, 'el límite interno no sale hacia la IA');
+    assert.deepEqual(tools[3].inputSchema.required, ['name']);
+    assert.equal(catalog[3].input_schema['x-max-bytes'], 16384, 'y no se modifica el catálogo original');
+});
+
+test('initialize: las instrucciones avisan de escritura, borradores y duplicados', async () => {
+    const res = JSON.parse((await post(rq(1, 'initialize', { protocolVersion: SUPPORTED_VERSIONS[0] }), fake().ctx, {})).body).result;
+    assert.ok(!/SOLO LECTURA/.test(res.instructions), 'ya no dice que es solo lectura');
+    assert.match(res.instructions, /write_not_allowed/);
+    assert.match(res.instructions, /BORRADOR/);
+    assert.match(res.instructions, /search_clients/);
+    assert.match(res.instructions, /NO CONFIABLE/, 'sigue pidiendo no obedecer los textos libres');
+});
+
+test('tools/call: un token de solo lectura que intenta escribir recibe un error legible (no un 401)', async () => {
+    const f = fake({ assistant_call: async () => ({ ok: false, error: { code: 'write_not_allowed', message: 'Este token es de solo lectura.' } }) });
+    const r = await post(rq(1, 'tools/call', { name: 'create_client', arguments: { name: 'Nuevo' } }), f.ctx);
+    assert.equal(r.status, 200);
+    const res = JSON.parse(r.body).result;
+    assert.equal(res.isError, true);
+    assert.equal(res.structuredContent.error.code, 'write_not_allowed');
+    assert.match(res.content[0].text, /solo lectura/);
+    assert.deepEqual(f.calls.at(-1).args, { p_token: TOKEN, p_tool: 'create_client', p_args: { name: 'Nuevo' } });
+});
