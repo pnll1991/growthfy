@@ -245,13 +245,14 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .sev-tag { font-weight: 600; margin-right: 0.375rem; text-transform: uppercase; letter-spacing: 0.03em; font-size: 0.625rem; }
 .sev-critical .sev-tag { color: var(--danger); }
 .sev-warning .sev-tag { color: var(--warning); }
-.bell-count { position: absolute; top: -4px; right: -6px; min-width: 1rem; height: 1rem; padding: 0 0.25rem; border-radius: 999px; display: grid; place-items: center;
-  font-size: 0.6875rem; font-weight: 700; line-height: 1; background: var(--muted-foreground); color: var(--background); box-shadow: 0 0 0 2px var(--background); }
+.bell-btn { position: relative; overflow: visible; }
+.bell-count { position: absolute; z-index: 2; top: -5px; right: -5px; min-width: 1.0625rem; height: 1.0625rem; padding: 0 0.3125rem; box-sizing: border-box; font-variant-numeric: tabular-nums; pointer-events: none; border-radius: 999px; display: grid; place-items: center;
+  font-size: 0.625rem; font-weight: 700; line-height: 1; letter-spacing: 0; background: var(--muted-foreground); color: var(--background); box-shadow: 0 0 0 2px var(--background); }
 .bell-count.crit { background: var(--danger); color: #fff; }
 /* Campana que titila mientras haya críticas sin confirmar: dos sacudidas y un pulso cada 4 s */
-.bell-btn.ringing { color: var(--danger); }
+.bell-btn.ringing { color: var(--danger); border-color: transparent; }
 .bell-btn.ringing > svg { animation: bell-ring 4s ease-in-out infinite; transform-origin: 50% 10%; }
-.bell-btn.ringing::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: bell-pulse 4s ease-out infinite; }
+.bell-btn.ringing::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none; animation: bell-pulse 4s ease-out infinite; }
 @keyframes bell-ring { 0%, 22%, 100% { rotate: 0deg; } 3% { rotate: 16deg; } 7% { rotate: -14deg; } 11% { rotate: 10deg; } 15% { rotate: -6deg; } 19% { rotate: 2deg; } }
 @keyframes bell-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--danger) 55%, transparent); } 25%, 100% { box-shadow: 0 0 0 8px transparent; } }
 @media (prefers-reduced-motion: reduce) {
