@@ -468,7 +468,10 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .py-sm { padding-block: 0.5rem; }
 .rot-180 { rotate: 180deg; }
 .link-u { text-decoration: underline; text-underline-offset: 2px; }
-.link-btn { text-align: left; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; font: inherit; }
+/* El reseteo de fuente va en :where() (especificidad 0) para que .xs / .small / .mono ganen sin importar el orden del CSS;
+   con «font: inherit» suelto, un botón .link-btn.xs mostraba el tamaño del padre (se veía gigante). */
+:where(.link-btn, .as-link, .pp-link-row) { font: inherit; }
+.link-btn { text-align: left; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; }
 .max-form { max-width: 46rem; }
 .title-md { font-size: 1.125rem; letter-spacing: -0.02em; }
 .section-title { font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
