@@ -8,6 +8,7 @@ Es SaaS multi-agencia: cada agencia es un tenant, aislado por RLS en Supabase. U
 - Cómo se escribe un módulo: [docs/MODULES.md](docs/MODULES.md)
 - Base de datos (migraciones, permisos, tests SQL): [supabase/README.md](supabase/README.md)
 - Asistente con IA (servidor MCP para Grok, Claude o ChatGPT): [docs/ASSISTANT.md](docs/ASSISTANT.md) y [supabase/functions/mcp/README.md](supabase/functions/mcp/README.md)
+- Backoffice del producto (agencias, usuarios, visitas, reportes; solo equipo de Growthfy): [docs/BACKOFFICE.md](docs/BACKOFFICE.md)
 - Conectores de datos de Google y Meta: [docs/CONNECTORS.md](docs/CONNECTORS.md)
 - Guía de estilo: [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md)
 
@@ -38,6 +39,7 @@ Es SaaS multi-agencia: cada agencia es un tenant, aislado por RLS en Supabase. U
 ```
 index.html            shell: login / alta de agencia, menú, ⌘K, campana
 portal.html           portal público del cliente (js/portal/, ui/portal.css)
+admin.html            backoffice del producto, en /admin (js/admin/, ui/admin.css; solo cuentas de app_developer)
 js/core.js            config, cliente de Supabase, helpers de formato (centavos, horas), LABELS, registro de módulos
 js/shell.js           sesión, current_context, create_agency, navegación, tema, paleta
 js/rbac.js            permisos módulo:acción y roles de fábrica (los mismos que la base)

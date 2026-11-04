@@ -3,6 +3,7 @@ import { modules } from './core.js';
 import './devlog.js';   // primero: así registra también los errores del arranque
 import { createShell } from './shell.js';
 import { createAlerts } from './alerts.js';
+import { trackVisit, screenOf } from './track.js';
 import './modules/home.js';
 import './modules/crm.js';
 import './modules/proposals.js';
@@ -46,3 +47,5 @@ live.forEach((m, i) => {
 });
 
 Alpine.start();
+// Visitas del producto (backoffice → Visitas): ingreso, alta y cada pantalla que abre una persona con sesión.
+Alpine.effect(() => { const app = Alpine.store('app'); const screen = screenOf(app.view, app.page); if (screen != null) trackVisit(screen); });

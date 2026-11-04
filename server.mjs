@@ -58,7 +58,7 @@ const server = http.createServer(async (req, res) => {
     const { pathname } = new URL(req.url, 'http://localhost');
     if (pathname === '/config.js') return send(res, 200, configJs(), MIME['.js']);
     if (pathname === '/healthz') return send(res, 200, JSON.stringify({ ok: true, service: 'growthfy' }), MIME['.json']);
-    const file = publicFile(pathname === '/' ? '/index.html' : pathname);
+    const file = publicFile(pathname === '/' ? '/index.html' : pathname === '/admin' ? '/admin.html' : pathname);
     if (file && await serveFile(req, res, file)) return;
     // Un archivo pedido con extensión (o algo oculto como /.git o /.env) que no es público es un 404; el resto son rutas de la app: index.html.
     if ((path.extname(pathname) && pathname !== '/index.html') || /(^|\/)\./.test(safeDecode(pathname))) return send(res, 404, 'No encontrado', 'text/plain; charset=utf-8');

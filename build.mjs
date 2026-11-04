@@ -21,6 +21,7 @@ function vercelConfig() {
     buildCommand: 'node build.mjs',
     outputDirectory: 'dist',
     cleanUrls: false,
+    rewrites: [{ source: '/admin', destination: '/admin.html' }],
     headers: [
       { source: '/(.*)', headers: hdrs },
       { source: '/config.js', headers: [{ key: 'Cache-Control', value: 'no-store' }] },
@@ -53,5 +54,6 @@ for (const d of PUBLIC_DIRS) cpSync(path.join(ROOT, d), path.join(DIST, d), { re
 writeFileSync(path.join(DIST, 'config.js'), configJs(demoOnly ? { ...process.env, SUPABASE_URL: '', SUPABASE_ANON_KEY: '' } : process.env));
 const hdr = '/*\n' + Object.entries(securityHeaders()).map(([k, v]) => `  ${k}: ${v}\n`).join('') + '/config.js\n  Cache-Control: no-store\n';
 writeFileSync(path.join(DIST, '_headers'), hdr);
+writeFileSync(path.join(DIST, '_redirects'), '/admin /admin.html 200\n');   // Cloudflare Pages / Netlify: el backoffice se abre en /admin
 const count = d => readdirSync(d).reduce((n, f) => n + (statSync(path.join(d, f)).isDirectory() ? count(path.join(d, f)) : 1), 0);
 console.log(`dist/ listo: ${count(DIST)} archivos${demoOnly ? ' (solo demo)' : ', config para ' + process.env.SUPABASE_URL}`);

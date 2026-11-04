@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Backoffice · Growthfy</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#070707" media="(prefers-color-scheme: dark)">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/basecoat-css@1.1.0/dist/basecoat.cdn.min.css">
+  <link rel="stylesheet" href="/ui/theme.css">
+  <link rel="stylesheet" href="/ui/app.css">
+  <link rel="stylesheet" href="/ui/growthfy.css">
+  <link rel="stylesheet" href="/ui/admin.css">
+  <script src="/js/admin/theme.js"></script>
+  <script src="/config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/basecoat-css@1.1.0/dist/js/all.min.js" defer></script>
+  <script type="module" src="/js/admin/main.js"></script>
+</head>
+<body x-data="admin" x-init="boot()" x-cloak>
+
+  <!-- ============ Cargando ============ -->
+  <div class="bo-center" x-show="view === 'loading'"><span class="muted small">Cargando…</span></div>
+
+  <!-- ============ Sin base de datos ============ -->
+  <div class="bo-center" x-show="view === 'nobackend'">
+    <div class="bo-card-msg">
+      <h1>Este entorno no tiene base de datos conectada</h1>
+      <p class="muted small">El backoffice lee los datos reales del producto. Configurá <code>SUPABASE_URL</code> y <code>SUPABASE_ANON_KEY</code>, o mirá cómo se ve con datos ficticios.</p>
+      <a class="btn" href="?demo"><svg class="i"><use href="/ui/icons.svg#eye"/></svg> Ver la demo</a>
+    </div>
+  </div>
+
+  <!-- ============ Ingreso ============ -->
+  <div class="auth dark" x-show="view === 'login'">
+    <div class="auth-box">
+      <div class="auth-head">
+        <img class="logo-img" src="/assets/logo-black.svg" alt="" width="48" height="48">
+        <div>
+          <h1>Backoffice de Growthfy</h1>
+          <p class="muted small" style="margin-inline: auto">Solo para el equipo del producto.</p>
+        </div>
+      </div>
+      <div class="auth-panel">
+        <form class="auth-form" @submit.prevent="signIn()">
+          <div class="alert" data-variant="destructive" role="alert" x-show="login.error"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="login.error"></section></div>
+          <div class="field"><label class="label" for="bo-email">Email</label><input class="input" id="bo-email" type="email" autocomplete="username" required x-model="login.email"></div>
+          <div class="field"><label class="label" for="bo-pass">Contraseña</label><input class="input" id="bo-pass" type="password" autocomplete="current-password" required x-model="login.password"></div>
+          <button class="btn w-full" type="submit" :disabled="busy"><span x-text="busy ? 'Ingresando…' : 'Ingresar'"></span></button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Sin permiso ============ -->
+  <div class="bo-center" x-show="view === 'denied'">
+    <div class="bo-card-msg">
+      <span class="bo-lock"><svg class="i lg"><use href="/ui/icons.svg#lock"/></svg></span>
+      <h1>No tenés acceso al backoffice</h1>
+      <p class="muted small">La cuenta <strong x-text="me"></strong> no es del equipo de Growthfy. Si debería serlo, pedile a otra persona del equipo que te agregue en «Administradores».</p>
+      <div class="row">
+        <a class="btn" data-variant="outline" href="/">Ir a la app</a>
+        <button type="button" class="btn" data-variant="ghost" @click="signOut()">Cambiar de cuenta</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Backoffice ============ -->
+  <div class="bo" x-show="view === 'app'">
+    <button type="button" class="bo-scrim" aria-label="Cerrar el menú" x-show="navOpen" @click="navOpen = false"></button>
+    <aside class="bo-nav" :class="{ open: navOpen }" aria-label="Secciones del backoffice">
+      <div class="bo-brand"><img src="/assets/logo.svg" alt="" width="28" height="28"><div><strong>Growthfy</strong><span>Backoffice</span></div></div>
+      <nav>
+        <template x-for="g in groups" :key="g.name">
+          <div class="bo-group">
+            <div class="bo-group-name" x-text="g.name"></div>
+            <template x-for="s in g.items" :key="s.id">
+              <a :href="'#/' + s.id" :aria-current="section === s.id ? 'page' : null" class="bo-link">
+                <svg class="i"><use :href="'/ui/icons.svg#' + s.icon"/></svg><span x-text="s.label"></span>
+                <b class="bo-count" x-show="badge(s.id)" x-text="badge(s.id)"></b>
+              </a>
+            </template>
+          </div>
+        </template>
+      </nav>
+      <div class="bo-nav-foot">
+        <a class="bo-link" href="/"><svg class="i"><use href="/ui/icons.svg#external"/></svg><span>Ir a la app</span></a>
+        <div class="bo-me">
+          <span class="av" :style="'--h:' + hue(me)" x-text="initials(me)"></span>
+          <span class="bo-me-mail" x-text="me" :title="me"></span>
+        </div>
+        <div class="row">
+          <div class="segmented" role="group" aria-label="Tema">
+            <button type="button" aria-label="Claro" title="Claro" :aria-pressed="theme === 'light'" @click="setTheme('light')"><svg class="i sm"><use href="/ui/icons.svg#sun"/></svg></button>
+            <button type="button" aria-label="Según el sistema" title="Según el sistema" :aria-pressed="theme === 'system'" @click="setTheme('system')"><svg class="i sm"><use href="/ui/icons.svg#layout"/></svg></button>
+            <button type="button" aria-label="Oscuro" title="Oscuro" :aria-pressed="theme === 'dark'" @click="setTheme('dark')"><svg class="i sm"><use href="/ui/icons.svg#moon"/></svg></button>
+          </div>
+          <span class="grow"></span>
+          <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="!demo" @click="signOut()"><svg class="i"><use href="/ui/icons.svg#logout"/></svg>Salir</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="bo-main" id="bo-main">
+      <header class="bo-top">
+        <button type="button" class="btn bo-burger" data-variant="outline" data-size="icon-sm" aria-label="Abrir el menú" @click="navOpen = true"><svg class="i"><use href="/ui/icons.svg#list"/></svg></button>
+        <span class="badge" data-variant="outline" x-show="demo">Datos de ejemplo</span>
+      </header>
+
+      <!-- ====================================================== RESUMEN -->
+      <section class="page" x-show="section === 'overview'">
+        <div class="page-head">
+          <div><h1>Resumen del producto</h1><p class="muted small">Cómo va Growthfy hoy: agencias, uso, visitas y soporte.</p></div>
+          <div class="page-actions row">
+            <div class="segmented" role="group" aria-label="Período">
+              <template x-for="n in [7, 30, 90]" :key="n"><button type="button" :aria-pressed="days === n" @click="setDays(n)" x-text="n + ' días'"></button></template>
+            </div>
+            <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Actualizar" title="Actualizar" :disabled="loading.overview" @click="reload()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg></button>
+          </div>
+        </div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="errors.overview"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="errors.overview"></section></div>
+        <div class="bo-kpis" x-show="!ov && loading.overview"><template x-for="k in 6"><div class="skeleton h5"></div></template></div>
+
+        <template x-if="ov">
+          <div class="stack-lg">
+            <!-- Qué mirar hoy -->
+            <div class="bo-attn" x-show="attention.length">
+              <h2 class="bo-h">Para mirar hoy</h2>
+              <ul>
+                <template x-for="it in attention" :key="it.text">
+                  <li><button type="button" @click="go(it.go, it.filter ? (it.go === 'agencies' ? { astatus: it.filter } : { ukind: it.filter }) : null)">
+                    <span class="bo-dot" :class="it.tone"><svg class="i sm"><use :href="'/ui/icons.svg#' + it.icon"/></svg></span><span x-text="it.text"></span>
+                    <svg class="i sm muted"><use href="/ui/icons.svg#arrow-right"/></svg></button></li>
+                </template>
+              </ul>
+            </div>
+            <div class="bo-ok" x-show="!attention.length"><svg class="i"><use href="/ui/icons.svg#check"/></svg> Todo en orden: sin reportes nuevos, errores ni agencias para rescatar.</div>
+
+            <!-- Números -->
+            <div class="bo-kpis">
+              <button type="button" class="bo-kpi" @click="go('agencies')">
+                <span class="bo-kpi-label">Agencias</span><span class="bo-kpi-value" x-text="num(ov.totals.agencies, 0)"></span>
+                <span class="bo-kpi-foot" :class="deltaTone(ov.growth.agencies_period, ov.growth.agencies_prev_period)"><b x-text="'+' + ov.growth.agencies_period"></b> en <span x-text="days"></span> días <span class="bo-delta" x-text="delta(ov.growth.agencies_period, ov.growth.agencies_prev_period)"></span></span></button>
+              <button type="button" class="bo-kpi" @click="go('users')">
+                <span class="bo-kpi-label">Usuarios activos (30 d)</span><span class="bo-kpi-value" x-text="num(ov.active.mau, 0)"></span>
+                <span class="bo-kpi-foot"><span x-text="num(ov.active.wau, 0)"></span> en 7 d · <span x-text="num(ov.active.dau, 0)"></span> en 24 h</span></button>
+              <button type="button" class="bo-kpi" @click="go('users')">
+                <span class="bo-kpi-label">Cuentas creadas</span><span class="bo-kpi-value" x-text="num(ov.totals.accounts, 0)"></span>
+                <span class="bo-kpi-foot" :class="deltaTone(ov.growth.accounts_period, ov.growth.accounts_prev_period)"><b x-text="'+' + ov.growth.accounts_period"></b> en <span x-text="days"></span> días <span class="bo-delta" x-text="delta(ov.growth.accounts_period, ov.growth.accounts_prev_period)"></span></span></button>
+              <button type="button" class="bo-kpi" @click="go('traffic')">
+                <span class="bo-kpi-label">Visitantes únicos</span><span class="bo-kpi-value" x-text="num(ov.visits.visitors, 0)"></span>
+                <span class="bo-kpi-foot" :class="deltaTone(ov.visits.visitors, ov.visits.prev_visitors)"><span x-text="num(ov.visits.visits, 0)"></span> visitas <span class="bo-delta" x-text="delta(ov.visits.visitors, ov.visits.prev_visitors)"></span></span></button>
+              <button type="button" class="bo-kpi" :class="{ alert: ov.support.bugs_new }" @click="go('bugs')">
+                <span class="bo-kpi-label">Reportes abiertos</span><span class="bo-kpi-value" x-text="num(ov.support.bugs_new + ov.support.bugs_in_progress, 0)"></span>
+                <span class="bo-kpi-foot"><span x-text="ov.support.bugs_new"></span> nuevos · <span x-text="ov.support.bugs_in_progress"></span> en curso</span></button>
+              <button type="button" class="bo-kpi" :class="{ alert: ov.support.errors_24h }" @click="go('logs')">
+                <span class="bo-kpi-label">Errores (24 h)</span><span class="bo-kpi-value" x-text="num(ov.support.errors_24h, 0)"></span>
+                <span class="bo-kpi-foot" x-text="plural(ov.support.users_with_errors_24h, 'persona afectada', 'personas afectadas')"></span></button>
+            </div>
+
+            <!-- Gráficos -->
+            <div class="bo-charts">
+              <figure class="bo-chart"><figcaption><span>Agencias nuevas</span><b x-text="total(ov.series.agencies)"></b></figcaption>
+                <svg viewBox="0 0 300 80" preserveAspectRatio="none" role="img" :aria-label="'Agencias nuevas por día: ' + total(ov.series.agencies) + ' en ' + days + ' días'" x-html="chart(ov.series.agencies, 'bars', ' agencias')"></svg>
+                <div class="bo-axis"><span x-text="fmtShort(ov.series.agencies[0]?.d)"></span><span x-text="fmtShort(ov.series.agencies[ov.series.agencies.length - 1]?.d)"></span></div></figure>
+              <figure class="bo-chart"><figcaption><span>Usuarios que ingresaron por día</span><b x-text="num(ov.active.mau, 0) + ' en 30 d'"></b></figcaption>
+                <svg viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="Usuarios que ingresaron por día" x-html="chart(ov.series.active_users, 'bars', ' usuarios')"></svg>
+                <div class="bo-axis"><span x-text="fmtShort(ov.series.active_users[0]?.d)"></span><span x-text="fmtShort(ov.series.active_users[ov.series.active_users.length - 1]?.d)"></span></div></figure>
+              <figure class="bo-chart"><figcaption><span>Visitantes únicos por día</span><b x-text="num(ov.visits.visitors, 0)"></b></figcaption>
+                <svg viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="Visitantes únicos por día" x-html="chart(ov.series.visitors, 'line', ' visitantes')"></svg>
+                <div class="bo-axis"><span x-text="fmtShort(ov.series.visitors[0]?.d)"></span><span x-text="fmtShort(ov.series.visitors[ov.series.visitors.length - 1]?.d)"></span></div></figure>
+            </div>
+
+            <div class="bo-cols">
+              <!-- Últimas agencias -->
+              <div class="bo-box">
+                <div class="bo-box-head"><h2 class="bo-h">Últimas agencias</h2><button type="button" class="btn" data-variant="ghost" data-size="sm" @click="go('agencies')">Ver todas</button></div>
+                <ul class="bo-list">
+                  <template x-for="a in ov.recent_agencies" :key="a.id">
+                    <li><button type="button" @click="go('agencies'); openAgency(a)">
+                      <span class="av" :style="'--h:' + hue(a.id)" x-text="initials(a.name)"></span>
+                      <span class="bo-li-main"><strong x-text="a.name"></strong><small x-text="(a.owner_name || '—') + ' · ' + (a.owner_email || '')"></small></span>
+                      <span class="muted xs nowrap" :title="when(a.created_at)" x-text="relTime(a.created_at)"></span></button></li>
+                  </template>
+                </ul>
+                <div class="empty-state compact bare" x-show="!ov.recent_agencies.length"><strong>Todavía no hay agencias</strong></div>
+              </div>
+
+              <!-- Salud de las agencias -->
+              <div class="bo-box" x-show="data.agencies">
+                <div class="bo-box-head"><h2 class="bo-h">Salud de las agencias</h2></div>
+                <div class="bo-health" role="img" :aria-label="'Estado de las ' + (data.agencies || []).length + ' agencias'">
+                  <template x-for="s in AGENCY_STATUS" :key="s[0]"><span :class="'h-' + s[0]" :style="'flex-grow:' + statusCounts()[s[0]]" x-show="statusCounts()[s[0]]" :title="s[1] + ': ' + statusCounts()[s[0]]"></span></template>
+                </div>
+                <ul class="bo-legend">
+                  <template x-for="s in AGENCY_STATUS" :key="s[0]">
+                    <li><button type="button" @click="go('agencies', { astatus: s[0] })"><i :class="'h-' + s[0]"></i><span x-text="s[1]"></span><b x-text="statusCounts()[s[0]]"></b></button></li>
+                  </template>
+                </ul>
+                <p class="muted xs">«Activa»: alguien ingresó en los últimos 14 días. «En riesgo»: entre 15 y 45 días sin entrar. «Inactiva»: más de 45.</p>
+                <dl class="bo-mini">
+                  <div><dt>Agencias activas (7 d)</dt><dd x-text="ov.active.agencies_7d + ' de ' + ov.totals.agencies"></dd></div>
+                  <div><dt>Agencias activas (30 d)</dt><dd x-text="ov.active.agencies_30d + ' de ' + ov.totals.agencies"></dd></div>
+                  <div><dt>Uso diario / mensual</dt><dd x-text="ratio(ov.active.dau, ov.active.mau) + ' %'"></dd></div>
+                  <div><dt>Con asistente de IA</dt><dd x-text="ov.ai.agencies_using + ' agencias · ' + num(ov.ai.calls_period, 0) + ' consultas'"></dd></div>
+                </dl>
+              </div>
+
+              <!-- Reportes recientes -->
+              <div class="bo-box">
+                <div class="bo-box-head"><h2 class="bo-h">Reportes abiertos</h2><button type="button" class="btn" data-variant="ghost" data-size="sm" @click="go('bugs')">Ver todos</button></div>
+                <ul class="bo-list">
+                  <template x-for="b in ov.recent_bugs" :key="b.id">
+                    <li><button type="button" @click="go('bugs'); openReport((data.bugs || []).find(x => x.id === b.id) || b)">
+                      <span class="bo-dot" :class="statusClass(b.status)"><svg class="i sm"><use href="/ui/icons.svg#bug"/></svg></span>
+                      <span class="bo-li-main"><strong class="clamp-2" x-text="b.message"></strong><small x-text="(b.reporter_name || '—') + ' · ' + (b.tenant_name || 'sin agencia')"></small></span>
+                      <span class="muted xs nowrap" x-text="relTime(b.created_at)"></span></button></li>
+                  </template>
+                </ul>
+                <div class="empty-state compact bare" x-show="!ov.recent_bugs.length"><span class="ic"><svg class="i"><use href="/ui/icons.svg#check"/></svg></span><strong>Sin reportes abiertos</strong></div>
+              </div>
+            </div>
+
+            <div class="bo-totals">
+              <div><b x-text="num(ov.totals.members, 0)"></b><span>personas con cuenta en agencias</span></div>
+              <div><b x-text="num(ov.totals.invited_pending, 0)"></b><span>invitaciones sin aceptar</span></div>
+              <div><b x-text="num(ov.totals.clients, 0)"></b><span>clientes cargados</span></div>
+              <div><b x-text="num(ov.totals.projects, 0)"></b><span>proyectos</span></div>
+              <div><b x-text="num(ov.totals.invoices, 0)"></b><span>facturas emitidas</span></div>
+            </div>
+          </div>
+        </template>
+      </section>
+
+      <!-- ====================================================== AGENCIAS -->
+      <section class="page" x-show="section === 'agencies'">
+        <div class="page-head">
+          <div><h1>Agencias</h1><p class="muted small">Todas las agencias registradas, su uso y cuándo entraron por última vez.</p></div>
+          <div class="page-actions row">
+            <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="!agencyRows.length" @click="exportAgencies()"><svg class="i"><use href="/ui/icons.svg#download"/></svg>Exportar CSV</button>
+            <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Actualizar" title="Actualizar" :disabled="loading.agencies" @click="reload()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg></button>
+          </div>
+        </div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="errors.agencies"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="errors.agencies"></section></div>
+        <div class="grid-cards" x-show="loading.agencies && !data.agencies"><template x-for="k in 3"><div class="skeleton h4"></div></template></div>
+        <div class="stack" x-show="data.agencies">
+          <div class="toolbar">
+            <label class="search-field"><span class="sr-only">Buscar agencia</span><svg class="i"><use href="/ui/icons.svg#search"/></svg>
+              <input class="input" type="search" placeholder="Agencia, dueño o email…" x-model.debounce.150ms="aq" @keydown.escape="aq = ''; $el.blur()"></label>
+            <div class="segmented" role="group" aria-label="Estado">
+              <button type="button" :aria-pressed="astatus === 'all'" @click="astatus = 'all'">Todas</button>
+              <template x-for="s in AGENCY_STATUS" :key="s[0]"><button type="button" :aria-pressed="astatus === s[0]" @click="astatus = s[0]" x-text="s[1]"></button></template>
+            </div>
+            <span class="grow"></span><span class="muted xs" x-text="num(agencyRows.length, 0) + ' de ' + plural((data.agencies || []).length, 'agencia', 'agencias')"></span>
+          </div>
+          <div class="list-wrap" x-show="agencyRows.length">
+            <table class="tbl bo-tbl">
+              <thead><tr>
+                <th :aria-sort="ariaSort(asort, adir, 'name')"><button type="button" @click="sortAgencies('name')">Agencia <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+                <th class="hide-sm">Estado</th>
+                <th class="num hide-sm" :aria-sort="ariaSort(asort, adir, 'members')"><button type="button" @click="sortAgencies('members')">Personas <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+                <th class="num hide-sm" :aria-sort="ariaSort(asort, adir, 'clients')"><button type="button" @click="sortAgencies('clients')">Clientes <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+                <th class="num hide-sm" :aria-sort="ariaSort(asort, adir, 'invoices')"><button type="button" @click="sortAgencies('invoices')">Facturas <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+                <th :aria-sort="ariaSort(asort, adir, 'last_login_at')"><button type="button" @click="sortAgencies('last_login_at')">Último ingreso <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+                <th class="hide-sm" :aria-sort="ariaSort(asort, adir, 'created_at')"><button type="button" @click="sortAgencies('created_at')">Alta <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+              </tr></thead>
+              <tbody>
+                <template x-for="a in agencyRows" :key="a.id">
+                  <tr tabindex="0" @click="openAgency(a)" @keydown.enter.prevent="openAgency(a)">
+                    <td><div class="bo-cell"><span class="av" :style="'--h:' + hue(a.id)" x-text="initials(a.name)"></span>
+                      <div><div class="t-title"><span x-text="a.name"></span> <svg class="i sm muted" x-show="a.has_note" title="Tiene una nota interna"><use href="/ui/icons.svg#file-text"/></svg> <span class="badge bad" data-variant="outline" x-show="a.open_bugs" x-text="a.open_bugs + (a.open_bugs === 1 ? ' reporte' : ' reportes')"></span></div>
+                        <div class="t-sub" x-text="(a.owner_name || '—') + ' · ' + (a.owner_email || '')"></div></div></div></td>
+                    <td class="hide-sm"><span class="badge" data-variant="outline" :class="statusTone(statusOf(a))" x-text="statusLabel(statusOf(a))"></span></td>
+                    <td class="num hide-sm"><span x-text="a.members"></span><span class="muted xs" x-show="a.invited_pending" x-text="' +' + a.invited_pending" title="Invitaciones sin aceptar"></span></td>
+                    <td class="num hide-sm" x-text="a.clients"></td>
+                    <td class="num hide-sm" x-text="a.invoices"></td>
+                    <td class="nowrap"><span x-text="lastSeen(a.last_login_at)"></span></td>
+                    <td class="hide-sm muted nowrap" x-text="fullDate(a.created_at)"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <div class="empty-state" x-show="!agencyRows.length"><span class="ic"><svg class="i"><use href="/ui/icons.svg#building"/></svg></span>
+            <strong x-text="(data.agencies || []).length ? 'Ninguna agencia coincide con el filtro' : 'Todavía no se registró ninguna agencia'"></strong></div>
+        </div>
+      </section>
+
+      <!-- ====================================================== USUARIOS -->
+      <section class="page" x-show="section === 'users'">
+        <div class="page-head">
+          <div><h1>Usuarios y correos</h1><p class="muted small">Todas las cuentas del producto, con su agencia, rol y último ingreso. Útil para comunicaciones y seguimiento.</p></div>
+          <div class="page-actions row">
+            <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="!userRows.length" @click="copyEmails()"><svg class="i"><use href="/ui/icons.svg#copy"/></svg>Copiar correos</button>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="!userRows.length" @click="exportUsers()"><svg class="i"><use href="/ui/icons.svg#download"/></svg>Exportar CSV</button>
+            <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Actualizar" title="Actualizar" :disabled="loading.users" @click="reload()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg></button>
+          </div>
+        </div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="errors.users"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="errors.users"></section></div>
+        <div class="grid-cards" x-show="loading.users && !data.users"><template x-for="k in 3"><div class="skeleton h4"></div></template></div>
+        <div class="stack" x-show="data.users">
+          <div class="toolbar">
+            <label class="search-field"><span class="sr-only">Buscar usuario</span><svg class="i"><use href="/ui/icons.svg#search"/></svg>
+              <input class="input" type="search" placeholder="Email, nombre o agencia…" x-model.debounce.150ms="uq" @keydown.escape="uq = ''; $el.blur()"></label>
+            <select class="select sm" aria-label="Filtrar usuarios" x-model="ukind">
+              <option value="all" x-text="'Todos (' + userCount('all') + ')'"></option>
+              <option value="owners" x-text="'Dueños de agencia (' + userCount('owners') + ')'"></option>
+              <option value="unconfirmed" x-text="'Email sin confirmar (' + userCount('unconfirmed') + ')'"></option>
+              <option value="no_agency" x-text="'Sin agencia (' + userCount('no_agency') + ')'"></option>
+              <option value="never" x-text="'Nunca ingresaron (' + userCount('never') + ')'"></option>
+              <option value="admins" x-text="'Administradores (' + userCount('admins') + ')'"></option>
+            </select>
+            <span class="grow"></span><span class="muted xs" x-text="num(userRows.length, 0) + ' de ' + plural((data.users || []).length, 'usuario', 'usuarios')"></span>
+          </div>
+          <div class="list-wrap" x-show="userRows.length">
+            <table class="tbl bo-tbl">
+              <thead><tr>
+                <th :aria-sort="ariaSort(usort, udir, 'email')"><button type="button" @click="sortUsers('email')">Usuario <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+                <th class="hide-sm" :aria-sort="ariaSort(usort, udir, 'tenant_name')"><button type="button" @click="sortUsers('tenant_name')">Agencia <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+                <th class="hide-sm">Rol</th>
+                <th :aria-sort="ariaSort(usort, udir, 'last_sign_in_at')"><button type="button" @click="sortUsers('last_sign_in_at')">Último ingreso <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+                <th class="hide-sm" :aria-sort="ariaSort(usort, udir, 'created_at')"><button type="button" @click="sortUsers('created_at')">Alta <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg></button></th>
+              </tr></thead>
+              <tbody>
+                <template x-for="u in userRows" :key="u.id">
+                  <tr>
+                    <td><div class="bo-cell"><span class="av" :style="'--h:' + hue(u.id)" x-text="initials(u.name || u.email)"></span>
+                      <div><div class="t-title"><span x-text="u.name || '—'"></span>
+                        <span class="badge" data-variant="outline" x-show="u.is_admin">Admin</span>
+                        <span class="badge warn" data-variant="outline" x-show="!u.confirmed">Sin confirmar</span></div>
+                        <div class="t-sub"><a class="bo-mail" :href="'mailto:' + u.email" x-text="u.email" @click.stop></a></div></div></div></td>
+                    <td class="hide-sm"><span x-text="u.tenant_name || '—'"></span><span class="muted xs" x-show="!u.tenant_id"> · no creó su agencia</span></td>
+                    <td class="hide-sm"><span x-text="u.role || '—'"></span><span class="muted xs" x-show="u.is_owner"> · dueño/a</span></td>
+                    <td class="nowrap" x-text="lastSeen(u.last_sign_in_at)"></td>
+                    <td class="hide-sm muted nowrap" x-text="fullDate(u.created_at)"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <div class="empty-state" x-show="!userRows.length"><span class="ic"><svg class="i"><use href="/ui/icons.svg#users"/></svg></span><strong>Ningún usuario coincide con el filtro</strong></div>
+          <p class="muted xs">«Último ingreso» es la última vez que la persona inició sesión con su contraseña o con un enlace del email; una sesión que solo se renueva no cuenta.</p>
+        </div>
+      </section>
+
+      <!-- ====================================================== VISITAS -->
+      <section class="page" x-show="section === 'traffic'">
+        <div class="page-head">
+          <div><h1>Visitas</h1><p class="muted small">Quién llega a Growthfy, de dónde viene y cuántos se convierten en agencia. No guardamos IP ni usamos cookies de seguimiento.</p></div>
+          <div class="page-actions row">
+            <div class="segmented" role="group" aria-label="Período">
+              <template x-for="n in [7, 30, 90]" :key="n"><button type="button" :aria-pressed="days === n" @click="setDays(n)" x-text="n + ' días'"></button></template>
+            </div>
+            <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Actualizar" title="Actualizar" :disabled="loading.traffic" @click="reload()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg></button>
+          </div>
+        </div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="errors.traffic"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="errors.traffic"></section></div>
+        <div class="bo-kpis" x-show="!tr && loading.traffic"><template x-for="k in 4"><div class="skeleton h5"></div></template></div>
+        <template x-if="tr">
+          <div class="stack-lg">
+            <div class="bo-kpis">
+              <div class="bo-kpi"><span class="bo-kpi-label">Visitantes únicos</span><span class="bo-kpi-value" x-text="num(tr.visitors, 0)"></span><span class="bo-kpi-foot" x-text="'en ' + tr.days + ' días'"></span></div>
+              <div class="bo-kpi"><span class="bo-kpi-label">Visitas</span><span class="bo-kpi-value" x-text="num(tr.visits, 0)"></span><span class="bo-kpi-foot" x-text="num(tr.visitors ? tr.visits / tr.visitors : 0, 1) + ' por visitante'"></span></div>
+              <div class="bo-kpi"><span class="bo-kpi-label">Volvieron</span><span class="bo-kpi-value" x-text="num(tr.returning, 0)"></span><span class="bo-kpi-foot" x-text="ratio(tr.returning, tr.visitors) + ' % ya había venido antes'"></span></div>
+              <div class="bo-kpi"><span class="bo-kpi-label">Con sesión iniciada</span><span class="bo-kpi-value" x-text="num(tr.signed_in_visitors, 0)"></span><span class="bo-kpi-foot" x-text="ratio(tr.signed_in_visitors, tr.visitors) + ' % de los visitantes'"></span></div>
+            </div>
+            <div class="bo-charts two">
+              <figure class="bo-chart"><figcaption><span>Visitantes únicos por día</span><b x-text="num(tr.visitors, 0)"></b></figcaption>
+                <svg viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="Visitantes únicos por día" x-html="chart(tr.series.map(s => ({ d: s.d, n: s.visitors })), 'line', ' visitantes')"></svg>
+                <div class="bo-axis"><span x-text="fmtShort(tr.series[0]?.d)"></span><span x-text="fmtShort(tr.series[tr.series.length - 1]?.d)"></span></div></figure>
+              <figure class="bo-chart"><figcaption><span>Visitas por día</span><b x-text="num(tr.visits, 0)"></b></figcaption>
+                <svg viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="Visitas por día" x-html="chart(tr.series.map(s => ({ d: s.d, n: s.visits })), 'bars', ' visitas')"></svg>
+                <div class="bo-axis"><span x-text="fmtShort(tr.series[0]?.d)"></span><span x-text="fmtShort(tr.series[tr.series.length - 1]?.d)"></span></div></figure>
+            </div>
+            <div class="bo-box">
+              <div class="bo-box-head"><h2 class="bo-h">De la visita a la agencia</h2></div>
+              <ol class="bo-funnel">
+                <template x-for="(f, i) in funnel" :key="f.label">
+                  <li><div class="bo-fbar"><span :style="'width:' + f.width + '%'"></span></div>
+                    <div class="bo-fbody"><strong x-text="num(f.n, 0)"></strong><span x-text="f.label"></span><small class="muted" x-show="i" x-text="f.pct + ' % del paso anterior'"></small></div></li>
+                </template>
+              </ol>
+              <p class="muted xs">Los visitantes sin sesión son quienes llegaron al ingreso o al alta. Las cuentas y agencias son las creadas en el período, vengan o no de una visita registrada.</p>
+            </div>
+            <div class="bo-cols">
+              <div class="bo-box"><div class="bo-box-head"><h2 class="bo-h">Pantallas más vistas</h2></div>
+                <table class="tbl bo-mini-tbl"><thead><tr><th>Pantalla</th><th class="num">Visitas</th><th class="num">Personas</th></tr></thead>
+                  <tbody><template x-for="p in tr.pages" :key="p.path"><tr><td x-text="pageName(p.path)"></td><td class="num" x-text="num(p.visits, 0)"></td><td class="num" x-text="num(p.visitors, 0)"></td></tr></template></tbody></table>
+                <div class="empty-state compact bare" x-show="!tr.pages.length"><strong>Sin visitas en el período</strong></div></div>
+              <div class="bo-box"><div class="bo-box-head"><h2 class="bo-h">De dónde vienen</h2></div>
+                <table class="tbl bo-mini-tbl"><thead><tr><th>Origen</th><th class="num">Visitas</th><th class="num">Personas</th></tr></thead>
+                  <tbody><template x-for="r in tr.referrers" :key="r.referrer"><tr><td x-text="r.referrer"></td><td class="num" x-text="num(r.visits, 0)"></td><td class="num" x-text="num(r.visitors, 0)"></td></tr></template></tbody></table>
+                <div class="empty-state compact bare" x-show="!tr.referrers.length"><strong>Sin visitas en el período</strong></div></div>
+              <div class="bo-box"><div class="bo-box-head"><h2 class="bo-h">Campañas (UTM)</h2></div>
+                <table class="tbl bo-mini-tbl" x-show="tr.campaigns.length"><thead><tr><th>Campaña</th><th class="num">Personas</th></tr></thead>
+                  <tbody><template x-for="c in tr.campaigns" :key="c.source + c.medium + c.campaign"><tr><td><div x-text="c.campaign"></div><div class="t-sub" x-text="c.source + ' / ' + c.medium"></div></td><td class="num" x-text="num(c.visitors, 0)"></td></tr></template></tbody></table>
+                <div class="empty-state compact bare" x-show="!tr.campaigns.length"><strong>Sin campañas</strong><span class="muted xs">Agregá <code>?utm_source=…&amp;utm_medium=…&amp;utm_campaign=…</code> a los links que compartas.</span></div></div>
+              <div class="bo-box"><div class="bo-box-head"><h2 class="bo-h">Dispositivos</h2></div>
+                <ul class="bo-bars">
+                  <template x-for="d in tr.devices" :key="d.device"><li><span x-text="DEVICES[d.device] || d.device"></span><div><i :style="'width:' + ratio(d.visitors, tr.visitors) + '%'"></i></div><b x-text="ratio(d.visitors, tr.visitors) + ' %'"></b></li></template>
+                </ul>
+                <div class="empty-state compact bare" x-show="!tr.devices.length"><strong>Sin visitas en el período</strong></div></div>
+            </div>
+          </div>
+        </template>
+      </section>
+
+      <!-- ====================================================== REPORTES -->
+      <section class="page" x-show="section === 'bugs'">
+        <div class="page-head">
+          <div><h1>Reportes de error</h1><p class="muted small">Lo que las personas envían desde «Reportar un error», con la pantalla, el navegador y los últimos errores adjuntos.</p></div>
+          <div class="page-actions"><button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Actualizar" title="Actualizar" :disabled="loading.bugs" @click="reload()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg></button></div>
+        </div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="errors.bugs"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="errors.bugs"></section></div>
+        <div class="grid-cards" x-show="loading.bugs && !data.bugs"><template x-for="k in 3"><div class="skeleton h4"></div></template></div>
+        <div class="stack" x-show="data.bugs">
+          <div class="toolbar">
+            <label class="search-field"><span class="sr-only">Buscar reporte</span><svg class="i"><use href="/ui/icons.svg#search"/></svg>
+              <input class="input" type="search" placeholder="Texto, persona o agencia…" x-model.debounce.150ms="bq" @keydown.escape="bq = ''; $el.blur()"></label>
+            <select class="select sm" aria-label="Estado" x-model="bstatus">
+              <option value="open">Abiertos</option>
+              <template x-for="s in STATUSES" :key="s[0]"><option :value="s[0]" x-text="s[1]"></option></template>
+              <option value="all">Todos</option>
+            </select>
+            <span class="grow"></span><span class="muted xs" x-text="num(reportRows.length, 0) + ' de ' + plural((data.bugs || []).length, 'reporte', 'reportes')"></span>
+          </div>
+          <div class="list-wrap" x-show="reportRows.length">
+            <table class="tbl">
+              <thead><tr><th>Reporte</th><th class="hide-sm">Quién</th><th>Estado</th><th class="hide-sm">Cuándo</th></tr></thead>
+              <tbody>
+                <template x-for="r in reportRows" :key="r.id">
+                  <tr tabindex="0" @click="openReport(r)" @keydown.enter.prevent="openReport(r)">
+                    <td><div class="t-title clamp-2" x-text="r.message"></div>
+                      <div class="t-sub"><span x-text="r.context?.module || r.page || 'sin pantalla'"></span><span x-show="errorsOf(r).length" x-text="' · ' + plural(errorsOf(r).length, 'error adjunto', 'errores adjuntos')"></span></div></td>
+                    <td class="hide-sm"><div x-text="r.reporter_name || r.reporter_email || '—'"></div><div class="t-sub" x-text="r.tenant_name || 'sin agencia'"></div></td>
+                    <td><span class="badge" data-variant="outline" :class="statusClass(r.status)" x-text="statusText(r.status)"></span></td>
+                    <td class="hide-sm muted nowrap" :title="when(r.created_at)" x-text="relTime(r.created_at)"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <div class="empty-state" x-show="!reportRows.length"><span class="ic"><svg class="i"><use href="/ui/icons.svg#inbox"/></svg></span>
+            <strong x-text="(data.bugs || []).length ? 'No hay reportes con este filtro' : 'Todavía no llegó ningún reporte'"></strong>
+            <span class="muted small" x-show="!(data.bugs || []).length">Las personas reportan desde su menú → «Reportar un error».</span></div>
+        </div>
+      </section>
+
+      <!-- ====================================================== LOGS -->
+      <section class="page" x-show="section === 'logs'">
+        <div class="page-head">
+          <div><h1>Registro de errores</h1><p class="muted small">Errores de JavaScript y mensajes de error que vieron las personas, de todas las agencias. Se guardan 30 días.</p></div>
+          <div class="page-actions"><button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Actualizar" title="Actualizar" :disabled="loading.logs" @click="reload()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg></button></div>
+        </div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="errors.logs"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="errors.logs"></section></div>
+        <div class="grid-cards" x-show="loading.logs && !data.logs"><template x-for="k in 3"><div class="skeleton h4"></div></template></div>
+        <div class="stack" x-show="data.logs">
+          <div class="toolbar">
+            <label class="search-field"><span class="sr-only">Buscar en los logs</span><svg class="i"><use href="/ui/icons.svg#search"/></svg>
+              <input class="input" type="search" placeholder="Mensaje, pantalla, persona…" x-model.debounce.150ms="lq" @keydown.escape="lq = ''; $el.blur()"></label>
+            <div class="segmented" role="group" aria-label="Nivel">
+              <button type="button" :aria-pressed="llevel === 'all'" @click="llevel = 'all'">Todo</button>
+              <button type="button" data-tone="danger" :aria-pressed="llevel === 'error'" @click="llevel = 'error'">Errores</button>
+              <button type="button" data-tone="warning" :aria-pressed="llevel === 'warn'" @click="llevel = 'warn'">Avisos</button>
+              <button type="button" data-tone="info" :aria-pressed="llevel === 'info'" @click="llevel = 'info'">Info</button>
+            </div>
+            <span class="grow"></span>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="busy || !(data.logs || []).length" @click="clearLogs(7)">Borrar &gt; 7 días</button>
+            <button type="button" class="btn" data-variant="ghost" data-size="sm" :disabled="busy || !(data.logs || []).length" @click="clearLogs(0)"><svg class="i"><use href="/ui/icons.svg#trash"/></svg>Vaciar</button>
+          </div>
+          <div class="list-wrap" x-show="logRows.length">
+            <table class="tbl">
+              <thead><tr><th class="nowrap">Cuándo</th><th>Nivel</th><th>Mensaje</th><th class="hide-sm">Quién</th></tr></thead>
+              <template x-for="l in logRows" :key="l.id">
+                <tbody>
+                  <tr tabindex="0" :aria-expanded="openLog === l.id" @click="toggleLog(l)" @keydown.enter.prevent="toggleLog(l)">
+                    <td class="muted nowrap mono xs" :title="new Date(l.created_at).toLocaleString()" x-text="when(l.created_at)"></td>
+                    <td><span class="badge" data-variant="outline" :class="levelClass(l.level)" x-text="LEVELS[l.level] || l.level"></span></td>
+                    <td><div class="mono xs break" :class="{ 'clamp-2': openLog !== l.id }" x-text="l.message"></div>
+                      <div class="t-sub"><span x-text="l.source"></span><span x-show="l.page" x-text="' · ' + l.page"></span></div></td>
+                    <td class="hide-sm"><div x-text="l.user_name || '—'"></div><div class="t-sub" x-text="l.tenant_name || ''"></div></td>
+                  </tr>
+                  <tr class="log-detail" x-show="openLog === l.id"><td colspan="4"><pre class="code-block" x-text="json(l.detail)"></pre></td></tr>
+                </tbody>
+              </template>
+            </table>
+          </div>
+          <div class="empty-state" x-show="!logRows.length"><span class="ic"><svg class="i"><use href="/ui/icons.svg#terminal"/></svg></span>
+            <strong x-text="(data.logs || []).length ? 'No hay logs con este filtro' : 'No hay logs registrados'"></strong></div>
+        </div>
+      </section>
+
+      <!-- ====================================================== ADMINISTRADORES -->
+      <section class="page" x-show="section === 'admins'">
+        <div class="page-head">
+          <div><h1>Administradores</h1><p class="muted small">Quién puede entrar al backoffice. Ven datos de todas las agencias: sumá solo a gente del equipo.</p></div>
+        </div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="errors.admins"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="errors.admins"></section></div>
+        <div class="stack" x-show="data.admins">
+          <form class="toolbar" @submit.prevent="addAdmin()">
+            <label class="search-field wide"><span class="sr-only">Email de la persona a sumar</span><svg class="i"><use href="/ui/icons.svg#mail"/></svg>
+              <input class="input" type="email" required placeholder="email@growthfy.app" x-model="newAdmin"></label>
+            <button type="submit" class="btn" data-size="sm" :disabled="busy || !newAdmin.trim()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Agregar</button>
+            <span class="form-summary danger small" role="alert" x-show="adminError" x-text="adminError"></span>
+          </form>
+          <div class="list-wrap">
+            <table class="tbl">
+              <thead><tr><th>Email</th><th class="hide-sm">Último ingreso</th><th class="hide-sm">Desde</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+              <tbody>
+                <template x-for="a in (data.admins || [])" :key="a.email">
+                  <tr class="static">
+                    <td><div class="bo-cell"><span class="av" :style="'--h:' + hue(a.email)" x-text="initials(a.email)"></span><div><div class="t-title"><span x-text="a.email"></span> <span class="badge" data-variant="outline" x-show="a.is_me">Vos</span></div>
+                      <div class="t-sub" x-show="!a.has_account">Todavía no tiene cuenta en Growthfy: podrá entrar cuando se registre con este email.</div></div></div></td>
+                    <td class="hide-sm nowrap" x-text="lastSeen(a.last_sign_in_at)"></td>
+                    <td class="hide-sm muted nowrap" x-text="fullDate(a.created_at)"></td>
+                    <td class="end"><button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="!a.is_me" :disabled="busy" @click="removeAdmin(a)"><svg class="i"><use href="/ui/icons.svg#trash"/></svg>Quitar</button></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <p class="muted xs">Los administradores se identifican por el email de su cuenta. Si cambiás el email de una cuenta, tiene que seguir coincidiendo con esta lista.</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- ====================================================== Ficha de una agencia -->
+    <dialog class="drawer" data-side="right" x-ref="agDrawer" aria-labelledby="ag-title">
+      <article class="bo-drawer">
+        <header>
+          <div class="row">
+            <span class="av lg" :style="'--h:' + hue(ag?.id)" x-show="ag" x-text="initials(ag?.name)"></span>
+            <div class="grow"><h2 id="ag-title" x-text="ag?.name || 'Agencia'"></h2><p class="muted xs" x-show="ag" x-text="'Alta ' + fullDate(ag?.created_at) + ' · ' + (ag?.settings?.currency || '') + ' · ' + (ag?.settings?.timezone || '')"></p></div>
+            <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="closeAgency()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+          </div>
+        </header>
+        <section class="drawer-body">
+          <div class="skeleton panel" x-show="agLoading"></div>
+          <div class="alert" data-variant="destructive" role="alert" x-show="agError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="agError"></section></div>
+          <template x-if="ag">
+            <div class="stack-lg">
+              <div class="bo-tiles">
+                <div><b x-text="ag.counts.clients"></b><span>clientes</span></div>
+                <div><b x-text="ag.counts.projects"></b><span>proyectos</span></div>
+                <div><b x-text="ag.counts.tasks"></b><span>tareas</span></div>
+                <div><b x-text="ag.counts.time_entries"></b><span>cargas de horas</span></div>
+                <div><b x-text="ag.counts.invoices"></b><span>facturas</span></div>
+                <div><b x-text="ag.counts.proposals"></b><span>propuestas</span></div>
+                <div><b x-text="ag.counts.contents"></b><span>contenidos</span></div>
+                <div><b x-text="ag.counts.portal_links"></b><span>links de portal</span></div>
+              </div>
+              <div class="stack-sm">
+                <h3 class="bo-h">Últimos 30 días</h3>
+                <p class="small muted"><span x-text="plural(ag.last30.time_entries, 'carga de horas', 'cargas de horas')"></span> · <span x-text="plural(ag.last30.tasks, 'tarea creada', 'tareas creadas')"></span> · <span x-text="plural(ag.last30.invoices, 'factura', 'facturas')"></span> · <span x-text="plural(ag.last30.clients, 'cliente nuevo', 'clientes nuevos')"></span> · <span x-text="plural(ag.last30.ai_calls, 'consulta al asistente', 'consultas al asistente')"></span> · <span x-text="plural(ag.last30.errors, 'error', 'errores')"></span></p>
+              </div>
+              <div class="stack-sm" x-show="ag.settings.legal_name || ag.settings.cuit || ag.settings.city">
+                <h3 class="bo-h">Datos de la agencia</h3>
+                <dl class="props"><dt>Razón social</dt><dd x-text="ag.settings.legal_name || '—'"></dd><dt>CUIT</dt><dd class="mono" x-text="ag.settings.cuit || '—'"></dd><dt>Ciudad</dt><dd x-text="ag.settings.city || '—'"></dd><dt>Moneda</dt><dd x-text="ag.settings.currency + ' (reportes en ' + ag.settings.report_currency + ')'"></dd></dl>
+              </div>
+              <div class="stack-sm">
+                <h3 class="bo-h" x-text="'Personas (' + ag.members.length + ')'"></h3>
+                <ul class="bo-people">
+                  <template x-for="m in ag.members" :key="m.id">
+                    <li><span class="av" :style="'--h:' + hue(m.id)" x-text="initials(m.name)"></span>
+                      <div class="bo-li-main"><strong><span x-text="m.name"></span> <span class="badge" data-variant="outline" x-show="m.is_owner">Dueño/a</span> <span class="badge warn" data-variant="outline" x-show="m.pending">Invitación pendiente</span> <span class="badge muted" data-variant="outline" x-show="!m.active && !m.pending">Inactiva</span></strong>
+                        <small><a class="bo-mail" :href="'mailto:' + m.email" x-text="m.email"></a> · <span x-text="m.role"></span></small></div>
+                      <span class="muted xs nowrap" x-text="m.pending ? 'sin ingresar' : lastSeen(m.last_sign_in_at)"></span></li>
+                  </template>
+                </ul>
+              </div>
+              <div class="stack-sm">
+                <div class="row"><h3 class="bo-h grow" x-text="'Reportes (' + ag.bugs.length + ')'"></h3><button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="ag.bugs.length" @click="agencyBugs(ag)">Ver en reportes</button></div>
+                <p class="muted small" x-show="!ag.bugs.length">Esta agencia no mandó reportes.</p>
+                <ul class="bo-list" x-show="ag.bugs.length">
+                  <template x-for="b in ag.bugs" :key="b.id"><li class="static"><span class="bo-dot" :class="statusClass(b.status)"><svg class="i sm"><use href="/ui/icons.svg#bug"/></svg></span>
+                    <span class="bo-li-main"><strong class="clamp-2" x-text="b.message"></strong><small x-text="(b.reporter_name || '—') + ' · ' + statusText(b.status)"></small></span><span class="muted xs nowrap" x-text="relTime(b.created_at)"></span></li></template>
+                </ul>
+              </div>
+              <form class="stack-sm form-box" @submit.prevent="saveNote()">
+                <label class="label" for="ag-note">Nota interna</label>
+                <textarea class="textarea" id="ag-note" rows="4" maxlength="4000" placeholder="Seguimiento comercial, pedidos, contexto de soporte… Solo la ve el equipo de Growthfy." x-model="noteDraft"
+                  @keydown.ctrl.enter.prevent="saveNote()" @keydown.meta.enter.prevent="saveNote()"></textarea>
+                <div class="row"><span class="muted xs grow" x-text="ag.note ? 'Editada ' + relTime(ag.note.updated_at) + ' por ' + (ag.note.updated_by || '—') : 'Sin nota'"></span>
+                  <button type="submit" class="btn" data-size="sm" :disabled="noteBusy || !noteDirty" x-text="noteBusy ? 'Guardando…' : 'Guardar nota'"></button></div>
+              </form>
+            </div>
+          </template>
+        </section>
+      </article>
+    </dialog>
+
+    <!-- ====================================================== Detalle de un reporte -->
+    <dialog class="drawer" data-side="right" x-ref="repDrawer" aria-labelledby="rep-title" @close="repError = ''">
+      <article>
+        <header>
+          <div class="row xs muted">
+            <svg class="i sm"><use href="/ui/icons.svg#bug"/></svg><span id="rep-title">Reporte</span>
+            <span class="badge" data-variant="outline" :class="statusClass(rep?.status)" x-text="statusText(rep?.status)"></span>
+            <span class="grow"></span>
+            <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Copiar reporte" title="Copiar reporte" @click="copyReport(rep)"><svg class="i"><use href="/ui/icons.svg#copy"/></svg></button>
+            <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="closeReport()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+          </div>
+        </header>
+        <section class="drawer-body">
+          <template x-if="rep">
+            <div class="stack-lg">
+              <div class="stack-sm">
+                <p class="pre-wrap" x-text="rep.message"></p>
+                <div class="row xs muted">
+                  <span class="av lg" :style="'--h:' + hue(rep.auth_user_id || rep.reporter_email)" x-text="initials(rep.reporter_name || rep.reporter_email)"></span>
+                  <div><div><strong x-text="rep.reporter_name || '—'"></strong> · <a class="bo-mail" :href="'mailto:' + rep.reporter_email" x-text="rep.reporter_email"></a></div>
+                    <div x-text="(rep.tenant_name || 'sin agencia') + ' · ' + when(rep.created_at) + (rep.context?.module ? ' · en ' + rep.context.module : '')"></div></div>
+                </div>
+              </div>
+              <form class="stack-sm form-box" @submit.prevent="saveReport()">
+                <div class="field"><label class="label" for="rep-status">Estado</label>
+                  <select class="select" id="rep-status" x-model="repEdit.status">
+                    <template x-for="s in STATUSES" :key="s[0]"><option :value="s[0]" x-text="s[1]" :selected="repEdit.status === s[0]"></option></template>
+                  </select></div>
+                <div class="field"><label class="label" for="rep-note">Nota interna</label>
+                  <textarea class="textarea" id="rep-note" rows="3" maxlength="4000" placeholder="Qué encontraste, qué falta, en qué commit se arregló…" x-model="repEdit.note"
+                    @keydown.ctrl.enter.prevent="saveReport()" @keydown.meta.enter.prevent="saveReport()"></textarea></div>
+                <div class="row end"><span class="form-summary" :class="{ muted: !repError, danger: repError }" :role="repError ? 'alert' : null" x-text="repError || (repDirty ? 'Hay cambios sin guardar' : 'Sin cambios')"></span><button type="submit" class="btn" data-size="sm" :disabled="busy || !repDirty" x-text="busy ? 'Guardando…' : 'Guardar'"></button></div>
+              </form>
+              <div class="stack-sm" x-show="errorsOf(rep).length">
+                <h3 class="bo-h">Errores que tenía la pantalla</h3>
+                <ul class="bo-list"><template x-for="(e, i) in errorsOf(rep)" :key="i"><li class="static"><span class="badge" data-variant="outline" :class="levelClass(e.level)" x-text="LEVELS[e.level] || e.level"></span><span class="bo-li-main"><span class="mono xs break" x-text="e.message"></span></span></li></template></ul>
+              </div>
+              <div class="stack-sm"><h3 class="bo-h">Contexto técnico</h3><pre class="code-block" x-text="json({ ...rep.context, errors: undefined })"></pre></div>
+            </div>
+          </template>
+        </section>
+      </article>
+    </dialog>
+
+    <div class="bo-toast" role="status" aria-live="polite" x-show="toastMsg" x-text="toastMsg" x-transition.opacity></div>
+  </div>
+</body>
+</html>
