@@ -2,10 +2,13 @@
 // Reglas (las mismas que la base, docs/DATA-MODEL.md → time_entry): 1–1440 minutos por entrada, fecha ≤ hoy, proyecto obligatorio y activo
 // (ni archivado ni cancelado), sin horas:manage_all solo las propias, las horas facturadas (invoice_id) no se tocan.
 // Los snapshots de costo y tarifa los pone un trigger en la base; en la demo se copian de la persona. El cronómetro vive en localStorage.
+// Semanas (timesheet): «Enviar semana», aprobar / rechazar (horas:manage_all) y semanas bloqueadas (js/data/timesheets.js, los mismos textos
+// que la base). «Del calendario»: eventos de la dirección iCal de cada persona (Edge Function calendar-events). «Proponer mi semana».
 import { demo, db, check, helpers, register, instanceOf, store, dayIn, guardDialog, closeGuarded, focusFirstError } from '../core.js';
-import { demoDb, table, requirePerm, delay, fail, deny, demoMeId, demoHas } from '../demo/db.js';
+import { demoDb, table, requirePerm, delay, fail, deny, demoMeId, demoHas, clone, nowIso } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { fmtClock, timerKey, parseTimer } from '../data/timer.js';
+import { weekLock, weekLockMessage, sheetState, SHEET_STATUS, suggestProject, proposeWeek, alertSnippet } from '../data/timesheets.js';
 
 const app = () => Alpine.store('app');
 const P = { OWN: 'horas:own', ALL: 'horas:view_all', MANAGE: 'horas:manage_all' };
@@ -159,6 +162,37 @@ const realApi = {
     const rows = check(await db.from('time_entry').delete().eq('id', id).select('id'));
     if (!rows?.length) fail('No existe o no tenés acceso.', 'P0002');
   },
+  // ---- semanas
+  async sheets(tid, { from, to, member_id, status, id } = {}) {
+    let q = db.from('timesheet').select('*').eq('tenant_id', tid);
+    if (id) q = q.eq('id', id);
+    if (from) q = q.gte('week_start', from);
+    if (to) q = q.lte('week_start', to);
+    if (member_id) q = q.eq('member_id', member_id);
+    if (status) q = q.eq('status', status);
+    return check(await q.order('week_start').limit(2000));
+  },
+  async submitWeek(week) { return check(await db.rpc('submit_timesheet', { p_week: week })); },
+  async reopenWeek(week, member_id) { check(await db.rpc('reopen_timesheet', { p_week: week, p_member_id: member_id || null })); },
+  async reviewWeek(id, approve, note) { return check(await db.rpc('review_timesheet', { p_id: id, p_approve: approve, p_note: note || null })); },
+  // ---- calendario (la dirección la ve solo la persona: RLS)
+  async calendar() {
+    const row = check(await db.from('member_calendar').select('ics_url, updated_at').eq('member_id', app().me.id).maybeSingle());
+    return { configured: !!row, url: row?.ics_url || '' };
+  },
+  async saveCalendar(url) {
+    check(await db.from('member_calendar').upsert({ member_id: app().me.id, tenant_id: app().tenant.id, ics_url: url }, { onConflict: 'member_id' }).select('member_id').single());
+  },
+  async removeCalendar() { check(await db.from('member_calendar').delete().eq('member_id', app().me.id)); },
+  async calendarEvents(from, to) {
+    const { data, error } = await db.functions.invoke('calendar-events', { body: { from, to } });
+    if (error) {
+      let m = ''; try { m = (await error.context?.json?.())?.error || ''; } catch (_) { /* sin detalle */ }
+      if (error.context?.status === 404) m = 'Falta desplegar la función calendar-events en Supabase (ver supabase/functions/README.md).';
+      fail(m || 'No se pudo leer tu calendario. Probá de nuevo en un rato.');
+    }
+    return data || { configured: false, events: [] };
+  },
 };
 
 // Demo: las mismas reglas y mensajes que la base (RLS + triggers).
@@ -168,6 +202,32 @@ const demoCtx = row => {
   return { project, task, internal: !!client?.is_internal };
 };
 const demoCanWrite = memberId => { requirePerm(P.OWN, MSG.noPerm); if (memberId !== demoMeId() && !demoHas(P.MANAGE)) deny(MSG.own); };
+/** Semana bloqueada (disparador c_time_entry_week_lock): sin horas:manage_all no se toca una semana enviada, aprobada o cerrada. */
+const demoLock = (memberId, date) => {
+  if (demoHas(P.MANAGE) || !memberId || !date) return;
+  const week = weekStart(date), sheet = demoDb.timesheet.find(s => s.member_id === memberId && s.week_start === week);
+  const reason = weekLock({ status: sheet?.status, week, today: app().today, lockDays: demoDb.settings.timesheet_lock_days ?? null });
+  if (reason) fail(weekLockMessage(reason, week));
+};
+const demoSheetVisible = s => s.member_id === demoMeId() || demoHas(P.ALL) || demoHas(P.MANAGE);
+/** Eventos ficticios del calendario de la demo (lo que devolvería calendar-events). */
+export function demoCalendarEvents(from, to) {
+  const slots = [   // [día de la semana 1–5 (0 = todos los hábiles), inicio, fin, título]
+    [0, '09:30', '09:45', 'Daily del equipo'], [1, '15:00', '16:00', 'Reunión de planificación semanal'], [2, '11:00', '12:00', 'Reunión con Panadería López'],
+    [3, '10:00', '10:30', 'Llamada con Clínica Sonrisa'], [3, '16:00', '16:50', 'Revisión de campaña FitBox'], [4, '12:00', '13:00', 'Kickoff de canales con TechNova'],
+    [5, '11:30', '12:15', 'Resultados del mes: Vinos del Sur'],
+  ];
+  const out = [];
+  for (let d = from; d <= to; d = A.addDays(d, 1)) {
+    const dow = new Date(A.dayNum(d) * 864e5).getUTCDay(); if (!dow || dow === 6) continue;
+    for (const [w, a, b, title] of slots) {
+      if (w && w !== dow) continue;
+      const start = new Date(`${d}T${a}:00-03:00`), end = new Date(`${d}T${b}:00-03:00`);
+      out.push({ uid: `demo-${title}-${d}`, title, date: d, start: start.toISOString(), end: end.toISOString(), minutes: Math.round((end - start) / 60000) });
+    }
+  }
+  return out;
+}
 const demoApi = {
   async refs() {
     await delay(160);
@@ -191,6 +251,7 @@ const demoApi = {
     const c = demoCtx(row), r = { ...row, member_id, task_id: row.task_id || null, note: (row.note || '').trim() || null, billable: c.internal ? false : row.billable !== false };
     const err = validateEntry(r, { today: app().today, project: c.project, task: c.task }); if (err) fail(err);
     const mem = demoDb.members.find(m => m.id === member_id); if (!mem) fail('Esa persona no existe.', 'P0002');
+    demoLock(member_id, r.date);
     return strip(table('time_entry').insert({ member_id, project_id: r.project_id, task_id: r.task_id, date: r.date, minutes: r.minutes, billable: r.billable, note: r.note,
       cost_rate_cents: mem.cost_rate_cents, bill_rate_cents: mem.bill_rate_cents, rate_currency: mem.rate_currency, invoice_id: null }));
   },
@@ -204,6 +265,7 @@ const demoApi = {
     next.task_id = next.task_id || null; next.note = (next.note || '').trim() || null;
     const c = demoCtx(next); if (c.internal) next.billable = false;
     const err = validateEntry(next, { today: app().today, project: c.project, task: c.task, checkProject: next.project_id !== cur.project_id }); if (err) fail(err);
+    demoLock(cur.member_id, cur.date); demoLock(next.member_id, next.date);
     return strip(table('time_entry').update(id, { project_id: next.project_id, task_id: next.task_id, date: next.date, minutes: next.minutes, billable: next.billable !== false, note: next.note }));
   },
   async remove(id) {
@@ -211,7 +273,59 @@ const demoApi = {
     const cur = table('time_entry').get(id); if (!cur || (!demoHas(P.ALL) && cur.member_id !== demoMeId())) fail('No existe o no tenés acceso.', 'P0002');
     demoCanWrite(cur.member_id);
     if (cur.invoice_id) fail(MSG.invoiced);
+    demoLock(cur.member_id, cur.date);
     table('time_entry').remove(id);
+  },
+  // ---- semanas (submit_timesheet, reopen_timesheet, review_timesheet: mismas reglas y mensajes)
+  async sheets(_, { from, to, member_id, status, id } = {}) {
+    await delay(120);
+    return table('timesheet').list(s => demoSheetVisible(s) && (!id || s.id === id) && (!from || s.week_start >= from) && (!to || s.week_start <= to)
+      && (!member_id || s.member_id === member_id) && (!status || s.status === status)).sort((a, b) => a.week_start.localeCompare(b.week_start));
+  },
+  async submitWeek(week) {
+    await delay();
+    requirePerm(P.OWN, MSG.noPerm);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(week || '') || weekStart(week) !== week) fail('La semana tiene que empezar un lunes.', '22023');
+    if (week > weekStart(app().today)) fail('No se puede enviar una semana que todavía no empezó.');
+    const me = demoMeId(), cur = table('timesheet').find(s => s.member_id === me && s.week_start === week);
+    if (cur?.status === 'submitted') fail('Esta semana ya está enviada.');
+    if (cur?.status === 'approved') fail('Esta semana ya está aprobada.');
+    const v = { status: 'submitted', submitted_at: nowIso(), reviewed_by: null, reviewed_at: null, review_note: null };
+    return cur ? table('timesheet').update(cur.id, v) : table('timesheet').insert({ member_id: me, week_start: week, ...v });
+  },
+  async reopenWeek(week, member_id) {
+    await delay();
+    const me = demoMeId(), mid = member_id || me, cur = table('timesheet').find(s => s.member_id === mid && s.week_start === week);
+    if (!demoHas(P.MANAGE)) {
+      if (mid !== me) deny('No tenés permiso para reabrir la semana de otra persona.');
+      if (cur?.status === 'approved') deny('La semana ya está aprobada. Si hace falta corregirla, pedile a quien aprueba las horas que la reabra.');
+    }
+    if (!cur) fail('Esta semana no está enviada.', 'P0002');
+    table('timesheet').remove(cur.id);
+  },
+  async reviewWeek(id, approve, note) {
+    await delay();
+    requirePerm(P.MANAGE, 'No tenés permiso para aprobar horas.');
+    const cur = table('timesheet').get(id); if (!cur) fail('No existe o no tenés acceso.', 'P0002');
+    if (cur.status !== 'submitted') fail('Esta semana no está esperando aprobación.');
+    const n = String(note ?? '').trim() || null;
+    if (!approve && (n || '').length < 3) fail('Escribí por qué la rechazás (al menos 3 caracteres).', '22023');
+    if (n && n.length > 1000) fail('La nota puede tener hasta 1000 caracteres.', '22023');
+    return table('timesheet').update(id, { status: approve ? 'approved' : 'rejected', reviewed_by: demoMeId(), reviewed_at: nowIso(), review_note: n });
+  },
+  // ---- calendario: en la demo, eventos ficticios
+  async calendar() { await delay(80); const r = demoDb.member_calendar.find(c => c.member_id === demoMeId()); return { configured: !!r, url: r?.ics_url || '' }; },
+  async saveCalendar(url) {
+    await delay();
+    const u = String(url || '').trim().replace(/^webcals?:\/\//i, 'https://');
+    if (!/^https:\/\/[^\s/]+\.[^\s/]+\/\S*$/.test(u) || u.length > 2000) fail('La dirección tiene que empezar con https:// (o webcal://).', '22023');
+    const r = demoDb.member_calendar.find(c => c.member_id === demoMeId());
+    if (r) Object.assign(r, { ics_url: u, updated_at: nowIso() }); else demoDb.member_calendar.push({ tenant_id: 'demo', member_id: demoMeId(), ics_url: u, updated_at: nowIso(), created_at: nowIso() });
+  },
+  async removeCalendar() { await delay(); demoDb.member_calendar = demoDb.member_calendar.filter(c => c.member_id !== demoMeId()); },
+  async calendarEvents(from, to) {
+    await delay(350);
+    return demoDb.member_calendar.some(c => c.member_id === demoMeId()) ? { configured: true, events: demoCalendarEvents(from, to) } : { configured: false, events: [] };
   },
 };
 const api = () => (demo ? demoApi : realApi);
@@ -242,7 +356,13 @@ function timePage() {
     timer: null, now: Date.now(), tick: null, tm: { project_id: '', task_id: '', note: '', editing: false, error: '' }, pendingStart: null, longMin: 0,
     // carga rápida y edición
     log: blankLog(), logError: '', logSaved: '', logCount: 0, logTried: false, logSnap: '', day: null, del: null, lastProject: '',
-    gen: { week: 0, list: 0, team: 0 },
+    gen: { week: 0, list: 0, team: 0, cal: 0, queue: 0 },
+    // semanas (timesheet), cola «Para aprobar» y rechazo con nota
+    sheets: [], queue: [], queueEntries: [], queueLoading: false, queueError: '', rej: { sheet: null, note: '', tried: false, error: '' },
+    // «Del calendario» y «Proponer mi semana»
+    cal: { open: false, loading: false, configured: null, error: '', events: [], busy: false },
+    calForm: { url: '', current: '', configured: false, error: '', busy: false, tried: false },
+    prop: { items: [], loading: false, busy: false, notes: [] },
 
     init() {
       this.week = weekStart(app().today); this.mDay = this.todayIdx;
@@ -250,6 +370,7 @@ function timePage() {
       this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
       window.addEventListener('gf:context', () => {
         this.loaded = false; this.weekEntries = []; this.listEntries = []; this.teamEntries = []; this.extraRows = []; this.weekMember = '';
+        this.sheets = []; this.queue = []; this.cal = { open: false, loading: false, configured: null, error: '', events: [], busy: false };
         this.f = { ...DEFAULT_F }; this.readTimer(); maybeLoad();
       });
       window.addEventListener('gf:data-changed', e => {
@@ -265,6 +386,7 @@ function timePage() {
       this.$watch('f.to', () => this.loaded && this.f.range === 'custom' && this.loadList());
       this.$watch('f.client', () => { if (this.f.project && this.projectById(this.f.project)?.client_id !== this.f.client && this.f.client) this.f.project = ''; this.listLimit = 200; });
       this.$watch('teamRange', () => this.loaded && this.tab === 'team' && this.loadTeam());
+      window.addEventListener('gf:data-changed', e => { if (e.detail?.table === 'tenant_settings' && this.loaded) this.loadTab(); });
       this.readTimer();
       maybeLoad();
     },
@@ -275,8 +397,252 @@ function timePage() {
     get canOwn() { return app().has(P.OWN); },
     get canViewAll() { return app().has(P.ALL); },
     get canManageAll() { return app().has(P.MANAGE); },
-    canEdit(e) { return !!e && !e.invoice_id && this.canOwn && (e.member_id === this.meId || this.canManageAll); },
-    get weekEditable() { return this.canOwn && (this.weekMember === this.meId || this.canManageAll); },
+    canEdit(e) { return !!e && !e.invoice_id && this.canOwn && (e.member_id === this.meId || this.canManageAll) && (this.canManageAll || !this.lockFor(e.member_id, e.date)); },
+    get weekEditable() { return this.canOwn && (this.weekMember === this.meId || this.canManageAll) && (this.canManageAll || !this.weekLockReason); },
+
+    // ---------------------------------------------------------------- semanas (enviar, aprobar, bloqueo)
+    get tsCfg() { return app().settings || {}; },
+    get approvalOn() { return !!this.tsCfg.timesheet_approval; },
+    get lockDays() { return this.tsCfg.timesheet_lock_days ?? null; },
+    sheetOf(memberId, week) { return this.sheets.find(x => x.member_id === memberId && x.week_start === week) || null; },
+    /** Por qué no se pueden tocar las horas de esa persona en esa fecha ('approved' | 'submitted' | 'closed' | null). */
+    lockFor(memberId, date) { const w = weekStart(date); return weekLock({ status: this.sheetOf(memberId, w)?.status, week: w, today: app().today, lockDays: this.lockDays }); },
+    putSheet(row) { this.sheets = [...this.sheets.filter(x => x.id !== row.id && !(x.member_id === row.member_id && x.week_start === row.week_start)), row]; },
+    dropSheet(memberId, week) { this.sheets = this.sheets.filter(x => !(x.member_id === memberId && x.week_start === week)); },
+    async loadSheets(q) {
+      try {
+        const rows = await api().sheets(app().tenant.id, q);
+        const inScope = x => (!q.member_id || x.member_id === q.member_id) && (!q.from || x.week_start >= q.from) && (!q.to || x.week_start <= q.to);
+        this.sheets = [...this.sheets.filter(x => !inScope(x)), ...rows];
+      } catch (_) { /* sin la migración de semanas: todo abierto (la base vuelve a validar) */ }
+    },
+    get weekWho() { return this.weekMember || this.meId; },
+    get weekSheet() { return this.sheetOf(this.weekWho, this.week); },
+    get weekLockReason() { return this.week ? this.lockFor(this.weekWho, this.week) : null; },
+    get weekState() { return sheetState(this.weekSheet, { week: this.week, today: app().today, lockDays: this.lockDays }); },
+    get weekStateText() { return SHEET_STATUS[this.weekState] || ''; },
+    get weekStateNote() {
+      const s = this.weekSheet, st = this.weekState, mine = this.weekWho === this.meId;
+      if (st === 'submitted') return this.approvalOn ? 'Enviada ' + this.relTime(s.submitted_at) + '. Espera que la aprueben.' : 'Enviada ' + this.relTime(s.submitted_at) + '. Para cambiar algo, ' + (mine ? 'retirá el envío.' : 'reabrila.');
+      if (st === 'approved') return 'Aprobada' + (s.reviewed_by ? ' por ' + this.memberName(s.reviewed_by) : '') + ' ' + this.relTime(s.reviewed_at) + '.';
+      if (st === 'rejected') return 'Rechazada' + (s.reviewed_by ? ' por ' + this.memberName(s.reviewed_by) : '') + '. Corregila y volvé a enviarla.';
+      if (st === 'closed') return 'Se cerró sola ' + this.plural(this.lockDays, 'día', 'días') + ' después del domingo.';
+      if (this.isFuture(this.week)) return '';
+      return mine ? (this.approvalOn ? 'Cuando termines, enviala para que la aprueben.' : 'Cuando termines, enviala: queda cerrada.') : 'Todavía no la envió.';
+    },
+    get canSendWeek() { return this.canOwn && this.weekWho === this.meId && !this.isFuture(this.week) && ['open', 'rejected', 'closed'].includes(this.weekState) && !(this.weekState === 'closed' && this.weekSheet); },
+    get canWithdraw() { return this.weekWho === this.meId && this.weekSheet?.status === 'submitted'; },
+    get canReopen() { return this.canManageAll && !!this.weekSheet && !(this.weekWho === this.meId && this.weekSheet.status === 'submitted'); },
+    get canReview() { return this.canManageAll && this.weekSheet?.status === 'submitted'; },
+    sheetChanged() { window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'timesheet', source: 'time' } })); },
+    askSendWeek() { this.$refs.sendDlg.showModal(); },
+    async sendWeek() {
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        this.putSheet(await api().submitWeek(this.week)); this.$refs.sendDlg.close(); this.sheetChanged();
+        app().toast('success', 'Semana enviada', this.weekLabel + ' · ' + this.hoursText(this.grid.total) + (this.approvalOn ? '. Te avisamos si la rechazan.' : ''));
+      } catch (e) { app().toast('error', 'No se pudo enviar la semana', this.msg(e)); }
+      this.busy = false;
+    },
+    async reopenWeek() {
+      if (this.busy) return;
+      const who = this.weekWho, week = this.week; this.busy = true;
+      try {
+        await api().reopenWeek(week, who === this.meId ? null : who); this.dropSheet(who, week); this.sheetChanged();
+        app().toast('success', who === this.meId && !this.canManageAll ? 'Envío retirado' : 'Semana reabierta', 'Ya se pueden cambiar las horas de la semana.');
+      } catch (e) { app().toast('error', 'No se pudo reabrir la semana', this.msg(e)); }
+      this.busy = false;
+    },
+    async approveSheet(sheet) {
+      if (this.busy || !sheet) return;
+      this.busy = true;
+      try {
+        const row = await api().reviewWeek(sheet.id, true, null); this.putSheet(row); this.queue = this.queue.filter(x => x.id !== sheet.id); this.sheetChanged();
+        app().toast('success', 'Semana aprobada', this.memberName(row.member_id) + ' · ' + this.weekRange(row.week_start));
+      } catch (e) { app().toast('error', 'No se pudo aprobar', this.msg(e)); }
+      this.busy = false;
+    },
+    openReject(sheet) { this.rej = { sheet, note: '', tried: false, error: '' }; this.$refs.rejDlg.showModal(); requestAnimationFrame(() => this.$refs.rejNote?.focus()); },
+    get rejErr() { const n = this.rej.note.trim(); return !this.rej.tried ? '' : n.length < 3 ? 'Escribí por qué la rechazás (al menos 3 caracteres).' : n.length > 1000 ? 'La nota puede tener hasta 1000 caracteres.' : ''; },
+    async confirmReject() {
+      if (this.busy) return;
+      this.rej.tried = true; this.rej.error = '';
+      if (this.rejErr) return this.$refs.rejNote?.focus();
+      this.busy = true;
+      try {
+        const row = await api().reviewWeek(this.rej.sheet.id, false, this.rej.note.trim()); this.putSheet(row); this.queue = this.queue.filter(x => x.id !== row.id);
+        this.$refs.rejDlg.close(); this.sheetChanged();
+        app().toast('success', 'Semana rechazada', this.memberName(row.member_id) + ' recibe el aviso con tu nota.');
+      } catch (e) { this.rej.error = this.msg(e); app().toast('error', 'No se pudo rechazar', this.msg(e)); }
+      this.busy = false;
+    },
+    weekRange(w) { const b = A.addDays(w, 6); return (w.slice(0, 7) === b.slice(0, 7) ? Number(w.slice(8)) : this.fmtShort(w)) + ' – ' + this.fmtShort(b, w.slice(0, 4) !== app().today.slice(0, 4)); },
+    /** Cola «Para aprobar» (Horas → Equipo). */
+    async loadQueue() {
+      if (!this.canManageAll || !this.approvalOn) { this.queue = []; return; }
+      const g = ++this.gen.queue; this.queueLoading = true; this.queueError = '';
+      try {
+        const rows = await api().sheets(app().tenant.id, { status: 'submitted' });
+        let entries = [];
+        if (rows.length && this.canViewAll) {
+          const from = rows.reduce((m, x) => (x.week_start < m ? x.week_start : m), rows[0].week_start), to = A.addDays(rows.reduce((m, x) => (x.week_start > m ? x.week_start : m), rows[0].week_start), 6);
+          entries = await api().entries(app().tenant.id, { from, to });
+        }
+        if (g !== this.gen.queue) return;
+        this.queue = rows; this.queueEntries = entries; rows.forEach(r => this.putSheet(r));
+      } catch (e) { if (g === this.gen.queue) this.queueError = 'No se pudo cargar lo que hay para aprobar: ' + this.msg(e); }
+      if (g === this.gen.queue) this.queueLoading = false;
+    },
+    get queueRows() {
+      return this.queue.map(x => ({ sheet: x, name: this.memberName(x.member_id), range: this.weekRange(x.week_start),
+        minutes: this.canViewAll ? A.sum(this.queueEntries.filter(e => e.member_id === x.member_id && e.date >= x.week_start && e.date <= A.addDays(x.week_start, 6)), e => e.minutes) : null }))
+        .sort((a, b) => a.sheet.week_start.localeCompare(b.sheet.week_start) || a.name.localeCompare(b.name, 'es'));
+    },
+    viewSheet(x) { this.weekMember = x.member_id; this.week = x.week_start; this.extraRows = []; this.mDay = 0; if (this.tab !== 'week') this.tab = 'week'; else this.loadWeek(); },
+    /** Público (alertas): abre la semana de una fila de timesheet. */
+    async openTimesheet(id) {
+      if (!this.loaded) await this.load();
+      try {
+        const [row] = await api().sheets(app().tenant.id, { id });
+        if (!row) return app().toast('info', 'La semana ya no está', 'Puede que la hayan reabierto.');
+        this.putSheet(row);
+        if (row.member_id !== this.meId && !this.canViewAll) return;
+        this.viewSheet(row);
+      } catch (e) { app().toast('error', 'No se pudo abrir la semana', this.msg(e)); }
+    },
+
+    // ---------------------------------------------------------------- «Del calendario»
+    get calPanelAvailable() { return this.canOwn && this.weekWho === this.meId; },
+    toggleCal() { this.cal.open = !this.cal.open; if (this.cal.open) this.loadCal(); },
+    async loadCal() {
+      if (!this.cal.open || !this.calPanelAvailable) return;
+      const g = ++this.gen.cal; Object.assign(this.cal, { loading: true, error: '' });
+      try {
+        const r = await api().calendarEvents(this.week, A.addDays(this.week, 6));
+        if (g !== this.gen.cal) return;
+        this.cal.configured = !!r.configured;
+        this.cal.events = (r.events || []).map(ev => {
+          const sug = suggestProject(ev.title, this.projects, this.clients), loaded = this.evLoaded(ev);
+          return { ...ev, project_id: sug?.project_id || '', suggested: !!sug, picked: !!sug && !loaded && ev.date <= app().today };
+        });
+      } catch (e) { if (g === this.gen.cal) { this.cal.error = this.msg(e); this.cal.events = []; } }
+      if (g === this.gen.cal) this.cal.loading = false;
+    },
+    /** «Lun 2 nov». */
+    dayTitle(d) { return DOW[(new Date(A.dayNum(d) * 864e5).getUTCDay() + 6) % 7] + ' ' + this.fmtShort(d); },
+    evLoaded(ev) { return this.weekEntries.some(e => e.member_id === this.meId && e.date === ev.date && (e.note || '') === ev.title); },
+    evTime(ev) { const f = d => new Date(d).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: app().cfg.TIMEZONE || undefined }); return f(ev.start) + '–' + f(ev.end); },
+    evCanPick(ev) { return ev.date <= app().today && !this.evLoaded(ev) && !!ev.project_id && !this.lockFor(this.meId, ev.date); },
+    get calDays() {
+      const days = []; for (const ev of this.cal.events) { let d = days.find(x => x.date === ev.date); if (!d) days.push(d = { date: ev.date, events: [] }); d.events.push(ev); }
+      return days;
+    },
+    get calPicked() { return this.cal.events.filter(ev => ev.picked && this.evCanPick(ev)); },
+    get calPickedMinutes() { return A.sum(this.calPicked, ev => Math.min(MAX_MIN, ev.minutes)); },
+    async loadCalPicked() {
+      const list = this.calPicked; if (!list.length || this.cal.busy) return;
+      this.cal.busy = true; let n = 0;
+      try {
+        for (const ev of list) {
+          this.merge(await api().create({ member_id: this.meId, project_id: ev.project_id, task_id: null, date: ev.date, minutes: Math.min(MAX_MIN, ev.minutes), billable: !this.isInternal(ev.project_id), note: ev.title.slice(0, 1000) }));
+          ev.picked = false; n++;
+        }
+        app().toast('success', 'Cargaste ' + this.plural(n, 'evento', 'eventos'), this.hoursText(A.sum(list, ev => Math.min(MAX_MIN, ev.minutes))) + ' desde tu calendario.');
+      } catch (e) { app().toast('error', n ? `Se cargaron ${n} de ${list.length}` : 'No se pudo cargar', this.msg(e)); }
+      if (n) changed();
+      this.cal.busy = false;
+    },
+    async openCalSettings() {
+      this.calForm = { url: '', current: '', configured: false, error: '', busy: false, tried: false };
+      this.$refs.calDlg.showModal();
+      try { const r = await api().calendar(); this.calForm.configured = r.configured; this.calForm.current = r.url; } catch (e) { this.calForm.error = this.msg(e); }
+      requestAnimationFrame(() => this.$refs.calUrl?.focus());
+    },
+    /** La dirección es una llave: se muestra recortada. */
+    maskUrl(u) { try { const x = new URL(u); return x.host + '/…' + x.pathname.slice(-12); } catch (_) { return '…'; } },
+    get calUrlErr() {
+      const v = this.calForm.url.trim(); if (!this.calForm.tried) return '';
+      if (!v) return 'Pegá la dirección secreta de tu calendario.';
+      return /^(https|webcals?):\/\/[^\s/]+\.[^\s/]+\/\S*$/i.test(v) && v.length <= 2000 ? '' : 'Tiene que ser la dirección iCal completa: empieza con https:// (o webcal://) y suele terminar en .ics.';
+    },
+    async saveCal() {
+      if (this.calForm.busy) return;
+      this.calForm.tried = true; this.calForm.error = '';
+      if (this.calUrlErr) return this.$refs.calUrl?.focus();
+      this.calForm.busy = true;
+      try {
+        await api().saveCalendar(this.calForm.url.trim()); this.$refs.calDlg.close();
+        app().toast('success', 'Calendario conectado', 'Tus eventos aparecen en Horas → Semana, en «Del calendario».');
+        this.cal.open = true; this.loadCal();
+      } catch (e) { this.calForm.error = /member_calendar_url|check constraint/i.test(e?.message || '') ? 'Tiene que ser la dirección iCal completa: empieza con https://.' : this.msg(e); }
+      this.calForm.busy = false;
+    },
+    async removeCal() {
+      if (this.calForm.busy) return;
+      this.calForm.busy = true;
+      try { await api().removeCalendar(); this.$refs.calDlg.close(); this.cal.configured = false; this.cal.events = []; app().toast('success', 'Calendario desconectado', 'Borramos la dirección.'); }
+      catch (e) { this.calForm.error = this.msg(e); }
+      this.calForm.busy = false;
+    },
+
+    // ---------------------------------------------------------------- «Proponer mi semana»
+    async openPropose() {
+      if (this.prop.loading || !this.weekEditable || this.weekWho !== this.meId) return;
+      this.prop.loading = true; const notes = [];
+      try {
+        const week = this.week, prev = A.addDays(week, -7);
+        const [lastWeek, calR] = await Promise.all([
+          api().entries(app().tenant.id, { from: prev, to: A.addDays(prev, 6), member_id: this.meId }),
+          api().calendarEvents(week, A.addDays(week, 6)).catch(e => { notes.push('No se pudo leer tu calendario: ' + this.msg(e)); return { configured: true, events: [] }; }),
+        ]);
+        if (!calR.configured) notes.push('Conectá tu calendario para sumar tus reuniones.');
+        const events = (calR.events || []).map(ev => ({ ...ev, project_id: suggestProject(ev.title, this.projects, this.clients)?.project_id || null })).filter(ev => !this.evLoaded(ev));
+        const tasks = this.tasks.filter(t => t.assigned_to === this.meId && t.status === 'in_progress');
+        const daily = Math.round((this.capacity || 2400) / 5);
+        const items = proposeWeek({ week, today: app().today, entries: this.weekEntries.filter(e => e.member_id === this.meId), events, tasks, lastWeek, dailyMinutes: daily,
+          loggable: id => loggable(this.projectById(id)) });
+        if (!items.length) { this.prop.loading = false; return app().toast('info', 'No hay nada para proponer', 'Los días hábiles hasta hoy ya tienen horas, o no hay reuniones, tareas en curso ni semana anterior para usar de base.'); }
+        this.prop.items = items.map(x => ({ ...x, picked: true, dur: this.fmtHours(x.minutes) }));
+        this.prop.notes = notes;
+        this.$refs.propDlg.showModal();
+      } catch (e) { app().toast('error', 'No se pudo armar la propuesta', this.msg(e)); }
+      this.prop.loading = false;
+    },
+    propMinutes(x) { const m = A.parseDuration(x.dur); return m && m >= 1 && m <= MAX_MIN ? m : null; },
+    get propPicked() { return this.prop.items.filter(x => x.picked); },
+    get propBad() { return this.propPicked.filter(x => this.propMinutes(x) == null).length; },
+    get propTotal() { return A.sum(this.propPicked, x => this.propMinutes(x) || 0); },
+    get propDays() {
+      const days = []; for (const x of this.prop.items) { let d = days.find(y => y.date === x.date); if (!d) days.push(d = { date: x.date, items: [] }); d.items.push(x); }
+      return days;
+    },
+    propSource(x) { return { calendar: 'Calendario', pattern: 'Semana pasada', task: 'Tarea en curso' }[x.source] || ''; },
+    async confirmPropose() {
+      if (this.prop.busy || this.propBad || !this.propPicked.length) return;
+      const list = this.propPicked; this.prop.busy = true; let n = 0;
+      try {
+        for (const x of list) {
+          this.merge(await api().create({ member_id: this.meId, project_id: x.project_id, task_id: x.task_id || null, date: x.date, minutes: this.propMinutes(x), billable: !this.isInternal(x.project_id), note: x.note ? x.note.slice(0, 1000) : null }));
+          x.picked = false; n++;
+        }
+        this.$refs.propDlg.close();
+        app().toast('success', 'Cargaste ' + this.plural(n, 'entrada', 'entradas'), this.hoursText(A.sum(list, x => this.propMinutes(x) || 0)) + '. Revisalas en la planilla.');
+      } catch (e) { app().toast('error', n ? `Se cargaron ${n} de ${list.length}` : 'No se pudo cargar', this.msg(e)); }
+      if (n) { changed(); if (this.cal.open) this.loadCal(); }
+      this.prop.busy = false;
+    },
+
+    /** Público (Tareas, «¿Cuánto te llevó?»): carga una entrada con las reglas de siempre y la devuelve. Lanza el error de la base. */
+    async quickLog({ member_id = '', project_id, task_id = null, minutes, date = '', note = null } = {}) {
+      if (!this.loaded) await this.load();
+      const row = { member_id: member_id || this.meId, project_id, task_id: task_id || null, date: date || app().today, minutes, billable: !this.isInternal(project_id), note };
+      const task = row.task_id ? this.tasks.find(t => t.id === row.task_id) : null;
+      const err = validateEntry(row, { today: app().today, project: this.projectById(project_id), task }); if (err) fail(err);
+      const saved = await api().create(row);
+      this.merge(saved); changed();
+      return saved;
+    },
 
     // ---------------------------------------------------------------- carga
     async load() {
@@ -298,9 +664,12 @@ function timePage() {
       if (!this.week) return;
       const g = ++this.gen.week; this.weekLoading = true; this.weekError = '';
       try {
-        const rows = await api().entries(app().tenant.id, { from: this.week, to: A.addDays(this.week, 6), member_id: this.weekMember || this.meId });
+        const who = this.weekMember || this.meId;
+        const [rows] = await Promise.all([api().entries(app().tenant.id, { from: this.week, to: A.addDays(this.week, 6), member_id: who }),
+          this.loadSheets({ from: this.week, to: this.week, member_id: who })]);
         if (g !== this.gen.week) return;
         this.weekEntries = rows;
+        if (this.cal.open) this.loadCal();
       } catch (e) { if (g === this.gen.week) this.weekError = 'No se pudo cargar la semana: ' + this.msg(e); }
       if (g === this.gen.week) this.weekLoading = false;
     },
@@ -310,7 +679,7 @@ function timePage() {
       if (r.from > r.to) { this.listEntries = []; this.listLoading = false; this.listError = 'La fecha «Desde» no puede ser posterior a «Hasta».'; return; }
       try {
         const member_id = !this.canViewAll || this.f.member === 'me' ? this.meId : this.f.member || null;
-        const rows = await api().entries(app().tenant.id, { from: r.from, to: r.to, member_id });
+        const [rows] = await Promise.all([api().entries(app().tenant.id, { from: r.from, to: r.to, member_id }), this.loadSheets({ from: weekStart(r.from), to: r.to, member_id: member_id || undefined })]);
         if (g !== this.gen.list) return;
         this.listEntries = rows;
       } catch (e) { if (g === this.gen.list) this.listError = 'No se pudieron cargar las horas: ' + this.msg(e); }
@@ -318,6 +687,7 @@ function timePage() {
     },
     async loadTeam() {
       if (!this.canViewAll) return;
+      this.loadQueue();
       const r = rangeFor(this.teamRange, app().today), g = ++this.gen.team; this.teamLoading = true; this.teamError = '';
       try {
         const rows = await api().entries(app().tenant.id, { from: r.from, to: r.to });
@@ -454,7 +824,10 @@ function timePage() {
     closeLog() { return closeGuarded(this.$refs.logDrawer); },
     focusLogErr() { focusFirstError(this.$refs.logDrawer); },
     /** Por qué es de solo lectura (aviso neutro, no un error). */
-    get logWhy() { return this.log.orig?.invoice_id ? MSG.invoiced + ' Para corregirla, anulá o ajustá la factura.' : MSG.own; },
+    get logWhy() {
+      const o = this.log.orig, lock = o && !this.canManageAll ? this.lockFor(o.member_id, o.date) : null;
+      return o?.invoice_id ? MSG.invoiced + ' Para corregirla, anulá o ajustá la factura.' : lock ? weekLockMessage(lock, weekStart(o.date)) : MSG.own;
+    },
     /** Errores por campo, en el orden de la pantalla (solo después de intentar guardar). */
     get logErrs() {
       if (!this.logTried || this.logReadonly) return {};
@@ -547,10 +920,10 @@ function timePage() {
     goWeek(n) {
       const w = n === 0 ? weekStart(app().today) : A.addDays(this.week, 7 * n);
       if (w > weekStart(app().today)) return;
-      this.week = w; this.mDay = this.isThisWeek ? this.todayIdx : 0; this.loadWeek();
+      this.week = w; this.mDay = this.isThisWeek ? this.todayIdx : 0; this.cal.events = []; this.loadWeek();
     },
     get todayIdx() { return Math.max(0, Math.min(6, A.dayNum(app().today) - A.dayNum(this.week))); },
-    setWeekMember(id) { this.weekMember = id; this.extraRows = []; this.loadWeek(); },
+    setWeekMember(id) { this.weekMember = id; this.extraRows = []; if (id !== this.meId) this.cal.open = false; this.loadWeek(); },
     get weekMemberObj() { return this.members.find(m => m.id === this.weekMember) || {}; },
     get capacity() { return Number(this.weekMemberObj.weekly_capacity_minutes) || 0; },
     get capPct() { return this.capacity ? (this.grid.total / this.capacity) * 100 : 0; },

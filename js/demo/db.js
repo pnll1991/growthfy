@@ -31,6 +31,7 @@ const TABLES = {
   deal: 'deal', proposal: 'proposal', proposal_item: 'proposal_item', content_item: 'content_item', content_comment: 'content_comment',
   share_link: 'share_link', kpi_snapshot: 'kpi_snapshot', allocation: 'allocation',
   client_strategy: 'client_strategy', strategy_revision: 'strategy_revision',
+  timesheet: 'timesheet', task_comment: 'task_comment', member_calendar: 'member_calendar',
 };
 
 /**

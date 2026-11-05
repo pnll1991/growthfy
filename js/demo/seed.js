@@ -35,7 +35,7 @@ export function buildSeed(today) {
     contact_email: 'hola@impulso.digital', contact_phone: '+54 11 5555-0100', contact_whatsapp: '+54 9 11 5555-0100', website: 'https://impulso.digital',
     payment_instructions: 'Transferencia a Impulso Digital S.R.L. (CUIT 30-71654987-5)\nBanco Río · CBU 0720000000000012345678 · Alias: IMPULSO.DIGITAL\nEnviá el comprobante a hola@impulso.digital indicando el número de factura.', payment_link: null,
     document_footer: 'Impulso Digital S.R.L. · Av. Corrientes 1234, piso 5, CABA · CUIT 30-71654987-5',
-    enabled_modules: null, weekly_hours_default: 40, onboarding_template: null,
+    enabled_modules: null, weekly_hours_default: 40, onboarding_template: null, ask_hours_on_done: true, timesheet_lock_days: null, timesheet_approval: true,
     alert_config: { burn_warn_pct: 80, burn_crit_pct: 100, invoice_overdue_grace_days: 0, timesheet_missing_days: 2, contract_notice_days: 30, adjust_notice_days: 15 },
   };
 
@@ -514,7 +514,25 @@ export function buildSeed(today) {
   ST('c2', { summary: 'Clínica odontológica en Palermo con foco en implantes y estética dental.', objectives: 'Turnos de primera consulta de implantes.' },
     { status: 'draft', version: 1, by: 'm2', d: 3 });
 
+  // ---------------------------------------------------------------- semanas de horas, comentarios de tareas y calendarios (ids fijos: no corren la secuencia)
+  const thisMon = A.addDays(today, -((new Date(A.dayNum(today) * 864e5).getUTCDay() + 6) % 7)), lastMon = A.addDays(thisMon, -7);
+  const sheet = (id_, member_id, week_start, status, extra = {}) => ({ ...base, id: id_, member_id, week_start, status, submitted_at: ts(A.addDays(week_start, 4)),
+    reviewed_by: null, reviewed_at: null, review_note: null, created_at: ts(A.addDays(week_start, 4)), ...extra });
+  const timesheet = [
+    sheet('ts-1', 'm2', lastMon, 'submitted'),
+    sheet('ts-2', 'm5', lastMon, 'submitted'),
+    sheet('ts-3', 'm3', lastMon, 'rejected', { reviewed_by: 'm1', reviewed_at: ts(thisMon), review_note: 'Faltan las horas del jueves en Nómade Hostels. Cargalas y volvé a enviarla.' }),
+    sheet('ts-4', 'm3', A.addDays(lastMon, -7), 'approved', { reviewed_by: 'm1', reviewed_at: ts(lastMon) }),
+  ];
+  const taskByTitle = t => task.find(x => x.title === t)?.id;
+  const task_comment = [
+    [taskByTitle('Estrategia de canales Q1'), 'm3', '@Sofía Ibarra dejé la propuesta de canales en la carpeta del cliente. ¿La revisás antes del jueves?', ['m1'], 1],
+    [taskByTitle('Calendario de contenidos del mes próximo'), 'm2', 'Ojo: el cliente pidió sumar la promo de medialunas en la segunda semana.', [], 2],
+    [taskByTitle('Calendario de contenidos del mes próximo'), 'm5', '@Tomás Herrera listo, ya la sumé al calendario.', ['m2'], 1],
+  ].filter(c => c[0]).map(([task_id, author_id, body, mentions, d], i) => ({ ...base, id: 'tc-' + (i + 1), task_id, author_id, body, mentions, edited_at: null, created_at: ts(ago(d)) }));
+  const member_calendar = ['m1', 'm3'].map(mid => ({ ...base, member_id: mid, ics_url: `https://calendar.google.com/calendar/ical/${mid}%40impulso.digital/private-demo/basic.ics`, updated_at: ts(ago(30)), created_at: ts(ago(30)) }));
+
   return { tenant, settings, roles, members, clients, contacts, client_access, onboarding_item, activity, projects, project_fee, fx_rate,
-    time_entry, task, expense, invoice, invoice_line, payment, billing_entity: [],
+    time_entry, task, expense, invoice, invoice_line, payment, billing_entity: [], timesheet, task_comment, member_calendar,
     deal, proposal, proposal_item, content_item, content_comment, share_link, kpi_snapshot, allocation, client_strategy, strategy_revision };
 }

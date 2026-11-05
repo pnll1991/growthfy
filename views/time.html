@@ -67,6 +67,28 @@
     <div class="alert" data-variant="destructive" x-show="weekError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
       <section><p x-text="weekError"></p><button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" @click="loadWeek()">Reintentar</button></section></div>
 
+    <!-- Estado de la semana (enviada / aprobada / rechazada / cerrada) y acciones -->
+    <div class="wk-bar" :data-state="weekState">
+      <div class="wk-state">
+        <span class="badge wk-badge" :data-state="weekState" x-show="weekState !== 'open'">
+          <svg class="i sm"><use :href="'/ui/icons.svg#' + ({ submitted: 'send', approved: 'check', rejected: 'alert', closed: 'lock' }[weekState] || 'clock')"/></svg><span x-text="weekStateText"></span></span>
+        <span class="small muted" x-text="weekStateNote"></span>
+      </div>
+      <div class="wk-actions">
+        <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="calPanelAvailable" :aria-pressed="cal.open" aria-controls="tm-cal" @click="toggleCal()">
+          <svg class="i"><use href="/ui/icons.svg#calendar-check"/></svg>Del calendario</button>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="calPanelAvailable && weekEditable && !isFuture(week)" @click="openPropose()" :disabled="prop.loading">
+          <svg class="i"><use href="/ui/icons.svg#list-check"/></svg><span x-text="prop.loading ? 'Armando…' : 'Proponer mi semana'"></span></button>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canWithdraw" @click="reopenWeek()" :disabled="busy">Retirar envío</button>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canReopen && !canWithdraw" @click="reopenWeek()" :disabled="busy">Reabrir semana</button>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canReview" @click="openReject(weekSheet)" :disabled="busy">Rechazar</button>
+        <button type="button" class="btn" data-size="sm" x-show="canReview" @click="approveSheet(weekSheet)" :disabled="busy"><svg class="i"><use href="/ui/icons.svg#check"/></svg>Aprobar</button>
+        <button type="button" class="btn" data-size="sm" x-show="canSendWeek" @click="askSendWeek()" :disabled="busy"><svg class="i"><use href="/ui/icons.svg#send"/></svg>Enviar semana</button>
+      </div>
+    </div>
+    <div class="alert" data-variant="warning" role="note" x-show="weekState === 'rejected' && weekSheet?.review_note"><svg class="i"><use href="/ui/icons.svg#message"/></svg>
+      <section><p><b x-text="(weekSheet?.reviewed_by ? memberName(weekSheet.reviewed_by) : 'Quien aprueba') + ':'"></b> <span x-text="weekSheet?.review_note"></span></p></section></div>
+
     <!-- Capacidad de la semana -->
     <div class="cap-strip">
       <div class="cap-nums">
@@ -77,6 +99,55 @@
         <span :style="'width:' + Math.min(100, capPct) + '%'"></span><i x-show="capExpected > 0 && capExpected < 100" :style="'left:' + capExpected + '%'"></i></div>
       <p class="xs muted" x-text="capNote"></p>
     </div>
+
+    <!-- Del calendario: eventos de la semana para cargar como horas -->
+    <section class="tm-cal" id="tm-cal" x-show="cal.open && calPanelAvailable" aria-labelledby="tm-cal-t">
+      <header class="tm-cal-head">
+        <div class="grow minw-0"><h2 id="tm-cal-t" class="title-sm">Del calendario</h2>
+          <p class="xs muted">Tus eventos de esta semana. Elegí el proyecto de cada uno y cargalos como horas (la duración de la reunión, con su título como nota).</p></div>
+        <button type="button" class="btn" data-variant="ghost" data-size="sm" @click="openCalSettings()"><svg class="i"><use href="/ui/icons.svg#settings"/></svg><span x-text="cal.configured ? 'Cambiar calendario' : 'Conectar'"></span></button>
+      </header>
+      <div class="stack-sm" x-show="cal.loading && !cal.events.length"><template x-for="k in 3" :key="k"><div class="skeleton row"></div></template></div>
+      <div class="alert" data-variant="destructive" role="alert" x-show="cal.error"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+        <section><p x-text="cal.error"></p><button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" @click="loadCal()">Reintentar</button></section></div>
+      <div class="empty-state compact" data-kind="never" x-show="!cal.loading && !cal.error && cal.configured === false">
+        <span class="ic"><svg class="i"><use href="/ui/icons.svg#calendar"/></svg></span>
+        <strong>Conectá tu calendario</strong>
+        <span class="small">Pegá la dirección secreta iCal de Google Calendar u Outlook y vas a ver tus reuniones acá para cargarlas con un clic.</span>
+        <button type="button" class="btn" data-size="sm" @click="openCalSettings()">Conectar calendario</button>
+      </div>
+      <div class="empty-state compact" data-kind="filter" x-show="!cal.loading && !cal.error && cal.configured && !cal.events.length">
+        <span class="ic"><svg class="i"><use href="/ui/icons.svg#calendar-check"/></svg></span><strong>No hay eventos con horario esta semana</strong>
+        <span class="small">Los eventos de todo el día no se cuentan.</span>
+      </div>
+      <div class="tm-cal-list" x-show="cal.events.length" :class="{ dim: cal.loading }">
+        <template x-for="d in calDays" :key="d.date">
+          <div class="tm-cal-day">
+            <div class="tm-cal-date xs muted" x-text="dayTitle(d.date)"></div>
+            <template x-for="ev in d.events" :key="ev.uid + ev.start">
+              <div class="tm-cal-ev" :class="{ off: evLoaded(ev) || ev.date > $store.app.today }">
+                <input type="checkbox" class="input" x-model="ev.picked" :disabled="!evCanPick(ev)" :aria-label="'Cargar ' + ev.title">
+                <div class="tm-cal-what minw-0">
+                  <div class="t-title" x-text="ev.title"></div>
+                  <div class="t-sub"><span class="tnum" x-text="evTime(ev) + ' · ' + fmtHours(ev.minutes) + ' h'"></span>
+                    <span class="badge sm" data-variant="secondary" x-show="evLoaded(ev)">Ya cargado</span>
+                    <span class="badge sm" data-variant="outline" x-show="!evLoaded(ev) && ev.date > $store.app.today">Todavía no pasó</span></div>
+                </div>
+                <select class="select sm tm-cal-proj" :aria-label="'Proyecto de ' + ev.title" :disabled="evLoaded(ev) || ev.date > $store.app.today" @change="ev.project_id = $event.target.value; ev.suggested = false; ev.picked = !!ev.project_id">
+                  <option value="" :selected="!ev.project_id">Elegí un proyecto…</option>
+                  <template x-for="g in groupsFor()" :key="g.key"><optgroup :label="g.label"><template x-for="p in g.projects" :key="p.id"><option :value="p.id" :selected="p.id === ev.project_id" x-text="g.internal ? p.name : g.label + ' · ' + p.name"></option></template></optgroup></template>
+                </select>
+                <span class="tm-sug xs" x-show="ev.suggested && !evLoaded(ev)" title="Sugerido por el título del evento">sugerido</span>
+              </div>
+            </template>
+          </div>
+        </template>
+        <div class="tm-cal-foot">
+          <span class="xs muted" x-text="calPicked.length ? plural(calPicked.length, 'evento elegido', 'eventos elegidos') + ' · ' + hoursText(calPickedMinutes) : 'Elegí los eventos que querés cargar.'"></span>
+          <button type="button" class="btn" data-size="sm" @click="loadCalPicked()" :disabled="!calPicked.length || cal.busy" x-text="cal.busy ? 'Cargando…' : 'Cargar ' + (calPicked.length || '')"></button>
+        </div>
+      </div>
+    </section>
 
     <!-- Escritorio: planilla de 7 días -->
     <div class="list-wrap week-wrap hide-sm" data-grid="d" :class="{ dim: weekLoading }" x-show="grid.rows.length">
@@ -309,6 +380,26 @@
     </div>
     <div class="alert" data-variant="destructive" x-show="teamError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="teamError"></section></div>
 
+    <!-- Para aprobar (horas:manage_all, con la aprobación activa) -->
+    <section class="tm-queue" x-show="canManageAll && approvalOn" aria-labelledby="tm-q-t">
+      <header class="row"><h2 id="tm-q-t" class="title-sm">Para aprobar</h2><span class="badge" data-variant="secondary" x-show="queue.length" x-text="queue.length"></span></header>
+      <div class="alert" data-variant="destructive" role="alert" x-show="queueError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="queueError"></p></section></div>
+      <p class="small muted" x-show="!queueLoading && !queueError && !queue.length">Nada para aprobar: cuando alguien envíe su semana, aparece acá.</p>
+      <div class="list-wrap" x-show="queue.length" :class="{ dim: queueLoading }">
+        <template x-for="q in queueRows" :key="q.sheet.id">
+          <div class="tm-q-row">
+            <div class="grow minw-0"><div class="t-title" x-text="q.name"></div>
+              <div class="t-sub"><span x-text="'Semana del ' + q.range"></span><span x-show="q.minutes != null" x-text="' · ' + hoursText(q.minutes)"></span><span x-text="' · enviada ' + relTime(q.sheet.submitted_at)"></span></div></div>
+            <div class="row gap-sm wrap tm-q-actions">
+              <button type="button" class="btn" data-variant="ghost" data-size="sm" @click="viewSheet(q.sheet)">Ver semana</button>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openReject(q.sheet)" :disabled="busy">Rechazar</button>
+              <button type="button" class="btn" data-size="sm" @click="approveSheet(q.sheet)" :disabled="busy"><svg class="i"><use href="/ui/icons.svg#check"/></svg>Aprobar</button>
+            </div>
+          </div>
+        </template>
+      </div>
+    </section>
+
     <div class="stats" :class="{ dim: teamLoading }">
       <div class="stat static"><span class="stat-label" x-text="team.partial ? 'Capacidad del período' : 'Capacidad'"></span><span class="stat-value md" x-text="hoursText(team.total.full_capacity)"></span><span class="stat-foot" x-text="plural(team.rows.length, 'persona', 'personas') + (team.partial ? ' · ' + fmtShort(team.full.from) + ' – ' + fmtShort(team.full.to) : '')"></span></div>
       <div class="stat static"><span class="stat-label">Cargadas</span><span class="stat-value md" x-text="hoursText(team.total.logged)"></span><span class="stat-foot" x-text="hoursText(team.total.billable) + ' facturables'"></span></div>
@@ -524,6 +615,100 @@
     <footer>
       <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
       <button type="button" class="btn" data-variant="destructive" @click="confirmDelete()" :disabled="busy" x-text="busy ? 'Eliminando…' : 'Eliminar'"></button>
+    </footer>
+  </div>
+</dialog>
+
+<!-- Enviar la semana -->
+<dialog class="alert-dialog" x-ref="sendDlg" aria-labelledby="ts-send-t" aria-describedby="ts-send-d">
+  <div>
+    <header><h2 id="ts-send-t" x-text="'¿Enviar la semana del ' + (week ? weekRange(week) : '') + '?'"></h2>
+      <p id="ts-send-d"><span x-text="'Cargaste ' + hoursText(grid.total) + (capacity ? ' de ' + hoursText(capacity) : '') + '. '"></span>
+        <span x-text="approvalOn ? 'Va a quien aprueba las horas y, mientras tanto, no se puede cambiar. Si te la rechazan, te avisamos.' : 'Queda cerrada: para cambiar algo vas a tener que retirar el envío.'"></span></p></header>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" @click="sendWeek()" :disabled="busy" x-text="busy ? 'Enviando…' : 'Enviar semana'"></button>
+    </footer>
+  </div>
+</dialog>
+
+<!-- Rechazar una semana -->
+<dialog class="dialog" x-ref="rejDlg" aria-labelledby="ts-rej-t" aria-describedby="ts-rej-d">
+  <form class="sm:max-w-md" @submit.prevent="confirmReject()">
+    <button type="button" aria-label="Cerrar" @click="$el.closest('dialog').close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+    <header><h2 id="ts-rej-t">Rechazar la semana</h2>
+      <p id="ts-rej-d" x-text="rej.sheet ? memberName(rej.sheet.member_id) + ' · semana del ' + weekRange(rej.sheet.week_start) + '. Le llega tu nota y puede corregir sus horas.' : ''"></p></header>
+    <section>
+      <div class="field" :data-invalid="rejErr ? 'true' : null"><label class="label" for="ts-rej-note">Qué tiene que corregir</label>
+        <textarea class="textarea" id="ts-rej-note" x-ref="rejNote" rows="3" maxlength="1000" x-model="rej.note" placeholder="Por ejemplo: faltan las horas del jueves en Nómade Hostels" :aria-invalid="rejErr ? 'true' : null" aria-describedby="ts-rej-err"></textarea>
+        <p class="field-error" id="ts-rej-err" x-show="rejErr" x-text="rejErr" role="alert"></p></div>
+    </section>
+    <footer>
+      <div class="form-summary" role="alert" x-show="rej.error"><span x-text="rej.error"></span></div>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="submit" class="btn" data-variant="destructive" :disabled="busy" x-text="busy ? 'Rechazando…' : 'Rechazar'"></button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- Conectar el calendario (dirección secreta iCal) -->
+<dialog class="dialog" x-ref="calDlg" aria-labelledby="ts-cal-t" aria-describedby="ts-cal-d">
+  <form class="sm:max-w-lg" @submit.prevent="saveCal()">
+    <button type="button" aria-label="Cerrar" @click="$el.closest('dialog').close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+    <header><h2 id="ts-cal-t">Tu calendario</h2>
+      <p id="ts-cal-d">Pegá la <b>dirección secreta en formato iCal</b> de tu calendario. Solo vos la podés ver: nadie más de la agencia, ni la dirección.</p></header>
+    <section class="stack-sm">
+      <p class="small" x-show="calForm.configured"><span class="muted">Conectado:</span> <span class="mono xs" x-text="maskUrl(calForm.current)"></span></p>
+      <div class="field" :data-invalid="calUrlErr ? 'true' : null"><label class="label" for="ts-cal-url" x-text="calForm.configured ? 'Dirección nueva' : 'Dirección secreta iCal'"></label>
+        <input class="input mono" id="ts-cal-url" x-ref="calUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"
+          x-model="calForm.url" :aria-invalid="calUrlErr ? 'true' : null" aria-describedby="ts-cal-err">
+        <p class="field-error" id="ts-cal-err" x-show="calUrlErr" x-text="calUrlErr" role="alert"></p></div>
+      <details class="tm-help"><summary>Dónde la encuentro en Google Calendar</summary>
+        <ol class="small"><li>Abrí Google Calendar en la computadora y entrá a <b>Configuración</b> (la rueda).</li>
+          <li>A la izquierda, en <b>Configuración de mis calendarios</b>, elegí tu calendario.</li>
+          <li>En <b>Integrar el calendario</b>, copiá la <b>Dirección secreta en formato iCal</b> (termina en <span class="mono">basic.ics</span>).</li></ol></details>
+      <details class="tm-help"><summary>Dónde la encuentro en Outlook</summary>
+        <ol class="small"><li>En Outlook en la web, abrí <b>Configuración → Calendario → Calendarios compartidos</b>.</li>
+          <li>En <b>Publicar un calendario</b>, elegí tu calendario y <b>Puede ver todos los detalles</b>, y hacé clic en <b>Publicar</b>.</li>
+          <li>Copiá el vínculo <b>ICS</b> (termina en <span class="mono">.ics</span>).</li></ol></details>
+      <p class="xs muted">Si alguna vez la compartiste por error, generá una nueva desde tu calendario y pegala acá: la anterior deja de funcionar.</p>
+    </section>
+    <footer>
+      <button type="button" class="btn mr-auto" data-variant="ghost" x-show="calForm.configured" @click="removeCal()" :disabled="calForm.busy"><svg class="i"><use href="/ui/icons.svg#trash"/></svg>Desconectar</button>
+      <div class="form-summary" role="alert" x-show="calForm.error"><span x-text="calForm.error"></span></div>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="submit" class="btn" :disabled="calForm.busy" x-text="calForm.busy ? 'Guardando…' : (calForm.configured ? 'Guardar' : 'Conectar')"></button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- Proponer mi semana -->
+<dialog class="dialog" x-ref="propDlg" aria-labelledby="ts-prop-t" aria-describedby="ts-prop-d">
+  <div class="sm:max-w-2xl tm-prop">
+    <button type="button" aria-label="Cerrar" @click="$el.closest('dialog').close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+    <header><h2 id="ts-prop-t">Tu semana propuesta</h2>
+      <p id="ts-prop-d">Para los días sin horas: tus reuniones del calendario, lo que hiciste el mismo día la semana pasada o tus tareas en curso. Revisá, ajustá y confirmá.</p></header>
+    <section class="stack-sm">
+      <template x-for="n in prop.notes" :key="n"><p class="xs muted" x-text="n"></p></template>
+      <template x-for="d in propDays" :key="d.date">
+        <div class="tm-prop-day">
+          <div class="tm-cal-date xs muted" x-text="dayTitle(d.date)"></div>
+          <template x-for="x in d.items" :key="x.key">
+            <div class="tm-prop-row" :class="{ off: !x.picked }">
+              <input type="checkbox" class="input" x-model="x.picked" :aria-label="'Incluir ' + projectName(x.project_id)">
+              <div class="grow minw-0"><div class="t-title" x-text="clientLabel(x.project_id) + ' · ' + projectName(x.project_id)"></div>
+                <div class="t-sub"><span class="badge sm" data-variant="outline" x-text="propSource(x)"></span><span x-text="[taskTitle(x.task_id), x.note].filter(Boolean).join(' · ')"></span></div></div>
+              <input class="input mono tm-prop-dur" type="text" inputmode="text" autocomplete="off" x-model="x.dur" :aria-label="'Duración de ' + projectName(x.project_id)" :aria-invalid="x.picked && propMinutes(x) == null ? 'true' : null">
+            </div>
+          </template>
+        </div>
+      </template>
+    </section>
+    <footer>
+      <span class="form-summary muted" x-show="!propBad" x-text="plural(propPicked.length, 'entrada', 'entradas') + ' · ' + hoursText(propTotal)"></span>
+      <div class="form-summary" role="alert" x-show="propBad"><span x-text="propBad === 1 ? 'Hay 1 duración que no se entiende (probá 1:30, 1,5 o 90m).' : 'Hay ' + propBad + ' duraciones que no se entienden (probá 1:30, 1,5 o 90m).'"></span></div>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" @click="confirmPropose()" :disabled="prop.busy || !!propBad || !propPicked.length" x-text="prop.busy ? 'Cargando…' : 'Cargar ' + plural(propPicked.length, 'entrada', 'entradas')"></button>
     </footer>
   </div>
 </dialog>

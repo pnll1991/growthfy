@@ -63,6 +63,8 @@ export function settingsErrors(t, s, { prevCuit = null } = {}) {
   }
   Object.assign(e, contactErrors(s));
   if (s.enabled_modules && ALWAYS_ON.some(id => !s.enabled_modules.includes(id))) e.modules = 'Inicio, Equipo y Configuración no se pueden apagar.';
+  if ('timesheet_lock_days' in s && s.timesheet_lock_days != null && !(Number.isInteger(s.timesheet_lock_days) && s.timesheet_lock_days >= 0 && s.timesheet_lock_days <= 60))
+    e.timesheet_lock_days = 'El cierre automático va de 0 a 60 días, en números enteros (o vacío para no cerrar las semanas).';
   return e;
 }
 /** El primer error de los datos de la agencia, o '' (el mismo control que hace la base al guardar). */
@@ -182,6 +184,7 @@ function agencyPage() {
         alert: Object.fromEntries(ALERT_RULES.map(r => [r.key, String(s.alert_config?.[r.key] ?? ALERT_DEFAULTS[r.key])])),
         onbCustom: !!s.onboarding_template, onb: onbItems(s.onboarding_template),
         off: s.enabled_modules ? this.toggles.filter(t => !t.locked && !s.enabled_modules.includes(t.id)).map(t => t.id) : [],
+        ts_ask: s.ask_hours_on_done !== false, ts_approval: !!s.timesheet_approval, ts_lock: s.timesheet_lock_days == null ? '' : String(s.timesheet_lock_days),
       };
       this.orig = this.key(); this.error = ''; this.tried = false;
     },
@@ -214,8 +217,11 @@ function agencyPage() {
         alert_config: Object.fromEntries(ALERT_RULES.map(r => [r.key, int(f.alert[r.key])])),
         onboarding_template: f.onbCustom && !factory ? titles : null,
         enabled_modules: f.off.length ? this.toggles.filter(t => !f.off.includes(t.id)).map(t => t.id) : null,
+        // horas (migración 20261119000100): solo si la base ya tiene las columnas
+        ...(this.tsAvailable ? { ask_hours_on_done: !!f.ts_ask, timesheet_approval: !!f.ts_approval, timesheet_lock_days: String(f.ts_lock).trim() === '' ? null : int(f.ts_lock) } : {}),
       };
     },
+    get tsAvailable() { return !!this.saved && 'timesheet_approval' in this.saved; },
     get errors() { return this.f ? settingsErrors(this.tenantRow, this.settingsRow, { prevCuit: this.saved?.cuit || null }) : {}; },
     get problem() { return Object.values(this.errors)[0] || ''; },
     /** Pestaña de cada campo con error. */
@@ -225,6 +231,7 @@ function agencyPage() {
       if (['currency', 'report_currency', 'locale', 'timezone', 'weekly_hours_default'].includes(k)) return 'money';
       if (k === 'onboarding') return 'onboarding';
       if (k === 'modules') return 'modules';
+      if (k === 'timesheet_lock_days') return 'hours';
       return 'alerts';
     },
     /** En qué pestaña está el problema, para marcarla. */

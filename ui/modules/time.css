@@ -141,3 +141,56 @@
 
 /* Casilla sin marcar: transparente (Basecoat la pinta de negro) */
 [data-module="time"] .option .tick:not(.on), .option .tick:not(.on) { background: transparent; }
+
+/* ---- semana: estado (enviada / aprobada / rechazada / cerrada) y acciones */
+.wk-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+.wk-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0; }
+.wk-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.375rem; margin-left: auto; }
+.wk-actions .btn[aria-pressed="true"] { background: var(--accent); }
+.wk-badge { gap: 0.25rem; }
+.wk-badge[data-state="submitted"] { background: color-mix(in oklab, var(--transfer) 14%, transparent); color: var(--transfer); }
+.wk-badge[data-state="approved"] { background: color-mix(in oklab, var(--success) 14%, transparent); color: var(--success); }
+.wk-badge[data-state="rejected"] { background: color-mix(in oklab, var(--warning) 16%, transparent); color: var(--warning); }
+.wk-badge[data-state="closed"] { background: var(--muted); color: var(--muted-foreground); }
+@media (max-width: 40rem) { .wk-actions { margin-left: 0; justify-content: flex-start; } }
+
+/* ---- del calendario */
+.tm-cal { display: grid; gap: 0.75rem; padding: 0.875rem 1rem; border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); }
+.tm-cal-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem 0.75rem; }
+.tm-cal-head > div { flex: 1 1 16rem; }
+.tm-cal-head h2, .tm-queue h2 { margin: 0; font-size: 0.9375rem; font-weight: 600; }
+.tm-cal-head p { margin: 0.125rem 0 0; }
+.tm-cal-list { display: grid; gap: 0.75rem; }
+.tm-cal-day, .tm-prop-day { display: grid; gap: 0.25rem; }
+.tm-cal-date { font-weight: 600; }
+.tm-cal-ev, .tm-prop-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(10rem, 16rem) 3.75rem; align-items: center; gap: 0.625rem;
+  padding: 0.375rem 0.5rem; border-radius: var(--radius); }
+.tm-cal-ev:hover, .tm-prop-row:hover { background: var(--muted); }
+.tm-cal-ev.off .t-title, .tm-prop-row.off .t-title { color: var(--muted-foreground); }
+.tm-cal-what .t-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
+.tm-cal-proj { width: 100%; }
+.tm-sug { color: var(--transfer); }
+.tm-cal-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.75rem; border-top: 1px solid var(--border); padding-top: 0.625rem; }
+@media (max-width: 40rem) {
+  .tm-cal-ev { grid-template-columns: auto minmax(0, 1fr); }
+  .tm-cal-proj { grid-column: 2; }
+  .tm-sug { grid-column: 2; margin-top: -0.375rem; }
+}
+
+/* ---- para aprobar */
+.tm-queue { display: grid; gap: 0.5rem; }
+.tm-q-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.625rem 0.875rem; border-bottom: 1px solid var(--border); }
+.tm-q-row:last-child { border-bottom: 0; }
+.tm-q-row > .grow { flex: 1 1 14rem; }
+.tm-q-actions { justify-content: flex-end; margin-left: auto; }
+
+/* ---- calendario y propuesta (diálogos) */
+.tm-help summary { cursor: pointer; font-size: 0.875rem; font-weight: 500; }
+.tm-help ol { margin: 0.375rem 0 0; padding-left: 1.25rem; display: grid; gap: 0.25rem; list-style: decimal; }
+dialog .tm-prop { width: min(44rem, calc(100vw - 2rem)); max-width: none; }
+.tm-prop > section { max-height: min(60vh, 34rem); overflow: auto; }
+.tm-prop-row { grid-template-columns: auto minmax(0, 1fr) 5rem; }
+.tm-prop-dur { text-align: right; }
+.tm-prop-row .t-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
+.tm-cal .t-title, .tm-queue .t-title, .tm-prop .t-title { font-weight: 500; font-size: 0.875rem; }
+.tm-cal .t-sub, .tm-queue .t-sub, .tm-prop .t-sub { font-size: 0.75rem; color: var(--muted-foreground); }

@@ -205,6 +205,8 @@
                     <svg class="i" :class="'pr-' + t.priority" :aria-label="'Prioridad ' + priorityLabel(t.priority)"><use :href="'/ui/icons.svg#pr-' + t.priority"/></svg><span class="pr-text" x-show="t.priority === 'urgent' && t.status !== 'done'">Urgente</span>
                     <span class="due" :class="due(t).cls" x-show="t.end_date"><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg><span x-text="due(t).text"></span></span>
                     <span class="grow"></span>
+                    <span class="card-cm" x-show="counts[t.id]" :title="plural(counts[t.id] || 0, 'comentario', 'comentarios')" :aria-label="plural(counts[t.id] || 0, 'comentario', 'comentarios')">
+                      <svg class="i sm"><use href="/ui/icons.svg#message"/></svg><span x-text="counts[t.id]"></span></span>
                     <span class="av" :class="{ none: !t.assigned_to }" :style="'--h:' + hue(t.assigned_to)" :title="userName(t.assigned_to)"
                       x-text="t.assigned_to ? initials(userName(t.assigned_to)) : ''"></span>
                   </span>
@@ -242,7 +244,8 @@
                   <td><svg class="i" :class="'st-' + t.status" :aria-label="statusLabel(t.status)"><use :href="'/ui/icons.svg#st-' + t.status"/></svg></td>
                   <td>
                     <div class="t-title"><span x-text="t.title"></span>
-                      <span class="badge tag-oos sm" data-variant="outline" x-show="t.out_of_scope">Fuera de alcance</span></div>
+                      <span class="badge tag-oos sm" data-variant="outline" x-show="t.out_of_scope">Fuera de alcance</span>
+                      <span class="card-cm" x-show="counts[t.id]" :aria-label="plural(counts[t.id] || 0, 'comentario', 'comentarios')"><svg class="i sm"><use href="/ui/icons.svg#message"/></svg><span x-text="counts[t.id]"></span></span></div>
                     <div class="t-sub show-md" x-text="taskWhere(t) || 'Sin proyecto'"></div>
                     <div class="show-sm" x-show="t.end_date"><span class="due" :class="due(t).cls" x-text="due(t).text"></span></div>
                   </td>
@@ -409,6 +412,29 @@
       </template>
     </section>
 
+  <!-- ============ «¿Cuánto te llevó?» al terminar una tarea sin horas ============ -->
+  <template x-if="doneAsk">
+    <div class="done-ask" role="dialog" aria-labelledby="done-ask-t" aria-describedby="done-ask-d" @keydown.escape.stop="dismissDone()">
+      <div class="done-ask-head">
+        <svg class="i st-done"><use href="/ui/icons.svg#st-done"/></svg>
+        <div class="grow minw-0"><strong id="done-ask-t" x-text="doneAskTitle"></strong><p id="done-ask-d" class="xs muted" x-text="'«' + doneAsk.task.title + '» está terminada y no tiene horas cargadas.'"></p></div>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" aria-label="Cerrar" @click="dismissDone()"><svg class="i sm"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+      <div class="done-ask-chips" role="group" aria-label="Duración">
+        <template x-for="[l, m] in [['30 min', 30], ['1 h', 60], ['2 h', 120], ['4 h', 240]]" :key="m">
+          <button type="button" class="chip-btn" @click="logDone(m)" :disabled="doneAsk.busy" x-text="l"></button>
+        </template>
+        <button type="button" class="chip-btn" x-show="!doneAsk.otherOpen" @click="openDoneOther()" :disabled="doneAsk.busy">Otro…</button>
+      </div>
+      <form class="done-ask-other" x-show="doneAsk.otherOpen" @submit.prevent="logDone(doneOtherMinutes)">
+        <input class="input mono" x-ref="doneOther" type="text" inputmode="text" autocomplete="off" placeholder="1:30, 1,5 o 90m" x-model="doneAsk.other" aria-label="Duración">
+        <button type="submit" class="btn" data-size="sm" :disabled="doneAsk.busy || !doneAsk.other.trim()">Guardar</button>
+      </form>
+      <p class="xs danger" x-show="doneAsk.error" x-text="doneAsk.error" role="alert"></p>
+      <div class="done-ask-foot"><button type="button" class="btn" data-variant="ghost" data-size="sm" @click="dismissDone()">Ahora no</button></div>
+    </div>
+  </template>
+
   <!-- ============ Panel de tarea ============ -->
   <dialog id="task-drawer" class="drawer" data-side="right" x-ref="drawer" aria-labelledby="task-drawer-title" @close="draftError = ''; tried = false; loggedFor = null">
     <article>
@@ -516,6 +542,58 @@
           <span x-show="original.done_at" x-text="'Terminada ' + relTime(original.done_at)"></span>
           <span x-show="original.id && !canManage && canChangeStatus(original)">Sos responsable: podés cambiar el estado.</span>
         </div>
+
+        <!-- Comentarios y @menciones -->
+        <section class="task-cm" x-show="draft.id" aria-labelledby="task-cm-t">
+          <h3 id="task-cm-t" class="task-cm-h">Comentarios <span class="tab-count" x-show="comments.length" x-text="comments.length"></span></h3>
+          <div class="stack-sm" x-show="cmLoading && !comments.length"><div class="skeleton row"></div></div>
+          <p class="xs danger" x-show="cmError" x-text="cmError" role="alert"></p>
+          <p class="xs muted" x-show="!cmLoading && !cmError && !comments.length">Todavía no hay comentarios. Escribí @ para avisarle a alguien del equipo.</p>
+          <ol class="cm-list" x-show="comments.length">
+            <template x-for="c in comments" :key="c.id">
+              <li class="cm-item">
+                <span class="av" :style="'--h:' + hue(c.author_id)" x-text="initials(userName(c.author_id))" aria-hidden="true"></span>
+                <div class="cm-main">
+                  <div class="cm-meta"><b x-text="c.author_id ? userName(c.author_id) : 'Alguien'"></b><span class="muted" x-text="relTime(c.created_at)" :title="c.created_at"></span>
+                    <span class="muted" x-show="c.edited_at">· editado</span>
+                    <span class="grow"></span>
+                    <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canEditComment(c) && cmEdit.id !== c.id" @click="startEditComment(c)" aria-label="Editar comentario" title="Editar"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
+                    <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canDeleteComment(c) && cmEdit.id !== c.id" @click="deleteComment(c)" :disabled="cmDel === c.id" aria-label="Eliminar comentario" title="Eliminar"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
+                  </div>
+                  <p class="cm-body" x-show="cmEdit.id !== c.id"><template x-for="(part, i) in commentParts(c)" :key="i"><span :class="{ 'cm-at': part.mention }" x-text="part.text"></span></template></p>
+                  <div class="cm-box" data-cm x-show="cmEdit.id === c.id">
+                    <textarea class="textarea" rows="3" maxlength="4000" :data-cm-edit="c.id" x-model="cmEdit.body" aria-label="Editar comentario"
+                      @input="onMentionInput($event, 'edit')" @keydown="onMentionKey($event, 'edit')" @blur="setTimeout(() => closeMention(), 150)"></textarea>
+                    <template x-if="mention.open && mention.target === 'edit' && cmEdit.id === c.id">
+                      <ul class="cm-pop" role="listbox" aria-label="Personas"><template x-for="(m, i) in mention.list" :key="m.id">
+                        <li role="option" :aria-selected="i === mention.idx" @mousedown.prevent="pickMention(m, $root.querySelector(`[data-cm-edit='${c.id}']`))"><span class="av xs" :style="'--h:' + hue(m.id)" x-text="initials(m.name)"></span><span x-text="m.name"></span></li>
+                      </template></ul>
+                    </template>
+                    <p class="field-error" x-show="cmEdit.error" x-text="cmEdit.error" role="alert"></p>
+                    <div class="cm-actions"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="cmEdit = { id: null, body: '', picked: [], busy: false, error: '' }">Cancelar</button>
+                      <button type="button" class="btn" data-size="sm" @click="saveEditComment()" :disabled="cmEdit.busy" x-text="cmEdit.busy ? 'Guardando…' : 'Guardar'"></button></div>
+                  </div>
+                </div>
+              </li>
+            </template>
+          </ol>
+          <div class="cm-box" data-cm x-show="!cmError || comments.length">
+            <label class="sr-only" for="task-cm-new">Escribir un comentario</label>
+            <textarea class="textarea" id="task-cm-new" x-ref="cmNew" rows="2" maxlength="4000" placeholder="Escribí un comentario… (@ para mencionar)" x-model="cm.body"
+              :aria-expanded="mention.open && mention.target === 'cm'" aria-controls="task-cm-pop" aria-autocomplete="list"
+              @input="onMentionInput($event, 'cm')" @keydown="onMentionKey($event, 'cm')" @blur="setTimeout(() => closeMention(), 150)"></textarea>
+            <template x-if="mention.open && mention.target === 'cm'">
+              <ul class="cm-pop" id="task-cm-pop" role="listbox" aria-label="Personas"><template x-for="(m, i) in mention.list" :key="m.id">
+                <li role="option" :aria-selected="i === mention.idx" @mousedown.prevent="pickMention(m, $refs.cmNew)"><span class="av xs" :style="'--h:' + hue(m.id)" x-text="initials(m.name)"></span><span x-text="m.name"></span></li>
+              </template></ul>
+            </template>
+            <p class="field-error" x-show="cm.error" x-text="cm.error" role="alert"></p>
+            <div class="cm-actions" x-show="cm.body.trim()">
+              <span class="xs muted hide-sm"><kbd class="kbd" x-text="isMac ? '⌘↵' : 'Ctrl↵'"></kbd> comenta</span>
+              <button type="button" class="btn" data-size="sm" @click="addComment()" :disabled="cm.busy" x-text="cm.busy ? 'Publicando…' : 'Comentar'"></button>
+            </div>
+          </div>
+        </section>
       </section>
       <footer>
         <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="draft.id && canManage" @click="askDelete()">

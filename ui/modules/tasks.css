@@ -99,3 +99,45 @@
 [data-module="tasks"] .option .tick:not(.on), .option .tick:not(.on) { background: transparent; }
 /* Foco visible con --ring, como en el resto de Operación (STYLE-GUIDE §5) */
 [data-module="tasks"] .card-task:focus-visible, [data-module="tasks"] .tbl tbody tr:focus-visible, [data-module="tasks"] .option:focus-visible { outline-color: var(--ring); }
+
+/* ---- contador de comentarios (tarjeta y lista) */
+.card-cm { display: inline-flex; align-items: center; gap: 0.1875rem; font-size: 0.75rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.tasks-tbl .t-title .card-cm { margin-left: 0.375rem; font-weight: 400; }
+
+/* ---- comentarios del panel */
+.task-cm { display: grid; gap: 0.625rem; padding-top: 0.25rem; }
+.task-cm-h { margin: 0; font-size: 0.875rem; font-weight: 600; display: flex; align-items: center; gap: 0.375rem; }
+.task-cm-h .tab-count { font-size: 0.75rem; color: var(--muted-foreground); font-weight: 500; }
+.cm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+.cm-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.625rem; align-items: start; }
+.cm-main { display: grid; gap: 0.25rem; min-width: 0; }
+.cm-meta { display: flex; align-items: center; gap: 0.375rem; font-size: 0.8125rem; min-height: 1.5rem; }
+.cm-meta .grow { flex: 1; }
+.cm-meta .btn { opacity: 0.7; }
+.cm-meta .btn:hover, .cm-meta .btn:focus-visible { opacity: 1; }
+.cm-body { margin: 0; font-size: 0.875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cm-at { color: var(--transfer); font-weight: 500; }
+.cm-box { position: relative; display: grid; gap: 0.375rem; }
+.cm-box textarea { min-height: 2.75rem; resize: vertical; }
+.cm-actions { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; }
+.cm-pop { position: absolute; left: 0; bottom: calc(100% - 0.25rem); z-index: 20; margin: 0 0 0.25rem; padding: 0.25rem; list-style: none; min-width: 14rem; max-width: 100%;
+  background: var(--popover, var(--card)); color: var(--popover-foreground, var(--foreground)); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.25); }
+.cm-pop li { display: flex; align-items: center; gap: 0.5rem; padding: 0.375rem 0.5rem; border-radius: calc(var(--radius) - 2px); cursor: pointer; font-size: 0.875rem; }
+.cm-pop li[aria-selected="true"], .cm-pop li:hover { background: var(--accent); }
+
+/* ---- «¿Cuánto te llevó?» */
+.done-ask { position: fixed; z-index: 60; right: 1rem; bottom: 1rem; width: min(22rem, calc(100vw - 2rem)); display: grid; gap: 0.625rem; padding: 0.875rem;
+  background: var(--popover, var(--card)); color: var(--popover-foreground, var(--foreground)); border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px);
+  box-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.3); animation: done-ask-in .18s ease-out; }
+@keyframes done-ask-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .done-ask { animation: none; } }
+.done-ask-head { display: flex; align-items: flex-start; gap: 0.5rem; }
+.done-ask-head strong { font-size: 0.9375rem; }
+.done-ask-head p { margin: 0.125rem 0 0; overflow-wrap: anywhere; }
+.done-ask-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.done-ask-other { display: flex; gap: 0.375rem; }
+.done-ask-other .input { flex: 1; min-width: 0; }
+.done-ask-foot { display: flex; justify-content: flex-end; margin-top: -0.25rem; }
+.done-ask .danger { margin: 0; }
+@media (max-width: 40rem) { .done-ask { right: 0.75rem; left: 0.75rem; bottom: 0.75rem; width: auto; } }
