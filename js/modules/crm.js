@@ -340,6 +340,7 @@ function crmPage() {
         if (['deal', 'proposal', 'client', 'member', 'fx_rate', 'activity'].includes(tb)) { clearTimeout(t); t = setTimeout(() => this.load(true), 150); }
       });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
+      window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'crm' && this.loaded) this.load(true); });   // refresco automático del shell
       // el contador del menú se calcula aunque no se abra la pantalla
       if (active()) this.load(true);
       maybeLoad();

@@ -257,6 +257,7 @@ function timePage() {
         if (['project', 'task', 'client', 'member'].includes(t) || t === 'time_entry') { if (app().page === 'time' && this.loaded) this.refresh(['project', 'task', 'client', 'member'].includes(t)); else this.loaded = false; }
       });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
+      window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'time' && this.loaded) this.refresh(); });   // refresco automático del shell
       window.addEventListener('storage', e => { if (e.key === this.timerStoreKey) this.readTimer(); });   // otra pestaña arrancó o paró el cronómetro
       this.$watch('tab', t => { if (t === 'team' && !this.canViewAll) { this.tab = 'week'; return; } store.set('timeTab', t); this.loadTab(); });
       this.$watch('f.member', () => this.loaded && this.tab === 'list' && this.loadList());
@@ -686,7 +687,9 @@ function timePage() {
       return { ...u, rows, range: r, full, partial, total: { ...u.total, full_capacity: A.sum(rows, x => x.full_capacity) },
         low: rows.filter(x => x.state === 'low').length, over: rows.filter(x => x.state === 'over').length, ahead: rows.filter(x => x.state === 'ahead').length };
     },
-    teamPace(x) { return x.state === 'over' ? 'pace-over' : x.state === 'low' ? 'pace-warn' : 'pace-ok'; },
+    /** Horas → Equipo con un período ('week_todate' | 'month_todate' | 'last30'). Lo usan Inicio, Capacidad y Reportes (app().openUtilization). */
+    openTeam(range = 'last30') { if (!this.canViewAll) return; if (TEAM_RANGES.some(([k]) => k === range)) this.teamRange = range; this.tab = 'team'; },
+        teamPace(x) { return x.state === 'over' ? 'pace-over' : x.state === 'low' ? 'pace-warn' : 'pace-ok'; },
     openPerson(id) { this.weekMember = id; this.week = weekStart(app().today); this.extraRows = []; this.tab = 'week'; },
     // ---------------------------------------------------------------- atajos y paleta
     onKey(e) {

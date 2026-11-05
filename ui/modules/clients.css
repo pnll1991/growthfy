@@ -118,9 +118,14 @@
 /* Resumen de la estrategia en el panel */
 .cl-strat-bar { position: relative; height: 0.375rem; border-radius: 999px; background: var(--muted); overflow: hidden; }
 .cl-strat-bar > span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--brand); }
-.cl-strat-sw { display: inline-flex; }
-.cl-strat-sw i { width: 0.875rem; height: 0.875rem; border-radius: 999px; box-shadow: 0 0 0 1.5px var(--card), inset 0 0 0 1px color-mix(in oklch, var(--foreground) 30%, transparent); }
-.cl-strat-sw i + i { margin-left: -0.2rem; }
+/* Pestaña «Estrategia» de la ficha: la guía de marca en etiqueta / valor (vista de documento, se edita en Estrategia) */
+.cl-guide { display: grid; gap: 0.75rem; margin: 0; }
+.cl-guide dt { font-size: 0.75rem; color: var(--muted-foreground); margin-bottom: 0.125rem; }
+.cl-guide dd { margin: 0; font-size: 0.875rem; white-space: pre-line; }
+.cl-guide-colors { display: flex; flex-wrap: wrap; gap: 0.375rem 0.75rem; }
+.cl-guide-color { display: inline-flex; align-items: center; gap: 0.375rem; }
+.cl-guide-color i { width: 1rem; height: 1rem; border-radius: 0.25rem; box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--foreground) 25%, transparent); }
+.cl-guide-list { margin: 0; padding-left: 1.125rem; list-style: disc; }
 
 /* Vista de solo lectura: ficha como lista de datos */
 .cl-doc { display: grid; gap: 0.75rem 1.25rem; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }

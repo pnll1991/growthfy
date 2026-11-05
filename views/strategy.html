@@ -8,10 +8,6 @@
         <h1>Estrategia</h1>
         <p class="muted small">El brief vivo de cada cliente: negocio, objetivos, tono, identidad visual, pilares y canales. De acá trabaja el equipo de contenidos.</p>
       </div>
-      <div class="row">
-        <button type="button" class="btn" data-variant="outline" data-size="sm" @click="load()" :disabled="loading" aria-label="Actualizar">
-          <svg class="i"><use href="/ui/icons.svg#refresh"/></svg><span class="hide-md">Actualizar</span></button>
-      </div>
     </div>
 
     <div class="alert" data-variant="destructive" role="alert" x-show="error">
@@ -131,7 +127,7 @@
   <template x-if="cid && form">
     <div class="st-editor">
       <header class="st-ed-head">
-        <button type="button" class="link-btn small st-back" @click="closeEditor()"><svg class="i sm rot-180"><use href="/ui/icons.svg#arrow-right"/></svg>Estrategias</button>
+        <button type="button" class="link-btn small st-back" @click="back()"><svg class="i sm rot-180"><use href="/ui/icons.svg#arrow-right"/></svg><span x-text="fromClient ? 'Ficha de ' + (client?.name || 'el cliente') : 'Estrategias'"></span></button>
         <div class="st-ed-top">
           <span class="st-mark lg" :style="'--h:' + hue(cid)" x-text="initials(client?.name)" aria-hidden="true"></span>
           <div class="st-min0 grow">

@@ -319,7 +319,7 @@ function strategyPage() {
     // historial
     revs: [], revsFor: null, revsLoading: false, revsError: '', revView: null,
     ask: { title: '', desc: '', ok: '', run: null, destructive: false },
-    print: null,
+    print: null, fromClient: null,
 
     init() {
       const maybeLoad = () => { if (this.active_() && !this.loaded) this.load(); };
@@ -336,6 +336,7 @@ function strategyPage() {
         if (['client', 'client_strategy', 'project', 'content_item', 'member'].includes(tb)) { clearTimeout(t); t = setTimeout(() => this.load(true), 150); }
       });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
+      window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'strategy' && this.loaded) this.load(true); });   // refresco automático del shell
       window.addEventListener('beforeunload', e => { if (this.cid && this.dirty && this.canEdit) { e.preventDefault(); e.returnValue = ''; } });
       registerPageGuard('strategy', () => !!this.cid && this.dirty && this.canEdit);   // app.go() pregunta antes de irse con cambios sin guardar
       window.addEventListener('afterprint', () => document.body.classList.remove('gf-printing-strat'));
@@ -428,7 +429,8 @@ function strategyPage() {
       this.base = s; this.form = toForm(s || emptyStrategy(this.cid)); this.original = this.formKey; this.tried = false; this.saveError = '';
     },
     /** Abre la estrategia del cliente (o el editor vacío si todavía no tiene). Desde otros módulos: app().go('strategy'); instanceOf('strategy').openStrategy(id). */
-    async openStrategy(client_id) {
+    async openStrategy(client_id, { from } = {}) {
+      this.fromClient = from === 'clients' ? client_id : null;   // vino de la ficha del cliente: «volver» lleva ahí
       if (app().page !== 'strategy') app().go('strategy');
       if (!this.loaded || !this.clients.length) { if (!this.loaded || !this.loadPromise) this.load(); await this.loadPromise; }
       if (!this.clients.some(c => c.id === client_id)) return app().toast('error', 'No se encontró el cliente', 'Puede que no exista o que no tengas acceso.');
@@ -442,6 +444,14 @@ function strategyPage() {
       app().crumbDetail = this.clientName(client_id) || '';   // el shell lo muestra en la ruta de migas si lo soporta
       window.scrollTo({ top: 0 });
       this.$nextTick(() => { document.getElementById('st-ed-title')?.focus({ preventScroll: true }); this.observe(); });
+    },
+    /** Volver desde el editor: a la ficha del cliente si se entró por ahí; si no, a la lista de estrategias. */
+    async back(force = false) {
+      const id = this.fromClient;
+      if (!id) return this.closeEditor(force);
+      if (!force && this.dirty && this.canEdit) return this.confirm('¿Descartar los cambios?', 'Los cambios que no guardaste se pierden.', 'Descartar cambios', () => this.back(true), true);
+      this.fromClient = null; this.closeEditor(true);
+      if (await app().go('clients')) setTimeout(() => instanceOf('clients')?.openClient(id, { tab: 'estrategia' }), 50);
     },
     closeEditor(force = false) {
       if (!force && this.dirty && this.canEdit) return this.confirm('¿Descartar los cambios?', 'Los cambios que no guardaste se pierden.', 'Descartar cambios', () => this.closeEditor(true), true);
@@ -676,7 +686,7 @@ function strategyPage() {
       if (!this.cid && e.key === '/') { e.preventDefault(); this.$refs.search?.focus(); }
       else if (this.cid && k === 'h') { e.preventDefault(); this.openHistory(); }
       else if (this.cid && k === 'p') { e.preventDefault(); this.printDoc(); }
-      else if (this.cid && e.key === 'Escape') { e.preventDefault(); this.closeEditor(); }
+      else if (this.cid && e.key === 'Escape') { e.preventDefault(); this.back(); }
     },
     search(q) {
       if (!this.loaded && app().view === 'app' && this.canView) { this.load(true); return []; }
@@ -694,7 +704,8 @@ function strategyPage() {
 }
 
 register({
-  id: 'strategy', path: 'estrategia', label: 'Estrategia', icon: 'target', group: 'Clientes', order: 25,
+  // Vive en la ficha del cliente (pestaña «Estrategia»): fuera del menú lateral; la ruta #/estrategia, ⌘K y openStrategy(client_id) siguen andando.
+  id: 'strategy', path: 'estrategia', label: 'Estrategia', icon: 'target', group: 'Clientes', order: 25, menu: false, parent: 'clients',
   permission: ['clientes:view', 'contenidos:view'], template: '/views/strategy.html', component: strategyPage,
   search: q => instanceOf('strategy')?.search(q) || [],
   commands: () => instanceOf('strategy')?.commands() || [],

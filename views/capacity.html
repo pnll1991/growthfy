@@ -35,12 +35,13 @@
   <template x-if="loaded && !loading && !loadError">
   <div class="stack">
     <!-- Resumen de la semana -->
-    <p class="cap-band xs muted" x-text="(kpi.week === thisWeek ? 'Esta semana' : 'Primera semana de la grilla') + ' · del ' + fmtShort(kpi.week) + ' (la grilla de abajo muestra ' + plural(span, 'semana', 'semanas') + ')'"></p>
+    <p class="cap-band xs muted"><span x-text="(kpi.week === thisWeek ? 'Esta semana' : 'Primera semana de la grilla') + ' · del ' + fmtShort(kpi.week) + ' (la grilla de abajo muestra ' + plural(span, 'semana', 'semanas') + ')'"></span>
+      <template x-if="$store.app.canSeeUtilization"><span> · <button type="button" class="link-btn link-u" @click="$store.app.openUtilization('week_todate')">Lo cargado (utilización real), en Horas › Equipo</button></span></template></p>
     <div class="stats cap-stats" role="group" :aria-label="'Resumen de la semana del ' + fmtShort(kpi.week)">
       <div class="stat"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#users"/></svg>Capacidad del equipo</span>
         <span class="stat-value" x-text="hText(kpi.capacity) + ' h'"></span><span class="stat-foot" x-text="'Semana del ' + fmtShort(kpi.week)"></span></div>
       <div class="stat"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg>Planificado</span>
-        <span class="stat-value" x-text="hText(kpi.planned) + ' h'"></span><span class="stat-foot" x-text="pctText(kpi.pct, 0) + ' de la capacidad'"></span></div>
+        <span class="stat-value" x-text="hText(kpi.planned) + ' h'"></span><span class="stat-foot" x-text="pctText(kpi.pct, 0) + ' de la capacidad (planificado, no cargado)'"></span></div>
       <div class="stat"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#gauge"/></svg>Libre</span>
         <span class="stat-value" :class="{ danger: kpi.free < 0 }" x-text="hText(kpi.free) + ' h'"></span><span class="stat-foot">Para tomar trabajo nuevo</span></div>
       <div class="stat"><span class="stat-label"><svg class="i sm" :class="{ warn: kpi.over }"><use href="/ui/icons.svg#alert"/></svg>Sobreasignadas</span>

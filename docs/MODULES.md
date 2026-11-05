@@ -46,6 +46,7 @@ function clientsPage() {
       window.addEventListener('gf:context', () => { this.loaded = false; maybeLoad(); });      // cambió la sesión o la persona de la demo
       window.addEventListener('gf:data-changed', e => { /* recargar si te afecta: e.detail.table */ });
       window.addEventListener('gf:key', e => this.onKey(e.detail));                          // atajos (solo si app().page es el tuyo)
+      window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'clients' && this.loaded) this.load(true); });   // refresco automático (ver abajo)
       maybeLoad();
     },
     // …
@@ -77,10 +78,10 @@ Nunca importes otro módulo. Usá `instanceOf('<id>')?.metodo(...)` después de 
 
 | módulo | métodos |
 |---|---|
-| clients | `openClient(id)`, `openCreate()` |
+| clients | `openClient(id, { tab })` (`tab`: pestaña con la que abre, p. ej. `'estrategia'`), `openCreate()` |
 | projects | `openProject(id)`, `openCreate({ client_id })` |
 | tasks | `openTask(id)`, `openCreate({ project_id })`, `filterBy({ client_id, project_id })` |
-| time | `openLog({ project_id, task_id })` (abre el formulario de carga con eso elegido), `startTimer({ project_id, task_id })` |
+| time | `openLog({ project_id, task_id })` (abre el formulario de carga con eso elegido), `startTimer({ project_id, task_id })`, `openTeam(range)` (Horas → Equipo con `'week_todate' \| 'month_todate' \| 'last30'`) |
 | invoices | `openInvoice(id)`, `openCreate({ client_id, project_id, period })` |
 | expenses | `openCreate({ client_id, project_id })` |
 | team | `openMember(id)` |
@@ -89,11 +90,45 @@ Nunca importes otro módulo. Usá `instanceOf('<id>')?.metodo(...)` después de 
 | content | `openItem(id)`, `openCreate({ client_id, publish_on })`, `filterBy({ client_id })` |
 | capacity | `focusMember(member_id)` |
 | reports | `openKpis({ client_id })` |
-| strategy | `openStrategy(client_id)`; además exporta la función pura `brandGuide(strategy)` (resumen para la «Guía de marca» de Contenidos) |
+| strategy | `openStrategy(client_id, { from })` (`from: 'clients'` = «volver» lleva a la ficha del cliente); además exporta la función pura `brandGuide(strategy)` (resumen para la «Guía de marca» de Contenidos) |
 
 Links públicos para el cliente: `js/data/share.js` → `shareUrl(token)` arma `<origen>/portal.html#t=<token>` (usalo siempre, no armes la URL a mano).
 
 Las alertas (`js/alerts.js`) usan `openProject`, `openClient`, `openInvoice`, `openTask`, `openDeal`, `openProposal`, `openItem` y `focusMember`.
+
+## Menú lateral
+
+- Un módulo con `menu: false` no aparece en el menú lateral pero sigue en ⌘K («Ir a …», sus `search` y `commands`) y por URL. Con `parent: '<id>'` el menú marca ese otro ítem mientras está abierto (`app().navActive`).
+  Así vive **Estrategia**: es la pestaña «Estrategia» de la ficha del cliente (resumen y guía de marca); el editor completo sigue en `#/estrategia/<client_id>` y `openStrategy(client_id)` (portal, Contenidos y enlaces viejos).
+  La lista de todas las estrategias se abre desde ⌘K («Ir a Estrategia», «Abrir estrategia de…») o desde la pestaña de la ficha.
+- `hidden: true` es otra cosa: el módulo no se ve en ningún lado (ni en Configuración → módulos), como «Conectar con IA».
+- «Reportar un error» está en el menú de la persona (abajo a la izquierda), no en el pie del menú lateral.
+
+## Refresco automático (`gf:refresh`)
+
+Las pantallas no tienen botón «Actualizar» en el page-head (los «Reintentar» de un error se quedan). El shell (`js/shell.js` → `startAutoRefresh`) dispara
+`window` → `gf:refresh` con `{ page, reason }` para el módulo activo:
+
+- `reason: 'back'`: al volver a la pestaña o a la ventana después de 60 s o más (`visibilitychange` / `focus`, `REFRESH_AWAY_MS`);
+- `reason: 'interval'`: cada 3 minutos mientras la pestaña está visible (`REFRESH_EVERY_MS`).
+
+No se dispara si hay un `<dialog>` abierto (panel, confirmación, ⌘K), si la pantalla tiene cambios sin guardar (`registerPageGuard`) o si el foco está en un campo de edición
+dentro de la vista (la búsqueda no cuenta): queda pendiente y sale apenas se pueda (se revisa cada 15 s). Cada módulo lo atiende con **su carga silenciosa de siempre**
+(`load(true)`, `refresh(true)`…, la misma que usa para `gf:data-changed`): no muestra esqueletos si ya hay datos, no toca filtros, pestañas ni scroll, y descarta respuestas viejas con su contador.
+Las alertas de la campana se recalculan solas cada minuto y además con `reason: 'back'`.
+
+## Utilización (una sola definición, un lugar para el detalle)
+
+- **Utilización real** = horas cargadas ÷ capacidad, con `A.utilization` (en producción `agency_metrics`, la misma definición). El detalle por persona está en **Horas → Equipo** (`openTeam(range)`).
+  Inicio («Utilización facturable» y «Utilización del equipo», últimos 30 días en el mes en curso) y Reportes enlazan ahí con `app().openUtilization(range)` y el mismo período (`last30`). Equipo muestra la columna de los últimos 30 días.
+- **Capacidad** muestra lo **planificado** ÷ capacidad (no es utilización: lo dice en el KPI) y enlaza a Horas → Equipo para ver lo cargado; Horas → Equipo enlaza a Capacidad para ver lo planificado.
+- **Reportes → Equipo** muestra «Facturable de lo cargado» (facturables ÷ horas cargadas) y la realización: otra cosa, rotulada así, con enlace a la utilización.
+
+## Campana de alertas
+
+`js/alerts.js` agrupa las alertas por cliente con `js/data/alert-groups.js` (funciones puras: de qué cliente es cada alerta por su entidad; si no tiene cliente, por la empresa de la oportunidad o por la entidad).
+El índice de clientes se arma con lecturas mínimas de `project`, `invoice`, `task`, `deal`, `proposal`, `content_item` y `client` solo de los ids que faltan (en la demo, de la base en memoria). Las reglas y sus textos no cambian (`js/data/alerts.js` / `current_alerts`).
+Inicio muestra los mismos grupos (`$store.alerts.groups`) y al tocar uno de varias alertas abre la campana con ese grupo desplegado (`openGroup`).
 
 ## UI (las clases están en `ui/app.css` y `ui/growthfy.css`)
 
@@ -106,6 +141,7 @@ Las alertas (`js/alerts.js`) usan `openProject`, `openClient`, `openInvoice`, `o
 - Consumo de horas: `<div class="burn pace-warn"><span :style="'width:' + pct + '%'"></span><i :style="'left:' + elapsed + '%'"></i></div>` y `.pace-dot`/`.pace-text` con `pace-ok|warn|over`.
 - Montos: `<span class="money">`; positivos/negativos `.pos`/`.neg`.
 - Gráficos: `js/charts.js` (`curve`, `columns`, `hbars`, `stack100`, `heatmap`, `lanes`), SVG propio, sin librerías (ver su uso en `js/modules/home.js` y `js/modules/reports.js`).
+  `hbars` acepta `clip: [min, max]` para que un valor extremo no aplaste a los demás (la barra llega al borde con una marca de corte y el rótulo muestra el valor real; lo usa «Margen por cliente» con ±100 %).
 - Móvil primero: tiene que verse bien a 375 px (tablas → tarjetas). Atajos de teclado con `<kbd>` (`/` busca, `c` crea).
 - Textos en español rioplatense (voseo: «Creá», «Elegí»), cortos y concretos. Los errores dicen qué pasó y qué hacer.
 

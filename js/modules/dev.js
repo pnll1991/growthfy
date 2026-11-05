@@ -66,6 +66,7 @@ function devPage() {
       this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad); this.$watch('$store.app.isDev', maybeLoad);
       window.addEventListener('gf:context', () => { this.loaded = false; this.reports = []; this.logs = []; Alpine.store('counts').devNew = null; maybeLoad(); });
       window.addEventListener('gf:bug-reported', () => { if (app().isDev) { this.loaded = false; maybeLoad(); } });
+      window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'dev' && this.loaded) this.load(); });   // refresco automático del shell
       maybeLoad();
     },
     async load() {

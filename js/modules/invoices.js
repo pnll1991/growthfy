@@ -406,6 +406,7 @@ function invoicesPage() {
         }
       });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
+      window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'invoices' && this.loaded) this.load(); });   // refresco automático del shell
       window.addEventListener('afterprint', () => { document.body.classList.remove('gf-printing'); });
       maybeLoad();
     },

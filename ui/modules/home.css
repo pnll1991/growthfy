@@ -127,10 +127,24 @@
 .ret-pace { display: inline-flex; align-items: center; gap: 0.375rem; flex-wrap: wrap; }
 .ret-pace .muted { flex-basis: 100%; padding-left: 0.875rem; margin-top: -0.125rem; }
 
+/* ---------- Mi semana: franja compacta arriba para quien ve las finanzas (horas de la semana + Cargar horas + cronómetro, sin bajar hasta «Mi día») ---------- */
+.home-week { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem 1.25rem; padding: 0.625rem 0.875rem; border: 1px solid var(--border); border-radius: var(--radius);
+  background: color-mix(in oklch, var(--muted) 30%, var(--card)); }
+.home-week-hours { display: grid; grid-template-columns: auto minmax(6rem, 14rem); align-items: center; gap: 0.25rem 0.75rem; flex: 1 1 24rem; min-width: 0; }
+.home-week-hours b { font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.home-week-hours .xs { grid-column: 1 / -1; }
+.home-week .day-actions { margin-left: auto; }
+@media (min-width: 40.0625rem) { .home-grid:not(.no-fin) .home-day .day-hours { display: none; } }   /* ya están en la franja de arriba */
+
 /* ---------- responsive ---------- */
 @media (max-width: 90rem) { .home-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .kpi:nth-child(6n-1) .kpi-tip { left: -0.25rem; right: auto; } .kpi:nth-child(3n) .kpi-tip { left: auto; right: -0.25rem; } }
 @media (max-width: 72rem) { .home-grid, .home-grid.no-fin { grid-template-columns: minmax(0, 1fr); } .home-charts { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 40rem) {
+  /* En el teléfono «Mi día» (cronómetro, cargar horas, mis tareas) va primero, antes de los KPIs y los gráficos */
+  .home-week { display: none; }
+  .home-grid { display: contents; }
+  .page.home > .page-head { order: -2; }
+  .home-day { order: -1; }
   .home-month, .home-month .select { width: 100%; }
   .home-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
   .kpi { padding: 0.75rem; }

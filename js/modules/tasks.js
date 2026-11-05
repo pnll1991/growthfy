@@ -189,6 +189,7 @@ function tasksPage() {
         if (['task', 'project', 'client', 'member'].includes(t)) this.loaded ? this.refresh(true) : this.refreshCount();
       });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
+      window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'tasks' && this.loaded) this.refresh(true); });   // refresco automático del shell
       this.$watch('mode', m => m === 'gantt' && this.ganttAfterRender(() => this.ganttToday(false)));
       if (app().view === 'app') this.refreshCount();
       maybeLoad();
@@ -207,8 +208,6 @@ function tasksPage() {
     async load() {
       this.loaded = true; await this.refresh();
       if (this.mode === 'gantt') this.ganttAfterRender(() => this.ganttToday(false));
-      clearInterval(this.timer);
-      this.timer = setInterval(() => { if (app().page === 'tasks' && !document.hidden) this.refresh(true); }, 60_000);
     },
     async refresh(quiet = false) {
       if (!app().tenant || !this.me) return;

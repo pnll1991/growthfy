@@ -7,7 +7,7 @@ import { table, requirePerm, demoHas, demoSettings, delay, fail, demoMeId, nowIs
 import * as A from '../data/agency.js';
 import { shareUrl, newToken } from '../data/share.js';
 import { saveDemoLinks, mergeDemoLinks } from '../portal/demo-links.js';
-import { strategyCompleteness, missingSections } from '../data/strategy.js';
+import { strategyCompleteness, missingSections, brandGuide } from '../data/strategy.js';
 import { sampleInfo } from '../sample-data.js';
 
 const app = () => Alpine.store('app');
@@ -392,6 +392,7 @@ function clientsPage() {
         if (['time_entry', 'expense', 'fx_rate', 'project', 'project_fee'].includes(tb)) { this.workFor = null; if (this.$refs.drawer?.open && ['proyectos', 'rentabilidad'].includes(this.tab)) this.loadWork(); }
       });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
+      window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'clients' && this.loaded) this.load(true); });   // refresco automático del shell
       maybeLoad();
     },
 
@@ -481,6 +482,7 @@ function clientsPage() {
       return [
         { id: 'resumen', label: 'Resumen' },
         { id: 'datos', label: 'Datos' },
+        this.canStrategy && { id: 'estrategia', label: 'Estrategia' },
         { id: 'contactos', label: 'Contactos', n: d?.contacts.length },
         { id: 'accesos', label: 'Accesos', n: d?.access.length },
         { id: 'onboarding', label: 'Onboarding', n: d && d.items.length ? done + '/' + d.items.length : null },
@@ -523,13 +525,14 @@ function clientsPage() {
       return this.dirty ? 'Hay cambios sin guardar' : this.subDirty ? 'Hay datos sin guardar en esta pestaña' : 'Sin cambios';
     },
 
-    async openClient(id) {
+    /** `opts.tab`: pestaña con la que se abre (p. ej. 'estrategia' al volver del editor de estrategia). */
+    async openClient(id, opts = {}) {
       if (app().page !== 'clients' && !(await app().go('clients'))) return;
       if (!this.clients.some(c => c.id === id)) { if (!this.loaded || !this.loadPromise) this.load(true); await this.loadPromise; }
       if (!this.clients.some(c => c.id === id)) await this.load(true);
       const c = this.clients.find(x => x.id === id);
       if (!c) return app().toast('error', 'No se encontró el cliente', 'Puede que no exista o que no tengas acceso.');
-      this.mode = 'view'; this.cid = id; this.tab = 'resumen'; this.draft = draftOf(c); this.original = this.draftKey; this.resetForms();
+      this.mode = 'view'; this.cid = id; this.tab = opts.tab && this.tabs.some(t => t.id === opts.tab) ? opts.tab : 'resumen'; this.draft = draftOf(c); this.original = this.draftKey; this.resetForms();
       this.detail = null; this.workFor = null; this.work = null;
       const d = this.$refs.drawer; if (!d.open) d.showModal();
       guardDialog(d, () => this.anyDirty);
@@ -796,12 +799,16 @@ function clientsPage() {
       try { const s = await api().strategy(app().tenant.id, cid); if (gen === this.stratGen) { this.strat = s; this.stratLoaded = true; } }
       catch (e) { if (gen === this.stratGen) { this.stratError = this.missingFeature(e, '20261106000100_strategy') || this.msg(e); this.stratLoaded = true; } }
     },
-    get canStrategy() { return app().isEnabled('strategy'); },
+    get canStrategy() { return app().isEnabled('strategy') && app().hasAny('clientes:view', 'contenidos:view'); },
+    /** Lo que usa el equipo al producir (tono, colores, tipografías, pilares, qué sí / qué no): el mismo resumen que la «Guía de marca» de Contenidos. */
+    get stratGuide() { return brandGuide(this.strat); },
     get stratPct() { return this.strat ? strategyCompleteness(this.strat) : 0; },
     get stratMissing() { return missingSections(this.strat); },
     stratLabel(st) { return { draft: 'Borrador', in_review: 'Enviada al cliente', approved: 'Aprobada' }[st] || 'Sin estrategia'; },
     stratClass(st) { return { in_review: 'warn', approved: 'ok' }[st] || ''; },
-    async openStrategy() { const cid = this.cid; if (await app().go('strategy')) setTimeout(() => instanceOf('strategy')?.openStrategy(cid), 50); },
+    async openStrategy() { const cid = this.cid; if (await app().go('strategy')) setTimeout(() => instanceOf('strategy')?.openStrategy(cid, { from: 'clients' }), 50); },
+    /** La lista de estrategias de todos los clientes (ya no está en el menú lateral). */
+    async openStrategies() { if (await app().go('strategy')) setTimeout(() => instanceOf('strategy')?.closeEditor(true), 50); },
 
     // ---- confirmación
     ask(box) { this.confirmBox = { destructive: true, ...box }; this.$refs.confirm.showModal(); },

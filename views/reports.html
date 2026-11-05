@@ -220,8 +220,8 @@
         <div class="rp-kpis">
           <div class="rp-kpi"><span class="rp-kpi-label">Horas cargadas</span><span class="rp-kpi-value" x-text="hrs(teamStats.logged)"></span>
             <span class="rp-kpi-foot">incluye las horas internas</span></div>
-          <div class="rp-kpi"><span class="rp-kpi-label">Facturables</span><span class="rp-kpi-value" x-text="pctOr(teamStats.billable_pct, 0)"></span>
-            <span class="rp-kpi-foot" x-text="hrs(teamStats.billable) + ' facturables'"></span></div>
+          <div class="rp-kpi"><span class="rp-kpi-label">Facturable de lo cargado</span><span class="rp-kpi-value" x-text="pctOr(teamStats.billable_pct, 0)"></span>
+            <span class="rp-kpi-foot" x-text="hrs(teamStats.billable) + ' facturables ÷ horas cargadas'"></span></div>
           <div class="rp-kpi"><span class="rp-kpi-label">Realización <span class="rp-help" tabindex="0" role="button" :aria-label="'Qué es la realización: ' + hints.realization" :title="hints.realization">?</span></span>
             <span class="rp-kpi-value" :class="{ neg: teamStats.realization != null && teamStats.realization < 100, 'rp-revisar': realOut(teamStats.realization) }" x-text="realOut(teamStats.realization) ? 'revisar' : pctOr(teamStats.realization, 0)" :title="realOut(teamStats.realization) ? realTip(teamStats.realization) : null"></span>
             <span class="rp-kpi-foot" x-text="realSkipsCurrent ? 'meses cerrados del período' : 'ingreso ÷ valor estándar de las horas'"></span></div>
@@ -229,6 +229,8 @@
             <span class="rp-kpi-foot" x-text="'Valor facturable ' + money(teamStats.value)"></span></div>
         </div>
 
+        <p class="xs muted rp-util-note" x-show="$store.app.canSeeUtilization">Acá se mide cuánto de lo cargado es facturable y cuánto se cobra. La utilización (horas cargadas ÷ capacidad) está en
+          <button type="button" class="link-btn link-u" @click="$store.app.openUtilization('last30')">Horas › Equipo</button>.</p>
         <figure class="viz-panel">
           <div class="viz-head"><div><h2>Realización por mes</h2><p class="muted xs" x-text="hints.realization + (realSkipsCurrent ? ' El mes en curso no se cuenta: el fee entero ya está y las horas se siguen cargando.' : '')"></p></div></div>
           <div class="viz-box" x-effect="d; drawRealization($el)"></div>

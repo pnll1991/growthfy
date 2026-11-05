@@ -355,6 +355,7 @@ function proposalsPage() {
         if (['proposal', 'proposal_item', 'deal', 'client', 'share_link', 'member'].includes(e.detail?.table)) { this.loaded = false; maybeLoad(); }
       });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
+      window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'proposals' && this.loaded) this.load(); });   // refresco automático del shell
       window.addEventListener('afterprint', () => document.body.classList.remove('gf-printing-prop'));
       maybeLoad();
     },

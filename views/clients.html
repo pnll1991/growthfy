@@ -201,24 +201,6 @@
               </template>
               <div class="alert" data-variant="destructive" role="alert" x-show="portalError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="portalError"></section></div>
             </div>
-            <!-- Estrategia del cliente (resumen; se edita en Estrategia) -->
-            <div class="mini-list form-box cl-strat" x-show="canStrategy">
-              <div class="row small"><svg class="i"><use href="/ui/icons.svg#target"/></svg><strong class="grow">Estrategia</strong>
-                <span class="badge" data-variant="outline" x-show="stratLoaded && !stratError" :class="stratClass(strat?.status)" x-text="stratLabel(strat?.status)"></span></div>
-              <div class="stack-xs" x-show="!stratLoaded"><div class="skeleton line"></div></div>
-              <template x-if="stratLoaded && strat">
-                <div class="stack-xs">
-                  <div class="row gap-sm xs"><div class="progress grow cl-strat-bar" x-progress="stratPct" aria-label="Completitud de la estrategia"><span :style="'width:' + stratPct + '%'"></span></div>
-                    <span class="mono" x-text="stratPct + ' %'"></span>
-                    <span class="cl-strat-sw" aria-hidden="true"><template x-for="c in (strat.brand_colors || []).slice(0, 5)" :key="c.hex + c.name"><i :style="/^#[0-9a-f]{6}$/i.test(c.hex) ? 'background:' + c.hex : ''"></i></template></span></div>
-                  <span class="muted xs" x-text="(stratMissing.length ? 'Falta: ' + stratMissing.join(', ') : 'Todas las secciones completas') + ' · versión ' + strat.version + ' · ' + relTime(strat.updated_at)"></span>
-                </div>
-              </template>
-              <p class="muted xs" x-show="stratLoaded && !strat && !stratError">Todavía no tiene estrategia: el tono, la identidad visual y los pilares con los que trabaja el equipo de contenidos.</p>
-              <p class="xs danger" x-show="stratError" x-text="stratError"></p>
-              <div><button type="button" class="btn" data-variant="outline" data-size="sm" @click="openStrategy()" x-show="strat || (!current?.archived_at && $store.app.hasAny('clientes:manage', 'contenidos:manage'))">
-                <svg class="i"><use href="/ui/icons.svg#target"/></svg><span x-text="strat ? 'Abrir estrategia' : 'Crear estrategia'"></span></button></div>
-            </div>
             <div><button type="button" class="btn" data-variant="outline" data-size="sm" @click="openKpis()"><svg class="i"><use href="/ui/icons.svg#bar-chart"/></svg>KPIs de performance</button></div>
           </div>
         </template>
@@ -321,6 +303,38 @@
       </div>
 
       <!-- Contactos -->
+      <!-- Estrategia del cliente: resumen y guía de marca; el editor completo es la pantalla Estrategia (#/estrategia/<id>) -->
+      <div class="stack-md" role="tabpanel" id="cl-panel-estrategia" aria-labelledby="cl-tab-estrategia" x-show="mode === 'view' && tab === 'estrategia' && canStrategy">
+        <div class="mini-list form-box cl-strat">
+          <div class="row small"><svg class="i"><use href="/ui/icons.svg#target"/></svg><strong class="grow">Estrategia</strong>
+            <span class="badge" data-variant="outline" x-show="stratLoaded && !stratError" :class="stratClass(strat?.status)" x-text="stratLabel(strat?.status)"></span></div>
+          <div class="stack-xs" x-show="!stratLoaded"><div class="skeleton line"></div></div>
+          <template x-if="stratLoaded && strat">
+            <div class="stack-xs">
+              <div class="row gap-sm xs"><div class="progress grow cl-strat-bar" x-progress="stratPct" aria-label="Completitud de la estrategia"><span :style="'width:' + stratPct + '%'"></span></div>
+                <span class="mono" x-text="stratPct + ' %'"></span></div>
+              <span class="muted xs" x-text="(stratMissing.length ? 'Falta: ' + stratMissing.join(', ') : 'Todas las secciones completas') + ' · versión ' + strat.version + ' · ' + relTime(strat.updated_at)"></span>
+            </div>
+          </template>
+          <p class="muted xs" x-show="stratLoaded && !strat && !stratError">Todavía no tiene estrategia: el tono, la identidad visual y los pilares con los que trabaja el equipo de contenidos.</p>
+          <p class="xs danger" x-show="stratError" x-text="stratError"></p>
+          <div class="row wrap gap-sm"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="openStrategy()" x-show="strat || (!current?.archived_at && $store.app.hasAny('clientes:manage', 'contenidos:manage'))">
+            <svg class="i"><use href="/ui/icons.svg#target"/></svg><span x-text="strat ? 'Abrir estrategia' : 'Crear estrategia'"></span></button>
+            <button type="button" class="link-btn link-u xs" @click="openStrategies()">Ver las estrategias de todos los clientes</button></div>
+        </div>
+        <template x-if="stratLoaded && stratGuide && !stratGuide.empty">
+          <dl class="cl-guide">
+            <template x-if="stratGuide.tone"><div><dt>Tono</dt><dd x-text="stratGuide.tone"></dd></div></template>
+            <template x-if="stratGuide.colors.length"><div><dt>Colores</dt><dd class="cl-guide-colors">
+              <template x-for="c in stratGuide.colors" :key="c.hex + c.name"><span class="cl-guide-color"><i :style="'background:' + c.hex" aria-hidden="true"></i><span class="mono xs" x-text="c.hex"></span><span class="muted xs" x-show="c.name" x-text="c.name"></span></span></template></dd></div></template>
+            <template x-if="stratGuide.fonts.length"><div><dt>Tipografías</dt><dd x-text="stratGuide.fonts.map(f => f.name + (f.usage ? ' (' + f.usage + ')' : '')).join(' · ')"></dd></div></template>
+            <template x-if="stratGuide.pillars.length"><div><dt>Pilares de contenido</dt><dd x-text="stratGuide.pillars.map(p => p.name + (p.share_pct ? ' ' + p.share_pct + ' %' : '')).join(' · ')"></dd></div></template>
+            <template x-if="stratGuide.dos.length"><div><dt>Qué sí</dt><dd><ul class="cl-guide-list"><template x-for="d in stratGuide.dos.slice(0, 4)" :key="d"><li x-text="d"></li></template></ul></dd></div></template>
+            <template x-if="stratGuide.donts.length"><div><dt>Qué no</dt><dd><ul class="cl-guide-list"><template x-for="d in stratGuide.donts.slice(0, 4)" :key="d"><li x-text="d"></li></template></ul></dd></div></template>
+          </dl>
+        </template>
+      </div>
+
       <div class="stack-md" role="tabpanel" id="cl-panel-contactos" aria-labelledby="cl-tab-contactos" x-show="mode === 'view' && tab === 'contactos'">
         <div class="row small"><strong class="grow">Contactos</strong>
           <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canEdit && !ct" @click="editContact()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Agregar contacto</button></div>

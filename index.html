@@ -221,7 +221,7 @@
             <h3 role="presentation" aria-hidden="true" x-text="g.label"></h3>
             <ul>
               <template x-for="m in g.items" :key="m.id">
-                 <li><a :data-mod="m.id" :href="m.soon ? '#' : '#/' + m.path" @click="if (!m.soon) { $event.preventDefault(); go(m.id) }" :aria-current="page === m.id ? 'page' : null" :data-active="page === m.id"
+                 <li><a :data-mod="m.id" :href="m.soon ? '#' : '#/' + m.path" @click="if (!m.soon) { $event.preventDefault(); go(m.id) }" :aria-current="navActive === m.id ? 'page' : null" :data-active="navActive === m.id"
                     :aria-disabled="m.soon ? 'true' : null" :tabindex="m.soon ? -1 : null">
                   <svg class="i"><use :href="'/ui/icons.svg#' + m.icon"/></svg><span x-text="m.label"></span>
                   <span class="count" x-show="m.count != null && !m.soon" :data-tone="m.tone" :title="m.countTitle"><span x-text="m.count"></span><span class="sr-only" x-text="' (' + m.countTitle + ')'"></span></span>
@@ -232,7 +232,6 @@
         </template>
       </section>
     <footer>
-      <button type="button" class="btn w-full report-btn" data-variant="outline" data-size="sm" @click="openReport()"><svg class="i warning"><use href="/ui/icons.svg#bug"/></svg>Reportar un error</button>
       <div id="user-menu" class="dropdown-menu">
         <button type="button" class="user-btn" id="user-menu-trigger" aria-haspopup="menu" aria-controls="user-menu-list" aria-expanded="false">
           <span class="av lg" :style="'--h:' + hue(me?.id)" x-text="initials(me?.name)"></span>
@@ -263,6 +262,7 @@
             <hr role="separator">
             <div role="menuitem" @click="openNotifications()"><svg class="i"><use href="/ui/icons.svg#bell"/></svg>Notificaciones</div>
             <div role="menuitem" @click="openAssistant()"><svg class="i"><use href="/ui/icons.svg#key"/></svg>Conectar con IA</div>
+            <div role="menuitem" @click="openReport()"><svg class="i"><use href="/ui/icons.svg#bug"/></svg>Reportar un error</div>
             <div role="menuitem" x-show="isDev" @click="go('dev')"><svg class="i"><use href="/ui/icons.svg#terminal"/></svg>Consola de desarrollo</div>
             <hr role="separator">
             <div role="menuitem" @click="signOut()"><svg class="i"><use href="/ui/icons.svg#logout"/></svg><span x-text="demo ? 'Salir de la demo' : 'Cerrar sesión'"></span></div>
@@ -303,35 +303,60 @@
       <div class="popover" id="notif-pop">
         <button type="button" class="btn icon-btn bell-btn" data-variant="ghost" data-size="icon-sm" aria-expanded="false" aria-controls="notif-panel"
           :class="{ ringing: $store.alerts.critical.length }"
-          :aria-label="$store.alerts.critical.length ? $store.alerts.critical.length + ' alertas críticas sin confirmar' : $store.alerts.count ? $store.alerts.count + ' alertas sin leer' : 'Alertas'">
+          :aria-label="$store.alerts.critical.length ? $store.alerts.critical.length + ' alertas críticas sin leer' + ($store.alerts.count > $store.alerts.critical.length ? ' y ' + ($store.alerts.count - $store.alerts.critical.length) + ' alertas más' : '') : $store.alerts.count ? $store.alerts.count + ' alertas sin leer, ninguna crítica' : 'Alertas'">
           <svg class="i"><use href="/ui/icons.svg#bell"/></svg>
-          <span class="bell-count" x-show="$store.alerts.count" :class="{ crit: $store.alerts.critical.length }" x-text="$store.alerts.count > 99 ? '99+' : $store.alerts.count"></span>
+          <!-- el número rojo cuenta solo lo crítico sin leer; lo demás es un punto neutro (el detalle está en el panel) -->
+          <span class="bell-count crit" x-show="$store.alerts.critical.length" x-text="$store.alerts.critical.length > 99 ? '99+' : $store.alerts.critical.length"></span>
+          <span class="bell-dot" x-show="!$store.alerts.critical.length && $store.alerts.count" aria-hidden="true"></span>
         </button>
         <div class="flush" id="notif-panel" data-popover aria-hidden="true" data-align="end">
           <div class="notif-head">
-            <span>Alertas<span class="muted" x-show="$store.alerts.items.length" x-text="' · ' + $store.alerts.items.length"></span></span>
+            <span>Alertas
+              <span class="notif-n crit" x-show="$store.alerts.critical.length" x-text="$store.alerts.plural($store.alerts.critical.length, 'crítica', 'críticas')"></span>
+              <span class="notif-n" x-show="$store.alerts.count" x-text="$store.alerts.count + ' sin leer'"></span></span>
             <span class="notif-actions">
-              <button type="button" class="btn" data-variant="ghost" data-size="xs" x-show="$store.alerts.count" @click="$store.alerts.markAll()">Marcar todo leído</button>
+              <button type="button" class="btn" data-variant="ghost" data-size="xs" x-show="$store.alerts.count" @click="$store.alerts.markAll()">Marcar todo como leído</button>
             </span>
           </div>
           <div class="notif-list">
-            <template x-for="n in $store.alerts.items" :key="n.id">
-              <div class="notif" :class="'sev-' + n.severity + (n.read_at ? ' acked' : '')" tabindex="0"
-                @click="$store.alerts.open(n)" @keydown.enter.self.prevent="$store.alerts.open(n)" @keydown.space.self.prevent="$store.alerts.open(n)">
-                <span class="ic"><svg class="i sm"><use :href="'/ui/icons.svg#' + $store.alerts.icon(n)"/></svg></span>
-                <div>
-                  <div class="muted xs"><span class="sev-tag" x-text="$store.alerts.sevLabel(n.severity)"></span><span x-text="$store.alerts.label(n)"></span></div>
-                  <div><strong x-text="n.title"></strong></div>
-                  <div class="muted xs" x-text="n.detail"></div>
+            <template x-for="g in $store.alerts.groups" :key="g.key">
+              <section class="notif-group" :class="{ multi: g.items.length > 1, open: $store.alerts.isOpen(g) }" :aria-label="g.label">
+                <button type="button" class="notif notif-ghead" x-show="g.items.length > 1" :class="'sev-' + g.severity + (g.unread ? '' : ' acked')"
+                  :aria-expanded="$store.alerts.isOpen(g) ? 'true' : 'false'" @click="$store.alerts.toggleGroup(g)">
+                  <span class="ic"><svg class="i sm"><use :href="'/ui/icons.svg#' + $store.alerts.groupIcon(g)"/></svg></span>
+                  <span class="notif-gtext">
+                    <span class="muted xs"><span class="sev-tag" x-text="$store.alerts.sevLabel(g.severity)"></span><span x-text="g.label"></span></span>
+                    <strong x-text="$store.alerts.isOpen(g) ? $store.alerts.plural(g.items.length, 'alerta', 'alertas') : g.top.title"></strong>
+                    <span class="muted xs" x-text="($store.alerts.isOpen(g) ? '' : 'y ' + $store.alerts.plural(g.items.length - 1, 'alerta más', 'alertas más')) + (g.unread ? ($store.alerts.isOpen(g) ? '' : ' · ') + g.unread + ' sin leer' : '')"></span>
+                  </span>
+                  <svg class="i sm notif-chev" aria-hidden="true"><use href="/ui/icons.svg#chevron-down"/></svg>
+                </button>
+                <template x-for="n in ($store.alerts.isOpen(g) ? g.items : [])" :key="n.id">
+                  <div class="notif" :class="'sev-' + n.severity + (n.read_at ? ' acked' : '') + (g.items.length > 1 ? ' nested' : '')" tabindex="0"
+                    @click="$store.alerts.open(n)" @keydown.enter.self.prevent="$store.alerts.open(n)" @keydown.space.self.prevent="$store.alerts.open(n)">
+                    <span class="ic"><svg class="i sm"><use :href="'/ui/icons.svg#' + $store.alerts.icon(n)"/></svg></span>
+                    <div>
+                      <div class="muted xs"><span class="sev-tag" x-text="$store.alerts.sevLabel(n.severity)"></span><span x-text="g.items.length > 1 ? $store.alerts.label(n) : g.label + ' · ' + $store.alerts.label(n)"></span></div>
+                      <div><strong x-text="n.title"></strong></div>
+                      <div class="muted xs" x-text="n.detail"></div>
+                    </div>
+                    <span class="notif-btns">
+                      <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="!n.read_at"
+                      aria-label="Marcar leída" title="Marcar leída" @click.stop="$store.alerts.markRead(n)">
+                      <svg class="i sm"><use href="/ui/icons.svg#check"/></svg></button>
+                      <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" aria-label="Posponer un día" title="Posponer un día" @click.stop="$store.alerts.snooze(n)">
+                      <svg class="i sm"><use href="/ui/icons.svg#clock"/></svg></button>
+                    </span>
+                  </div>
+                </template>
+                <div class="notif-gactions" x-show="g.items.length > 1 && $store.alerts.isOpen(g)">
+                  <button type="button" class="btn" data-variant="ghost" data-size="xs" x-show="g.unread" @click="$store.alerts.markGroup(g)"><svg class="i sm"><use href="/ui/icons.svg#check"/></svg>Marcar leídas</button>
+                  <button type="button" class="btn" data-variant="ghost" data-size="xs" @click="$store.alerts.snoozeGroup(g)"><svg class="i sm"><use href="/ui/icons.svg#clock"/></svg>Posponer un día</button>
+                  <template x-for="c in $store.alerts.groupCats(g)" :key="c.key">
+                    <button type="button" class="btn" data-variant="ghost" data-size="xs" @click="$store.alerts.muteFromGroup(c.key)" :title="'No mostrar más avisos de ' + c.short + ' (las críticas se ven igual)'" x-text="'Silenciar ' + c.short"></button>
+                  </template>
                 </div>
-                <span class="notif-btns">
-                  <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="!n.read_at"
-                  aria-label="Marcar leída" title="Marcar leída" @click.stop="$store.alerts.markRead(n)">
-                  <svg class="i sm"><use href="/ui/icons.svg#check"/></svg></button>
-                  <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" aria-label="Posponer un día" title="Posponer un día" @click.stop="$store.alerts.snooze(n)">
-                  <svg class="i sm"><use href="/ui/icons.svg#clock"/></svg></button>
-                </span>
-              </div>
+              </section>
             </template>
             <div class="empty-state compact bare" x-show="!$store.alerts.items.length">
               <span class="ic"><svg class="i"><use href="/ui/icons.svg#inbox"/></svg></span>

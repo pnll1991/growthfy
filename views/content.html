@@ -6,8 +6,6 @@
       <p class="muted small" x-text="canManage ? 'El calendario editorial de todos los clientes. Arrastrá una pieza a otro día para cambiar la fecha.' : 'El calendario editorial de todos los clientes.'"></p>
     </div>
     <div class="row cc-head-actions">
-      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="refresh()" :disabled="loading" aria-label="Actualizar">
-        <svg class="i"><use href="/ui/icons.svg#refresh"/></svg><span class="hide-md">Actualizar</span></button>
       <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage" @click="openShare()">
         <svg class="i"><use href="/ui/icons.svg#share"/></svg>Link de aprobación</button>
       <button type="button" class="btn" data-size="sm" x-show="canManage" @click="openCreate()">

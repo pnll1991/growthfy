@@ -244,7 +244,9 @@ function drawColumns(el, spec) {
 
 // =====================================================================================================
 // Barras horizontales divergentes desde cero (resultado por obra). Rótulo y valor directos en cada fila.
-// spec: { rows: [{ label, value, sub }], pos, neg, fmt, tip(row) → html, rowH, integer? (solo marcas enteras en el eje) }
+// spec: { rows: [{ label, value, sub }], pos, neg, fmt, tip(row) → html, rowH, integer? (solo marcas enteras en el eje),
+//         clip?: [min, max] (recorta la escala: un valor extremo no aplasta a los demás; su barra llega al borde con una marca de corte
+//         y el rótulo sigue mostrando el valor real) }
 // =====================================================================================================
 export function hbars(el, spec) { mount(el, spec, drawHbars); }
 
@@ -253,7 +255,8 @@ function drawHbars(el, spec) {
   el.replaceChildren(); el.style.position = 'relative';
   if (!rows.length) { el.innerHTML = '<p class="viz-empty">Sin datos para graficar.</p>'; return; }
   const labW = compact ? Math.min(120, W * 0.34) : Math.min(210, W * 0.3), valW = compact ? 66 : 92;
-  const H = rows.length * rowH + 24, vals = rows.map(r => r.value);
+  const [cLo, cHi] = spec.clip || [-Infinity, Infinity], cv = v => clamp(v, Math.min(0, cLo), Math.max(0, cHi));
+  const H = rows.length * rowH + 24, vals = rows.map(r => cv(r.value));
   const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals), X = scale(lo, hi || 1, labW + 8 + (lo < 0 ? valW : 0), W - valW - 4);
   const s = svg(W, H, spec.title); el.appendChild(s);
   const x0 = X(0);
@@ -265,15 +268,18 @@ function drawHbars(el, spec) {
   }
   const maxChars = Math.floor(labW / CH);
   rows.forEach((r, i) => {
-    const y = i * rowH + 4, bh = rowH - 10, x = X(r.value), a = Math.min(x, x0), w = Math.max(1, Math.abs(x - x0)), rr = Math.min(3, w / 2, bh / 2);
+    const v = cv(r.value), cut = v !== r.value;
+    const y = i * rowH + 4, bh = rowH - 10, x = X(v), a = Math.min(x, x0), w = Math.max(1, Math.abs(x - x0)), rr = Math.min(3, w / 2, bh / 2);
     const d = r.value >= 0 ? `M${a},${y}H${a + w - rr}Q${a + w},${y} ${a + w},${y + rr}V${y + bh - rr}Q${a + w},${y + bh} ${a + w - rr},${y + bh}H${a}Z`
       : `M${a + w},${y}H${a + rr}Q${a},${y} ${a},${y + rr}V${y + bh - rr}Q${a},${y + bh} ${a + rr},${y + bh}H${a + w}Z`;
     const g = node('g', { class: 'viz-row' }, s);
     node('rect', { x: 0, y: y - 4, width: W, height: rowH, class: 'viz-row-hit' }, g);
     node('path', { d, style: `fill:${r.color && r.value >= 0 ? r.color : r.value >= 0 ? spec.pos : spec.neg}` }, g);
+    // fuera de escala: dos cortes diagonales cerca de la punta (la barra «sigue») y el valor real en el rótulo
+    if (cut) for (const k of [6, 10]) { const cx = r.value >= 0 ? a + w - k : a + k; node('line', { x1: cx - 2, y1: y + bh + 1, x2: cx + 2, y2: y - 1, class: 'viz-break' }, g); }
     const lab = r.label.length > maxChars ? r.label.slice(0, maxChars - 1) + '…' : r.label;
     text(g, labW, y + bh / 2 + 4, lab, { class: 'viz-label', 'text-anchor': 'end' });
-    text(g, r.value >= 0 ? x + 6 : x - 6, y + bh / 2 + 4, spec.fmt(r.value), { class: 'viz-value', 'text-anchor': r.value >= 0 ? 'start' : 'end' });
+    text(g, r.value >= 0 ? x + 6 : x - 6, y + bh / 2 + 4, spec.fmt(r.value), { class: 'viz-value' + (cut ? ' viz-cut' : ''), 'text-anchor': r.value >= 0 ? 'start' : 'end' });
     if (spec.tip) {
       const tip = tipLayer(el);
       g.addEventListener('pointermove', ev => { const b = el.getBoundingClientRect(); placeTip(el, tip, ev.clientX - b.left, ev.clientY - b.top, spec.tip(r)); });
