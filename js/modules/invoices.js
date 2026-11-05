@@ -130,6 +130,19 @@ export function draftFieldErrors(f, { issuing = false } = {}) {
 }
 /** Validación de un borrador antes de guardarlo o emitirlo. Devuelve el primer mensaje o ''. */
 export const draftError = (f, opts) => Object.values(draftFieldErrors(f, opts))[0] || '';
+/** Errores de la ficha de una entidad facturadora, por campo: { name, cuit }. El CUIT es opcional pero, si está, tiene que ser válido. */
+export function entityErrors(e) {
+  const r = {};
+  if (!String(e.name || '').trim()) r.name = 'Poné un nombre para reconocerla (por ejemplo «Norte SRL»).';
+  if (String(e.cuit || '').trim() && !A.validCuit(e.cuit)) r.cuit = 'El CUIT no es válido: revisá los 11 números (el último es el dígito verificador).';
+  return r;
+}
+/** Datos del emisor para imprimir: los de la entidad si la factura tiene una, si no los de la agencia (Configuración). */
+export function issuerOf(agency, entity) {
+  if (!entity) return agency;
+  return { ...agency, name: entity.name, legal_name: entity.legal_name || entity.name, cuit: entity.cuit || '', tax_condition: entity.tax_condition || '',
+    address: [entity.address, entity.city].filter(Boolean).join(', ') };
+}
 /** «Social — 2026-09» → «Social — septiembre 2026» (descripciones viejas con el período en ISO). */
 export const prettyPeriods = s => String(s ?? '').replace(/(\s[—-]\s)(\d{4})-(0[1-9]|1[0-2])(?!\d|-)/g, (_, sep, y, m) => sep + periodLabel(`${y}-${m}-01`));
 /**
@@ -176,7 +189,7 @@ export const fxDifference = (amountCents, payRate, invoiceRate) =>
 const tid = () => app().tenant.id;
 const LINE_COLS = ['description', 'quantity', 'unit_cents', 'amount_cents', 'project_id', 'period', 'expense_id', 'kind'];
 const pickLine = l => Object.fromEntries(LINE_COLS.map(k => [k, l[k] ?? null]));
-const headOf = f => ({ client_id: f.client_id, currency: f.currency, fiscal_type: f.fiscal_type, tax_pct: Number(f.tax_pct) || 0, issue_date: f.issue_date || null,
+const headOf = f => ({ client_id: f.client_id, billing_entity_id: f.billing_entity_id || null, currency: f.currency, fiscal_type: f.fiscal_type, tax_pct: Number(f.tax_pct) || 0, issue_date: f.issue_date || null,
   due_date: f.due_date || null, notes: f.notes?.trim() || null, fiscal_number: f.fiscal_number?.trim() || null, cae: f.cae?.trim() || null, ...A.invoiceTotals(f.lines, f.tax_pct) });
 
 const realApi = {
@@ -192,8 +205,16 @@ const realApi = {
       q('fx_rate', 'currency, on_date, rate').order('on_date'),
       app().has('gastos:view') ? q('expense').eq('rebillable', true) : Promise.resolve({ data: [], error: null }),
     ]).then(r => r.map(check));
-    return { invoices, lines, payments, clients, projects, fees, rates, expenses };
+    // Si la migración de entidades todavía no se aplicó, se factura como siempre (sin entidades).
+    const ents = await q('billing_entity').order('name');
+    return { invoices, lines, payments, clients, projects, fees, rates, expenses, entities: ents.error ? [] : ents.data };
   },
+  async saveEntity(id, row) {
+    const t = tid();
+    return id ? check(await db.from('billing_entity').update(row).eq('tenant_id', t).eq('id', id).select().single())
+      : check(await db.from('billing_entity').insert({ ...row, tenant_id: t }).select().single());
+  },
+  async removeEntity(id) { check(await db.from('billing_entity').delete().eq('tenant_id', tid()).eq('id', id)); },
   /** Guarda un borrador: cabecera, líneas (se reemplazan) y el vínculo de los gastos re-facturados. */
   async saveDraft(f, prevExpenseIds = []) {
     const t = tid(), head = headOf(f);
@@ -228,7 +249,18 @@ const demoApi = {
   async load() {
     await delay();
     return { invoices: table('invoice').list(), lines: table('invoice_line').list(), payments: table('payment').list(), clients: table('client').list(),
-      projects: table('project').list(), fees: table('project_fee').list(), rates: table('fx_rate').list(), expenses: table('expense').list(x => x.rebillable) };
+      projects: table('project').list(), fees: table('project_fee').list(), rates: table('fx_rate').list(), expenses: table('expense').list(x => x.rebillable),
+      entities: table('billing_entity').list() };
+  },
+  async saveEntity(id, row) {
+    await delay(150); requirePerm(MANAGE, NO_PERM);
+    const err = Object.values(entityErrors(row))[0]; if (err) fail(err);
+    return id ? table('billing_entity').update(id, row) : table('billing_entity').insert({ ...row, archived_at: null });
+  },
+  async removeEntity(id) {
+    await delay(150); requirePerm(MANAGE, NO_PERM);
+    if (table('invoice').list(i => i.billing_entity_id === id).length) fail('Tiene facturas asociadas', '23503');
+    table('billing_entity').remove(id);
   },
   _checkLines(lines, invoiceId) {
     const invs = table('invoice').rows(), all = table('invoice_line').rows().filter(l => l.invoice_id !== invoiceId);
@@ -350,9 +382,10 @@ const blankLine = (extra = {}) => ({ key: lineKey(), description: '', qty: '1', 
 
 function invoicesPage() {
   return {
-    ...helpers, cfg, LABELS, SEGMENTS, periodLabel, fxDifference, prettyPeriods,
+    ...helpers, cfg, A, LABELS, SEGMENTS, periodLabel, fxDifference, prettyPeriods,
     loaded: false, loading: false, loadError: '', busy: false, gen: 0, loadPromise: null, caeTried: false,
-    invoices: [], lines: [], payments: [], clients: [], projects: [], fees: [], rates: [], expenses: [],
+    invoices: [], lines: [], payments: [], clients: [], projects: [], fees: [], rates: [], expenses: [], entities: [],
+    entForm: null, entSnap: '', entTried: false, entError: '',
     seg: 'open', q: '', fClient: '', fMonth: '',
     form: null, snap: '', formError: '', tried: false, triedIssue: false, showTodo: true,
     pay: null, paySnap: '', payTried: false, payError: '', voidForm: { reason: '', error: '' }, ask: { title: '', desc: '', ok: '', run: null },
@@ -408,6 +441,11 @@ function invoicesPage() {
     client(id) { return this.clients.find(c => c.id === id); },
     clientName(id) { return this.client(id)?.name || '—'; },
     project(id) { return this.projects.find(p => p.id === id); },
+    entity(id) { return this.entities.find(e => e.id === id); },
+    get activeEntities() { return this.entities.filter(e => !e.archived_at); },
+    /** ¿Se muestra el selector de entidad? Solo si la agencia cargó alguna (o la factura ya tiene una archivada). */
+    get hasEntities() { return this.activeEntities.length > 0 || !!(this.form?.billing_entity_id); },
+    entityName(id) { return id ? this.entity(id)?.name || 'Entidad eliminada' : (this.agency.legal_name || app().tenant?.name || 'La agencia'); },
     statusOf(inv) { return A.invoiceDisplayStatus(inv, this.today, this.grace); },
     statusCls(st) { return STATUS_CLS[st] ?? 'muted'; },
     numText(inv) { return inv?.number != null ? '#' + String(inv.number).padStart(4, '0') : 'Borrador'; },
@@ -440,7 +478,7 @@ function invoicesPage() {
         if (!this.inSeg(r, this.seg)) return false;
         if (this.fClient && r.client_id !== this.fClient) return false;
         if (this.fMonth && (r.issue_date || String(r.created_at || '').slice(0, 10)).slice(0, 7) !== this.fMonth) return false;
-        return !q || [r.client_name, r.number != null ? String(r.number) : '', this.numText(r), r.fiscal_number || '', this.client(r.client_id)?.legal_name || ''].join(' ').toLowerCase().includes(q);
+        return !q || [r.client_name, r.billing_entity_id ? this.entity(r.billing_entity_id)?.name || '' : '', r.number != null ? String(r.number) : '', this.numText(r), r.fiscal_number || '', this.client(r.client_id)?.legal_name || ''].join(' ').toLowerCase().includes(q);
       }).sort((a, b) => this.seg === 'overdue' || this.seg === 'open' ? (a.due_date || '').localeCompare(b.due_date || '') : 0);
     },
     /** Totales de la lista filtrada, por moneda (nunca mezcladas) y convertidos. Las anuladas no suman. */
@@ -559,7 +597,7 @@ function invoicesPage() {
     },
 
     blankForm(client_id = '') {
-      const f = { id: null, client_id: '', currency: base(), fiscal_type: 'B', tax_pct: 21, issue_date: '', due_date: '',
+      const f = { id: null, client_id: '', billing_entity_id: '', currency: base(), fiscal_type: 'B', tax_pct: 21, issue_date: '', due_date: '',
         notes: '', fiscal_number: '', cae: '', lines: [] };
       if (client_id) this.applyClient(f, client_id);
       return f;
@@ -568,10 +606,17 @@ function invoicesPage() {
       const c = this.client(id); f.client_id = id;
       if (!c) return;
       f.currency = c.currency || base();
-      Object.assign(f, defaultFiscal(c.tax_condition, this.agency.tax_condition));
+      Object.assign(f, defaultFiscal(c.tax_condition, this.issuerTax(f.billing_entity_id)));
       for (const l of f.lines) if (l.project_id && this.project(l.project_id)?.client_id !== id) l.project_id = '';
     },
     onClient(id) { this.applyClient(this.form, id); },
+    /** Condición fiscal de quien factura: la de la entidad elegida o, sin entidad, la de la agencia. */
+    issuerTax(entityId) { return (entityId && this.entity(entityId)?.tax_condition) || this.agency.tax_condition; },
+    onEntity(id) {
+      this.form.billing_entity_id = id;
+      const c = this.client(this.form.client_id);
+      if (c) { Object.assign(this.form, defaultFiscal(c.tax_condition, this.issuerTax(id))); }   // A/B/C cambia según quién factura
+    },
     onFiscalType(t) { this.form.fiscal_type = t; const tax = taxForType(t, this.form.tax_pct); if (tax != null) this.form.tax_pct = tax; },
     onIssueDate(d) { const prev = this.form.issue_date; this.form.issue_date = d; if (d && (!this.form.due_date || this.form.due_date === A.addDays(prev || d, 15) || this.form.due_date < d)) this.form.due_date = A.addDays(d, 15); },
     addLine() { this.form.lines.push(blankLine({ kind: this.form.lines.length ? 'other' : 'fee' })); this.$nextTick(() => this.$root.querySelector(`[data-line="${this.form.lines.at(-1).key}"] input`)?.focus()); },
@@ -592,7 +637,7 @@ function invoicesPage() {
       await this.ready();
       const inv = this.invoices.find(i => i.id === id);
       if (!inv) return app().toast('error', 'No se encontró la factura', 'Puede que se haya eliminado o que no tengas acceso.');
-      this.form = { id: inv.id, client_id: inv.client_id, currency: inv.currency, fiscal_type: inv.fiscal_type, tax_pct: Number(inv.tax_pct) || 0,
+      this.form = { id: inv.id, client_id: inv.client_id, billing_entity_id: inv.billing_entity_id || '', currency: inv.currency, fiscal_type: inv.fiscal_type, tax_pct: Number(inv.tax_pct) || 0,
         issue_date: inv.issue_date || '', due_date: inv.due_date || '', notes: inv.notes || '', fiscal_number: inv.fiscal_number || '', cae: inv.cae || '',
         lines: this.lines.filter(l => l.invoice_id === inv.id).map(l => this.toFormLine(l)) };
       this.snap = JSON.stringify(this.form); this.formError = ''; this.tried = false; this.caeTried = false;
@@ -774,7 +819,7 @@ function invoicesPage() {
     async printDoc(paymentId = null) {
       const inv = this.current; if (!inv) return;
       const payment = paymentId ? this.payments.find(p => p.id === paymentId) : null;
-      const ag = docAgency(app().tenant, this.agency), label = docLabel(inv);
+      const ag = issuerOf(docAgency(app().tenant, this.agency), inv.billing_entity_id ? this.entity(inv.billing_entity_id) : null), label = docLabel(inv);
       this.print = { inv, client: this.client(inv.client_id) || {}, lines: printLines(this.lines.filter(l => l.invoice_id === inv.id), inv),
         payments: this.formPayments, payment, agency: ag, layout: printLayout(inv), mark: brandMark(ag), contacts: contactLines(ag), label,
         pay: payment ? null : howToPay(inv, ag),
@@ -790,6 +835,46 @@ function invoicesPage() {
     },
     /** Símbolo de la moneda para etiquetas («$», «US$»); nunca el código pelado. */
     curLabel(c) { return { ARS: '$', USD: 'US$', EUR: '€' }[c] || c; },
+    // ---- entidades facturadoras
+    openEntities() { this.entForm = null; this.entError = ''; this.$refs.entDialog.showModal(); },
+    newEntity() { this.entForm = { id: null, name: '', legal_name: '', cuit: '', tax_condition: '', address: '', city: '' }; this.entSnap = JSON.stringify(this.entForm); this.entTried = false; this.entError = ''; },
+    editEntity(e) {
+      this.entForm = { id: e.id, name: e.name, legal_name: e.legal_name || '', cuit: e.cuit ? A.fmtCuit(e.cuit) : '', tax_condition: e.tax_condition || '', address: e.address || '', city: e.city || '' };
+      this.entSnap = JSON.stringify(this.entForm); this.entTried = false; this.entError = '';
+    },
+    get entErrs() { return this.entForm ? entityErrors(this.entForm) : {}; },
+    entErr(k) { return this.entTried ? this.entErrs[k] || '' : ''; },
+    async saveEntity() {
+      this.entTried = true;
+      if (Object.keys(this.entErrs).length) { this.$nextTick(() => document.getElementById(this.entErrs.name ? 'ent-name' : 'ent-cuit')?.focus()); return; }
+      const f = this.entForm, txt = v => (v || '').trim() || null;
+      const row = { name: f.name.trim(), legal_name: txt(f.legal_name), cuit: f.cuit.replace(/\D/g, '') || null, tax_condition: f.tax_condition || null, address: txt(f.address), city: txt(f.city) };
+      this.busy = true; this.entError = '';
+      try {
+        await api().saveEntity(f.id, row);
+        await this.load(); this.entForm = null;
+        app().toast('success', f.id ? 'Entidad actualizada' : 'Entidad creada', 'Ya podés elegirla al facturar.');
+      } catch (e) { this.entError = this.explain(e); }
+      this.busy = false;
+    },
+    async archiveEntity(e) {
+      this.busy = true;
+      try {
+        await api().saveEntity(e.id, { archived_at: e.archived_at ? null : new Date().toISOString() });
+        await this.load();
+      } catch (x) { this.entError = this.explain(x); }
+      this.busy = false;
+    },
+    askRemoveEntity(e) {
+      const used = this.invoices.some(i => i.billing_entity_id === e.id);
+      if (used) { this.entError = 'No se puede eliminar «' + e.name + '»: tiene facturas. Archivala para que no aparezca al facturar.'; return; }
+      this.confirm('¿Eliminar «' + e.name + '»?', 'Se borra para siempre. Las facturas nuevas ya no la podrán usar.', 'Eliminar', async () => {
+        this.busy = true; this.entError = '';
+        try { await api().removeEntity(e.id); await this.load(); this.entForm = null; }
+        catch (x) { this.entError = this.explain(x); }
+        this.busy = false;
+      });
+    },
     cuitText(v) { return v ? A.fmtCuit(v) : ''; },
 
     // ---- atajos, búsqueda y comandos

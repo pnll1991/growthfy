@@ -179,3 +179,14 @@ test('docLabel y howToPay: mismo nombre en hoja y recibo; «Cómo pagar» solo c
   assert.deepEqual(I.howToPay(inv, { payment_link: 'http://inseguro.example' }), null, 'solo https');
   assert.equal(I.howToPay(inv, {}), null);
 });
+
+test('entidades facturadoras: validación de la ficha y datos del emisor', () => {
+  assert.deepEqual(I.entityErrors({ name: 'Norte SRL', cuit: '' }), {});
+  assert.deepEqual(I.entityErrors({ name: 'Norte SRL', cuit: '30-71234567-1' }), {});
+  assert.ok(I.entityErrors({ name: '  ' }).name);
+  assert.ok(I.entityErrors({ name: 'X', cuit: '30-71234567-2' }).cuit, 'dígito verificador inválido');
+  const ag = { name: 'Agencia', legal_name: 'Agencia SA', cuit: '30712345671', tax_condition: 'RI', address: 'Calle 1', logo_url: 'x.png' };
+  assert.equal(I.issuerOf(ag, null), ag, 'sin entidad: los datos de la agencia');
+  const e = I.issuerOf(ag, { name: 'Norte SRL', legal_name: '', cuit: '20123456786', tax_condition: 'MONO', address: 'Av 2', city: 'Rosario' });
+  assert.deepEqual([e.name, e.legal_name, e.cuit, e.tax_condition, e.address, e.logo_url], ['Norte SRL', 'Norte SRL', '20123456786', 'MONO', 'Av 2, Rosario', 'x.png']);
+});

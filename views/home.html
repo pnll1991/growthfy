@@ -4,6 +4,8 @@
       <h1 x-text="greeting">Inicio</h1>
       <p class="muted small"><span x-text="todayLabel"></span><template x-if="$store.app.tenant?.name"><span> · <span x-text="$store.app.tenant.name"></span></span></template></p>
     </div>
+    <div class="home-tools">
+    <template x-if="showMonth && inProgress"><span class="home-live" x-text="'Mes en curso · ' + daysText"></span></template>
     <template x-if="showMonth">
       <label class="home-month">
         <span class="sr-only">Mes de las métricas</span>
@@ -13,6 +15,7 @@
         </select>
       </label>
     </template>
+    </div>
   </div>
 
   <!-- ============================================================ primeros pasos (agencia nueva) -->
@@ -92,7 +95,7 @@
               <span class="kpi-help" tabindex="0" role="button" aria-label="Qué son los ingresos del mes" aria-describedby="hint-rev">?</span>
               <span class="kpi-tip" role="tooltip" id="hint-rev" x-text="hints.revenue"></span></span>
             <span class="kpi-value money" x-text="money(d.revenue_cents)"></span>
-            <span class="kpi-foot" x-text="'Costo de entrega ' + money(d.cost_cents) + (inProgress ? ' (a la fecha)' : '')"></span>
+            <span class="kpi-foot" x-text="'Costo de entrega ' + money(d.cost_cents) + (inProgress ? ' · a la fecha' : '')"></span>
           </div>
           <div class="kpi" role="listitem">
             <span class="kpi-label"><span x-text="inProgress ? 'Margen a la fecha' : 'Margen del mes'"></span>
@@ -101,7 +104,6 @@
             <span class="kpi-value money" :class="{ neg: marginValue < 0 }" x-text="marginValue < 0 ? signedMoney(marginValue) : money(marginValue)"></span>
             <span class="kpi-foot"><span x-text="marginPctValue == null ? 'Sin ingresos este mes' : pctText(marginPctValue, 1) + ' del ingreso' + (inProgress ? ' a la fecha' : '')"></span>
               <template x-if="lossClients"><span class="neg" x-text="' · ' + plural(lossClients, 'cliente con pérdida', 'clientes con pérdida')"></span></template></span>
-            <template x-if="inProgress"><span class="kpi-foot kpi-live"><i aria-hidden="true"></i><span x-text="'Mes en curso · ' + daysText + ': el costo se acumula día a día'"></span></span></template>
           </div>
           <div class="kpi" role="listitem">
             <template x-if="canOpen('invoices')"><button type="button" class="kpi-go" @click="openIn('invoices')" aria-label="Por cobrar: ver las facturas"></button></template>
@@ -110,7 +112,7 @@
               <span class="kpi-tip" role="tooltip" id="hint-recv" x-text="hints.receivable"></span></span>
             <span class="kpi-value money" x-text="money(d.receivable_cents)"></span>
             <span class="kpi-foot"><span :class="{ danger: d.overdue_cents > 0 }" x-text="d.overdue_cents > 0 ? 'Vencido ' + money(d.overdue_cents) : 'Nada vencido'"></span>
-              <span class="muted" x-text="' · cobrado en ' + monthName + ' ' + money(d.collected_cents)"></span></span>
+              <span class="muted" x-text="' · cobrado ' + money(d.collected_cents)"></span></span>
           </div>
           <div class="kpi" role="listitem">
             <template x-if="utilTarget"><button type="button" class="kpi-go" @click="openIn(utilTarget)" :aria-label="'Utilización: ver ' + (utilTarget === 'team' ? 'el equipo' : 'las horas')"></button></template>
@@ -118,7 +120,7 @@
               <span class="kpi-help" tabindex="0" role="button" aria-label="Qué es la utilización" aria-describedby="hint-util">?</span>
               <span class="kpi-tip" role="tooltip" id="hint-util" x-text="hints.utilization"></span></span>
             <span class="kpi-value" x-text="pctOr(d.billable_pct)"></span>
-            <span class="kpi-foot" x-text="(d.utilization_pct == null ? '' : 'Total cargado ' + pctText(d.utilization_pct, 0) + ' · ') + windowLabel.toLowerCase()"></span>
+            <span class="kpi-foot" x-text="d.utilization_pct == null ? windowLabel : pctText(d.utilization_pct, 0) + ' cargado · ' + windowLabel.toLowerCase()"></span>
           </div>
           <div class="kpi" role="listitem">
             <template x-if="canOpen('clients')"><button type="button" class="kpi-go" @click="openIn('clients')" aria-label="Churn: ver los clientes"></button></template>
@@ -136,12 +138,12 @@
       <template x-if="d">
         <div class="home-charts" :class="{ 'is-stale': fin.loading }">
           <figure class="viz-panel home-wide">
-            <div class="viz-head"><div><h2>MRR de los últimos 12 meses</h2><p class="muted small" x-text="'Fees de proyectos mensuales activos en ' + cur + ', mes a mes.'"></p></div>
+            <div class="viz-head"><div><h2>MRR de los últimos 12 meses</h2><p class="muted small" x-text="'Fees de proyectos mensuales activos, en ' + cur + '.'"></p></div>
               <div class="viz-legend home-legend" x-show="inProgress" aria-hidden="true"><span><i class="hatch"></i>Mes en curso</span></div></div>
             <div class="viz-box home-mrr" x-effect="d; drawMrr($el)"></div>
           </figure>
           <figure class="viz-panel">
-            <div class="viz-head"><div><h2>Margen por cliente</h2><p class="muted small" x-text="inProgress ? 'Margen % a la fecha de ' + monthName + ' (' + daysText + '): el ingreso fijo se prorratea.' : 'Margen % de ' + monthName + ' (ingreso − costo de entrega).'"></p></div></div>
+            <div class="viz-head"><div><h2>Margen por cliente</h2><p class="muted small" x-text="inProgress ? 'A la fecha, con el ingreso fijo prorrateado.' : 'Ingreso − costo de entrega, de ' + monthName + '.'"></p></div></div>
             <template x-if="marginRows.length"><div class="viz-box" x-effect="d; drawMargin($el)"></div></template>
             <template x-if="!marginRows.length">
               <div class="empty-state compact bare"><div class="ic"><svg class="i"><use href="/ui/icons.svg#chart"/></svg></div><strong>Sin ingresos en el mes</strong><span>Cuando haya proyectos con ingreso en el mes, acá ves qué cliente deja más margen.</span></div>
@@ -149,7 +151,7 @@
             <template x-if="noRevenueClients.length"><p class="muted xs viz-note" x-text="'Sin ingreso en el mes (solo costo): ' + noRevenueClients.map(c => c.name + ' ' + signedMoney(clientMarginCents(c))).join(', ')"></p></template>
           </figure>
           <figure class="viz-panel">
-            <div class="viz-head"><div><h2>Utilización del equipo</h2><p class="muted small" x-text="windowLabel + ': horas cargadas ÷ capacidad.'"></p></div>
+            <div class="viz-head"><div><h2>Utilización del equipo</h2><p class="muted small" x-text="windowLabel + ' · horas ÷ capacidad.'"></p></div>
               <div class="viz-legend home-legend" aria-hidden="true"><span><i style="background: var(--viz-c1)"></i>Facturable</span><span><i class="nb"></i>No facturable</span></div></div>
             <template x-if="!teamRows.length">
               <div class="empty-state compact bare"><div class="ic"><svg class="i"><use href="/ui/icons.svg#users"/></svg></div><strong>Sin capacidad cargada</strong><span>Cargá la capacidad semanal de cada persona en Equipo.</span></div>

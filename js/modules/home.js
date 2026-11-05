@@ -464,7 +464,7 @@ function homePage() {
       const s = this.d?.mrr_series || [], cur = this.cur;
       const compact = v => { try { return new Intl.NumberFormat(cfg.LOCALE || 'es-AR', { style: 'currency', currency: cur, notation: 'compact', maximumFractionDigits: 1 }).format(v / 100); } catch (_) { return this.fmtCentsShort(v, cur); } };
       viz.columns(el, {
-        title: 'MRR de los últimos 12 meses', height: 210, labelWidth: 34,
+        title: 'MRR de los últimos 12 meses', height: 160, labelWidth: 40,
         cats: s.map((x, i) => fmtMonth(x.period, { month: 'short' }) + (i === 0 || x.period.endsWith('-01-01') ? ' ' + x.period.slice(2, 4) : '')),
         series: [{ name: 'MRR', color: C.mrr, values: s.map(x => x.mrr_cents) }], y: { fmt: compact },
         tip: i => {

@@ -6,6 +6,7 @@
       <p class="muted small">Facturas de fees y re-facturación de gastos, cobros con tipo de cambio y saldos por cliente.</p>
     </div>
     <div class="row wrap" x-show="canManage">
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openEntities()"><svg class="i"><use href="/ui/icons.svg#building"/></svg>Entidades<span class="muted xs" x-show="activeEntities.length" x-text="'· ' + activeEntities.length"></span></button>
       <button type="button" class="btn" data-size="sm" @click="openCreate()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nueva factura <kbd class="kbd ml-xs">C</kbd></button>
     </div>
   </div>
@@ -209,6 +210,7 @@
       <template x-if="!canManage">
         <dl class="kv">
           <div><dt>Cliente</dt><dd x-text="clientName(form.client_id)"></dd></div>
+          <div x-show="hasEntities"><dt>Factura a nombre de</dt><dd x-text="entityName(form.billing_entity_id)"></dd></div>
           <div><dt>Condición fiscal</dt><dd x-text="lbl('taxCondition', client(form.client_id)?.tax_condition) + (client(form.client_id)?.cuit ? ' · CUIT ' + cuitText(client(form.client_id).cuit) : '')"></dd></div>
           <div><dt>Comprobante</dt><dd x-text="lbl('fiscalType', form.fiscal_type) + (form.fiscal_type === 'A' || form.fiscal_type === 'E' ? ' · IVA ' + pctText(form.tax_pct, 2) : '')"></dd></div>
           <div><dt>Emisión</dt><dd x-text="form.issue_date ? fmtLong(form.issue_date) : '—'"></dd></div>
@@ -219,6 +221,13 @@
       </template>
       <template x-if="canManage">
       <div class="stack">
+      <div class="field" x-show="hasEntities"><label class="label" for="inv-entity">Facturar a nombre de</label>
+        <select class="select" id="inv-entity" :value="form.billing_entity_id" @change="onEntity($event.target.value)" :disabled="!editable">
+          <option value="" :selected="!form.billing_entity_id" x-text="(agency.legal_name || $store.app.tenant?.name || 'La agencia') + ' (datos de la agencia)'"></option>
+          <template x-for="e in activeEntities" :key="e.id"><option :value="e.id" x-text="e.name + (e.cuit ? ' · CUIT ' + cuitText(e.cuit) : '')" :selected="e.id === form.billing_entity_id"></option></template>
+          <template x-if="form.billing_entity_id && !activeEntities.some(e => e.id === form.billing_entity_id)"><option :value="form.billing_entity_id" selected x-text="entityName(form.billing_entity_id) + ' (archivada)'"></option></template>
+        </select>
+        <span class="muted xs">Quién emite la factura: sus datos fiscales salen en el documento y definen el tipo de comprobante.</span></div>
       <div class="grid2">
         <div class="field" :data-invalid="!!errs.client"><label class="label" for="inv-client">Cliente</label>
           <select class="select" id="inv-client" :value="form.client_id" @change="onClient($event.target.value)" :disabled="!editable" :aria-invalid="!!errs.client" aria-describedby="inv-client-err">
@@ -423,6 +432,61 @@
       <button type="submit" class="btn" :disabled="busy" x-text="busy ? 'Registrando…' : 'Registrar cobro'"></button>
     </footer>
   </form>
+</dialog>
+
+<!-- Entidades facturadoras: las razones sociales desde las que factura la agencia -->
+<dialog class="dialog" x-ref="entDialog" id="inv-ents" aria-labelledby="ent-title" aria-describedby="ent-desc">
+  <div class="sm:max-w-lg stack">
+    <button type="button" aria-label="Cerrar" @click="$refs.entDialog.close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+    <header>
+      <h2 id="ent-title">Entidades facturadoras</h2>
+      <p id="ent-desc">Si la agencia factura desde más de una razón social, cargalas acá y elegí a nombre de cuál emitir cada factura. Sin entidad se usan los datos de Configuración.</p>
+    </header>
+    <section class="stack-sm" x-show="!entForm">
+      <div class="empty-state" x-show="!entities.length"><strong>Todavía no cargaste entidades</strong><span class="small">Las facturas salen a nombre de la agencia.</span></div>
+      <ul class="stack-sm" x-show="entities.length">
+        <template x-for="e in entities" :key="e.id">
+          <li class="row" :class="{ muted: e.archived_at }">
+            <div class="grow"><strong x-text="e.name"></strong> <span class="badge" data-variant="outline" x-show="e.archived_at">Archivada</span>
+              <div class="muted xs" x-text="[e.legal_name, e.cuit ? 'CUIT ' + cuitText(e.cuit) : '', lbl('taxCondition', e.tax_condition)].filter(Boolean).join(' · ') || 'Sin datos fiscales'"></div></div>
+            <button type="button" class="btn" data-variant="ghost" data-size="sm" @click="editEntity(e)">Editar</button>
+            <button type="button" class="btn" data-variant="ghost" data-size="sm" @click="archiveEntity(e)" :disabled="busy" x-text="e.archived_at ? 'Restaurar' : 'Archivar'"></button>
+            <button type="button" class="btn" data-variant="ghost" data-size="sm" @click="askRemoveEntity(e)" :disabled="busy">Eliminar</button>
+          </li>
+        </template>
+      </ul>
+      <p class="field-error" role="alert" x-show="entError" x-text="entError"></p>
+      <div><button type="button" class="btn" data-size="sm" @click="newEntity()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nueva entidad</button></div>
+    </section>
+    <form class="stack" x-show="entForm" @submit.prevent="saveEntity()">
+      <template x-if="entForm">
+      <div class="stack">
+        <div class="field" :data-invalid="!!entErr('name')"><label class="label" for="ent-name">Nombre</label>
+          <input class="input" id="ent-name" maxlength="120" x-model="entForm.name" placeholder="Norte SRL" :aria-invalid="!!entErr('name')">
+          <p class="field-error" role="alert" x-show="entErr('name')" x-text="entErr('name')"></p></div>
+        <div class="field"><label class="label" for="ent-legal">Razón social <span class="muted">(opcional)</span></label>
+          <input class="input" id="ent-legal" maxlength="200" x-model="entForm.legal_name" placeholder="Norte Comunicación S.R.L."></div>
+        <div class="grid2">
+          <div class="field" :data-invalid="!!entErr('cuit')"><label class="label" for="ent-cuit">CUIT</label>
+            <input class="input mono" id="ent-cuit" inputmode="numeric" maxlength="13" x-model="entForm.cuit" @blur="if (A.validCuit(entForm.cuit)) entForm.cuit = A.fmtCuit(entForm.cuit)" placeholder="30-12345678-9" :aria-invalid="!!entErr('cuit')">
+            <p class="field-error" role="alert" x-show="entErr('cuit')" x-text="entErr('cuit')"></p></div>
+          <div class="field"><label class="label" for="ent-tax">Condición frente al IVA</label>
+            <select class="select" id="ent-tax" x-model="entForm.tax_condition"><option value="">Sin definir</option>
+              <template x-for="t in ['RI', 'MONO', 'EXENTO']" :key="t"><option :value="t" x-text="lbl('taxCondition', t)" :selected="t === entForm.tax_condition"></option></template></select></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label class="label" for="ent-addr">Domicilio fiscal</label><input class="input" id="ent-addr" maxlength="200" x-model="entForm.address"></div>
+          <div class="field"><label class="label" for="ent-city">Ciudad</label><input class="input" id="ent-city" maxlength="100" x-model="entForm.city"></div>
+        </div>
+      </div>
+      </template>
+      <p class="field-error" role="alert" x-show="entError" x-text="entError"></p>
+      <footer>
+        <button type="button" class="btn" data-variant="outline" @click="entForm = null; entError = ''">Volver</button>
+        <button type="submit" class="btn" :disabled="busy" x-text="busy ? 'Guardando…' : 'Guardar entidad'"></button>
+      </footer>
+    </form>
+  </div>
 </dialog>
 
 <!-- Anular -->

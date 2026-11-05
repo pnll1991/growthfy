@@ -182,6 +182,7 @@ const realApi = {
   async create(tid, row) { return check(await db.from('client').insert({ ...row, tenant_id: tid }).select().single()); },
   async update(tid, id, row) { return check(await db.from('client').update(row).eq('tenant_id', tid).eq('id', id).select().single()); },
   async setArchived(tid, id, archived) { return check(await db.from('client').update({ archived_at: archived ? new Date().toISOString() : null }).eq('tenant_id', tid).eq('id', id).select().single()); },
+  async remove(tid, id) { check(await db.from('client').delete().eq('tenant_id', tid).eq('id', id)); },
   async detail(tid, cid) {
     const q = t => db.from(t).select('*').eq('tenant_id', tid).eq('client_id', cid);
     const [contacts, access, items, activity] = await Promise.all([q('contact').order('name'), q('client_access').order('created_at'),
@@ -272,6 +273,12 @@ const demoApi = {
   },
   async update(_, id, row) { await delay(); requirePerm(MANAGE, NO_EDIT); editable(id); vfail(validateClient(row)); return table('client').update(id, row); },
   async setArchived(_, id, archived) { await delay(150); requirePerm(MANAGE, NO_EDIT); own('client', id); return table('client').update(id, { archived_at: archived ? nowIso() : null }); },
+  async remove(_, id) {
+    await delay(150); requirePerm(MANAGE, NO_EDIT); own('client', id);
+    if (['project', 'invoice', 'time_entry'].some(t => { try { return table(t).list(x => x.client_id === id).length; } catch { return 0; } })) fail('Tiene datos asociados', '23503');
+    ['contact', 'client_access', 'onboarding_item', 'activity'].forEach(t => table(t).list(x => x.client_id === id).forEach(x => table(t).remove(x.id)));
+    table('client').remove(id);
+  },
   async detail(_, cid) {
     await delay(160); requirePerm('clientes:view', 'No tenés permiso para ver clientes.');
     return { contacts: table('contact').list(x => x.client_id === cid), access: table('client_access').list(x => x.client_id === cid),
@@ -569,6 +576,22 @@ function clientsPage() {
       const c = this.current; if (!c || this.busy) return;
       if (c.archived_at) return this.toggleArchive();
       this.ask({ title: '¿Archivar a ' + c.name + '?', desc: 'Deja de aparecer en las listas, en las métricas y al cargar horas. Podés restaurarlo desde «Archivados».', label: 'Archivar', run: () => this.toggleArchive() });
+    },
+    askDelete() {
+      const c = this.current; if (!c || this.busy) return;
+      this.ask({ title: '¿Eliminar a ' + c.name + '?', desc: 'Se borra para siempre junto con sus contactos, accesos, onboarding y actividad. No se puede deshacer. Si tiene proyectos, facturas u horas, no se puede eliminar: archivalo.', label: 'Eliminar', run: () => this.doDelete() });
+    },
+    async doDelete() {
+      const c = this.current; if (!c || this.busy) return; this.busy = true; this.error = '';
+      try {
+        await api().remove(app().tenant.id, c.id);
+        app().toast('success', 'Se eliminó «' + c.name + '»', '');
+        notify('client'); this.$refs.drawer.close?.(); await this.load(true);
+      } catch (e) {
+        this.error = e?.code === '23503' || /foreign key|23503|asociados/i.test(this.msg(e)) ? 'No se puede eliminar: tiene proyectos, facturas u horas. Archivalo en su lugar.' : this.msg(e);
+        app().toast('error', 'No se pudo eliminar', this.error);
+      }
+      this.busy = false;
     },
     async toggleArchive() {
       const c = this.current; if (!c || this.busy) return; this.busy = true; this.error = '';

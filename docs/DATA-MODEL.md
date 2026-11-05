@@ -183,6 +183,12 @@ Los totales de horas y costos se leen con `project_usage(...)`, que devuelve `la
 | paid_cents | bigint | suma de cobros (trigger) |
 | paid_at | timestamptz null | cuando `paid_cents ≥ total_cents` |
 
+### billing_entity — entidades facturadoras (migración 20261115000100)
+Razones sociales desde las que factura la agencia. `name` (1–120), `legal_name`, `cuit` (11 dígitos), `tax_condition` ∈ `RI`, `MONO`, `EXENTO`, `address`, `city`, `archived_at`.
+Las lee quien tiene `facturacion:view`, `facturacion:manage` o `agencia:manage`; las administran `agencia:manage` y `facturacion:manage`.
+`invoice.billing_entity_id` (nullable): a nombre de qué entidad es la factura; NULL = la agencia con los datos de `tenant_settings`. Se elige en el borrador y no cambia
+una vez emitida (trigger `invoice_entity_lock`). Una entidad con facturas no se borra (FK): se archiva. La numeración interna sigue siendo una por agencia.
+
 ### invoice_line
 `invoice_id`, `description`, `quantity numeric(12,2)`, `unit_cents bigint`, `amount_cents bigint` (= round(quantity × unit)),
 `project_id null`, `period date null` (retainer: mes facturado), `expense_id null` (re-facturación), `kind` ∈ `fee`, `hours`, `expense`, `other`.

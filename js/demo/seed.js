@@ -515,6 +515,6 @@ export function buildSeed(today) {
     { status: 'draft', version: 1, by: 'm2', d: 3 });
 
   return { tenant, settings, roles, members, clients, contacts, client_access, onboarding_item, activity, projects, project_fee, fx_rate,
-    time_entry, task, expense, invoice, invoice_line, payment,
+    time_entry, task, expense, invoice, invoice_line, payment, billing_entity: [],
     deal, proposal, proposal_item, content_item, content_comment, share_link, kpi_snapshot, allocation, client_strategy, strategy_revision };
 }
