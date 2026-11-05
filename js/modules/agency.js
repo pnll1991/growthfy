@@ -406,7 +406,7 @@ function agencyPage() {
     },
 
     /** Para otros módulos (Inicio): abre una pestaña de Configuración. */
-    openTab(t) { if (['agency', 'contact', 'money', 'alerts', 'onboarding', 'modules'].includes(t)) this.tab = t; },
+    openTab(t) { if (['agency', 'contact', 'money', 'alerts', 'onboarding', 'modules', 'notify'].includes(t)) this.tab = t; },
 
     commands() {
       return this.canManage ? [

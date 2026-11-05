@@ -20,6 +20,7 @@ import './modules/reports.js';
 import './modules/team.js';
 import './modules/agency.js';
 import './modules/assistant.js';
+import './modules/notifications.js';
 import './modules/dev.js';
 
 const { default: Alpine } = await import('https://cdn.jsdelivr.net/npm/alpinejs@3.17.5/dist/module.esm.min.js');

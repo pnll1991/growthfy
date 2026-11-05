@@ -124,6 +124,8 @@ export function createShell() {
     stopTimerGlobal() { return instanceOf('time')?.stopTimer(); },
     /** «Conectar con IA»: abre el diálogo del módulo assistant (token personal para Grok, Claude o ChatGPT). */
     openAssistant() { return instanceOf('assistant')?.openConnect(); },
+    /** «Notificaciones»: el panel de avisos por email y WhatsApp de la persona (módulo notifications). */
+    openNotifications() { return instanceOf('notifications')?.openPanel(); },
 
     /** Persona, agencia, configuración y permisos en una sola llamada (current_context, docs/DATA-MODEL.md). */
     async loadContext() {

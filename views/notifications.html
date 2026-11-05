@@ -1,0 +1,93 @@
+<!-- Notificaciones de la persona: qué avisos le llegan por email y WhatsApp (se abre con openPanel(), desde el menú de la persona o la paleta ⌘K) -->
+<dialog class="drawer nt-drawer" data-side="right" x-ref="dlg" aria-labelledby="nt-title" aria-describedby="nt-desc" @close="onClose()">
+  <article>
+    <header>
+      <div class="row xs muted">
+        <svg class="i sm"><use href="/ui/icons.svg#bell"/></svg><span>Notificaciones</span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+      <h2 id="nt-title" class="nt-title">Tus avisos por email y WhatsApp</h2>
+      <p id="nt-desc" class="muted small">Además de la campana, elegí qué te llega afuera de la app y por dónde.</p>
+    </header>
+
+    <section class="drawer-body" x-show="open">
+      <div class="alert" data-variant="warning" x-show="demo"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section>
+        <p><strong>En la demo no se envían mensajes.</strong> Podés cambiar tus preferencias y probar «Enviar prueba» para ver cómo funciona.</p></section></div>
+      <div class="alert" data-variant="destructive" role="alert" x-show="loadError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section>
+        <p x-text="loadError"></p><button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" @click="load()">Reintentar</button></section></div>
+      <div class="stack" x-show="loading && !f"><div class="skeleton panel"></div><div class="skeleton panel"></div></div>
+
+      <template x-if="f">
+      <div class="stack-lg">
+        <div class="alert" x-show="emailOff && waOff"><svg class="i"><use href="/ui/icons.svg#bell"/></svg><section>
+          <p>La agencia no tiene activado ningún canal: por ahora los avisos quedan solo en la campana. Lo cambia quien configura la agencia (Configuración → Notificaciones).</p></section></div>
+        <p class="muted small" x-show="scheduleText" x-text="scheduleText"></p>
+
+        <!-- Qué y por dónde -->
+        <section class="nt-card" aria-labelledby="nt-kinds-t">
+          <div class="nt-grid nt-head" aria-hidden="true">
+            <span id="nt-kinds-t" class="small"><strong>Aviso</strong></span><span class="xs muted">Email</span><span class="xs muted">WhatsApp</span>
+          </div>
+          <template x-for="k in KINDS" :key="k.key">
+            <div class="nt-grid nt-row">
+              <div class="stack-2xs"><span class="small" :id="'nt-k-' + k.key" x-text="k.label"></span><span class="muted xs" x-text="k.hint"></span></div>
+              <label class="nt-switch"><input class="input" type="checkbox" role="switch" x-model="f.email[k.key]" :disabled="emailOff"
+                :aria-label="k.label + ' por email'"><span class="nt-ch">Email</span></label>
+              <label class="nt-switch"><input class="input" type="checkbox" role="switch" x-model="f.whatsapp[k.key]" :disabled="waOff"
+                :aria-label="k.label + ' por WhatsApp'"><span class="nt-ch">WhatsApp</span></label>
+            </div>
+          </template>
+          <p class="muted xs" x-show="emailOff && !waOff">La agencia apagó el email: solo puede llegarte por WhatsApp.</p>
+          <p class="muted xs" x-show="waOff && !emailOff">WhatsApp no está activado en la agencia: los avisos te llegan por email.</p>
+        </section>
+
+        <!-- WhatsApp -->
+        <section class="nt-card" aria-labelledby="nt-wa-t" x-show="!waOff">
+          <header><h3 id="nt-wa-t" class="small"><strong>Tu WhatsApp</strong></h3>
+            <p class="muted xs">Solo para los avisos que marcaste arriba. Nunca se comparte con clientes.</p></header>
+          <div class="field" :data-invalid="show('whatsapp_number') ? 'true' : null">
+            <label class="label" for="nt-wa">Número con código de país</label>
+            <input class="input" id="nt-wa" type="tel" inputmode="tel" autocomplete="tel" placeholder="+54 9 11 2233 4455" maxlength="24"
+              x-model="f.whatsapp_number" @input="numberChanged()" :aria-invalid="show('whatsapp_number') ? 'true' : null" aria-describedby="nt-wa-err">
+            <p class="field-error" id="nt-wa-err" x-show="show('whatsapp_number')" x-text="errors.whatsapp_number" role="alert"></p>
+          </div>
+          <div class="field" :data-invalid="show('whatsapp_opt_in') ? 'true' : null">
+            <label class="row small check nt-optin"><input class="input" type="checkbox" x-model="f.whatsapp_opt_in" :aria-invalid="show('whatsapp_opt_in') ? 'true' : null" aria-describedby="nt-optin-err">
+              <span x-text="'Acepto recibir avisos de ' + agencyName + ' por WhatsApp a este número. Lo puedo desactivar cuando quiera.'"></span></label>
+            <p class="field-error" id="nt-optin-err" x-show="show('whatsapp_opt_in')" x-text="errors.whatsapp_opt_in" role="alert"></p>
+            <span class="muted xs" x-show="f.whatsapp_opt_in && f.whatsapp_opt_in_at && !dirty" x-text="'Aceptado el ' + fmtShort(dayIn(f.whatsapp_opt_in_at), true) + '.'"></span>
+          </div>
+        </section>
+
+        <!-- Últimos envíos -->
+        <section class="nt-card" aria-labelledby="nt-log-t">
+          <header class="row"><h3 id="nt-log-t" class="small grow"><strong>Últimos envíos</strong></h3>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="sendTest()" :disabled="testing || pending">
+              <svg class="i"><use href="/ui/icons.svg#send"/></svg><span x-text="testing ? 'Enviando…' : 'Enviar prueba'"></span></button></header>
+          <p class="muted xs" x-show="pending">Tu invitación todavía está pendiente: aceptala para recibir avisos.</p>
+          <ul class="nt-log" x-show="outbox.length">
+            <template x-for="o in outbox" :key="o.id">
+              <li class="nt-log-row">
+                <svg class="i sm muted"><use :href="'/ui/icons.svg#' + (o.channel === 'whatsapp' ? 'message' : 'mail')"/></svg>
+                <span class="grow stack-2xs"><span class="small" x-text="KIND_TEXT[o.kind] + ' · ' + (o.channel === 'whatsapp' ? 'WhatsApp' : 'Email')"></span>
+                  <span class="muted xs" x-text="when(o.sent_at || o.created_at) + (o.last_error ? ' · ' + o.last_error : '')"></span></span>
+                <span class="nt-status" :class="'pace-' + statusTone(o)"><span class="pace-dot" :class="'pace-' + statusTone(o)" aria-hidden="true"></span><span class="xs" x-text="STATUS_TEXT[o.status]"></span></span>
+              </li>
+            </template>
+          </ul>
+          <p class="muted xs" x-show="!outbox.length">Todavía no te llegó ningún aviso. Probá con «Enviar prueba».</p>
+        </section>
+      </div>
+      </template>
+    </section>
+
+    <footer>
+      <span class="grow"></span>
+      <span class="form-summary" :class="{ muted: !tried }" :role="tried ? 'alert' : null" x-show="f && hint && !error" x-text="hint"></span>
+      <span class="form-summary" role="alert" x-show="error"><span x-text="error"></span></span>
+      <button type="button" class="btn" data-variant="outline" @click="close()">Cancelar</button>
+      <button type="button" class="btn" @click="save()" :disabled="busy || !f" x-text="busy ? 'Guardando…' : 'Guardar'"></button>
+    </footer>
+  </article>
+</dialog>

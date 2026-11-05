@@ -4,6 +4,7 @@
 |---|---|---|
 | `fx-sync` | Baja las cotizaciones del día (dolarapi.com: BNA, MEP, EUR, BRL) y las guarda en `fx_rate` de cada agencia con tipos de cambio automáticos | `pg_cron`, con la clave de servicio |
 | `invite-member` | Invita a una persona por email: crea su cuenta de Supabase Auth y su fila en `member` juntas (si falla la fila, borra la cuenta) | Módulo Equipo (`js/modules/team.js`), quien tiene `equipo:manage` |
+| `notify` | Avisos fuera de la app: recordatorio de horas, resumen semanal, respuestas del cliente (y menciones / aprobación de horas cuando existan) por email (Resend) y WhatsApp (Cloud API de Meta) | `pg_cron` cada 15 minutos con `NOTIFY_SECRET`; «Enviar prueba» desde la app con la sesión de la persona |
 
 ## Desplegar `invite-member`
 
@@ -41,3 +42,86 @@ select cron.schedule('fx-sync', '30 12 * * 1-5', $$
 
 Cada agencia elige la fuente en Configuración → Monedas y tipos de cambio (BNA, MEP o manual; por defecto BNA). Solo se guardan las monedas que la agencia usa
 y nunca se pisa una cotización cargada a mano ese día. Si la API no responde, queda la última cotización y el aviso de «cotización vieja» sigue funcionando.
+
+## Desplegar `notify` (avisos por email y WhatsApp)
+
+La base decide qué y a quién (migración `20261116000100_notifications.sql`, ver `docs/DATA-MODEL.md` → «Notificaciones fuera de la app») y deja cada
+aviso en `notify_outbox`. La función encola lo programado (`notify_enqueue_due`), reclama lotes con `FOR UPDATE SKIP LOCKED` (`notify_claim`), envía
+y marca el resultado (`notify_mark`). La lógica pura (mensajes, motivos para saltear, lote que no se corta) está en `notify/notify.js` y se prueba con
+`npm test` (`tests/notify.test.mjs`).
+
+```bash
+supabase secrets set --project-ref <ref> \
+  NOTIFY_SECRET=$(openssl rand -hex 32) \
+  APP_URL=https://app.tu-dominio.com \
+  RESEND_API_KEY=re_xxx NOTIFY_FROM=avisos@mail.tu-dominio.com \
+  WHATSAPP_TOKEN=EAAG... WHATSAPP_PHONE_NUMBER_ID=1234567890
+supabase functions deploy notify --project-ref <ref> --use-api --no-verify-jwt   # la función valida el secreto (cron) o la sesión (prueba)
+```
+
+| Secreto | Para qué | Si falta |
+|---|---|---|
+| `NOTIFY_SECRET` | lo manda pg_cron en `Authorization: Bearer …` | el cron recibe 401 |
+| `APP_URL` | links a la app en los mensajes (`<APP_URL>/#/horas`) | los mensajes salen sin link |
+| `RESEND_API_KEY`, `NOTIFY_FROM` | email por [Resend](https://resend.com) (dominio verificado). `NOTIFY_FROM` = `avisos@dominio` (el nombre que se ve es el de la agencia) o `Nombre <avisos@dominio>` (se respeta tal cual) | los emails quedan `skipped` con «Falta configurar RESEND_API_KEY.» |
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | WhatsApp Cloud API (token permanente de un usuario de sistema y el id del número) | los WhatsApp quedan `skipped` con el motivo |
+| `WHATSAPP_LANG`, `WHATSAPP_API_VERSION` | opcionales: idioma de las plantillas (`es_AR`) y versión de la Graph API (`v21.0`) | se usan esos valores |
+
+Un error de un envío nunca corta el lote: se marca `failed` y se reintenta (hasta 3 intentos, a los 5 y a los 20 minutos). Lo que se saltea queda
+`skipped` con el motivo en `last_error` (lo ve cada persona en Notificaciones → «Últimos envíos»).
+
+### Programarla (pg_cron + pg_net, cada 15 minutos)
+
+```sql
+create extension if not exists pg_cron; create extension if not exists pg_net;
+select vault.create_secret('<el mismo NOTIFY_SECRET>', 'notify_secret');
+select cron.schedule('notify', '*/15 * * * *', $$
+  select net.http_post(
+    url := 'https://<ref>.supabase.co/functions/v1/notify',
+    headers := jsonb_build_object('Content-Type', 'application/json',
+                                  'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'notify_secret')),
+    body := '{}'::jsonb
+  ) $$);
+```
+
+Los horarios son de cada agencia, en su zona horaria (Configuración → Notificaciones; por defecto recordatorio de horas el viernes 16:00 y el lunes
+9:00, resumen el lunes 8:30). Un horario se envía en la primera corrida desde esa hora y hasta 2 horas después; correr la función de más no duplica nada
+(`dedupe_key` único por persona, horario y día).
+
+### «Enviar prueba»
+
+La app llama a `notify` con la sesión de la persona y `{ "test": true }`: la función encola con `send_test_notification()` (como esa persona: hasta
+5 por hora) y envía solo esas filas en el momento. Responde `{ sent, skipped, failed, results }`.
+
+### Plantillas de WhatsApp para registrar en Meta
+
+Los mensajes que inicia la empresa **exigen una plantilla aprobada** (WhatsApp Manager → Plantillas de mensajes). Registrá cada una con categoría
+**Utilidad**, idioma **Español (ARG)** (`es_AR`), el nombre exacto y este cuerpo (sin encabezado ni botones). Las variables son texto; `{{n}}` en
+el orden indicado. Si el número de prueba de Meta no tiene la plantilla aprobada, el envío queda `failed` con el error de Meta.
+
+| Plantilla | Cuerpo | Variables |
+|---|---|---|
+| `growthfy_horas_recordatorio` | `Hola {{1}}, en {{2}} te faltan cargar {{3}} de {{4}}. Cargalas acá: {{5}}` | 1 nombre · 2 agencia · 3 horas que faltan («12,5 h») · 4 semana («esta semana (9 – 13 nov)» / «la semana pasada (…)») · 5 link |
+| `growthfy_resumen_semanal` | `Hola {{1}}, este es el resumen semanal de {{2}}: {{3}}. Mirá el detalle acá: {{4}}` | 1 nombre · 2 agencia · 3 resumen («2 facturas vencidas y 1 cliente en riesgo») · 4 link |
+| `growthfy_respuesta_cliente` | `Hola {{1}}, {{2}}. Lo ves en {{3}}: {{4}}` | 1 nombre · 2 qué pasó («Laura aprobó «Reel de noviembre» (Cliente Uno)») · 3 agencia · 4 link |
+| `growthfy_mencion` | `Hola {{1}}, {{2}} te mencionó en {{3}}: «{{4}}». Respondé acá: {{5}}` | 1 nombre · 2 quién · 3 dónde (la tarea) · 4 el comentario · 5 link |
+| `growthfy_horas_aprobacion` | `Hola {{1}}, {{2}}. Lo ves en {{3}}: {{4}}` | 1 nombre · 2 qué pasó («Sofía aprobó tus horas de 9 – 13 nov») · 3 agencia · 4 link |
+| `growthfy_prueba` | `Hola {{1}}, esta es una prueba de los avisos de {{2}}. Si te llegó, WhatsApp está bien configurado.` | 1 nombre · 2 agencia |
+
+Ejemplos para la revisión de Meta: nombre «Ana», agencia «Agencia Norte», link `https://app.tu-dominio.com/#/horas`.
+WhatsApp exige además el **consentimiento** de cada persona: en la app, cada una escribe su número y marca «Acepto recibir avisos por WhatsApp»
+(queda `whatsapp_opt_in_at`); sin eso no sale nada por WhatsApp aunque la agencia lo tenga activado.
+
+### Para otros módulos: cómo avisar
+
+Desde una función o disparador de la base (SECURITY DEFINER), una sola llamada:
+
+```sql
+PERFORM private.enqueue_notification(v_member_id, 'mention',
+    jsonb_build_object('who', 'Caro', 'where', 'Diseñar landing', 'comment', left(v_body, 300), 'path', '#/tareas'),
+    'mention:' || v_comment_id || ':' || v_member_id);
+```
+
+Kinds ya contemplados en preferencias, textos y plantillas: `mention` (`who`, `where`, `comment`, `path`) y `timesheet` (`event` ∈ `submitted`,
+`approved`, `returned`; `who`, `week_from`, `week_to`, `comment`, `path`). Respeta solo las preferencias, los canales de la agencia y el opt-in, y no
+avisa a personas inactivas ni con la invitación pendiente. En un disparador usá `private.enqueue_notification_safe(...)` (igual, pero nunca lanza).

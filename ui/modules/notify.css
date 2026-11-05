@@ -1,0 +1,31 @@
+/* Notificaciones (js/modules/notifications.js): panel de la persona y sección de Configuración. */
+.drawer.nt-drawer[data-side="right"] > article { width: min(100vw, 40rem); }
+.nt-title { font-size: 1.125rem; font-weight: 600; margin-top: 0.25rem; }
+.nt-card { border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); padding: 1rem; display: grid; gap: 0.75rem; }
+.nt-card > header { display: grid; gap: 0.25rem; }
+.nt-card > header.row { display: flex; gap: 0.5rem; }
+.nt-grid { display: grid; grid-template-columns: minmax(0, 1fr) 5.5rem 5.5rem; gap: 0.75rem; align-items: center; }
+.nt-grid > :nth-child(n+2) { justify-self: center; }
+.nt-row { padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.nt-switch { display: inline-flex; align-items: center; gap: 0.375rem; cursor: pointer; min-height: 2rem; }
+.nt-switch .nt-ch { display: none; font-size: 0.75rem; color: var(--muted-foreground); }
+.nt-switch:has(input:disabled) { cursor: not-allowed; opacity: 0.6; }
+.nt-optin { align-items: flex-start; }
+.nt-optin input { margin-top: 0.125rem; flex: none; }
+.nt-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.nt-log-row { display: flex; align-items: center; gap: 0.625rem; min-width: 0; }
+.nt-log-row .grow { min-width: 0; }
+.nt-log-row .xs { overflow-wrap: anywhere; }
+.nt-status { display: inline-flex; align-items: center; gap: 0.375rem; white-space: nowrap; flex: none; }
+.nt-slot .select { width: auto; min-width: 7.5rem; }
+.nt-time { width: 8.75rem; }
+.nt-actions { padding-top: 0.75rem; border-top: 1px solid var(--border); }
+/* Móvil: los interruptores de cada aviso bajan a una fila con su canal escrito al lado. */
+@media (max-width: 30rem) {
+  .nt-head { display: none; }
+  .nt-head + template + .nt-row { border-top: 0; padding-top: 0; }
+  .nt-grid { grid-template-columns: auto auto; justify-content: start; column-gap: 1.25rem; row-gap: 0.5rem; }
+  .nt-grid > :first-child { grid-column: 1 / -1; }
+  .nt-grid > :nth-child(n+2) { justify-self: start; }
+  .nt-switch .nt-ch { display: inline; }
+}
