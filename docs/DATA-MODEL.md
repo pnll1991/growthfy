@@ -798,3 +798,73 @@ Solo PKCE S256 · `redirect_uri` exacto y de los esquemas permitidos · códigos
 - Las RPC anónimas de OAuth devuelven `{ error, error_description }` **como valor**, no como excepción (una excepción desharía la revocación del grant al detectar reutilización de un código o de un refresh). `oauth_register_client` puede devolver `rate_limited` (el endpoint lo traduce a 429). `oauth_approve` sí lanza: `message` = código RFC, `detail` = descripción en español, y `42501` si no hay sesión o la persona está inactiva o con la invitación pendiente.
 - Los access tokens `oauth` no aparecen en `assistant_token_public`: las apps conectadas se listan con `list_oauth_grants()`. Tras un refresh, el access token anterior vale hasta su vencimiento (1 hora); revocar el grant los mata a todos. `oauth_revoke` no devuelve nada: revocar un access token mata solo ese token; revocar un refresh token mata el grant entero.
 - `oauth_client` no tiene `tenant_id` (se registra sin sesión).
+
+# Notificaciones fuera de la app: email y WhatsApp (migración 20261116000100)
+
+Hasta acá las alertas vivían solo en la campana. Ahora algunos avisos también salen por **email** (Resend) y, con consentimiento explícito, por **WhatsApp**
+(Cloud API de Meta, con plantillas aprobadas). La base decide **qué** y **a quién** (encola en una outbox); la Edge Function `notify` (pg_cron cada 15 minutos)
+encola lo programado, reclama lotes y envía. Textos y armado de mensajes: `supabase/functions/notify/notify.js`; catálogo y reglas que también usa la app: `js/data/notify.js`.
+
+## Tipos de aviso (`kind`)
+| kind | qué avisa | a quién | quién lo encola |
+|---|---|---|---|
+| `timesheet_reminder` | te faltan horas de la semana | cada persona activa con `horas:own`, capacidad > 0 y cuenta aceptada, **solo si le faltan** | `notify_enqueue_due` (programado) |
+| `weekly_digest` | resumen semanal: facturas vencidas, proyectos mensuales que se pasaron o consumen rápido, presupuestos de puntuales, meses sin facturar, contratos por vencer y clientes en riesgo | con `finanzas:view`: todo lo suyo; sin finanzas: solo lo de los clientes y proyectos que tiene a cargo (`owner_id`) | `notify_enqueue_due` (programado) |
+| `client_reply` | el cliente respondió desde el portal (aprobó o pidió cambios en un contenido, lo comentó; aceptó, rechazó o pidió cambios en una propuesta; aprobó o comentó la estrategia) | el responsable: pieza → persona asignada + responsable del cliente; propuesta → responsable de la oportunidad (o del cliente); estrategia → responsable del cliente. Si no hay, la persona dueña de la agencia | disparadores sobre las tablas |
+| `mention` | te mencionaron en un comentario | la persona mencionada | (reservado para comentarios de tareas) |
+| `timesheet` | aprobación de horas (semana enviada, aprobada o devuelta) | quien corresponda | (reservado para semanas cerradas) |
+| `test` | aviso de prueba | la persona que lo pidió, por todos sus canales activos | `send_test_notification` |
+
+Reglas del recordatorio de horas (las mismas que «Mi semana» de Inicio, `expectedByToday`): esperadas = capacidad semanal ÷ 5 × días hábiles de la semana
+hasta hoy (máximo 5); **faltan** si esperadas − cargadas > 30 minutos. El lunes el recordatorio mira la **semana anterior completa**; cualquier otro día, la semana
+en curso hasta hoy. Nunca a invitaciones pendientes (`auth_user_id` null), personas inactivas ni sin capacidad.
+
+El resumen sale de **`current_alerts()` corrida como cada persona** (mismas reglas, textos y audiencia que la campana; sin las pospuestas), filtrada a
+`invoice_overdue`, `period_unbilled`, `burn_over`, `burn_warn`, `budget_over`, `contract_ending`, más los clientes con `health = 'risk'` (no perdidos ni archivados).
+Sin `finanzas:view`, solo quedan los ítems de clientes o proyectos donde la persona es `owner_id`. Un resumen vacío no se manda.
+
+## Tablas
+### notify_settings — configuración por agencia (PK = `tenant_id`; sin fila = valores por defecto)
+| columna | tipo | default |
+|---|---|---|
+| email_enabled | bool | true |
+| whatsapp_enabled | bool | false (hace falta configurar la Cloud API) |
+| reminders_enabled | bool | true |
+| reminder_slots | jsonb | `[{"dow":5,"time":"16:00"},{"dow":1,"time":"09:00"}]` — hasta 4; `dow` 1 = lunes … 7 = domingo, `time` `HH:MM` en la zona horaria de la agencia |
+| digest_enabled | bool | true |
+| digest_dow, digest_time | smallint, time | 1 (lunes), `08:30` |
+| updated_at | timestamptz | |
+
+La leen todas las personas de la agencia (para saber qué canales están activos); la escribe `agencia:manage`.
+
+### notify_pref — preferencias de cada persona (PK = `member_id`; sin fila = valores por defecto)
+| columna | tipo | notas |
+|---|---|---|
+| email_kinds | text[] | tipos que llegan por email; default todos (`timesheet_reminder`, `weekly_digest`, `client_reply`, `mention`, `timesheet`) |
+| whatsapp_kinds | text[] | tipos que llegan por WhatsApp; default `{}` |
+| whatsapp_number | text null | formato internacional E.164 sin espacios (`+5491122334455`) |
+| whatsapp_opt_in | bool | consentimiento explícito; exige número. Sin opt-in no sale nada por WhatsApp aunque haya tipos elegidos |
+| whatsapp_opt_in_at | timestamptz null | lo fija la base al dar el consentimiento (o al cambiar el número con el consentimiento dado); null sin consentimiento |
+| updated_at | timestamptz | |
+
+Cada persona ve y edita **solo la suya** (RLS: `member_id = current_member()`).
+
+### notify_outbox — cola de envíos
+`member_id`, `kind`, `channel` ∈ `email`, `whatsapp`, `payload jsonb` (datos para armar el mensaje), `dedupe_key text`, `status` ∈ `queued`, `sent`, `failed`, `skipped`,
+`attempts int`, `last_error text null` (motivo del fallo o de por qué se salteó), `provider_id text null` (id de Resend / Meta), `next_attempt_at`, `locked_until`, `sent_at`, `created_at`.
+Único `(dedupe_key, channel)`: encolar dos veces lo mismo no duplica. Un fallo se reintenta: hasta 3 intentos (el segundo a los 5 minutos, el tercero a los 20); después queda `failed`.
+Desde el navegador cada persona lee **solo sus filas** y sin `payload` ni `provider_id` (para «último envío»); nadie escribe desde el navegador. Las filas cerradas de más de 90 días se borran solas.
+
+## Funciones
+| función | quién | qué hace |
+|---|---|---|
+| `private.enqueue_notification(p_member_id uuid, p_kind text, p_payload jsonb, p_dedupe_key text) → int` | interna (otras funciones y disparadores) | **la puerta única** para avisar. Encola una fila por canal que corresponda (agencia con el canal activo + persona con ese `kind` en su canal + email o WhatsApp con opt-in) y devuelve cuántas encoló. Idempotente por `dedupe_key` (incluí la persona y el evento: `mention:<comentario>:<persona>`). Persona inactiva o con invitación pendiente → 0. `test` ignora las preferencias por tipo |
+| `private.enqueue_notification_safe(…)` | interna | lo mismo, pero nunca lanza (avisa con WARNING y devuelve 0): para disparadores, donde un problema al avisar no puede cortar la acción |
+| `notify_enqueue_due(p_now timestamptz default now()) → jsonb` | **solo `service_role`** | por agencia, en su hora local: recordatorios de horas y resumen semanal cuyo horario cayó en las últimas 2 horas. Idempotente (correrla dos veces no duplica). Devuelve `{ reminders, digests }` |
+| `notify_claim(p_limit int default 50, p_ids uuid[] default null) → setof jsonb` | **solo `service_role`** | reclama hasta `p_limit` (≤ 200) filas `queued` vencidas con `FOR UPDATE SKIP LOCKED`, suma un intento y las bloquea 5 minutos. Cada una: `{ id, kind, channel, payload, attempts, member: { name, email, whatsapp_to }, agency: { name, logo_url, timezone, locale }, channel_enabled }` (`whatsapp_to` solo con opt-in) |
+| `notify_mark(p_id uuid, p_status text, p_error text default null, p_provider_id text default null) → text` | **solo `service_role`** | `sent` · `skipped` (con el motivo) · `failed` (reintenta o cierra). Devuelve el estado final |
+| `send_test_notification() → uuid[]` | autenticado | encola un aviso `test` a quien llama por todos sus canales activos (hasta 5 por hora) y devuelve los ids para que la función `notify` los envíe en el momento. Sin canal activo: error que dice qué activar |
+
+Disparadores de «respuesta del cliente» (no tocan `portal_get` ni `portal_act`): `content_comment` sin `member_id`, `proposal` (pasa a `accepted` o `rejected`, o
+cambia `changes_requested_at`), `client_strategy` (pasa a `approved`) y `activity` del cliente sin autor con «Comentario de … sobre la estrategia». Solo avisan si
+la acción **no** la hizo una persona de la agencia con sesión (`current_member()` null: el portal), y un error al encolar nunca corta la respuesta del cliente.

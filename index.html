@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="/ui/modules/capacity.css">
   <link rel="stylesheet" href="/ui/modules/reports.css">
   <link rel="stylesheet" href="/ui/modules/assistant.css">
+  <link rel="stylesheet" href="/ui/modules/notify.css">
   <script>
     // Tema antes de pintar, para evitar el parpadeo.
     (function () {
@@ -234,6 +235,7 @@
               </div>
             </template>
             <hr role="separator">
+            <div role="menuitem" @click="openNotifications()"><svg class="i"><use href="/ui/icons.svg#bell"/></svg>Notificaciones</div>
             <div role="menuitem" @click="openAssistant()"><svg class="i"><use href="/ui/icons.svg#key"/></svg>Conectar con IA</div>
             <div role="menuitem" x-show="isDev" @click="go('dev')"><svg class="i"><use href="/ui/icons.svg#terminal"/></svg>Consola de desarrollo</div>
             <hr role="separator">

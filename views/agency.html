@@ -3,7 +3,7 @@
   <div class="page-head">
     <div>
       <h1>Configuración</h1>
-      <p class="muted small">Datos de la agencia, monedas y tipos de cambio, alertas, onboarding de clientes y módulos. Vale para todo el equipo.</p>
+      <p class="muted small">Datos de la agencia, monedas y tipos de cambio, alertas, onboarding de clientes, módulos y notificaciones. Vale para todo el equipo.</p>
     </div>
   </div>
 
@@ -14,7 +14,7 @@
   <template x-if="canManage && f">
   <div class="stack-lg ag-root">
     <div class="cl-tabs page-tabs" role="tablist" aria-label="Secciones de la configuración">
-      <template x-for="t in [['agency', 'Datos'], ['contact', 'Contacto y cobros'], ['money', 'Monedas y cambio'], ['alerts', 'Alertas'], ['onboarding', 'Onboarding'], ['modules', 'Módulos']]" :key="t[0]">
+      <template x-for="t in [['agency', 'Datos'], ['contact', 'Contacto y cobros'], ['money', 'Monedas y cambio'], ['alerts', 'Alertas'], ['onboarding', 'Onboarding'], ['modules', 'Módulos'], ['notify', 'Notificaciones']]" :key="t[0]">
         <button type="button" role="tab" :aria-selected="tab === t[0]" @click="tab = t[0]"><span x-text="t[1]"></span>
           <span class="pace-dot pace-over" x-show="problemTab === t[0]" role="img" aria-label="Tiene un error"></span>
           <span class="pace-dot pace-warn" x-show="t[0] === 'money' && problemTab !== 'money' && fxWarnings.length" role="img" aria-label="Tiene avisos"></span></button>
@@ -260,6 +260,60 @@
           </template>
         </div>
       </fieldset>
+
+      <!-- Notificaciones (componente propio: js/modules/notifications.js → notifyAgency; se guarda aparte) -->
+      <div class="ag-card nt-agency" data-tab="notify" x-show="tab === 'notify'" x-data="notifyAgency" @keydown.enter="if ($event.target.tagName === 'INPUT') $event.preventDefault()">
+        <header><h2>Notificaciones por email y WhatsApp</h2>
+          <p class="muted small">Qué sale afuera de la app y cuándo, en la hora de la agencia. Cada persona elige además qué le llega desde su menú → Notificaciones.</p></header>
+        <div class="alert" data-variant="destructive" role="alert" x-show="loadError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="loadError"></p>
+          <button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" @click="load()">Reintentar</button></section></div>
+        <div class="skeleton panel" x-show="loading && !s"></div>
+        <template x-if="s">
+        <fieldset class="fieldset-reset stack-lg" :disabled="busy">
+          <div class="stack-sm">
+            <h3 class="small"><strong>Canales</strong></h3>
+            <label class="row small check"><input class="input" type="checkbox" role="switch" x-model="s.email_enabled"><span>Email</span></label>
+            <label class="row small check"><input class="input" type="checkbox" role="switch" x-model="s.whatsapp_enabled"><span>WhatsApp</span></label>
+            <span class="muted xs">WhatsApp necesita la cuenta de WhatsApp Business configurada en el servidor y que cada persona acepte recibir avisos en su número.</span>
+            <span class="xs" :class="s.email_enabled || s.whatsapp_enabled ? 'muted' : 'warning'" x-text="summary"></span>
+          </div>
+
+          <div class="stack-sm" :data-invalid="nshow('slots') ? 'true' : null">
+            <label class="row small check"><input class="input" type="checkbox" role="switch" x-model="s.reminders_enabled"><span><strong>Recordatorio de horas</strong></span></label>
+            <span class="muted xs">Solo le llega a quien le faltan horas de la semana. El lunes mira la semana anterior completa.</span>
+            <template x-for="(sl, i) in s.reminder_slots" :key="i">
+              <div class="row wrap nt-slot" x-show="s.reminders_enabled">
+                <select class="select" x-model="sl.dow" :aria-label="'Día del recordatorio ' + (i + 1)">
+                  <template x-for="d in [1, 2, 3, 4, 5, 6, 7]" :key="d"><option :value="d" x-text="DAYS[d][0].toUpperCase() + DAYS[d].slice(1)" :selected="Number(sl.dow) === d"></option></template></select>
+                <input class="input nt-time" type="time" step="900" x-model="sl.time" :aria-label="'Hora del recordatorio ' + (i + 1)" :aria-invalid="nshow('slots') ? 'true' : null">
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" @click="removeSlot(i)" :aria-label="'Quitar el recordatorio ' + (i + 1)"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+              </div>
+            </template>
+            <button type="button" class="btn self-start" data-variant="outline" data-size="sm" x-show="s.reminders_enabled && s.reminder_slots.length < MAX_SLOTS" @click="addSlot()">
+              <svg class="i"><use href="/ui/icons.svg#plus"/></svg>Agregar horario</button>
+            <p class="field-error" x-show="nshow('slots')" x-text="nerrors.slots" role="alert"></p>
+          </div>
+
+          <div class="stack-sm" :data-invalid="nshow('digest') ? 'true' : null">
+            <label class="row small check"><input class="input" type="checkbox" role="switch" x-model="s.digest_enabled"><span><strong>Resumen semanal</strong></span></label>
+            <span class="muted xs">Facturas vencidas, proyectos que se pasan o consumen rápido, meses sin facturar, contratos por vencer y clientes en riesgo. Con finanzas, de toda la agencia; si no, lo que cada persona tiene a cargo.</span>
+            <div class="row wrap nt-slot" x-show="s.digest_enabled">
+              <select class="select" x-model="s.digest_dow" aria-label="Día del resumen">
+                <template x-for="d in [1, 2, 3, 4, 5, 6, 7]" :key="d"><option :value="d" x-text="DAYS[d][0].toUpperCase() + DAYS[d].slice(1)" :selected="Number(s.digest_dow) === d"></option></template></select>
+              <input class="input nt-time" type="time" step="900" x-model="s.digest_time" aria-label="Hora del resumen" :aria-invalid="nshow('digest') ? 'true' : null">
+            </div>
+            <p class="field-error" x-show="nshow('digest')" x-text="nerrors.digest" role="alert"></p>
+          </div>
+
+          <div class="row wrap nt-actions">
+            <span class="small form-summary" :class="{ muted: !tried && !error }" :role="error || tried ? 'alert' : null" x-show="nhint || error" x-text="error || nhint"></span>
+            <span class="grow"></span>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="ndirty" @click="discardN()">Descartar</button>
+            <button type="button" class="btn" data-size="sm" @click="saveN()" :disabled="busy" x-text="busy ? 'Guardando…' : 'Guardar notificaciones'"></button>
+          </div>
+        </fieldset>
+        </template>
+      </div>
 
       <div class="savebar" x-show="dirty" :class="{ 'is-visible': dirty }" x-transition>
         <span class="small form-summary" :class="{ muted: !problem && !error }" :role="error || tried ? 'alert' : null"><span x-text="error || savebarText"></span>

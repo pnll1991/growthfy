@@ -10,6 +10,7 @@ Es SaaS multi-agencia: cada agencia es un tenant, aislado por RLS en Supabase. U
 - Asistente con IA (servidor MCP para Grok, Claude o ChatGPT): [docs/ASSISTANT.md](docs/ASSISTANT.md) y [supabase/functions/mcp/README.md](supabase/functions/mcp/README.md)
 - Backoffice del producto (agencias, usuarios, visitas, reportes; solo equipo de Growthfy): [docs/BACKOFFICE.md](docs/BACKOFFICE.md)
 - Conectores de datos de Google y Meta: [docs/CONNECTORS.md](docs/CONNECTORS.md)
+- Notificaciones por email y WhatsApp (despliegue, secretos, cron y plantillas de Meta): [supabase/functions/README.md](supabase/functions/README.md)
 - Guía de estilo: [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md)
 
 ## Módulos
