@@ -578,6 +578,7 @@ function clientsPage() {
       } catch (e) { this.error = this.msg(e); app().toast('error', 'No se pudo guardar', this.error); }
       this.busy = false;
     },
+    editName() { this.setTab('datos'); this.$nextTick(() => { const f = document.getElementById('cl-f-name'); f?.focus(); f?.select(); }); },
     seeError() { this.tab = 'datos'; this.$nextTick(() => { if (!focusFirstError(this.$refs.drawer)) this.$refs.drawer.querySelector('.drawer-body')?.scrollTo({ top: 0, behavior: 'smooth' }); }); },
     discard() { if (this.mode === 'create') return this.closeDrawer(); const c = this.clients.find(x => x.id === this.cid); if (c) { this.draft = draftOf(c); this.original = this.draftKey; } this.tried = false; this.error = ''; },
     askArchive() {

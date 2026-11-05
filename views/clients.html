@@ -121,6 +121,7 @@
         <span class="cl-mark lg" :style="'--h:' + hue(cid || 'nuevo')" x-text="mode === 'create' ? '+' : initials(current?.name)" aria-hidden="true"></span>
         <div class="grow cl-min0">
           <div class="cl-title-row"><h2 id="cl-drawer-title" class="title-md cl-title" x-text="mode === 'create' ? 'Nuevo cliente' : current?.name"></h2>
+            <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" x-show="canEdit" aria-label="Editar nombre y datos del cliente" title="Editar datos" @click="editName()"><svg class="i"><use href="/ui/icons.svg#pencil"/></svg></button>
             <span class="badge" data-variant="outline" x-show="mode === 'view' && !canManage"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span></div>
           <div class="row xs muted gap-sm wrap" x-show="mode === 'view' && current">
             <span class="badge" data-variant="outline" :class="statusClass(current?.status)" x-text="lbl('clientStatus', current?.status)"></span>
@@ -165,7 +166,7 @@
             </div>
             <div class="stack-xs">
             <div class="row small"><strong class="grow">Ficha</strong>
-              <button type="button" class="btn" data-variant="ghost" data-size="sm" @click="setTab('datos')" x-text="canEdit ? 'Editar datos' : 'Ver todos los datos'"></button></div>
+              <button type="button" class="btn" data-variant="ghost" data-size="sm" @click="canEdit ? editName() : setTab('datos')"><svg class="i sm" x-show="canEdit"><use href="/ui/icons.svg#pencil"/></svg><span x-text="canEdit ? 'Editar datos' : 'Ver todos los datos'"></span></button></div>
             <dl class="cl-doc cl-doc-sm">
               <div><dt>Razón social</dt><dd x-text="current.legal_name || '—'"></dd></div>
               <div><dt>CUIT</dt><dd class="mono" x-text="current.cuit ? A_fmtCuit(current.cuit) : '—'"></dd></div>
