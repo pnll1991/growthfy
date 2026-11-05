@@ -6,6 +6,7 @@
       <p class="muted small">Proyectos mensuales y puntuales: cuánto se consumió, ajustes de fee y entregas.</p>
     </div>
     <div class="row">
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage" @click="$dispatch('gf:import', { kind: 'projects' })"><svg class="i"><use href="/ui/icons.svg#arrow-in"/></svg>Importar</button>
       <button type="button" class="btn" data-size="sm" x-show="canManage" @click="openCreate()">
         <svg class="i"><use href="/ui/icons.svg#plus"/></svg>Crear proyecto <kbd class="kbd ml-xs hide-sm">C</kbd>
       </button>

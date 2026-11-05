@@ -18,7 +18,7 @@ Supabase con RLS y un modo demo (`?demo`) que funciona sin backend. Antes de esc
 | `ui/modules/<archivo>.css` | estilos propios (ya enlazado en `index.html`; ver la lista) |
 | `tests/<id>.test.mjs` | tests de funciones puras del módulo (opcional, recomendado) |
 
-Hojas de estilo ya enlazadas: `home.css`, `clients.css`, `projects.css`, `tasks.css`, `time.css`, `billing.css` (facturación + gastos), `team.css` (equipo + configuración), `crm.css` (oportunidades), `proposals.css`, `content.css`, `capacity.css`, `reports.css`, `strategy.css`. El portal público (`portal.html`) usa `ui/portal.css`.
+Hojas de estilo ya enlazadas: `import.css`, `home.css`, `clients.css`, `projects.css`, `tasks.css`, `time.css`, `billing.css` (facturación + gastos), `team.css` (equipo + configuración), `crm.css` (oportunidades), `proposals.css`, `content.css`, `capacity.css`, `reports.css`, `strategy.css`. El portal público (`portal.html`) usa `ui/portal.css`.
 
 **Cada módulo se queda en sus archivos.** No edites `index.html`, `js/core.js`, `js/shell.js`, `js/main.js`, `js/rbac.js`, `js/alerts.js`, `js/data/*`, `js/demo/*`, `ui/app.css`,
 `ui/growthfy.css`, `ui/theme.css`, `ui/icons.svg` ni `docs/*`: los comparten todos. Si necesitás un cambio ahí (un ícono, un dato de demo, una columna),
@@ -58,6 +58,7 @@ register({ id: 'clients', path: 'clientes', label: 'Clientes', icon: 'building',
 ```
 
 - **Mantené el `id`, `path`, `label`, `icon`, `group`, `order` y `permission`** que ya tiene el stub de tu módulo (los usan el menú, las alertas y otros módulos).
+- Si el `id` es una palabra reservada de JS (p. ej. `import`), registrá también `dataName` (`importPage`): es el nombre del componente en `x-data` (`main.js`).
 - `realApi` habla con Supabase (tablas y RPC de `DATA-MODEL.md`; filtrá siempre por `tenant_id = app().tenant.id`). Las personas se leen de la vista
   `member_public` (sin costos) salvo que `app().has('finanzas:view') || app().has('equipo:manage')`, en cuyo caso de `member`.
 - `demoApi` tiene **la misma interfaz** y aplica las **mismas reglas y mensajes** que la base (permisos con `requirePerm`, validaciones con `fail('…')`).
@@ -91,6 +92,7 @@ Nunca importes otro módulo. Usá `instanceOf('<id>')?.metodo(...)` después de 
 | capacity | `focusMember(member_id)` |
 | reports | `openKpis({ client_id })` |
 | strategy | `openStrategy(client_id, { from })` (`from: 'clients'` = «volver» lleva a la ficha del cliente); además exporta la función pura `brandGuide(strategy)` (resumen para la «Guía de marca» de Contenidos) |
+| import | `openImport(kind)` con `kind` ∈ `clients`, `projects`, `time`, `invoices` (abre el paso 1 con ese tipo). Desde una vista también: `$dispatch('gf:import', { kind: 'clients' })` |
 
 Links públicos para el cliente: `js/data/share.js` → `shareUrl(token)` arma `<origen>/portal.html#t=<token>` (usalo siempre, no armes la URL a mano).
 

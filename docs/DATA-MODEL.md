@@ -169,7 +169,8 @@ Los totales de horas y costos se leen con `project_usage(...)`, que devuelve `la
 | columna | tipo | notas |
 |---|---|---|
 | client_id | uuid | |
-| number | int null | correlativo interno por agencia, lo asigna `issue_invoice` (null en borrador) |
+| number | int null | correlativo interno por agencia, lo asigna `issue_invoice` (null en borrador y en las facturas históricas importadas) |
+| external_number | text null | número de una factura emitida en otro sistema (importada, ver «Importación de datos»). Único por agencia sin distinguir mayúsculas; solo lo escribe `import_rows`. Emitida ⇒ `number` o `external_number` |
 | status | text | `draft`, `issued`, `paid`, `void`. «Vencida» no es un estado: es `issued` con `due_date < hoy` y saldo > 0 |
 | issue_date | date null | |
 | due_date | date null | |
@@ -912,4 +913,57 @@ Claves en uso: `home.setup_hidden` (`true` = «Ocultar esta guía» de Inicio). 
 - Nunca deja la base a medias: todo corre en una transacción y el borrado no saltea los disparadores de la base.
 - Después de borrar (del todo o quedándose con lo usado) se pueden volver a cargar.
 - La demo hace lo mismo en memoria (`js/sample-data.js` + `js/data/sample.js`, con las relaciones de `SAMPLE_FKS`), con los mismos mensajes.
+# Importación de datos desde planillas (migración 20261118000100)
+
+Módulo **Importar datos** (`js/modules/import.js`, parseo puro en `js/data/import.js`): clientes, proyectos, horas y facturas históricas desde un CSV
+o lo pegado de Google Sheets / Excel, con presets para los exports de Harvest y ClickUp. Pasos: archivo → columnas → revisión → importar → resumen con «Deshacer».
+
+## Tablas
+### import_batch — un lote por importación
+`kind` ∈ `clients`, `projects`, `time`, `invoices` · `file_name text null` (≤ 200) · `created_by` (→ member) · `counts jsonb` (`{ "client": 3, "contact": 2, … }`, lo que creó) ·
+`undone_at timestamptz null`, `undone_by` (→ member). Lo ve quien lo hizo o quien gestiona ese tipo (clientes:manage, proyectos:manage, horas:manage_all, facturacion:manage).
+Nadie lo escribe directo: solo las funciones de abajo.
+
+### import_row — qué creó el lote
+`batch_id` (→ import_batch, cascade) · `entity` ∈ `client`, `contact`, `project`, `time_entry`, `invoice`, `payment` · `entity_id uuid` (único por `entity`).
+Solo se registran filas de la agencia creadas en la misma transacción (`created_at = now()`): no se puede «adoptar» un registro viejo para borrarlo al deshacer.
+
+## RPC
+| función | permiso | qué hace |
+|---|---|---|
+| `import_begin(p_kind text, p_file_name text default null) → uuid` | el de escritura del tipo: `clientes:manage` · `proyectos:manage` · `horas:manage_all` o `horas:own` · `facturacion:manage` | abre un lote a nombre de quien llama |
+| `import_rows(p_batch uuid, p_entity text, p_rows jsonb) → { ids }` | dueño del lote (abierto) + RLS de cada tabla | crea hasta 500 filas, **todas o ninguna**. `p_entity` ∈ `client` (cualquier lote; con `contact` opcional), `project` (lotes de proyectos u horas), `time_entry` (horas), `invoice` (facturas). Cada fila trae `_line` (fila de la planilla): los errores salen como «Fila 12: …» |
+| `undo_import(p_batch uuid) → { deleted }` | quien hizo el lote o gestiona el tipo, + RLS para borrar | borra solo lo que creó el lote, todo o nada |
+
+Las tres son `SECURITY INVOKER`: importar **no saltea permisos ni disparadores** (las horas toman los snapshots de tarifas, los retainers su primer `project_fee`,
+los clientes su onboarding, los totales salen de las líneas y lo cobrado de los cobros). Los ayudantes `private.import_*` (DEFINER, `search_path = ''`) solo llevan el registro del lote
+y validan sesión, agencia y dueño adentro.
+
+El navegador manda tandas de 200 filas (barra de progreso). Si una tanda falla, llama a `undo_import` con el lote: la importación entra completa o no entra. Si eso también falla
+(p. ej. se cortó la conexión), el lote queda en «Importaciones anteriores» para deshacerlo a mano.
+
+## Facturas históricas (decisión)
+Una factura ya emitida en otro sistema **no toma número interno**: `number` queda null y su número va en `external_number`. Así la numeración correlativa de la agencia
+(`issue_invoice`, sin huecos) no cambia al importar ni al deshacer, y las facturas viejas no se intercalan con las nuevas. `import_rows` la crea como borrador con una línea
+`other` por el neto, la pasa a `issued` en modo RPC (`private.rpc(true)`) con su fecha, vencimiento (por defecto emisión + 15) y tipo de cambio (`fx_rate` de la fila, o la cotización
+de la agencia a esa fecha; si falta, error «falta el tipo de cambio de USD al 05/10/2025»), y si vino cobrada registra un `payment` («Cobro importado», método `other`) que la pasa
+a `paid` con el disparador de siempre. Si la planilla trae el total, tiene que coincidir con neto + IVA (±1 centavo). Una importada se puede anular o cobrar como cualquier otra.
+Para deshacer, la base la vuelve a borrador (solo si `number` es null y tiene `external_number`) y la borra con sus líneas y cobros importados.
+
+## Deshacer: cuándo se niega
+«No se puede deshacer: …» (23514) si algo ya se usó: horas importadas facturadas (factura no anulada); facturas importadas anuladas, con cobros cargados después o con horas
+marcadas; proyectos importados con horas de otro lote, tareas, líneas de otras facturas, gastos, planificación, contenidos o ajustes de fee; clientes importados con proyectos,
+facturas o contactos de otro lote, gastos, notas, accesos, onboarding tildado, tareas, oportunidades, propuestas, contenidos, KPIs, links o estrategia.
+Si quien deshace no puede borrar todo por RLS → 42501 y no se borra nada.
+
+## Planillas que entiende (`js/data/import.js`)
+- **Archivo:** UTF-8 con o sin BOM, UTF-16 con BOM (Excel «texto Unicode») y, si no es UTF-8 válido, Latin-1 / Windows-1252. Separador `,` `;` o tabulación (el que se repite igual en las primeras líneas, fuera de comillas). Comillas, comillas escapadas y saltos de línea dentro de comillas. Hasta 5000 filas y 5 MB. Excel (.xlsx) no: se pide guardarlo como CSV o pegar las celdas.
+- **Fechas:** `aaaa-mm-dd` siempre; `dd/mm/aaaa` o `mm/dd/aaaa` según la columna: si alguna fecha tiene el primer número > 12 es día/mes, si el segundo > 12 es mes/día. Si ninguna lo deja claro, se toma **día/mes** (o el formato del preset) y la pantalla avisa y deja cambiarlo; si hay de los dos, avisa y marca las filas. Una fecha que no existe es error («la fecha 31/02/2026 no existe»).
+- **Números:** «1.234,56» y «1,234.56»; los ambiguos («1.500») según el estilo de la columna (detectado, o elegido a mano). **Duraciones:** «1:30», «1,5», «90m», «1h 30m», «2 hs»; ClickUp «Time Tracked» en milisegundos. **Monedas:** «US$», «USD», «€», «R$», «$» (= la de la agencia o el cliente).
+- **Personas:** por email o por nombre (sin acentos ni mayúsculas, o el nombre de pila si es único). Sin columna de persona, las horas son de quien importa; con `horas:own` solo se importan las propias.
+- **Proyectos:** columna Cliente + Proyecto, o «Cliente · Proyecto» (también `|`, `>`, `/`, ` - `). Clientes que faltan: se pueden crear (opción, con `clientes:manage`). En horas, los proyectos que faltan también (puntuales, precio fijo 0: se completan después).
+- **Duplicados:** clientes con el mismo nombre y proyectos con el mismo cliente y nombre se saltean; facturas con un número externo repetido son error.
+- **Presets:** Harvest «Detailed time» (`Date`, `Client`, `Project`, `Task`, `Notes`, `Hours`, `Billable?`, `First Name`, `Last Name`; fechas ISO, horas decimales con punto) y ClickUp, export de tiempo registrado (`Username`, `Time Tracked` en ms, `Time Tracked Text`, `Start Text`, `Task Name`, `List Name` → proyecto, `Folder Name` → cliente; fechas mm/dd).
+  Confirmados en la documentación de cada producto: los nombres de columna de Harvest `First Name` / `Last Name` y, en ClickUp, `Username`, `Start Text`, `Stop Text`, `Time Tracked` (ms) y `Time Tracked Text`. **Sin verificar con un archivo real:** el resto de los encabezados de Harvest y su orden, el formato de fecha de `Start Text` de ClickUp y que `Task Name`, `List Name`, `Folder Name` y `Description` vengan en ese export. Si no coinciden, el usuario elige las columnas a mano.
+- **Plantillas:** cada tipo tiene una plantilla CSV descargable (UTF-8 con BOM, separador `;`), que el importador reconoce entera.
 

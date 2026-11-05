@@ -22,6 +22,7 @@
         <button type="button" class="btn" data-variant="outline" data-size="sm" @click="startTimer({})">
           <svg class="i"><use href="/ui/icons.svg#play"/></svg>Iniciar cronómetro <kbd class="kbd">T</kbd></button>
       </template>
+      <button type="button" class="btn hide-sm" data-variant="outline" data-size="sm" @click="$dispatch('gf:import', { kind: 'time' })"><svg class="i"><use href="/ui/icons.svg#arrow-in"/></svg>Importar</button>
       <button type="button" class="btn" data-size="sm" @click="openLog({})"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar horas <kbd class="kbd">N</kbd></button>
     </div>
   </div>
