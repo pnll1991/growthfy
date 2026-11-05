@@ -1,12 +1,14 @@
 // Módulo Facturación: facturas internas (borrador → emitida → cobrada / anulada), «por facturar» (meses de retainer y gastos
 // re-facturables), cobros con tipo de cambio y vista para imprimir. Contrato: docs/DATA-MODEL.md (invoice, invoice_line, payment,
 // expense, fx_rate y las RPC issue_invoice, void_invoice, invoice_from_period, record_payment, delete_payment).
-// La factura electrónica (ARCA) es de la Fase 2: acá el número fiscal y el CAE se cargan a mano.
+// Factura electrónica de ARCA (docs/ARCA.md): «Emitir en ARCA» pide el CAE con la Edge Function `arca`; la carga manual del CAE sigue
+// disponible como alternativa.
 import { cfg, demo, db, check, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { table, requirePerm, delay, fail, demoToday, demoSettings } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { docAgency, pageFooterCss, preloadImage } from '../data/proposals.js';
 import { brandMark, contactLines, clientLineText } from '../data/brand.js';
+import * as ARCA from '../data/arca.js';
 
 const app = () => Alpine.store('app');
 const VIEW = 'facturacion:view', MANAGE = 'facturacion:manage';
@@ -161,9 +163,17 @@ export function printLines(lines, inv) {
  * Cómo se imprime una factura. Mientras Growthfy no emita en ARCA, TODA hoja es un comprobante interno (nunca una factura válida).
  * El IVA solo se discrimina en A y E; en B y C se muestra el total con «IVA incluido».
  */
-export function printLayout(inv) {
+export function printLayout(inv, doc = null) {
   const t = inv?.fiscal_type, itemizeTax = t === 'A' || t === 'E';
-  return { internal: true, itemizeTax, taxNote: t === 'B' || t === 'C' ? 'IVA incluido' : '', title: 'COMPROBANTE INTERNO — NO VÁLIDO COMO FACTURA',
+  if (doc?.status === 'authorized' && doc.kind !== 'credit_note') {
+    const arca = { cae: doc.cae, cae_due: doc.cae_due, qr_url: doc.qr_url, number: ARCA.fiscalNumber(doc.point_of_sale, doc.cbte_nro), name: ARCA.CBTE_NAME[doc.cbte_tipo] || 'Factura ' + t,
+      code: String(doc.cbte_tipo).padStart(2, '0'), test: doc.environment !== 'produccion' };
+    return arca.test
+      ? { internal: true, test: true, itemizeTax, taxNote: t === 'B' || t === 'C' ? 'IVA incluido' : '', title: 'COMPROBANTE DE PRUEBA (HOMOLOGACIÓN DE ARCA) — NO VÁLIDO COMO FACTURA',
+          banner: 'El CAE es de homologación: ARCA no lo registra como una factura real.', fiscalRef: '', arca }
+      : { internal: false, test: false, itemizeTax, taxNote: t === 'B' || t === 'C' ? 'IVA incluido' : '', title: arca.name + ' N.º ' + arca.number, banner: '', fiscalRef: '', arca };
+  }
+  return { internal: true, test: false, arca: null, banner: 'Este documento no reemplaza a la factura emitida en ARCA.', itemizeTax, taxNote: t === 'B' || t === 'C' ? 'IVA incluido' : '', title: 'COMPROBANTE INTERNO — NO VÁLIDO COMO FACTURA',
     fiscalRef: inv?.fiscal_number || inv?.cae ? 'Comprobante fiscal informado: ' + [inv.fiscal_number, inv.cae ? '(CAE ' + inv.cae + ')' : ''].filter(Boolean).join(' ') + ', emitido desde ARCA o tu sistema de facturación.' : '' };
 }
 /** Cómo se llama el comprobante en TODAS las hojas (factura, recibo y portal): «Factura interna N.º 0049»; sin número, «Proforma». */
@@ -185,8 +195,70 @@ export function duplicatedPeriod(lines) {
 export const fxDifference = (amountCents, payRate, invoiceRate) =>
   (Number(payRate) > 0 && Number(invoiceRate) > 0) ? Math.round(amountCents * (Number(payRate) - Number(invoiceRate))) : null;
 
+/**
+ * Estado fiscal en ARCA de una factura: { key, label, tone, doc, nc }.
+ *   na (sin comprobante fiscal o borrador) · manual (CAE cargado a mano) · none (sin emitir en ARCA) · pending · authorized · rejected · error.
+ */
+export function arcaState(inv, docs = []) {
+  const doc = (docs || []).find(d => d.invoice_id === inv?.id && d.kind === 'invoice') || null;
+  const nc = (docs || []).find(d => d.invoice_id === inv?.id && d.kind === 'credit_note') || null;
+  const out = (key, label, tone) => ({ key, label, tone, doc, nc });
+  if (!inv || inv.fiscal_type === 'none' || inv.status === 'draft') return out('na', '', '');
+  if (doc?.status === 'authorized') return out('authorized', doc.environment === 'produccion' ? 'Emitida en ARCA' : 'Emitida en ARCA (prueba)', doc.environment === 'produccion' ? 'ok' : 'accent');
+  if (doc?.status === 'pending') return out('pending', 'Emitiendo en ARCA…', 'accent');
+  if (doc?.status === 'rejected') return out('rejected', 'Rechazada por ARCA', 'bad');
+  if (doc?.status === 'error') return out('error', doc.cbte_nro ? 'Sin confirmar en ARCA' : 'Error al emitir en ARCA', 'bad');
+  if (inv.cae) return out('manual', 'CAE cargado a mano', '');
+  return out('none', 'Sin emitir en ARCA', 'muted');
+}
+/** ¿La anulación de esta factura exige nota de crédito? (CAE de producción) */
+export const needsCreditNote = st => st.key === 'authorized' && st.doc?.environment === 'produccion' && st.nc?.status !== 'authorized';
+/** Validación de la configuración de ARCA de un emisor. */
+export function arcaConfigErrors(f) {
+  const e = {}, pos = Number(String(f.point_of_sale ?? '').trim());
+  if (!Number.isInteger(pos) || pos < 1 || pos > 99998) e.point_of_sale = 'El punto de venta es un número entre 1 y 99998 (el de «Factura electrónica - Web Services» en ARCA).';
+  if (!['homologacion', 'produccion'].includes(f.environment)) e.environment = 'Elegí el ambiente.';
+  return e;
+}
+/** El JSON del QR de un comprobante autorizado (para mostrar los datos al lado del código). */
+export const qrData = url => ARCA.qrDecode(url);
+/** SVG de un código QR a partir de su matriz (`{ getModuleCount(), isDark(r, c) }`), con 4 módulos de margen. */
+export function qrSvg(qr) {
+  const n = qr.getModuleCount(), q = 4; let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + q} ${r + q}h1v1h-1z`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" shape-rendering="crispEdges" role="img" aria-label="Código QR de ARCA"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+// El QR se dibuja con qrcode-generator (MIT) desde jsDelivr, el mismo origen que Alpine y Basecoat (la CSP ya lo permite): versión fija,
+// con integridad, y solo se carga al imprimir una factura con CAE. Sin red, la hoja muestra el link del QR en texto.
+const QR_SRC = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+const QR_SRI = 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k';
+let qrLib = null;
+function loadQr() {
+  if (window.qrcode) return Promise.resolve(window.qrcode);
+  return (qrLib ||= new Promise((resolve, reject) => {
+    const el = document.createElement('script');
+    Object.assign(el, { src: QR_SRC, integrity: QR_SRI, crossOrigin: 'anonymous', async: true });
+    el.onload = () => (window.qrcode ? resolve(window.qrcode) : reject(new Error('qr')));
+    el.onerror = () => { qrLib = null; el.remove(); reject(new Error('qr')); };
+    document.head.appendChild(el);
+  }));
+}
+async function qrSvgFor(url) {
+  try { const make = await loadQr(), qr = make(0, 'M'); qr.addData(url, 'Byte'); qr.make(); return qrSvg(qr); } catch (_) { return ''; }
+}
+
 // ---------------------------------------------------------------- acceso a datos
 const tid = () => app().tenant.id;
+/** Llamada a la Edge Function arca; los errores vuelven con el texto de la función. */
+async function arcaCall(action, body) {
+  const { data, error } = await db.functions.invoke('arca', { body: { action, ...body } });
+  if (error) {
+    let m = error.message; try { const j = await error.context?.json?.(); if (j?.error) m = j.error; } catch (_) { /* sin detalle */ }
+    if (error.context?.status === 404 && !/no existe/i.test(m || '')) m = 'Falta desplegar la función arca en Supabase (ver supabase/functions/README.md).';
+    const e = new Error(m); e.code = error.context?.status === 403 ? '42501' : '23514'; throw e;
+  }
+  return data;
+}
 const LINE_COLS = ['description', 'quantity', 'unit_cents', 'amount_cents', 'project_id', 'period', 'expense_id', 'kind'];
 const pickLine = l => Object.fromEntries(LINE_COLS.map(k => [k, l[k] ?? null]));
 const headOf = f => ({ client_id: f.client_id, billing_entity_id: f.billing_entity_id || null, currency: f.currency, fiscal_type: f.fiscal_type, tax_pct: Number(f.tax_pct) || 0, issue_date: f.issue_date || null,
@@ -207,8 +279,17 @@ const realApi = {
     ]).then(r => r.map(check));
     // Si la migración de entidades todavía no se aplicó, se factura como siempre (sin entidades).
     const ents = await q('billing_entity').order('name');
-    return { invoices, lines, payments, clients, projects, fees, rates, expenses, entities: ents.error ? [] : ents.data };
+    // Igual con ARCA: sin la migración, la carga manual del CAE sigue funcionando.
+    const [cfgs, docs] = await Promise.all([q('arca_config').order('created_at'), q('arca_document').order('created_at')]);
+    return { invoices, lines, payments, clients, projects, fees, rates, expenses, entities: ents.error ? [] : ents.data,
+      arcaConfigs: cfgs.error ? [] : cfgs.data, arcaDocs: docs.error ? [] : docs.data };
   },
+  async saveArcaConfig(id, row) {
+    return id ? check(await db.from('arca_config').update(row).eq('tenant_id', tid()).eq('id', id).select().single())
+      : check(await db.from('arca_config').insert(row).select().single());
+  },
+  async removeArcaConfig(id) { check(await db.from('arca_config').delete().eq('tenant_id', tid()).eq('id', id)); },
+  arca: arcaCall,
   async saveEntity(id, row) {
     const t = tid();
     return id ? check(await db.from('billing_entity').update(row).eq('tenant_id', t).eq('id', id).select().single())
@@ -250,7 +331,89 @@ const demoApi = {
     await delay();
     return { invoices: table('invoice').list(), lines: table('invoice_line').list(), payments: table('payment').list(), clients: table('client').list(),
       projects: table('project').list(), fees: table('project_fee').list(), rates: table('fx_rate').list(), expenses: table('expense').list(x => x.rebillable),
-      entities: table('billing_entity').list() };
+      entities: table('billing_entity').list(), arcaConfigs: table('arca_config').list(), arcaDocs: table('arca_document').list() };
+  },
+  async saveArcaConfig(id, row) {
+    await delay(150); requirePerm(MANAGE, NO_PERM);
+    const cur = id ? table('arca_config').get(id) : null;
+    const err = Object.values(arcaConfigErrors({ ...cur, ...row }))[0]; if (err) fail(err);
+    if (!id && table('arca_config').find(c => (c.billing_entity_id || null) === (row.billing_entity_id || null))) fail('Ese emisor ya tiene ARCA configurado.', '23505');
+    if (!id) return table('arca_config').insert({ provider: 'wsfe', environment: 'homologacion', credentials_set_at: null, cert_expires_at: null, csr_pending_at: null,
+      last_test_at: null, last_test_ok: null, last_test_message: null, ...row });
+    const patch = { ...row };
+    if (row.environment && row.environment !== cur.environment) Object.assign(patch, { credentials_set_at: null, cert_expires_at: null, csr_pending_at: null });
+    if ((row.environment && row.environment !== cur.environment) || (row.point_of_sale && Number(row.point_of_sale) !== Number(cur.point_of_sale)))
+      Object.assign(patch, { last_test_at: null, last_test_ok: null, last_test_message: null });
+    return table('arca_config').update(id, patch);
+  },
+  async removeArcaConfig(id) { await delay(150); requirePerm(MANAGE, NO_PERM); table('arca_config').remove(id); },
+  /** La demo simula la Edge Function arca: homologación, sin red. Mismas validaciones (js/data/arca.js) y mismos textos. */
+  async arca(action, body) {
+    await delay(400); requirePerm(MANAGE, NO_PERM);
+    const issuerOfCfg = c => { const e = c.billing_entity_id ? table('billing_entity').get(c.billing_entity_id) : null, s = demoSettings();
+      return e ? { name: e.legal_name || e.name, cuit: e.cuit, tax_condition: e.tax_condition } : { name: s.legal_name || app().tenant?.name, cuit: s.cuit, tax_condition: s.tax_condition }; };
+    if (['test', 'csr', 'save_certificate', 'clear_credentials'].includes(action)) {
+      const c = table('arca_config').get(body.config_id); if (!c) fail('La configuración de ARCA no existe.', 'P0002');
+      const iss = issuerOfCfg(c);
+      if (action !== 'clear_credentials' && !ARCA.validCuit(iss.cuit)) fail(`Falta el CUIT de «${iss.name || 'la agencia'}» (o no es válido): cargalo en sus datos fiscales.`);
+      if (action === 'clear_credentials') { table('arca_config').update(c.id, { credentials_set_at: null, cert_expires_at: null, csr_pending_at: null, last_test_at: null, last_test_ok: null, last_test_message: null }); return { ok: true }; }
+      if (action === 'csr') {
+        table('arca_config').update(c.id, { csr_pending_at: new Date().toISOString() });
+        return { csr: `-----BEGIN CERTIFICATE REQUEST-----\nDEMO: en la demo no se genera un pedido real (CUIT ${iss.cuit}).\n-----END CERTIFICATE REQUEST-----\n`, filename: `growthfy-${iss.cuit}.csr` };
+      }
+      if (action === 'save_certificate') {
+        if (!String(body.cert || '').trim()) fail('El archivo no es un certificado válido (.crt o .pem que descargaste de ARCA).', '22023');
+        if (!body.key && !c.csr_pending_at) fail('Primero generá el pedido de certificado (CSR) o subí también la clave privada.');
+        const exp = new Date(Date.now() + 2 * 365 * 864e5).toISOString();
+        table('arca_config').update(c.id, { credentials_set_at: new Date().toISOString(), cert_expires_at: exp, csr_pending_at: null, last_test_at: null, last_test_ok: null, last_test_message: null });
+        return { ok: true, expires_at: exp };
+      }
+      if (!c.credentials_set_at) fail(`Falta el certificado de ARCA de «${iss.name || 'la agencia'}».`);
+      const tipo = iss.tax_condition === 'RI' ? 1 : 11, last = Math.max(0, ...table('arca_document').list(d => d.config_id === c.id && d.cbte_tipo === tipo && d.cbte_nro).map(d => d.cbte_nro));
+      const r = { ok: true, message: `Conexión correcta con ARCA (homologación, simulada en la demo). Último ${ARCA.CBTE_NAME[tipo]} del punto de venta ${c.point_of_sale}: ${last || 'ninguno'}.` };
+      table('arca_config').update(c.id, { last_test_at: new Date().toISOString(), last_test_ok: true, last_test_message: r.message });
+      return r;
+    }
+    const kind = action === 'credit_note' ? 'credit_note' : 'invoice';
+    const inv = table('invoice').get(body.invoice_id); if (!inv) fail('La factura no existe o no tenés acceso.', 'P0002');
+    if (inv.fiscal_type === 'none') fail('La factura es «Sin comprobante fiscal»: no se emite en ARCA.');
+    if (inv.fiscal_type === 'E') fail('La Factura E (exportación) se autoriza con otro servicio de ARCA (WSFEX) que Growthfy todavía no integra: emitila en ARCA y cargá el CAE a mano.');
+    if (inv.status === 'draft') fail('Primero emití la factura en Growthfy: ARCA autoriza comprobantes con número y líneas ya fijos.');
+    if (inv.status === 'void') fail('La factura está anulada.');
+    const c = table('arca_config').find(x => (x.billing_entity_id || null) === (inv.billing_entity_id || null)), iss = c ? issuerOfCfg(c) : null;
+    const who = (inv.billing_entity_id ? table('billing_entity').get(inv.billing_entity_id)?.legal_name || table('billing_entity').get(inv.billing_entity_id)?.name : demoSettings().legal_name) || 'la agencia';
+    if (!c) fail(`Configurá ARCA para «${who}» (punto de venta y certificado) antes de emitir.`);
+    if (!c.credentials_set_at) fail(`Falta el certificado de ARCA de «${who}»: cargalo en Entidades facturadoras → ARCA.`);
+    const docs = table('arca_document'), orig = docs.find(d => d.invoice_id === inv.id && d.kind === 'invoice');
+    let reason = null;
+    if (kind === 'invoice') {
+      if (orig?.status === 'authorized') return { doc: orig };
+      if (!orig && String(inv.cae || '').trim()) fail('La factura ya tiene un CAE cargado a mano. Si ya la emitiste en ARCA, no la emitas de nuevo; si ese CAE está mal, borralo y guardá antes de emitir.');
+    } else {
+      reason = String(body.reason || '').trim();
+      if (orig?.status !== 'authorized') fail('La factura no tiene CAE de ARCA: anulala directamente.');
+      if (Number(inv.paid_cents) > 0) fail('La factura tiene cobros: borralos antes de anularla.');
+      if (reason.length < 3) fail('Escribí el motivo de la anulación.', '22023');
+    }
+    const lines = table('invoice_line').list(l => l.invoice_id === inv.id), client = table('client').get(inv.client_id) || {};
+    const prev = docs.find(d => d.invoice_id === inv.id && d.kind === kind);
+    const pos = kind === 'credit_note' ? orig.point_of_sale : c.point_of_sale;
+    const built = ARCA.buildRequest({ kind, invoice: inv, lines, client, issuer: iss, base_currency: demoSettings().currency, today: demoToday(), point_of_sale: pos, cbte_nro: 1, original: orig });
+    const base = { invoice_id: inv.id, config_id: c.id, kind, environment: 'homologacion', provider: c.provider, cuit: iss.cuit, point_of_sale: pos, reason,
+      attempts: (prev?.attempts || 0) + 1, attempted_at: new Date().toISOString(), observations: [], errors: [] };
+    const save = row => (prev ? table('arca_document').update(prev.id, row) : table('arca_document').insert(row));
+    if (built.error) return { doc: save({ ...base, status: 'error', cbte_tipo: ARCA.CBTE_TIPO[kind][inv.fiscal_type] || null, cbte_nro: prev?.cbte_nro || null, message: built.error }) };
+    const tipo = built.cab.CbteTipo, nro = Math.max(0, ...docs.list(d => d.config_id === c.id && d.cbte_tipo === tipo && d.point_of_sale === pos && d.status === 'authorized').map(d => d.cbte_nro)) + 1;
+    const cae = String(70000000000000 + Math.floor(Math.random() * 9e12)), date = built.summary.date;
+    const doc = save({ ...base, status: 'authorized', cbte_tipo: tipo, cbte_nro: nro, cbte_fch: date, cae, cae_due: A.addDays(date, 10), authorized_at: new Date().toISOString(),
+      message: 'Autorizada por ARCA (homologación simulada en la demo).',
+      qr_url: ARCA.qrUrl(ARCA.qrPayload({ ...built.summary, cuit: iss.cuit, point_of_sale: pos, cbte_tipo: tipo, cbte_nro: nro, cae })) });
+    if (kind === 'invoice') table('invoice').update(inv.id, { cae, fiscal_number: ARCA.fiscalNumber(pos, nro) });
+    else {
+      for (const x of table('expense').rows()) if (x.invoice_id === inv.id) x.invoice_id = null;
+      table('invoice').update(inv.id, { status: 'void', notes: [inv.notes, `Anulada con la nota de crédito ${ARCA.fiscalNumber(pos, nro)} (CAE ${cae}): ${reason}`].filter(Boolean).join('\n') });
+    }
+    return { doc };
   },
   async saveEntity(id, row) {
     await delay(150); requirePerm(MANAGE, NO_PERM);
@@ -295,6 +458,8 @@ const demoApi = {
     await delay(); requirePerm(MANAGE, NO_PERM);
     const inv = table('invoice').get(id); if (!inv) fail('No existe o no tenés acceso.', 'P0002');
     if (inv.status === 'void') fail('La factura está anulada: no se puede modificar.');
+    if (arcaState(inv, table('arca_document').rows()).key === 'authorized' && ((v.cae ?? inv.cae) !== inv.cae || (v.fiscal_number ?? inv.fiscal_number) !== inv.fiscal_number))
+      fail('La factura está emitida en ARCA: el CAE y el número fiscal no se cambian.');
     table('invoice').update(id, v);
   },
   async fromPeriod(projectId, period) {
@@ -332,6 +497,9 @@ const demoApi = {
     if (inv.status !== 'issued') fail(inv.status === 'draft' ? 'Un borrador no se anula: eliminalo.' : 'Solo se pueden anular facturas emitidas sin cobros.');
     if (table('payment').rows().some(p => p.invoice_id === id)) fail('La factura tiene cobros: eliminalos antes de anularla.');
     if (String(reason || '').trim().length < 3) fail('Escribí el motivo de la anulación.');
+    const st = arcaState(inv, table('arca_document').rows());
+    if (needsCreditNote(st)) fail('La factura tiene CAE de ARCA: para anularla hay que emitir una nota de crédito («Anular con nota de crédito»).');
+    if (st.key === 'pending' || (st.key === 'error' && st.doc?.cbte_nro)) fail('La emisión en ARCA quedó sin confirmar: reintentala para saber si se autorizó antes de anular la factura.');
     for (const x of table('expense').rows()) if (x.invoice_id === id) x.invoice_id = null;
     return table('invoice').update(id, { status: 'void', notes: [inv.notes, 'Anulada: ' + reason.trim()].filter(Boolean).join('\n') });
   },
@@ -382,13 +550,14 @@ const blankLine = (extra = {}) => ({ key: lineKey(), description: '', qty: '1', 
 
 function invoicesPage() {
   return {
-    ...helpers, cfg, A, LABELS, SEGMENTS, periodLabel, fxDifference, prettyPeriods,
+    ...helpers, cfg, A, LABELS, SEGMENTS, periodLabel, fxDifference, prettyPeriods, ARCA_NAME: ARCA.CBTE_NAME,
     loaded: false, loading: false, loadError: '', busy: false, gen: 0, loadPromise: null, caeTried: false,
     invoices: [], lines: [], payments: [], clients: [], projects: [], fees: [], rates: [], expenses: [], entities: [],
     entForm: null, entSnap: '', entTried: false, entError: '',
+    arcaConfigs: [], arcaDocs: [], arcaForm: null, arcaTried: false, arcaError: '', arcaMsg: '', arcaBusy: false, arcaWorking: false,
     seg: 'open', q: '', fClient: '', fMonth: '',
     form: null, snap: '', formError: '', tried: false, triedIssue: false, showTodo: true,
-    pay: null, paySnap: '', payTried: false, payError: '', voidForm: { reason: '', error: '' }, ask: { title: '', desc: '', ok: '', run: null },
+    pay: null, paySnap: '', payTried: false, payError: '', voidForm: { reason: '', error: '', nc: false }, ask: { title: '', desc: '', ok: '', run: null },
     print: null,
 
     init() {
@@ -401,7 +570,7 @@ function invoicesPage() {
       });
       window.addEventListener('gf:data-changed', e => {
         if (e.detail?.source === 'invoices') return;
-        if (['invoice', 'invoice_line', 'payment', 'expense', 'client', 'project', 'project_fee', 'fx_rate', 'tenant_settings'].includes(e.detail?.table)) {
+        if (['invoice', 'invoice_line', 'payment', 'expense', 'client', 'project', 'project_fee', 'fx_rate', 'tenant_settings', 'billing_entity', 'arca_config'].includes(e.detail?.table)) {
           this.loaded = false; maybeLoad();
         }
       });
@@ -449,6 +618,33 @@ function invoicesPage() {
     statusOf(inv) { return A.invoiceDisplayStatus(inv, this.today, this.grace); },
     statusCls(st) { return STATUS_CLS[st] ?? 'muted'; },
     numText(inv) { return inv?.number != null ? '#' + String(inv.number).padStart(4, '0') : 'Borrador'; },
+    // ---- ARCA
+    arcaOf(inv) { return arcaState(inv, this.arcaDocs); },
+    get arcaCur() { return this.current ? this.arcaOf(this.current) : arcaState(null); },
+    configFor(entityId) { return this.arcaConfigs.find(c => (c.billing_entity_id || null) === (entityId || null)) || null; },
+    get curConfig() { return this.current ? this.configFor(this.current.billing_entity_id) : null; },
+    get arcaReady() { return !!this.curConfig?.credentials_set_at; },
+    /** ¿Se ofrece «Emitir en ARCA»? Factura emitida con comprobante A, B o C, sin CAE (o con un intento que falló). */
+    get canEmitArca() {
+      const inv = this.current, st = this.arcaCur;
+      return this.canManage && !!inv && ['issued', 'paid'].includes(inv.status) && ['A', 'B', 'C'].includes(inv.fiscal_type) && ['none', 'rejected', 'error', 'pending'].includes(st.key);
+    },
+    get arcaNeedsNc() { return needsCreditNote(this.arcaCur); },
+    arcaEnvText(env) { return env === 'produccion' ? 'Producción' : 'Homologación (prueba)'; },
+    arcaFiscal(st) { return st.doc ? ARCA.fiscalNumber(st.doc.point_of_sale, st.doc.cbte_nro) : ''; },
+    arcaIssues(doc) { return [...(doc?.errors || []), ...(doc?.observations || [])]; },
+    async emitArca() {
+      const inv = this.current; if (!inv || this.arcaWorking) return;
+      this.arcaWorking = true;
+      try {
+        const r = await api().arca('emit', { invoice_id: inv.id });
+        changed('invoice'); await this.load(); this.reopen(inv.id);
+        const d = r?.doc;
+        if (d?.status === 'authorized') app().toast('success', 'Emitida en ARCA', `${ARCA.CBTE_NAME[d.cbte_tipo] || 'Factura'} ${ARCA.fiscalNumber(d.point_of_sale, d.cbte_nro)} · CAE ${d.cae}`);
+        else app().toast('error', 'ARCA no autorizó la factura', d?.message || 'Revisá el detalle en la factura.');
+      } catch (e) { app().toast('error', 'No se pudo emitir en ARCA', this.explain(e)); await this.load(); this.reopen(inv.id); }
+      this.arcaWorking = false;
+    },
     fiscalText(inv) {
       if (!inv || inv.fiscal_type === 'none') return 'Sin comprobante fiscal';
       return 'Factura ' + inv.fiscal_type + (inv.fiscal_number ? ' ' + inv.fiscal_number : '');
@@ -724,12 +920,20 @@ function invoicesPage() {
       catch (e) { this.fail('No se pudieron guardar los datos fiscales', e); }
       this.busy = false;
     },
-    askVoid() { this.voidForm = { reason: '', error: '' }; this.$refs.voidDialog.showModal(); this.$nextTick(() => document.getElementById('void-reason')?.focus()); },
+    askVoid() { this.voidForm = { reason: '', error: '', nc: this.arcaNeedsNc }; this.$refs.voidDialog.showModal(); this.$nextTick(() => document.getElementById('void-reason')?.focus()); },
     async confirmVoid() {
       const reason = this.voidForm.reason.trim();
       if (reason.length < 3) { this.voidForm.error = 'Escribí el motivo de la anulación.'; this.$nextTick(() => document.getElementById('void-reason')?.focus()); return; }
       this.busy = true; this.voidForm.error = '';
       try {
+        if (this.voidForm.nc) {
+          const d = (await api().arca('credit_note', { invoice_id: this.form.id, reason }))?.doc;
+          changed('invoice', { expenses: true }); await this.load(); this.reopen(this.form.id);
+          if (d?.status !== 'authorized') { this.voidForm.error = d?.message || 'ARCA no autorizó la nota de crédito.'; app().toast('error', 'ARCA no autorizó la nota de crédito', this.voidForm.error); this.busy = false; return; }
+          this.$refs.voidDialog.close();
+          app().toast('success', 'Factura anulada con nota de crédito', `${ARCA.CBTE_NAME[d.cbte_tipo]} ${ARCA.fiscalNumber(d.point_of_sale, d.cbte_nro)} · CAE ${d.cae}`);
+          this.busy = false; return;
+        }
         await api().void(this.form.id, reason);
         this.$refs.voidDialog.close(); changed('invoice', { expenses: true }); await this.load(); this.reopen(this.form.id);
         app().toast('success', 'Factura anulada', 'Los meses y gastos que tenía vuelven a quedar por facturar.');
@@ -821,7 +1025,7 @@ function invoicesPage() {
       const payment = paymentId ? this.payments.find(p => p.id === paymentId) : null;
       const ag = issuerOf(docAgency(app().tenant, this.agency), inv.billing_entity_id ? this.entity(inv.billing_entity_id) : null), label = docLabel(inv);
       this.print = { inv, client: this.client(inv.client_id) || {}, lines: printLines(this.lines.filter(l => l.invoice_id === inv.id), inv),
-        payments: this.formPayments, payment, agency: ag, layout: printLayout(inv), mark: brandMark(ag), contacts: contactLines(ag), label,
+        payments: this.formPayments, payment, agency: ag, layout: printLayout(inv, payment ? null : this.arcaOf(inv).doc), mark: brandMark(ag), contacts: contactLines(ag), label, qr: '',
         pay: payment ? null : howToPay(inv, ag),
         pageCss: pageFooterCss(`${ag.name} · ${payment ? 'Recibo de ' : ''}${label}`, '14mm 14mm 18mm') };
       // Los diálogos modales quedan en la capa superior aunque se oculten con CSS: se cierran para imprimir y el detalle se vuelve a abrir después.
@@ -829,6 +1033,7 @@ function invoicesPage() {
       for (const d of this.$root.querySelectorAll('dialog[open]')) d.close();   // se cierran por código: el cambio sin guardar sigue en `form`
       document.body.classList.add('gf-printing');
       if (this.print.mark.kind === 'logo') await preloadImage(this.print.mark.url);
+      if (this.print.layout.arca?.qr_url) this.print.qr = await qrSvgFor(this.print.layout.arca.qr_url);
       await this.$nextTick(() => {});
       window.print();
       setTimeout(() => { document.body.classList.remove('gf-printing'); if (reopen && !drawer.open) drawer.showModal(); }, 0);
@@ -836,9 +1041,10 @@ function invoicesPage() {
     /** Símbolo de la moneda para etiquetas («$», «US$»); nunca el código pelado. */
     curLabel(c) { return { ARS: '$', USD: 'US$', EUR: '€' }[c] || c; },
     // ---- entidades facturadoras
-    openEntities() { this.entForm = null; this.entError = ''; this.$refs.entDialog.showModal(); },
-    newEntity() { this.entForm = { id: null, name: '', legal_name: '', cuit: '', tax_condition: '', address: '', city: '' }; this.entSnap = JSON.stringify(this.entForm); this.entTried = false; this.entError = ''; },
+    openEntities() { this.entForm = null; this.entError = ''; this.arcaForm = null; if (!this.$refs.entDialog.open) this.$refs.entDialog.showModal(); },
+    newEntity() { this.arcaForm = null; this.entForm = { id: null, name: '', legal_name: '', cuit: '', tax_condition: '', address: '', city: '' }; this.entSnap = JSON.stringify(this.entForm); this.entTried = false; this.entError = ''; },
     editEntity(e) {
+      this.arcaForm = null;
       this.entForm = { id: e.id, name: e.name, legal_name: e.legal_name || '', cuit: e.cuit ? A.fmtCuit(e.cuit) : '', tax_condition: e.tax_condition || '', address: e.address || '', city: e.city || '' };
       this.entSnap = JSON.stringify(this.entForm); this.entTried = false; this.entError = '';
     },
@@ -876,6 +1082,96 @@ function invoicesPage() {
       });
     },
     cuitText(v) { return v ? A.fmtCuit(v) : ''; },
+    // ---- ARCA por emisor (en el diálogo de entidades facturadoras)
+    get issuers() {
+      const ag = { id: null, name: (this.agency.legal_name || app().tenant?.name || 'La agencia') + ' (datos de la agencia)', cuit: this.agency.cuit, tax_condition: this.agency.tax_condition };
+      return [ag, ...this.activeEntities.map(e => ({ id: e.id, name: e.name, cuit: e.cuit, tax_condition: e.tax_condition }))];
+    },
+    arcaBadge(entityId) {
+      const c = this.configFor(entityId);
+      if (!c) return { text: 'ARCA sin configurar', cls: 'muted' };
+      if (!c.credentials_set_at) return { text: 'ARCA: falta el certificado', cls: 'bad' };
+      return { text: 'ARCA configurado · ' + (c.environment === 'produccion' ? 'producción' : 'homologación'), cls: c.environment === 'produccion' ? 'ok' : 'accent' };
+    },
+    openArca(issuer) {
+      const c = this.configFor(issuer.id);
+      this.entForm = null; this.entError = '';
+      this.arcaForm = { issuer, id: c?.id || null, point_of_sale: c ? String(c.point_of_sale) : '', environment: c?.environment || 'homologacion', provider: c?.provider || 'wsfe',
+        certText: '', certName: '', keyText: '', keyName: '', showKey: false };
+      this.arcaTried = false; this.arcaError = ''; this.arcaMsg = '';
+      this.$nextTick(() => document.getElementById('arca-pos')?.focus());
+    },
+    openArcaFromInvoice() {
+      const id = this.current?.billing_entity_id || null, e = id ? this.entity(id) : null;
+      this.openEntities();
+      this.openArca(e ? { id: e.id, name: e.name, cuit: e.cuit, tax_condition: e.tax_condition } : this.issuers[0]);
+    },
+    get arcaCfg() { return this.arcaForm?.id ? this.arcaConfigs.find(c => c.id === this.arcaForm.id) : null; },
+    get arcaErrs() { return this.arcaForm ? arcaConfigErrors(this.arcaForm) : {}; },
+    arcaErr(k) { return this.arcaTried ? this.arcaErrs[k] || '' : ''; },
+    get arcaDirty() { const c = this.arcaCfg; return !!this.arcaForm && (!c || String(c.point_of_sale) !== String(this.arcaForm.point_of_sale).trim() || c.environment !== this.arcaForm.environment); },
+    async saveArca({ force = false } = {}) {
+      if (this.arcaBusy) return null;
+      this.arcaTried = true;
+      if (Object.keys(this.arcaErrs).length) { this.$nextTick(() => document.getElementById('arca-pos')?.focus()); return null; }
+      const f = this.arcaForm, c = this.arcaCfg;
+      if (c && f.environment !== c.environment && c.credentials_set_at && !force) {
+        this.confirm('¿Cambiar de ambiente?', 'Se borra el certificado guardado: el de homologación y el de producción son distintos. Después cargá el del ambiente nuevo.', 'Cambiar ambiente', () => this.saveArca({ force: true }));
+        return null;
+      }
+      const row = { point_of_sale: Number(String(f.point_of_sale).trim()), environment: f.environment, provider: f.provider };
+      this.arcaBusy = true; this.arcaError = ''; this.arcaMsg = '';
+      try {
+        const saved = await api().saveArcaConfig(f.id, f.id ? row : { ...row, billing_entity_id: f.issuer.id || null });
+        f.id = saved.id; await this.load(); this.arcaMsg = 'Configuración guardada.';
+      } catch (e) { this.arcaError = this.explain(e); }
+      this.arcaBusy = false; return f.id;
+    },
+    async arcaAction(action, extra = {}, okMsg = '') {
+      if (this.arcaBusy) return null;
+      if (!this.arcaForm.id || this.arcaDirty) { const id = await this.saveArca(); if (!id) return null; }
+      this.arcaBusy = true; this.arcaError = ''; this.arcaMsg = '';
+      let r = null;
+      try { r = await api().arca(action, { config_id: this.arcaForm.id, ...extra }); if (okMsg) this.arcaMsg = okMsg; }
+      catch (e) { this.arcaError = this.explain(e); }
+      await this.load();
+      this.arcaBusy = false; return r;
+    },
+    async testArca() {
+      const r = await this.arcaAction('test');
+      if (r) { if (r.ok) this.arcaMsg = r.message; else this.arcaError = r.message; }
+    },
+    async downloadCsr() {
+      const r = await this.arcaAction('csr', {}, 'Pedido de certificado descargado. Subilo en ARCA (Administración de Certificados Digitales) y después cargá acá el certificado que te dé.');
+      if (!r?.csr) return;
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.csr], { type: 'application/pkcs10' })); a.download = r.filename || 'growthfy.csr';
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+    },
+    async readFile(ev, which) {
+      const file = ev.target.files?.[0]; if (!file) return;
+      if (file.size > 20000) { this.arcaError = 'El archivo es demasiado grande para ser un certificado o una clave.'; ev.target.value = ''; return; }
+      const text = await file.text();
+      if (which === 'key') { this.arcaForm.keyText = text; this.arcaForm.keyName = file.name; } else { this.arcaForm.certText = text; this.arcaForm.certName = file.name; }
+      this.arcaError = '';
+    },
+    async saveCert() {
+      const f = this.arcaForm;
+      if (!f.certText.trim()) { this.arcaError = 'Elegí el archivo del certificado (.crt o .pem).'; return; }
+      const r = await this.arcaAction('save_certificate', { cert: f.certText, key: f.keyText || undefined });
+      if (r?.ok) { f.certText = ''; f.certName = ''; f.keyText = ''; f.keyName = ''; this.arcaMsg = 'Certificado guardado (vence el ' + this.fmtLong(String(r.expires_at).slice(0, 10)) + '). Probá la conexión.'; }
+    },
+    clearArca() {
+      this.confirm('¿Borrar el certificado?', 'No se puede emitir en ARCA con este emisor hasta cargar otro.', 'Borrar certificado', () => this.arcaAction('clear_credentials', {}, 'Certificado borrado.'));
+    },
+    removeArca() {
+      if (!this.arcaForm?.id) return;
+      this.confirm('¿Quitar la configuración de ARCA?', 'Se borra también el certificado guardado. Las facturas ya emitidas en ARCA conservan su CAE.', 'Quitar', async () => {
+        this.arcaBusy = true;
+        try { await api().removeArcaConfig(this.arcaForm.id); await this.load(); this.arcaForm = null; }
+        catch (e) { this.arcaError = this.explain(e); }
+        this.arcaBusy = false;
+      });
+    },
 
     // ---- atajos, búsqueda y comandos
     onKey(e) {

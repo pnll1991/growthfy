@@ -29,6 +29,7 @@ módulos) y las reglas de `js/rbac.js`, `js/data/agency.js` y `js/data/alerts.js
 | `migrations/20261110000100_assistant.sql` | **Asistente con IA (MCP de solo lectura).** `assistant_token` (solo el hash SHA-256) y `ai_audit` (90 días, `purge_ai_audit()`), vista `assistant_token_public`; RPC `create_assistant_token`, `revoke_assistant_token`, `issue_assistant_session_token` (**solo `service_role`**), `assistant_tools`, `assistant_call` (anon + authenticated: el token es la credencial); esquema `assistant` con las 10 herramientas (SECURITY INVOKER) y las compuertas. Va última: deja los GRANT de anon | `rollback/20261110000100_assistant_drop.sql` (**borra tokens y auditoría**) |
 | `migrations/20261111000100_oauth.sql` | **OAuth 2.1 para clientes MCP** (Grok Bot, Claude, ChatGPT): `oauth_client`, `oauth_grant`, `oauth_code`, `oauth_refresh` (solo hashes; sin acceso desde el navegador), `assistant_token.kind = 'oauth'` + `grant_id` (access `gf_oat_…` 1 h, refresh `gf_ort_…` 30 d); RPC `oauth_register_client`, `oauth_client_info`, `oauth_approve`, `oauth_exchange_code`, `oauth_refresh`, `oauth_revoke`, `list_oauth_grants`, `revoke_oauth_grant`; `assistant.gate_begin` rechaza tokens de un grant revocado. Va última: deja los GRANT de anon | `rollback/20261111000100_oauth_drop.sql` |
 | `migrations/20261112000100_assistant_write.sql` | **MCP con escritura.** `create_assistant_token(label, días, p_write)` (scopes `read`/`write`), catálogo = `catalog_read()` + `catalog_write()` (8 herramientas `create_*`, `update_client`, `log_hours`), validación de listas anidadas y 16 KB, `write_not_allowed`, 60 cambios/hora por token y errores legibles. Corren como la persona (RLS y permisos de la app) | `rollback/20261112000100_assistant_write_drop.sql` |
+| `migrations/20261122000100_arca.sql` | **Factura electrónica de ARCA** (`docs/ARCA.md`). `arca_config` (por emisor: punto de venta, ambiente, proveedor; las columnas del certificado las escribe solo la Edge Function), `private.arca_credential` / `private.arca_ticket` (cifradas, sin acceso desde la API), `arca_document` (comprobantes pedidos: estado, número, CAE, QR, errores; solo lectura), `arca_service` (**solo `service_role`**) y el disparador `invoice_arca_guard` (CAE de ARCA inmutable; anular con CAE de producción exige nota de crédito) | `rollback/20261122000100_arca_drop.sql` (**borra configuración, certificados y registro de comprobantes**; el CAE copiado a cada factura queda) |
 | `migrations/20261113000100_backoffice.sql` | **Backoffice del producto** (`admin.html`, ver `docs/BACKOFFICE.md`). `site_visit` (visitas anónimas, sin IP) y `tenant_note` (nota interna por agencia); `track_visit` (anon: registra una visita, nunca falla, con límites); `bo_overview`, `bo_agencies`, `bo_agency`, `bo_set_note`, `bo_users`, `bo_traffic`, `bo_admins`, `bo_add_admin`, `bo_remove_admin` (solo `app_developer`, validado adentro) | `rollback/20261113000100_backoffice_drop.sql` (**borra visitas y notas**) |
 
 Las vueltas atrás van en orden inverso y se pueden repetir. Las migraciones se aplican una vez cada una (la CLI lleva la cuenta).
@@ -41,6 +42,7 @@ Las vueltas atrás van en orden inverso y se pueden repetir. Las migraciones se 
 supabase link --project-ref <ref>
 supabase db push                      # aplica supabase/migrations/* en orden
 supabase functions deploy invite-member --project-ref <ref> --use-api
+supabase functions deploy arca --project-ref <ref> --use-api            # + el secreto ARCA_SECRET_KEY (ver functions/README.md)
 ```
 
 **Con el SQL Editor**: pegar y ejecutar cada archivo de `migrations/` en orden (cada uno es una transacción: o entra entero o no entra nada).
@@ -140,7 +142,11 @@ mueve **a** `in_progress` o `internal_review` con `set_content_status`. Los toke
 | `create_share_link(p_kind, p_client_id, p_proposal_id, p_label, p_expires_at) → share_link` / `revoke_share_link(p_id)` | según tipo | token de 32 bytes en base64url generado por la base; no se borran ni se des-revocan |
 | `agency_reports(p_from, p_to) → jsonb` | `finanzas:view` | DEFINER. Forma de DATA-MODEL «Reportes»; meses completos, hasta 36; mismos números que `buildAgencyReports` (`js/modules/reports.js`) |
 | `save_strategy(p_client_id, p_fields, p_note = null) → client_strategy` / `set_strategy_status(p_client_id, p_status)` / `restore_strategy(p_client_id, p_version)` | `clientes:manage` o `contenidos:manage` | upsert validado; cambio de contenido = versión nueva (+ la anterior al historial) y una aprobada vuelve a borrador; aprobar fija `approved_by_name`; restaurar crea una versión nueva |
+| `arca_service(p_action, p_tenant, p_args) → jsonb` | **solo `service_role`** (Edge Function `arca`) | DEFINER. Configuración y credenciales cifradas de ARCA, `begin` / `mark_number` / `finish` de una emisión (idempotente: guarda el número pedido antes de llamar a ARCA). Ver `docs/ARCA.md` |
 | **`portal_get(p_token) → jsonb`** / **`portal_act(p_token, p_action, p_payload) → jsonb`** | **anon** (y authenticated), por token | ver «Portal» abajo |
+
+Edge Function `functions/arca` (ver `functions/README.md` y `docs/ARCA.md`): emite en ARCA con el JWT de la persona; valida `facturacion:manage`
+con `current_context` y guarda todo por `arca_service`.
 
 Edge Function `functions/invite-member` (ver `functions/README.md`): crea la cuenta de auth y el `member` juntos o nada (si falla el `member`, borra la
 cuenta), verificando con `current_context` de quien invita que tenga `equipo:manage`.
@@ -191,6 +197,7 @@ impersonadas con `request.jwt.claims` vía `t.as_m('a3')`). Se pueden correr tam
 | `22_assistant_tokens` | formato y hash de los tokens, límite de 10 activos, vencimientos, RLS, revocar, `issue_assistant_session_token` solo para `service_role`, retención de `ai_audit` |
 | `23_assistant_tools` | catálogo, matriz de permisos y paridad con la app, aislamiento entre agencias, tokens inválidos (error único), límites de uso, validación de argumentos, recorte de salida, auditoría y texto libre en `*_text` |
 | `24_oauth` | registro (matriz de redirect_uri y límite de 60/h), consentimiento, canje con PKCE S256, refresh con rotación, reutilización de código / refresh (revoca el grant), vencimientos, revocación, apps conectadas por persona / agencia, personas inactivas o pendientes, aislamiento, EXECUTE y secretos |
+| `34_arca` | configuración por emisor (columnas del certificado y tablas privadas fuera del alcance del navegador), `arca_service` solo para `service_role`, validaciones de `begin` (borrador, Factura E, CAE manual, otra agencia), error con número pedido → reintento que lo conserva, autorización (CAE y número a la factura, inmutables), cambio de ambiente que borra el certificado, reemisión en producción de una de homologación, rechazo que no consume número, nota de crédito que anula, anulación bloqueada sin nota de crédito o sin confirmar |
 | `16_alerts_phase2` | reglas de Fase 2 de `current_alerts` por persona, mismos textos y orden que `alerts.js`, y cómo se resuelven |
 
 `tests/rbac.test.mjs` (en la raíz, corre con `npm test`) compara el catálogo y los roles de fábrica de las migraciones con `js/rbac.js`

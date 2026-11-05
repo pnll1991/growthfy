@@ -10,6 +10,7 @@ Es SaaS multi-agencia: cada agencia es un tenant, aislado por RLS en Supabase. U
 - Asistente con IA (servidor MCP para Grok, Claude o ChatGPT): [docs/ASSISTANT.md](docs/ASSISTANT.md) y [supabase/functions/mcp/README.md](supabase/functions/mcp/README.md)
 - Backoffice del producto (agencias, usuarios, visitas, reportes; solo equipo de Growthfy): [docs/BACKOFFICE.md](docs/BACKOFFICE.md)
 - Conectores de datos de Google y Meta: [docs/CONNECTORS.md](docs/CONNECTORS.md)
+- Factura electrónica de ARCA (emitir con CAE, nota de crédito, QR): [docs/ARCA.md](docs/ARCA.md)
 - Guía de estilo: [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md)
 
 ## Módulos
@@ -21,7 +22,7 @@ Es SaaS multi-agencia: cada agencia es un tenant, aislado por RLS en Supabase. U
 | **Proyectos** | Mensuales (retainers: fee, horas incluidas, rollover, ajuste por IPC/dólar) y puntuales (precio fijo, por hora o con tope). Consumo con ritmo del mes, historial de meses y de ajustes |
 | **Tareas** | Tablero, lista y Gantt, con marca de «fuera de alcance» para medir el sobreservicio |
 | **Horas** | Cronómetro, carga rápida («1:30»), planilla semanal, lista con exportación a CSV y utilización del equipo |
-| **Facturación** | Panel «por facturar» (meses de retainer y gastos re-facturables), facturas A/B/C/E con número interno y CAE cargado a mano, cobros idempotentes con tipo de cambio, vista para imprimir |
+| **Facturación** | Panel «por facturar» (meses de retainer y gastos re-facturables), facturas A/B/C/E con número interno, emisión en ARCA (CAE, QR y nota de crédito) o CAE cargado a mano, cobros idempotentes con tipo de cambio, vista para imprimir |
 | **Gastos** | Freelancers, herramientas y pauta, con la marca *pass-through* (no cuenta como costo ni ingreso) y re-facturación |
 | **Equipo** | Personas, invitaciones, costo y tarifa por hora, capacidad, roles con matriz de permisos y excepciones por persona |
 | **Configuración** | Datos de la agencia, monedas (base y de reporte), tipos de cambio, umbrales de alertas, plantilla de onboarding y módulos activos |

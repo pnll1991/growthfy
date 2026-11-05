@@ -27,7 +27,7 @@ export const demoDb = buildSeed(today);
 const TABLES = {
   tenant: 'tenant', tenant_settings: 'settings', role: 'roles', member: 'members', client: 'clients', contact: 'contacts', client_access: 'client_access',
   onboarding_item: 'onboarding_item', activity: 'activity', project: 'projects', project_fee: 'project_fee', fx_rate: 'fx_rate', time_entry: 'time_entry',
-  task: 'task', expense: 'expense', invoice: 'invoice', invoice_line: 'invoice_line', payment: 'payment', billing_entity: 'billing_entity',
+  task: 'task', expense: 'expense', invoice: 'invoice', invoice_line: 'invoice_line', payment: 'payment', billing_entity: 'billing_entity', arca_config: 'arca_config', arca_document: 'arca_document',
   deal: 'deal', proposal: 'proposal', proposal_item: 'proposal_item', content_item: 'content_item', content_comment: 'content_comment',
   share_link: 'share_link', kpi_snapshot: 'kpi_snapshot', allocation: 'allocation',
   client_strategy: 'client_strategy', strategy_revision: 'strategy_revision',
