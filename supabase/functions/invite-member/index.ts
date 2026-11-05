@@ -3,9 +3,10 @@
 // Usa la clave de servicio que Supabase inyecta (SUPABASE_SERVICE_ROLE_KEY): nunca llega al navegador.
 //
 // POST { email, name, role_id, title?, redirect_to? }  con el JWT de quien invita (verify_jwt = true).
+// POST { resend_member_id, redirect_to? }  reenvía la invitación a una persona de la agencia que todavía no entró (el link anterior queda inválido).
 // Exige que quien invita sea una persona activa con `equipo:manage` en su agencia (lo decide la base: current_context con SU sesión,
 // las mismas reglas de rbac.js) y que el rol sea de esa agencia.
-// Respuestas: 200 { member, invited: true } · 400/401/403/409/500 { error } (textos en español para mostrar tal cual).
+// Respuestas: 200 { member, invited: true } · reenvío: 200 { resent: true, email } · 400/401/403/409/500 { error } (textos en español para mostrar tal cual).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const cors = {
@@ -34,15 +35,20 @@ Deno.serve(async (req: Request) => {
     const { data: { user: authUser }, error: authError } = await caller.auth.getUser();
     if (authError || !authUser) return json({ error: 'No autorizado.' }, 401);
 
-    let body: { email?: string; name?: string; role_id?: string; title?: string | null; redirect_to?: string };
+    let body: { email?: string; name?: string; role_id?: string; title?: string | null; redirect_to?: string; resend_member_id?: string };
     try { body = await req.json(); } catch { return json({ error: 'El cuerpo no es un JSON válido.' }, 400); }
+    const redirectTo = typeof body.redirect_to === 'string' && /^https?:\/\//.test(body.redirect_to) ? body.redirect_to : undefined;
+    const resendId = body.resend_member_id == null ? '' : String(body.resend_member_id);
+    if (resendId && !UUID.test(resendId)) return json({ error: 'La persona no es válida.' }, 400);
     const email = String(body.email ?? '').trim().toLowerCase();
     const name = String(body.name ?? '').trim().replace(/\s+/g, ' ');
     const roleId = String(body.role_id ?? '');
     const title = body.title == null ? null : String(body.title).trim().slice(0, 80) || null;
-    if (!EMAIL.test(email) || email.length > 200) return json({ error: 'El email no es válido.' }, 400);
-    if (name.length < 2 || name.length > 100) return json({ error: 'El nombre necesita entre 2 y 100 caracteres.' }, 400);
-    if (!UUID.test(roleId)) return json({ error: 'Elegí un rol.' }, 400);
+    if (!resendId) {
+        if (!EMAIL.test(email) || email.length > 200) return json({ error: 'El email no es válido.' }, 400);
+        if (name.length < 2 || name.length > 100) return json({ error: 'El nombre necesita entre 2 y 100 caracteres.' }, 400);
+        if (!UUID.test(roleId)) return json({ error: 'Elegí un rol.' }, 400);
+    }
 
     // Quién invita, su agencia y sus permisos efectivos: con SU sesión, así decide la misma función de la base que la RLS.
     const { data: ctx, error: ctxError } = await caller.rpc('current_context');
@@ -52,6 +58,22 @@ Deno.serve(async (req: Request) => {
     if (!tenantId || !perms.includes('equipo:manage')) return json({ error: 'No tenés permiso para invitar personas.' }, 403);
 
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+
+    // Reenvío: solo a alguien de esta agencia, activo y que nunca entró. Supabase acepta invitar de nuevo a una cuenta sin confirmar
+    // (manda un link nuevo e invalida el anterior); a una cuenta confirmada no.
+    if (resendId) {
+        const { data: m } = await admin.from('member').select('id, tenant_id, auth_user_id, name, email, active').eq('id', resendId).maybeSingle();
+        if (!m || m.tenant_id !== tenantId) return json({ error: 'No se encontró a esa persona.' }, 404);
+        if (m.active === false) return json({ error: 'La persona está inactiva: reactivala antes de reenviarle la invitación.' }, 409);
+        if (m.auth_user_id) {
+            const { data: u } = await admin.auth.admin.getUserById(m.auth_user_id);
+            if (u?.user && (u.user.email_confirmed_at || u.user.last_sign_in_at)) return json({ error: 'Esa persona ya aceptó la invitación: si no puede entrar, que use «¿Olvidaste tu contraseña?».' }, 409);
+        }
+        const { data: again, error: againError } = await admin.auth.admin.inviteUserByEmail(m.email, { data: { name: m.name }, redirectTo });
+        if (againError || !again?.user) return json({ error: againError?.message ?? 'No se pudo reenviar la invitación.' }, 400);
+        if (again.user.id !== m.auth_user_id) await admin.from('member').update({ auth_user_id: again.user.id }).eq('id', m.id);
+        return json({ resent: true, email: m.email });
+    }
 
     const { data: role } = await admin.from('role').select('id, tenant_id').eq('id', roleId).maybeSingle();
     if (!role || role.tenant_id !== tenantId) return json({ error: 'El rol no existe.' }, 400);
@@ -63,7 +85,6 @@ Deno.serve(async (req: Request) => {
     const weekly = Math.max(0, Math.min(80, Number(settings?.weekly_hours_default ?? 40))) * 60;
 
     // 1) cuenta de acceso con email de invitación  2) fila en member; si la 2 falla se deshace la 1 (no queda una cuenta suelta).
-    const redirectTo = typeof body.redirect_to === 'string' && /^https?:\/\//.test(body.redirect_to) ? body.redirect_to : undefined;
     const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, { data: { name }, redirectTo });
     if (inviteError || !invited?.user) {
         const msg = inviteError?.message ?? 'No se pudo enviar la invitación.';

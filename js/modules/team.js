@@ -72,6 +72,20 @@ const realApi = {
     }
     return data?.member || data;
   },
+  /** Reenvía la invitación (link nuevo; el anterior deja de servir) a alguien que todavía no entró. */
+  async resendInvite(memberId) {
+    const { error } = await db.functions.invoke('invite-member', { body: { resend_member_id: memberId, redirect_to: location.origin + '/' } });
+    if (error) {
+      let m = error.message; try { const j = await error.context?.json?.(); if (j?.error) m = j.error; } catch (_) { /* sin detalle */ }
+      throw new Error(m);
+    }
+  },
+  /** Ids de quienes todavía no aceptaron la invitación (lo sabe auth.users, que solo lee la base). Sin la migración: nadie pendiente. */
+  async pendingInvites() {
+    const { data, error } = await db.rpc('team_pending_invites');
+    if (error) return [];
+    return (data || []).map(r => (typeof r === 'string' ? r : Object.values(r)[0]));
+  },
   async updateMember(tid, id, patch) { return check(await db.from('member').update(patch).eq('tenant_id', tid).eq('id', id).select().single()); },
   async createRole(tid, r) { return check(await db.from('role').insert({ tenant_id: tid, name: r.name, perms: r.perms, preset: null }).select().single()); },
   async updateRole(tid, id, r) { return check(await db.from('role').update(r).eq('tenant_id', tid).eq('id', id).select().single()); },
@@ -98,6 +112,13 @@ const demoApi = {
     return table('member').insert({ auth_user_id: null, name: a.name.trim(), email: a.email.toLowerCase(), role_id: a.role_id, grants: [], denies: [], title: a.title || null,
       cost_rate_cents: 0, bill_rate_cents: 0, rate_currency: s.currency || 'ARS', weekly_capacity_minutes: (Number(s.weekly_hours_default) || 40) * 60, active: true, is_owner: false });
   },
+  async resendInvite(memberId) {
+    await delay(450); requirePerm(MANAGE, 'No tenés permiso para invitar personas.');
+    const m = table('member').list(x => x.id === memberId)[0];
+    if (!m) fail('No se encontró a esa persona.', 'P0002');
+    if (m.auth_user_id) fail('Esa persona ya aceptó la invitación: si no puede entrar, que use «¿Olvidaste tu contraseña?».');
+  },
+  async pendingInvites() { return table('member').list(m => !m.auth_user_id).map(m => m.id); },
   async updateMember(_, id, patch) {
     await delay(); requirePerm(MANAGE, 'No tenés permiso para cambiar los datos del equipo.');
     const cur = demoDb.members.find(m => m.id === id); if (!cur) fail('No existe o no tenés acceso.', 'P0002');
@@ -137,7 +158,7 @@ function teamPage() {
   return {
     ...helpers, focusFirstError, GROUPS, LABEL, CURRENCIES, PRESETS, TOTAL: CATALOG.length,
     loaded: false, loading: false, loadError: '', busy: false, gen: 0,
-    tab: 'people', members: [], roles: [], util: {}, utilTotal: null, q: '', show: 'active',
+    tab: 'people', members: [], roles: [], pendingIds: [], resending: false, util: {}, utilTotal: null, q: '', show: 'active',
     inv: {}, invError: '', invDone: null, invTried: false, invOrig: '',
     ed: null, edOrig: '', edError: '', edTried: false, calc: { salary: '', charges: '30' },
     rl: null, rlError: '', rlOrig: '', rlTried: false, delRole: null,
@@ -173,9 +194,9 @@ function teamPage() {
     async reload(strict = false) {
       const gen = ++this.gen, to = app().today, from = A.addDays(to, -(DAYS - 1));
       try {
-        const [members, roles, entries] = await Promise.all([api().members(this.tid), api().roles(this.tid), api().entries(this.tid, from, to)]);
+        const [members, roles, entries, pendingIds] = await Promise.all([api().members(this.tid), api().roles(this.tid), api().entries(this.tid, from, to), api().pendingInvites(this.tid)]);
         if (gen !== this.gen) return;
-        this.members = members; this.roles = roles;
+        this.members = members; this.roles = roles; this.pendingIds = pendingIds;
         const u = A.utilization(members, entries, from, to);
         this.util = Object.fromEntries(u.rows.map(r => [r.member_id, r])); this.utilTotal = u.total;
         this.resetMatrix();
@@ -201,7 +222,7 @@ function teamPage() {
     effectiveOf(m) { return permsOf(m, this.roles); },
     roleEffective(r) { return effective({ role: r?.perms || [] }); },
     ovText(m) { return [(m.grants || []).length ? '+' + m.grants.length : '', (m.denies || []).length ? '−' + m.denies.length : ''].filter(Boolean).join(' '); },
-    pending(m) { return !m.auth_user_id; },
+    pending(m) { return !!m && this.pendingIds.includes(m.id); },
     utilOf(m) { return this.util[m.id] || null; },
     utilVisible(m) { return m.active !== false && (this.canSeeUtil || m.id === this.meId) && !!this.utilOf(m); },
     paceOf(pct) { return this.utilPace(pct); },
@@ -214,7 +235,7 @@ function teamPage() {
     get kpis() {
       const act = this.members.filter(m => m.active !== false);
       return { active: act.length, inactive: this.members.length - act.length, capacity: A.sum(A.capacityMembers(this.members), m => m.weekly_capacity_minutes),
-        pending: act.filter(m => !m.auth_user_id).length, util: this.utilTotal };
+        pending: act.filter(m => this.pending(m)).length, util: this.utilTotal };
     },
     permLabel(code) { return code === '*' ? 'Todos los permisos' : code.endsWith(':*') ? 'Todo ' + (GROUPS.find(g => g.module === code.slice(0, -2))?.label || code) : LABEL[code] || code; },
 
@@ -249,6 +270,14 @@ function teamPage() {
         this.invDone = { name, email }; changed('member'); await this.reload();
       } catch (e) { this.invError = this.explain(e); app().toast('error', 'No se pudo enviar la invitación', this.invError); }
       this.busy = false;
+    },
+
+    async resendInvite(m) {
+      if (!this.canManage || !m || this.resending) return;
+      this.resending = true;
+      try { await api().resendInvite(m.id); app().toast('success', 'Invitación reenviada', `Le mandamos un link nuevo a ${m.email}. El anterior ya no sirve.`); }
+      catch (e) { app().toast('error', 'No se pudo reenviar la invitación', this.explain(e)); }
+      this.resending = false;
     },
 
     // ---- persona

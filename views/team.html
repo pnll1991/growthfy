@@ -217,7 +217,8 @@
             <p class="field-error" id="tm-ed-name-err" x-show="edShow('name')" x-text="edErrors.name" role="alert"></p></div></template>
           <template x-if="!canManage"><h2 class="t-title" x-text="ed.name"></h2></template>
           <span class="muted xs row gap-sm wrap"><span x-text="ed.email"></span>
-            <span class="badge warn" data-variant="outline" x-show="edMember && !edMember.auth_user_id">Invitación pendiente</span>
+            <span class="badge warn" data-variant="outline" x-show="pending(edMember)">Invitación pendiente</span>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage && pending(edMember) && edMember.active !== false" :disabled="resending" @click="resendInvite(edMember)"><svg class="i sm"><use href="/ui/icons.svg#send"/></svg><span x-text="resending ? 'Reenviando…' : 'Reenviar invitación'"></span></button>
             <span class="badge" data-variant="secondary" x-show="ownerLock">Creó la agencia</span></span>
         </div>
       </div>
