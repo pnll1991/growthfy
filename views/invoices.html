@@ -148,7 +148,8 @@
                 <td class="c-client"><div class="t-title" x-text="r.client_name"></div>
                   <div class="t-sub show-sm" x-text="numText(r) + (r.fiscal_number ? ' · ' + fiscalText(r) : '')"></div></td>
                 <td class="c-fiscal hide-md"><span x-text="r.fiscal_type === 'none' ? '—' : 'Factura ' + r.fiscal_type"></span>
-                  <div class="t-sub mono" x-text="r.fiscal_number || (r.st === 'draft' || r.fiscal_type === 'none' ? '' : 'Sin número fiscal')"></div></td>
+                  <div class="t-sub mono" x-text="r.fiscal_number || (r.st === 'draft' || r.fiscal_type === 'none' ? '' : 'Sin número fiscal')"></div>
+                  <div class="t-sub" x-show="['pending', 'rejected', 'error', 'authorized'].includes(arcaOf(r).key)" :class="{ danger: ['rejected', 'error'].includes(arcaOf(r).key) }" x-text="arcaOf(r).label"></div></td>
                 <td class="c-issue hide-sm" x-text="r.issue_date ? fmtShort(r.issue_date) : '—'"></td>
                 <td class="c-due"><span class="show-sm-inline muted" x-show="r.issue_date" x-text="'Emitida ' + fmtShort(r.issue_date) + (dueText(r) ? ' · ' : '')"></span>
                   <span class="hide-sm" x-text="r.due_date ? fmtShort(r.due_date) : '—'"></span>
@@ -216,7 +217,8 @@
           <div><dt>Comprobante</dt><dd x-text="lbl('fiscalType', form.fiscal_type) + (form.fiscal_type === 'A' || form.fiscal_type === 'E' ? ' · IVA ' + pctText(form.tax_pct, 2) : '')"></dd></div>
           <div><dt>Emisión</dt><dd x-text="form.issue_date ? fmtLong(form.issue_date) : '—'"></dd></div>
           <div><dt>Vence</dt><dd><span x-text="form.due_date ? fmtLong(form.due_date) : '—'"></span> <span class="xs danger" x-show="current?.st === 'overdue'" x-text="'· ' + dueText(current)"></span></dd></div>
-          <div x-show="form.fiscal_number || form.cae"><dt>Comprobante fiscal informado</dt><dd class="mono" x-text="[form.fiscal_number, form.cae ? 'CAE ' + form.cae : ''].filter(Boolean).join(' · ')"></dd></div>
+          <div x-show="form.fiscal_number || form.cae"><dt x-text="arcaCur.key === 'authorized' ? 'Comprobante fiscal (ARCA)' : 'Comprobante fiscal informado'"></dt><dd class="mono" x-text="[form.fiscal_number, form.cae ? 'CAE ' + form.cae : '', arcaCur.doc?.cae_due && arcaCur.key === 'authorized' ? 'vence ' + fmtShort(arcaCur.doc.cae_due, true) : ''].filter(Boolean).join(' · ')"></dd></div>
+          <div x-show="['pending', 'rejected', 'error', 'authorized'].includes(arcaCur.key)"><dt>Factura electrónica</dt><dd x-text="arcaCur.label"></dd></div>
           <div x-show="form.notes"><dt>Notas</dt><dd class="pre-wrap" x-text="form.notes"></dd></div>
         </dl>
       </template>
@@ -332,13 +334,42 @@
           <div class="xs"><dt>Tipo de cambio de emisión</dt><dd class="mono" x-text="curLabel(cfg.CURRENCY) + ' ' + num(current.fx_rate, 4) + ' por cada ' + curLabel(current.currency) + ' 1'"></dd></div></template>
       </dl>
 
-      <!-- Comprobante fiscal (carga manual en la Fase 1) -->
-      <fieldset class="fieldset-reset stack-sm" x-show="canManage && form.fiscal_type !== 'none'">
+      <!-- Factura electrónica de ARCA: emitir y ver el estado fiscal (docs/ARCA.md) -->
+      <section class="stack-sm arca-box" x-show="canManage && current && current.status !== 'draft' && ['A', 'B', 'C', 'E'].includes(current.fiscal_type)" aria-labelledby="inv-arca-title">
+        <div class="row"><strong class="small" id="inv-arca-title">Factura electrónica (ARCA)</strong>
+          <span class="badge" data-variant="outline" :class="arcaCur.tone" x-show="arcaCur.label && arcaCur.key !== 'manual'" x-text="arcaCur.label"></span>
+          <span class="grow"></span>
+          <button type="button" class="btn" data-size="sm" x-show="canEmitArca && arcaReady && current.fiscal_type !== 'E'" @click="emitArca()" :disabled="arcaWorking || busy || arcaCur.key === 'pending' && !arcaCur.doc?.message">
+            <svg class="i sm"><use href="/ui/icons.svg#send"/></svg><span x-text="arcaWorking ? 'Emitiendo…' : ['rejected', 'error', 'pending'].includes(arcaCur.key) ? 'Reintentar' : 'Emitir en ARCA'"></span></button>
+        </div>
+        <template x-if="arcaCur.key === 'authorized'">
+          <dl class="kv arca-kv">
+            <div><dt x-text="arcaCur.doc.environment === 'produccion' ? 'Comprobante' : 'Comprobante de prueba'"></dt><dd class="mono" x-text="(ARCA_NAME[arcaCur.doc.cbte_tipo] || '') + ' ' + arcaFiscal(arcaCur)"></dd></div>
+            <div><dt>CAE</dt><dd class="mono" x-text="arcaCur.doc.cae + ' · vence ' + fmtShort(arcaCur.doc.cae_due, true)"></dd></div>
+            <div x-show="arcaCur.nc?.status === 'authorized'"><dt>Nota de crédito</dt><dd class="mono" x-text="arcaCur.nc ? (ARCA_NAME[arcaCur.nc.cbte_tipo] || '') + ' ' + arcaFiscal({ doc: arcaCur.nc }) + ' · CAE ' + arcaCur.nc.cae : ''"></dd></div>
+          </dl>
+        </template>
+        <div class="alert" role="note" x-show="arcaCur.key === 'authorized' && arcaCur.doc?.environment !== 'produccion'"><svg class="i"><use href="/ui/icons.svg#eye"/></svg>
+          <section><p>Emitida en homologación: el CAE es de prueba y no tiene validez fiscal. Cuando pases ARCA a producción, la podés emitir de nuevo.</p></section></div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="['rejected', 'error'].includes(arcaCur.key)"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+          <section><p x-text="arcaCur.doc?.message || 'No se pudo emitir en ARCA.'"></p>
+            <p class="xs" x-show="arcaCur.key === 'error' && arcaCur.doc?.cbte_nro">Al reintentar, Growthfy consulta primero en ARCA si el comprobante quedó autorizado: no se duplica.</p></section></div>
+        <ul class="xs muted stack-xs m-0 arca-obs" x-show="arcaCur.key === 'authorized' && arcaIssues(arcaCur.doc).length">
+          <template x-for="o in arcaIssues(arcaCur.doc)" :key="o.code + o.msg"><li x-text="'Observación de ARCA ' + o.code + ': ' + o.msg"></li></template></ul>
+        <p class="muted xs m-0" x-show="arcaCur.key === 'pending' && !arcaCur.doc?.message">Se está pidiendo el CAE a ARCA. Si tarda más de dos minutos, reintentá: Growthfy verifica en ARCA antes de pedir otro número.</p>
+        <p class="muted xs m-0" x-show="current?.fiscal_type === 'E'">La Factura E (exportación) se autoriza con otro servicio de ARCA (WSFEX) que Growthfy todavía no integra: emitila en ARCA y cargá el CAE abajo.</p>
+        <p class="muted xs m-0" x-show="canEmitArca && !arcaReady && current?.fiscal_type !== 'E'">Para emitir desde acá, configurá ARCA para <strong x-text="entityName(current?.billing_entity_id)"></strong> (punto de venta y certificado).
+          <button type="button" class="link-btn xs" @click="openArcaFromInvoice()">Configurar ARCA</button></p>
+        <p class="muted xs m-0" x-show="arcaCur.key === 'none' && arcaReady && current?.fiscal_type !== 'E'" x-text="'Pide el CAE a ARCA con el punto de venta ' + (curConfig?.point_of_sale || '') + ' en ' + arcaEnvText(curConfig?.environment).toLowerCase() + '. Guarda el número fiscal, el CAE, su vencimiento y el QR.'"></p>
+      </section>
+
+      <!-- Alternativa: el número y el CAE de un comprobante emitido fuera de Growthfy -->
+      <fieldset class="fieldset-reset stack-sm" x-show="canManage && form.fiscal_type !== 'none' && arcaCur.key !== 'authorized'">
         <legend class="label">Comprobante fiscal informado</legend>
-        <p class="muted xs m-0">Growthfy todavía no emite en ARCA: emití la factura <span x-text="form.fiscal_type"></span> ahí (o en tu sistema de facturación) y registrá acá el número y el CAE como referencia. La hoja que imprime Growthfy es siempre un comprobante interno.</p>
+        <p class="muted xs m-0">Si emitiste la factura <span x-text="form.fiscal_type"></span> en ARCA o en tu sistema de facturación, registrá acá el número y el CAE como referencia. Con un CAE cargado a mano, Growthfy no la vuelve a emitir.</p>
         <div class="grid2">
           <div class="field"><label class="label xs" for="inv-fn">Número de comprobante</label>
-            <input class="input mono" id="inv-fn" maxlength="20" placeholder="0003-00001234" x-model="form.fiscal_number" :disabled="!(editable || fiscalEditable)"></div>
+            <input class="input mono" id="inv-fn" maxlength="20" placeholder="00003-00001234" x-model="form.fiscal_number" :disabled="!(editable || fiscalEditable)"></div>
           <div class="field" :data-invalid="caeBad"><label class="label xs" for="inv-cae">CAE</label>
             <input class="input mono" id="inv-cae" maxlength="14" inputmode="numeric" placeholder="14 dígitos" x-model="form.cae" :disabled="!(editable || fiscalEditable)" :aria-invalid="caeBad" aria-describedby="inv-cae-err">
             <p class="field-error" id="inv-cae-err" role="alert" x-show="caeBad" x-text="'El CAE tiene 14 dígitos (sin espacios).'"></p></div>
@@ -371,7 +402,7 @@
     <template x-if="form">
     <footer>
       <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="editable && form.id" @click="askDelete()" :disabled="busy"><svg class="i"><use href="/ui/icons.svg#trash"/></svg>Eliminar</button>
-      <button type="button" class="btn danger" data-variant="ghost" data-size="sm" x-show="canManage && current?.status === 'issued' && !formPayments.length" @click="askVoid()" :disabled="busy">Anular</button>
+      <button type="button" class="btn danger" data-variant="ghost" data-size="sm" x-show="canManage && current?.status === 'issued' && !formPayments.length" @click="askVoid()" :disabled="busy" x-text="arcaNeedsNc ? 'Anular con nota de crédito' : 'Anular'"></button>
       <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage && form.id" @click="duplicate()" :disabled="busy"><svg class="i sm"><use href="/ui/icons.svg#copy"/></svg>Duplicar</button>
       <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="current && current.status !== 'draft'" @click="printDoc()"><svg class="i sm"><use href="/ui/icons.svg#file"/></svg>Imprimir</button>
       <span class="grow"></span>
@@ -443,7 +474,7 @@
       <h2 id="ent-title">Entidades facturadoras</h2>
       <p id="ent-desc">Si la agencia factura desde más de una razón social, cargalas acá y elegí a nombre de cuál emitir cada factura. Sin entidad se usan los datos de Configuración.</p>
     </header>
-    <section class="stack-sm" x-show="!entForm">
+    <section class="stack-sm" x-show="!entForm && !arcaForm">
       <div class="empty-state" x-show="!entities.length"><strong>Todavía no cargaste entidades</strong><span class="small">Las facturas salen a nombre de la agencia.</span></div>
       <ul class="stack-sm" x-show="entities.length">
         <template x-for="e in entities" :key="e.id">
@@ -458,7 +489,76 @@
       </ul>
       <p class="field-error" role="alert" x-show="entError" x-text="entError"></p>
       <div><button type="button" class="btn" data-size="sm" @click="newEntity()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nueva entidad</button></div>
+
+      <!-- Factura electrónica: una configuración de ARCA por emisor -->
+      <div class="stack-sm arca-issuers">
+        <strong class="small">Factura electrónica (ARCA)</strong>
+        <p class="muted xs m-0">Para emitir en ARCA desde Growthfy, cada emisor necesita su punto de venta y su certificado. El certificado queda guardado cifrado en el servidor: acá solo se ve si está cargado.</p>
+        <ul class="stack-sm">
+          <template x-for="iss in issuers" :key="iss.id || 'agency'">
+            <li class="row">
+              <div class="grow minw-0"><strong x-text="iss.name"></strong>
+                <div class="xs" :class="arcaBadge(iss.id).cls === 'bad' ? 'danger' : 'muted'" x-text="arcaBadge(iss.id).text + (configFor(iss.id) ? ' · punto de venta ' + configFor(iss.id).point_of_sale : '')"></div></div>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openArca(iss)"><svg class="i sm"><use href="/ui/icons.svg#key"/></svg>ARCA</button>
+            </li>
+          </template>
+        </ul>
+      </div>
     </section>
+
+    <form class="stack" x-show="arcaForm" @submit.prevent="saveArca()" aria-labelledby="arca-title">
+      <template x-if="arcaForm">
+      <div class="stack">
+        <div><strong id="arca-title" x-text="'ARCA · ' + arcaForm.issuer.name"></strong>
+          <div class="muted xs" x-text="(arcaForm.issuer.cuit ? 'CUIT ' + cuitText(arcaForm.issuer.cuit) : 'Sin CUIT: cargalo en sus datos fiscales') + (arcaForm.issuer.tax_condition ? ' · ' + lbl('taxCondition', arcaForm.issuer.tax_condition) : '')"></div></div>
+        <div class="grid2">
+          <div class="field" :data-invalid="!!arcaErr('point_of_sale')"><label class="label" for="arca-pos">Punto de venta</label>
+            <input class="input mono" id="arca-pos" inputmode="numeric" maxlength="5" x-model="arcaForm.point_of_sale" placeholder="3" :aria-invalid="!!arcaErr('point_of_sale')" aria-describedby="arca-pos-err">
+            <p class="field-error" id="arca-pos-err" role="alert" x-show="arcaErr('point_of_sale')" x-text="arcaErr('point_of_sale')"></p>
+            <span class="muted xs">El de «Factura electrónica - Web Services» en ARCA.</span></div>
+          <div class="field"><label class="label" for="arca-env">Ambiente</label>
+            <select class="select" id="arca-env" x-model="arcaForm.environment">
+              <option value="homologacion" :selected="arcaForm.environment === 'homologacion'">Homologación (prueba)</option>
+              <option value="produccion" :selected="arcaForm.environment === 'produccion'">Producción</option></select>
+            <span class="muted xs">En homologación los CAE son de prueba.</span></div>
+        </div>
+        <div class="field"><label class="label" for="arca-prov">Conexión</label>
+          <select class="select" id="arca-prov" x-model="arcaForm.provider"><option value="wsfe" selected>Directo con ARCA (WSFEv1)</option></select></div>
+
+        <div class="stack-sm arca-cert">
+          <div class="row"><strong class="small">Certificado</strong>
+            <span class="badge" data-variant="outline" :class="arcaCfg?.credentials_set_at ? 'ok' : 'muted'" x-text="arcaCfg?.credentials_set_at ? 'Configurado' : 'No configurado'"></span></div>
+          <p class="muted xs m-0" x-show="arcaCfg?.credentials_set_at" x-text="'Cargado el ' + fmtShort(String(arcaCfg?.credentials_set_at || '').slice(0, 10), true) + (arcaCfg?.cert_expires_at ? ' · vence el ' + fmtLong(String(arcaCfg.cert_expires_at).slice(0, 10)) : '')"></p>
+          <ol class="xs muted arca-steps">
+            <li>Descargá el pedido de certificado (la clave privada se genera y queda en el servidor). <button type="button" class="link-btn xs" @click="downloadCsr()" :disabled="arcaBusy">Descargar pedido (CSR)</button>
+              <span x-show="arcaCfg?.csr_pending_at" x-text="'· generado el ' + fmtShort(String(arcaCfg?.csr_pending_at || '').slice(0, 10), true)"></span></li>
+            <li>En ARCA, con clave fiscal: «Administración de Certificados Digitales» (o WSASS en homologación), subí el pedido y descargá el certificado. Después, en «Administrador de Relaciones», asocialo al servicio «wsfe».</li>
+            <li>Subí acá el certificado.</li>
+          </ol>
+          <div class="field"><label class="label xs" for="arca-cert" x-text="arcaCfg?.credentials_set_at ? 'Reemplazar certificado (.crt o .pem)' : 'Certificado (.crt o .pem)'"></label>
+            <input class="input" id="arca-cert" type="file" accept=".crt,.pem,.cer,.txt" @change="readFile($event, 'cert')"></div>
+          <button type="button" class="link-btn xs" x-show="!arcaForm.showKey" @click="arcaForm.showKey = true">Ya tengo certificado y clave privada propios</button>
+          <div class="field" x-show="arcaForm.showKey"><label class="label xs" for="arca-key">Clave privada (.key, PEM sin contraseña)</label>
+            <input class="input" id="arca-key" type="file" accept=".key,.pem,.txt" @change="readFile($event, 'key')">
+            <span class="muted xs">Se manda una sola vez al servidor, que la guarda cifrada. Nunca se vuelve a mostrar.</span></div>
+          <div class="row wrap">
+            <button type="button" class="btn" data-size="sm" @click="saveCert()" :disabled="arcaBusy || !arcaForm.certText">Guardar certificado</button>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="testArca()" :disabled="arcaBusy || !arcaCfg?.credentials_set_at">Probar conexión</button>
+            <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="arcaCfg?.credentials_set_at" @click="clearArca()" :disabled="arcaBusy">Borrar certificado</button>
+          </div>
+          <p class="xs m-0" x-show="arcaCfg?.last_test_at && !arcaMsg && !arcaError" :class="arcaCfg?.last_test_ok ? 'success' : 'danger'"
+            x-text="'Última prueba (' + fmtShort(String(arcaCfg?.last_test_at || '').slice(0, 10), true) + '): ' + (arcaCfg?.last_test_message || '')"></p>
+        </div>
+      </div>
+      </template>
+      <p class="success xs m-0" role="status" x-show="arcaMsg" x-text="arcaMsg"></p>
+      <p class="field-error" role="alert" x-show="arcaError" x-text="arcaError"></p>
+      <footer>
+        <button type="button" class="btn" data-variant="ghost" x-show="arcaForm?.id" @click="removeArca()" :disabled="arcaBusy">Quitar</button>
+        <button type="button" class="btn" data-variant="outline" @click="arcaForm = null; arcaError = ''; arcaMsg = ''">Volver</button>
+        <button type="submit" class="btn" :disabled="arcaBusy || (arcaForm?.id && !arcaDirty)" x-text="arcaBusy ? 'Guardando…' : 'Guardar'"></button>
+      </footer>
+    </form>
     <form class="stack" x-show="entForm" @submit.prevent="saveEntity()">
       <template x-if="entForm">
       <div class="stack">
@@ -494,8 +594,9 @@
 <dialog class="alert-dialog" x-ref="voidDialog" aria-labelledby="void-title" aria-describedby="void-desc">
   <div>
     <header>
-      <h2 id="void-title" x-text="'¿Anular la factura ' + (current ? numText(current) : '') + '?'"></h2>
-      <p id="void-desc">Queda en el historial como anulada, y sus meses de fee y gastos vuelven a «Por facturar». Si ya la emitiste en ARCA, hacé también la nota de crédito ahí.</p>
+      <h2 id="void-title" x-text="(voidForm.nc ? '¿Anular con nota de crédito la factura ' : '¿Anular la factura ') + (current ? numText(current) : '') + '?'"></h2>
+      <p id="void-desc" x-show="!voidForm.nc">Queda en el historial como anulada, y sus meses de fee y gastos vuelven a «Por facturar». Si la emitiste en ARCA fuera de Growthfy, hacé también la nota de crédito ahí.</p>
+      <p id="void-desc-nc" x-show="voidForm.nc">La factura tiene CAE de ARCA y no se puede borrar ahí: Growthfy emite en ARCA una nota de crédito por el total y, cuando ARCA la autoriza, anula la factura. Sus meses de fee y gastos vuelven a «Por facturar».</p>
     </header>
     <section class="stack-sm py-sm">
       <label class="label small" for="void-reason">Motivo</label>
@@ -504,7 +605,7 @@
     </section>
     <footer>
       <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
-      <button type="button" class="btn" data-variant="destructive" @click="confirmVoid()" :disabled="busy" x-text="busy ? 'Anulando…' : 'Anular factura'"></button>
+      <button type="button" class="btn" data-variant="destructive" @click="confirmVoid()" :disabled="busy" x-text="busy ? (voidForm.nc ? 'Emitiendo nota de crédito…' : 'Anulando…') : (voidForm.nc ? 'Emitir nota de crédito y anular' : 'Anular factura')"></button>
     </footer>
   </div>
 </dialog>
@@ -521,12 +622,13 @@
 </dialog>
 
 <!-- Vista para imprimir: solo aparece al imprimir (ui/modules/billing.css → @media print).
-     Growthfy todavía no emite facturas electrónicas: TODA hoja es un comprobante interno (nunca se presenta como factura válida). -->
+     Sin CAE de ARCA (o con CAE de homologación) la hoja es un comprobante interno, nunca una factura válida. Con CAE de producción lleva
+     el tipo y número fiscal, el CAE, su vencimiento y el QR de ARCA (RG 4892). -->
 <div class="print-sheet" aria-hidden="true">
   <template x-if="print">
-    <article class="ps ps-internal" :class="{ 'ps-void': print.inv.status === 'void' }">
+    <article class="ps" :class="{ 'ps-void': print.inv.status === 'void', 'ps-internal': print.layout.internal }">
       <style x-text="print.pageCss"></style>
-      <div class="ps-banner" role="note"><strong x-text="print.layout.title"></strong><span>Este documento no reemplaza a la factura emitida en ARCA.</span></div>
+      <div class="ps-banner" role="note" x-show="print.layout.internal"><strong x-text="print.layout.title"></strong><span x-text="print.layout.banner"></span></div>
       <header class="ps-head">
         <div class="ps-brand">
           <span class="dmark" x-data="{ bad: false }" :style="'--h:' + print.mark.hue" :class="{ 'dmark-logo': print.mark.kind === 'logo' && !bad }">
@@ -538,10 +640,13 @@
             <div class="ps-small" x-text="print.agency.address"></div></div>
         </div>
         <div class="ps-doc">
-          <div class="ps-type" x-text="print.payment ? 'Recibo de cobro' : print.inv.number != null ? 'Factura interna' : 'Proforma'"></div>
-          <div x-show="!print.payment && print.inv.number != null" x-text="'N.º ' + String(print.inv.number).padStart(4, '0')"></div>
+          <template x-if="!print.payment && print.layout.arca && !print.layout.test">
+            <div class="ps-letter"><b x-text="print.inv.fiscal_type"></b><span x-text="'Cód. ' + print.layout.arca.code"></span></div></template>
+          <div class="ps-type" x-text="print.payment ? 'Recibo de cobro' : print.layout.arca && !print.layout.test ? print.layout.arca.name : print.inv.number != null ? 'Factura interna' : 'Proforma'"></div>
+          <div x-show="!print.payment && print.layout.arca && !print.layout.test" x-text="'N.º ' + print.layout.arca?.number"></div>
+          <div x-show="!print.payment && print.inv.number != null" :class="{ 'ps-small': print.layout.arca && !print.layout.test }" x-text="(print.layout.arca && !print.layout.test ? 'Referencia interna N.º ' : 'N.º ') + String(print.inv.number).padStart(4, '0')"></div>
           <div x-show="print.payment" x-text="print.label"></div>
-          <div x-show="!print.payment && ['A', 'B', 'C', 'E'].includes(print.inv.fiscal_type) && print.inv.number != null" x-text="'Corresponde a una Factura ' + print.inv.fiscal_type"></div>
+          <div x-show="!print.payment && !(print.layout.arca && !print.layout.test) && ['A', 'B', 'C', 'E'].includes(print.inv.fiscal_type) && print.inv.number != null" x-text="'Corresponde a una Factura ' + print.inv.fiscal_type"></div>
           <div x-show="print.payment || print.inv.issue_date" x-text="print.payment ? 'Fecha ' + fmtLong(print.payment.date) : 'Emisión ' + fmtLong(print.inv.issue_date)"></div>
           <div x-show="!print.payment && print.inv.due_date" x-text="'Vence ' + fmtLong(print.inv.due_date)"></div>
         </div>
@@ -592,6 +697,17 @@
         </section>
       </template>
 
+      <section class="ps-arca" x-show="!print.payment && print.layout.arca">
+        <div class="ps-qr" x-show="print.qr" x-html="print.qr"></div>
+        <div class="ps-arca-data">
+          <div class="ps-k" x-text="print.layout.test ? 'Comprobante de prueba autorizado en homologación de ARCA' : 'Comprobante autorizado por ARCA'"></div>
+          <div x-show="print.layout.test" x-text="(print.layout.arca?.name || '') + ' N.º ' + (print.layout.arca?.number || '')"></div>
+          <div><strong x-text="'CAE N.º ' + (print.layout.arca?.cae || '')"></strong></div>
+          <div x-text="'Vencimiento del CAE: ' + fmtLong(print.layout.arca?.cae_due)"></div>
+          <div class="ps-small ps-qr-url" x-show="!print.qr" x-text="print.layout.arca?.qr_url"></div>
+        </div>
+      </section>
+
       <section class="ps-pay" x-show="print.pay">
         <div class="ps-k">Cómo pagar</div>
         <p class="ps-pay-text" x-show="print.pay?.text" x-text="print.pay?.text"></p>
@@ -602,7 +718,7 @@
         <p x-show="print.inv.notes" class="pre-wrap" x-text="print.inv.notes"></p>
         <p x-show="print.agency.document_footer" x-text="print.agency.document_footer"></p>
         <p class="ps-small" x-show="print.contacts.length" x-text="[print.agency.name, ...print.contacts].join(' · ')"></p>
-        <p class="ps-small" x-text="'Comprobante interno · ' + fmtLong($store.app.today) + ' · No válido como factura'"></p>
+        <p class="ps-small" x-show="print.layout.internal" x-text="(print.layout.test ? 'Comprobante de prueba · ' : 'Comprobante interno · ') + fmtLong($store.app.today) + ' · No válido como factura'"></p>
       </footer>
     </article>
   </template>

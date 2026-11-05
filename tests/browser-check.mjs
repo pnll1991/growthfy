@@ -5,6 +5,7 @@
 //   node tests/browser-check.mjs '#/clientes' 'Alpine.store("app").page'   → además, el valor de la expresión (puede ser async)
 //   node tests/browser-check.mjs '#/clientes' --shot /tmp/clientes.png     → además, una captura
 //   WIDTH=375 node tests/browser-check.mjs '#/horas'                  → ancho de pantalla (móvil)
+//   MEDIA=print node tests/browser-check.mjs …  --shot x.png           → captura con los estilos de impresión (después de la expresión)
 //   PAGE='/portal.html?demo' node tests/browser-check.mjs '#t=<token>'   → otra página (el portal público del cliente)
 //
 // Sale con código 1 si hubo excepciones de JS o errores de consola.
@@ -69,6 +70,7 @@ const page = await evaluate(`(window.Alpine?.store('app') ? { view: Alpine.store
 console.log('— página:', page?.page, '· vista:', page?.view);
 console.log(page?.text || '(sin texto)');
 if (expr) { console.log('\n— expresión:'); console.log(JSON.stringify(await evaluate(`(async () => (${expr}))()`), null, 2)); }
+if (shot && process.env.MEDIA) await send('Emulation.setEmulatedMedia', { media: process.env.MEDIA });
 if (shot) { const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }); writeFileSync(shot, Buffer.from(r.result.data, 'base64')); console.log('\n— captura:', shot); }
 console.log(errors.length ? '\n— ERRORES:\n' + errors.join('\n') : '\n— sin errores de consola');
 ws.close(); cleanup();

@@ -534,5 +534,10 @@ export function buildSeed(today) {
 
   return { tenant, settings, roles, members, clients, contacts, client_access, onboarding_item, activity, projects, project_fee, fx_rate,
     time_entry, task, expense, invoice, invoice_line, payment, billing_entity: [], timesheet, task_comment, member_calendar,
+    // ARCA (factura electrónica): la agencia ya configurada en homologación, así «Emitir en ARCA» se puede probar (simula el CAE)
+    arca_config: [{ ...base, id: 'arca-cfg', billing_entity_id: null, point_of_sale: 3, environment: 'homologacion', provider: 'wsfe', credentials_set_at: ts(ago(20)),
+      cert_expires_at: ts(A.addDays(today, 710)), cert_subject: 'C=AR, O=Impulso Digital S.R.L., CN=growthfy3, serialNumber=CUIT 30716549875', csr_pending_at: null,
+      last_test_at: ts(ago(20)), last_test_ok: true, last_test_message: 'Conexión correcta con ARCA (homologación, simulada en la demo).', created_at: ts(ago(20)) }],
+    arca_document: [],
     deal, proposal, proposal_item, content_item, content_comment, share_link, kpi_snapshot, allocation, client_strategy, strategy_revision };
 }

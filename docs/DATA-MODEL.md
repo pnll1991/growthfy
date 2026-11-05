@@ -179,8 +179,8 @@ Los totales de horas y costos se leen con `project_usage(...)`, que devuelve `la
 | subtotal_cents, tax_cents, total_cents | bigint | `total = subtotal + tax`; los recalcula un trigger desde las líneas |
 | tax_pct | numeric(5,2) | 21, 10.5, 0… |
 | fiscal_type | text | `A`, `B`, `C`, `E`, `none` |
-| fiscal_number | text null | número del comprobante fiscal, carga manual (`0003-00001234`) |
-| cae | text null | carga manual en Fase 1 |
+| fiscal_number | text null | número del comprobante fiscal (`00003-00001234`): de ARCA al autorizar, o carga manual |
+| cae | text null | CAE: lo copia `arca_service` al autorizar en ARCA (y entonces no se cambia desde el navegador) o se carga a mano |
 | notes | text null | |
 | paid_cents | bigint | suma de cobros (trigger) |
 | paid_at | timestamptz null | cuando `paid_cents ≥ total_cents` |
@@ -190,6 +190,24 @@ Razones sociales desde las que factura la agencia. `name` (1–120), `legal_name
 Las lee quien tiene `facturacion:view`, `facturacion:manage` o `agencia:manage`; las administran `agencia:manage` y `facturacion:manage`.
 `invoice.billing_entity_id` (nullable): a nombre de qué entidad es la factura; NULL = la agencia con los datos de `tenant_settings`. Se elige en el borrador y no cambia
 una vez emitida (trigger `invoice_entity_lock`). Una entidad con facturas no se borra (FK): se archiva. La numeración interna sigue siendo una por agencia.
+
+### arca_config — factura electrónica por emisor (migración 20261122000100, ver `docs/ARCA.md`)
+Una fila por emisor: `billing_entity_id` (NULL = la agencia con los datos de `tenant_settings`; único por agencia), `point_of_sale int` (1–99998),
+`environment` ∈ `homologacion` (default), `produccion`, `provider` ∈ `wsfe` (directo con ARCA). Columnas que escribe solo la Edge Function `arca`:
+`credentials_set_at` (certificado cargado = «configurado»), `cert_expires_at`, `cert_subject`, `csr_pending_at`, `last_test_at`, `last_test_ok`,
+`last_test_message`. Mismos permisos que `billing_entity` (el navegador solo inserta/edita punto de venta, ambiente y proveedor). Cambiar de ambiente o
+de proveedor borra el certificado y la última prueba. El certificado, la clave y el ticket de WSAA están en `private.arca_credential` /
+`private.arca_ticket`, cifrados por la Edge Function (AES-GCM con `ARCA_SECRET_KEY`) y sin acceso desde la API.
+
+### arca_document — comprobantes pedidos a ARCA (solo lectura para la app)
+`invoice_id`, `config_id`, `kind` ∈ `invoice`, `credit_note` (uno de cada uno por factura), `status` ∈ `pending`, `authorized`, `rejected`, `error`,
+`environment`, `provider`, `cuit`, `point_of_sale`, `cbte_tipo` (1/6/11 facturas A/B/C; 3/8/13 notas de crédito), `cbte_nro` (el último número pedido,
+aunque no haya llegado la respuesta: base del reintento sin duplicar), `cbte_fch`, `cae` (14 dígitos), `cae_due`, `qr_url` (RG 4892),
+`errors` / `observations` (`[{ code, msg }]` de ARCA), `message` (resumen en español), `reason` (motivo de la nota de crédito), `attempts`,
+`attempted_at`, `authorized_at`. La leen `facturacion:view` y `facturacion:manage`; la escribe solo `arca_service`.
+Al autorizar una factura se copian `fiscal_number` y `cae` a `invoice`; al autorizar una nota de crédito, la factura pasa a `void`.
+Reglas en `invoice` (disparador `invoice_arca_guard`): con CAE de ARCA, `cae` y `fiscal_number` no se cambian desde el navegador; no se anula una
+factura con CAE de producción sin nota de crédito autorizada, ni una con la emisión en curso o sin confirmar (`error` con número pedido).
 
 ### invoice_line
 `invoice_id`, `description`, `quantity numeric(12,2)`, `unit_cents bigint`, `amount_cents bigint` (= round(quantity × unit)),
@@ -232,6 +250,11 @@ Todas validan tenant y permisos adentro. Ninguna se le concede a `anon`.
 | `log_client_event(...)`, `submit_bug_report(...)` | autenticado | consola de desarrollo |
 
 Edge Function `invite-member` (service role, verifica `equipo:manage`): crea la cuenta de auth y el `member` juntos o nada, y manda el correo de invitación.
+
+`arca_service(p_action text, p_tenant uuid, p_args jsonb) → jsonb` (**solo `service_role`**, DEFINER): la puerta de la Edge Function `arca`, que antes
+valida con `current_context` de la persona su agencia y `facturacion:manage` (o `agencia:manage` para configurar). Acciones: `config`, `credentials`,
+`put_ticket`, `set_pending_key`, `set_certificate`, `clear_credentials`, `test_result`, `begin` (valida y deja el comprobante en `pending`),
+`mark_number`, `finish`. Ver `docs/ARCA.md`.
 
 ## Métricas (las mismas en `js/data/agency.js` y en `agency_metrics`)
 

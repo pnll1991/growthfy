@@ -159,3 +159,24 @@
 .ps-foot p { margin: 0; }
 .ps-small { font-size: 0.8em; color: #555; }
 .ps-void::after { content: "ANULADA"; position: absolute; inset: 30% 0 auto; text-align: center; font-size: 5rem; font-weight: 800; color: rgb(220 38 38 / 18%); transform: rotate(-18deg); pointer-events: none; }
+
+/* Factura electrónica de ARCA */
+.arca-box { padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius, 0.5rem); }
+.arca-box .alert { margin: 0; }
+.arca-kv { margin: 0; }
+.arca-obs { padding-left: 1rem; }
+.arca-issuers { padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.arca-cert { padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius, 0.5rem); }
+.arca-steps { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; }
+.ps-letter { justify-self: end; display: grid; justify-items: center; width: 3.2rem; padding: 0.15rem 0; border: 2px solid #111; line-height: 1.1; }
+.ps-letter b { font-size: 1.9rem; }
+.ps-letter span { font-size: 0.65em; }
+.ps-arca { display: flex; gap: 1rem; align-items: center; padding: 0.6rem 0.8rem; border: 1px solid #111; break-inside: avoid; }
+.ps-qr { flex: none; width: 32mm; height: 32mm; }
+.ps-qr svg { display: block; width: 100%; height: 100%; }
+.ps-arca-data { display: grid; gap: 0.15rem; min-width: 0; }
+.ps-qr-url { overflow-wrap: anywhere; }
+.arca-steps { list-style: decimal; }
+.arca-box .link-btn, .arca-cert .link-btn { color: var(--transfer); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; justify-self: start; }
+.arca-box > .row { flex-wrap: wrap; row-gap: 0.4rem; }
+.arca-box .alert section, .arca-box .alert p { min-width: 0; overflow-wrap: anywhere; }
