@@ -132,7 +132,8 @@
   background: color-mix(in oklch, var(--muted) 30%, var(--card)); }
 .home-week-hours { display: grid; grid-template-columns: auto minmax(6rem, 14rem); align-items: center; gap: 0.25rem 0.75rem; flex: 1 1 24rem; min-width: 0; }
 .home-week-hours b { font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.home-week-hours .xs { grid-column: 1 / -1; }
+.home-week-hours .xs { grid-column: 1; }
+.home-week-hours .burn { grid-column: 2; grid-row: 1 / span 2; align-self: center; }   /* la barra a la altura del bloque entero (horas + aviso), no solo de la primera línea */
 .home-week .day-actions { margin-left: auto; }
 @media (min-width: 40.0625rem) { .home-grid:not(.no-fin) .home-day .day-hours { display: none; } }   /* ya están en la franja de arriba */
 
