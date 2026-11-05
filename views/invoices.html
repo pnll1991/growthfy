@@ -6,6 +6,7 @@
       <p class="muted small">Facturas de fees y re-facturación de gastos, cobros con tipo de cambio y saldos por cliente.</p>
     </div>
     <div class="row wrap" x-show="canManage">
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="$dispatch('gf:import', { kind: 'invoices' })"><svg class="i"><use href="/ui/icons.svg#arrow-in"/></svg>Importar</button>
       <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openEntities()"><svg class="i"><use href="/ui/icons.svg#building"/></svg>Entidades<span class="muted xs" x-show="activeEntities.length" x-text="'· ' + activeEntities.length"></span></button>
       <button type="button" class="btn" data-size="sm" @click="openCreate()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nueva factura <kbd class="kbd ml-xs">C</kbd></button>
     </div>
@@ -194,7 +195,7 @@
     <header>
       <div class="row xs muted">
         <svg class="i sm"><use href="/ui/icons.svg#receipt"/></svg>
-        <span id="inv-drawer-title" x-text="form.id ? (current?.number != null ? 'Factura ' + numText(current) : 'Borrador de factura') : 'Nueva factura'"></span>
+        <span id="inv-drawer-title" x-text="form.id ? (current?.number != null || current?.external_number ? 'Factura ' + numText(current) : 'Borrador de factura') : 'Nueva factura'"></span>
         <span class="badge" data-variant="outline" x-show="current && current.status !== 'draft'" :class="statusCls(current?.st)" x-text="lbl('invoiceStatus', current?.st)"></span>
         <span class="badge" data-variant="outline" x-show="!canManage"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span>
         <span class="grow"></span>

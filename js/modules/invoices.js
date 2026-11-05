@@ -167,7 +167,7 @@ export function printLayout(inv) {
     fiscalRef: inv?.fiscal_number || inv?.cae ? 'Comprobante fiscal informado: ' + [inv.fiscal_number, inv.cae ? '(CAE ' + inv.cae + ')' : ''].filter(Boolean).join(' ') + ', emitido desde ARCA o tu sistema de facturación.' : '' };
 }
 /** Cómo se llama el comprobante en TODAS las hojas (factura, recibo y portal): «Factura interna N.º 0049»; sin número, «Proforma». */
-export const docLabel = inv => (inv?.number != null ? 'Factura interna N.º ' + String(inv.number).padStart(4, '0') : 'Proforma');
+export const docLabel = inv => (inv?.number != null ? 'Factura interna N.º ' + String(inv.number).padStart(4, '0') : inv?.external_number ? 'Factura N.º ' + inv.external_number : 'Proforma');
 /** «Cómo pagar» de una factura emitida con saldo: { text, link } con los datos de cobro de la agencia, o null si no hay nada que mostrar. */
 export function howToPay(inv, agency = {}) {
   if (!inv || inv.status !== 'issued' || !(A.balanceOf(inv) > 0)) return null;
@@ -448,7 +448,7 @@ function invoicesPage() {
     entityName(id) { return id ? this.entity(id)?.name || 'Entidad eliminada' : (this.agency.legal_name || app().tenant?.name || 'La agencia'); },
     statusOf(inv) { return A.invoiceDisplayStatus(inv, this.today, this.grace); },
     statusCls(st) { return STATUS_CLS[st] ?? 'muted'; },
-    numText(inv) { return inv?.number != null ? '#' + String(inv.number).padStart(4, '0') : 'Borrador'; },
+    numText(inv) { return inv?.number != null ? '#' + String(inv.number).padStart(4, '0') : inv?.external_number ? inv.external_number : 'Borrador'; },   // external_number: factura histórica importada
     fiscalText(inv) {
       if (!inv || inv.fiscal_type === 'none') return 'Sin comprobante fiscal';
       return 'Factura ' + inv.fiscal_type + (inv.fiscal_number ? ' ' + inv.fiscal_number : '');

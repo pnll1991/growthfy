@@ -20,6 +20,7 @@ import './modules/reports.js';
 import './modules/team.js';
 import './modules/agency.js';
 import './modules/assistant.js';
+import './modules/import.js';
 import './modules/dev.js';
 
 const { default: Alpine } = await import('https://cdn.jsdelivr.net/npm/alpinejs@3.17.5/dist/module.esm.min.js');
@@ -42,8 +43,9 @@ const live = modules.filter(m => m.template);
 const html = await Promise.all(live.map(m => fetch(m.template).then(r => r.text())));
 const views = document.getElementById('views');
 live.forEach((m, i) => {
-  Alpine.data(m.id, m.component);
-  views.insertAdjacentHTML('beforeend', `<div data-module="${m.id}" x-data="${m.id}">${html[i]}</div>`);
+  const name = m.dataName || m.id;   // dataName: cuando el id es una palabra reservada de JS (p. ej. «import»)
+  Alpine.data(name, m.component);
+  views.insertAdjacentHTML('beforeend', `<div data-module="${m.id}" x-data="${name}">${html[i]}</div>`);
 });
 
 Alpine.start();

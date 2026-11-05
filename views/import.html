@@ -1,0 +1,241 @@
+<!-- ===== Importar datos: clientes, proyectos, horas y facturas desde planillas ===== -->
+<section class="page imp-page" x-show="$store.app.page === 'import'">
+  <div class="page-head">
+    <div>
+      <h1>Importar datos</h1>
+      <p class="muted small">Traé tus clientes, proyectos, horas y facturas desde planillas, Harvest o ClickUp. Revisás todo antes de importar y lo podés deshacer.</p>
+    </div>
+    <div class="page-actions" x-show="step !== 'file' && !busy">
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="reset()">Empezar de nuevo</button>
+    </div>
+  </div>
+
+  <div class="empty-state" data-kind="denied" x-show="!anyKind">
+    <span class="ic"><svg class="i"><use href="/ui/icons.svg#lock"/></svg></span>
+    <strong>No tenés permiso para importar datos</strong>
+    <span class="small">Hace falta poder editar clientes, proyectos, horas o facturas. Pedíselo a quien administra tu agencia.</span>
+  </div>
+
+  <template x-if="anyKind">
+  <div class="imp-main">
+    <ol class="imp-steps" aria-label="Pasos de la importación">
+      <template x-for="([id, label], i) in STEPS" :key="id">
+        <li :class="{ on: step === id, done: stepIndex > i }" :aria-current="step === id ? 'step' : null">
+          <span class="imp-dot" x-text="stepIndex > i ? '✓' : i + 1"></span><span x-text="label"></span></li>
+      </template>
+    </ol>
+
+    <!-- 1. Archivo -->
+    <div class="imp-card" x-show="step === 'file'">
+      <h2 class="imp-h">¿Qué vas a importar?</h2>
+      <div class="imp-kinds" role="radiogroup" aria-label="Tipo de datos">
+        <template x-for="k in kinds" :key="k.id">
+          <button type="button" class="imp-kind" role="radio" :aria-checked="kind === k.id" :disabled="!k.ok" @click="pickKind(k.id)">
+            <strong x-text="k.label"></strong>
+            <span class="small muted" x-text="k.ok ? k.hint : k.denied"></span>
+            <svg class="i sm imp-lock" x-show="!k.ok"><use href="/ui/icons.svg#lock"/></svg>
+          </button>
+        </template>
+      </div>
+
+      <div x-show="kind" class="imp-source">
+        <div class="imp-drop" id="imp-file-zone" tabindex="0" :class="{ over: dragging }" @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="onDrop($event)"
+             @click="$refs.file.click()" @keydown.enter.prevent="$refs.file.click()" @keydown.space.prevent="$refs.file.click()" role="button" aria-label="Elegir un archivo CSV">
+          <svg class="i"><use href="/ui/icons.svg#arrow-in"/></svg>
+          <strong>Arrastrá un CSV o hacé clic para elegirlo</strong>
+          <span class="small muted">Separado por comas, punto y coma o tabulaciones. Excel: «Guardar como → CSV UTF-8».</span>
+          <input type="file" x-ref="file" class="sr-only" accept=".csv,.tsv,.txt,text/csv,text/plain" @change="onFile($event.target.files[0]); $event.target.value = ''">
+        </div>
+        <div class="field">
+          <label for="imp-paste">O pegá las celdas copiadas de Google Sheets o Excel (con los encabezados)</label>
+          <textarea id="imp-paste" class="textarea mono imp-paste" rows="5" x-model="paste" placeholder="Fecha&#9;Persona&#9;Proyecto&#9;Horas"></textarea>
+        </div>
+        <div class="row wrap gap-sm">
+          <button type="button" class="btn" data-size="sm" @click="usePaste()">Usar lo pegado</button>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" @click="downloadTemplate()">
+            <svg class="i"><use href="/ui/icons.svg#download"/></svg>Descargar plantilla</button>
+          <span class="small muted" x-show="kind === 'time'">También entiende los exports de Harvest («Detailed time») y de ClickUp (tiempo registrado).</span>
+        </div>
+      </div>
+      <div class="alert" data-variant="destructive" role="alert" x-show="error"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="error"></p></section></div>
+    </div>
+
+    <!-- 2. Columnas -->
+    <div class="imp-card" x-show="step === 'map'">
+      <div class="imp-file-line">
+        <h2 class="imp-h">Columnas</h2>
+        <span class="small muted" x-text="fileName + ' · ' + plural(rows.length, 'fila', 'filas') + ' · ' + delimiterText + (encoding ? ' · ' + encoding : '')"></span>
+        <span class="badge" data-variant="secondary" x-show="preset" x-text="'Export de ' + (I.PRESETS[preset]?.label || '')"></span>
+      </div>
+      <p class="small muted">Elegí qué columna de tu planilla va en cada dato. Las que reconocimos ya están elegidas.</p>
+      <div class="imp-map">
+        <template x-for="f in fields" :key="f.key">
+          <div class="imp-map-row">
+            <label :for="'imp-f-' + f.key"><span x-text="f.label"></span> <span class="badge" data-variant="outline" x-show="f.required">obligatorio</span></label>
+            <select class="select" :id="'imp-f-' + f.key" :value="map[f.key] ?? ''" @change="setMap(f.key, $event.target.value)"
+                    :aria-invalid="f.required && map[f.key] == null ? 'true' : null">
+              <option value="">— No importar —</option>
+              <template x-for="(h, i) in headers" :key="i"><option :value="i" x-text="h" :selected="map[f.key] === i"></option></template>
+            </select>
+            <span class="small muted imp-sample" x-text="sample(f.key)"></span>
+          </div>
+        </template>
+      </div>
+      <p class="small muted" x-show="unmapped.length">Columnas que no se importan: <span x-text="unmapped.join(', ')"></span>.</p>
+
+      <div class="imp-options">
+        <div class="field">
+          <label for="imp-dates">Formato de las fechas</label>
+          <select id="imp-dates" class="select" x-model="dateOrder">
+            <option value="dmy">día/mes/año (31/12/2026)</option>
+            <option value="mdy">mes/día/año (12/31/2026)</option>
+            <option value="ymd">año-mes-día (2026-12-31)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="imp-nums">Números</label>
+          <select id="imp-nums" class="select" x-model="numberStyle">
+            <option value="">Detectar solo</option>
+            <option value="es">1.234,56 (coma decimal)</option>
+            <option value="en">1,234.56 (punto decimal)</option>
+          </select>
+        </div>
+        <label class="row gap-sm small" x-show="kind !== 'clients' && canCreateClients">
+          <input type="checkbox" class="input" x-model="createClients"> Crear los clientes que faltan</label>
+        <label class="row gap-sm small" x-show="kind === 'time' && canCreateProjects">
+          <input type="checkbox" class="input" x-model="createProjects"> Crear los proyectos que faltan (puntuales, sin precio)</label>
+      </div>
+      <div class="alert" data-variant="warning" x-show="dateHelp"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="dateHelp"></p></section></div>
+      <div class="alert" x-show="timeAreMine"><svg class="i"><use href="/ui/icons.svg#user"/></svg><section><p>No hay columna de persona: todas las horas se cargan a tu nombre.</p></section></div>
+      <div class="alert" data-variant="destructive" role="alert" x-show="error"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="error"></p></section></div>
+      <div class="imp-foot">
+        <button type="button" class="btn" data-variant="outline" @click="step = 'file'; error = ''">Volver</button>
+        <span class="form-summary muted" x-show="missing.length" x-text="'Falta elegir: ' + missing.join(', ')"></span>
+        <span class="form-summary muted" x-show="!missing.length && ctxLoading">Leyendo tus datos actuales…</span>
+        <button type="button" class="btn" @click="toReview()">Revisar filas</button>
+      </div>
+    </div>
+
+    <!-- 3. Revisión -->
+    <div class="imp-card" x-show="step === 'review' && result">
+      <h2 class="imp-h">Revisión</h2>
+      <div class="stats imp-stats">
+        <button type="button" class="stat" :aria-pressed="filter === 'ok'" @click="filter = 'ok'"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#check"/></svg>Listas</span>
+          <span class="stat-value" x-text="num(result?.counts.ok, 0)"></span><span class="stat-foot">se importan</span></button>
+        <button type="button" class="stat" :aria-pressed="filter === 'error'" @click="filter = 'error'"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg>Con error</span>
+          <span class="stat-value" :class="{ neg: result?.counts.error }" x-text="num(result?.counts.error, 0)"></span><span class="stat-foot">no se importan</span></button>
+        <button type="button" class="stat" :aria-pressed="filter === 'creates'" @click="filter = 'creates'"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Crean cosas nuevas</span>
+          <span class="stat-value" x-text="num(result?.counts.creates, 0)"></span><span class="stat-foot" x-text="createsText || 'nada nuevo'"></span></button>
+        <button type="button" class="stat" :aria-pressed="filter === 'skip'" @click="filter = 'skip'"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#minus"/></svg>Salteadas</span>
+          <span class="stat-value" x-text="num(result?.counts.skip, 0)"></span><span class="stat-foot">ya existen</span></button>
+      </div>
+      <div class="row wrap gap-sm imp-review-bar">
+        <button type="button" class="btn" data-variant="ghost" data-size="sm" :aria-pressed="filter === 'all'" @click="filter = 'all'" x-text="'Ver todas (' + num(result?.rows.length, 0) + ')'"></button>
+        <span class="small muted" x-text="'Fechas leídas como ' + ({ dmy: 'día/mes/año', mdy: 'mes/día/año', ymd: 'año-mes-día' }[result?.dateOrder] || '') + '.'"></span>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="result?.counts.error" @click="downloadErrors()">
+          <svg class="i"><use href="/ui/icons.svg#download"/></svg>Descargar filas con error</button>
+      </div>
+      <div class="list-wrap">
+        <table class="tbl imp-table">
+          <thead><tr><th class="num">Fila</th><th>Estado</th><th>Qué se importa</th><th>Detalle</th></tr></thead>
+          <tbody>
+            <template x-for="r in shownRows" :key="r.line">
+              <tr :class="'st-' + r.status">
+                <td class="num mono" x-text="r.line"></td>
+                <td><span class="badge" :data-variant="r.status === 'error' ? 'destructive' : r.status === 'skip' ? 'outline' : 'secondary'"
+                          x-text="r.status === 'error' ? 'Con error' : r.status === 'skip' ? 'Se saltea' : r.creates.length ? 'Crea nuevo' : 'Lista'"></span></td>
+                <td class="imp-label" x-text="r.label || '—'"></td>
+                <td class="imp-msgs">
+                  <template x-for="e in r.errors"><div class="imp-err" x-text="'Fila ' + r.line + ': ' + e"></div></template>
+                  <template x-for="w in r.warnings"><div class="muted" x-text="w"></div></template>
+                  <template x-for="c in r.creates"><div class="muted" x-text="'Crea el ' + c"></div></template>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+        <div class="empty-state compact" data-kind="filter" x-show="!shownRows.length"><strong>No hay filas en este grupo</strong>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" @click="filter = 'all'">Ver todas</button></div>
+      </div>
+      <p class="small muted" x-show="filteredCount > shownRows.length" x-text="'Se muestran las primeras ' + shownRows.length + ' de ' + num(filteredCount, 0) + '.'"></p>
+      <div class="imp-foot">
+        <button type="button" class="btn" data-variant="outline" @click="step = 'map'">Volver a columnas</button>
+        <span class="form-summary muted" x-show="!okCount">No hay filas listas para importar: corregí la planilla o las columnas.</span>
+        <span class="form-summary muted" x-show="okCount && result?.counts.error">Las filas con error no se importan.</span>
+        <button type="button" class="btn" :disabled="!okCount || busy" @click="run()" x-text="'Importar ' + plural(okCount, 'fila', 'filas')"></button>
+      </div>
+    </div>
+
+    <!-- 4. Importar y resumen -->
+    <div class="imp-card" x-show="step === 'run'">
+      <template x-if="!summary">
+        <div class="imp-progress">
+          <h2 class="imp-h">Importando…</h2>
+          <div class="progress" x-progress="progressPct" aria-label="Avance de la importación"><span :style="'width:' + progressPct + '%'"></span></div>
+          <p class="small muted" x-text="progress.label"></p>
+          <p class="small muted">No cierres esta pestaña hasta que termine.</p>
+        </div>
+      </template>
+      <template x-if="summary && summary.ok">
+        <div class="imp-done">
+          <h2 class="imp-h"><svg class="i"><use href="/ui/icons.svg#check"/></svg> <span x-text="summary.undone ? 'Importación deshecha' : 'Importación terminada'"></span></h2>
+          <ul class="imp-sum">
+            <li x-text="plural(summary.imported, 'fila importada', 'filas importadas')"></li>
+            <li x-show="summary.newClients" x-text="plural(summary.newClients, 'cliente nuevo', 'clientes nuevos')"></li>
+            <li x-show="summary.newProjects" x-text="plural(summary.newProjects, 'proyecto nuevo (completá su precio)', 'proyectos nuevos (completá su precio)')"></li>
+            <li x-show="summary.skipped" x-text="plural(summary.skipped, 'fila salteada (ya existía)', 'filas salteadas (ya existían)')"></li>
+            <li x-show="summary.errors" x-text="plural(summary.errors, 'fila con error no se importó', 'filas con error no se importaron')"></li>
+          </ul>
+          <div class="row wrap gap-sm">
+            <button type="button" class="btn" data-size="sm" x-show="!summary.undone" @click="goTo()" x-text="goLabel"></button>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="reset()">Importar otro archivo</button>
+            <button type="button" class="btn" data-variant="destructive" data-size="sm" x-show="!summary.undone" @click="undoCurrent()">Deshacer esta importación</button>
+          </div>
+        </div>
+      </template>
+      <template x-if="summary && !summary.ok">
+        <div class="imp-done">
+          <div class="alert" data-variant="destructive" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <section><p><strong x-text="summary.rolled ? 'No se importó nada.' : 'La importación quedó a medias.'"></strong> <span x-text="summary.error"></span></p>
+              <p x-show="!summary.rolled">Deshacela desde «Importaciones anteriores» antes de volver a probar.</p></section></div>
+          <div class="row wrap gap-sm">
+            <button type="button" class="btn" data-size="sm" @click="step = 'review'; summary = null">Volver a la revisión</button>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="reset()">Empezar de nuevo</button>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <!-- Historial -->
+    <div class="imp-history">
+      <h2 class="imp-h">Importaciones anteriores</h2>
+      <p class="small muted" x-show="!historyLoading && !history.length">Todavía no importaste nada. Lo que importes queda acá y lo podés deshacer mientras no se haya usado.</p>
+      <ul class="imp-hist-list" x-show="history.length">
+        <template x-for="b in history" :key="b.id">
+          <li :class="{ undone: b.undone_at }">
+            <div class="grow">
+              <div><strong x-text="I.KIND_LABELS[b.kind]"></strong> <span class="muted small" x-text="b.file_name ? '· ' + b.file_name : ''"></span></div>
+              <div class="small muted" x-text="[fmtShort(dayIn(b.created_at)), who(b.created_by), countsText(b.counts) || 'sin filas'].filter(Boolean).join(' · ')"></div>
+            </div>
+            <span class="badge" data-variant="outline" x-show="b.undone_at">Deshecha</span>
+            <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="!b.undone_at" @click="askUndo(b)">Deshacer</button>
+          </li>
+        </template>
+      </ul>
+    </div>
+  </div>
+  </template>
+</section>
+
+<!-- Confirmación: deshacer -->
+<dialog class="alert-dialog" x-ref="undoDialog" aria-labelledby="imp-undo-title" aria-describedby="imp-undo-desc">
+  <div>
+    <header><h2 id="imp-undo-title">¿Deshacer esta importación?</h2>
+      <p id="imp-undo-desc" x-text="'Se borra solo lo que creó: ' + (countsText(undoTarget?.counts) || 'lo importado') + '. No se puede volver atrás; si algo ya se usó (horas facturadas, cobros nuevos, datos cargados después), no se deshace nada.'"></p></header>
+    <div class="alert" data-variant="destructive" role="alert" x-show="undoError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="undoError"></p></section></div>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" data-variant="destructive" :disabled="undoBusy" @click="confirmUndo()" x-text="undoBusy ? 'Deshaciendo…' : 'Deshacer importación'"></button>
+    </footer>
+  </div>
+</dialog>

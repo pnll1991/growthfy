@@ -6,6 +6,7 @@
       <p class="muted small">La ficha de cada cliente: datos fiscales, contactos, accesos, onboarding e historial, con su fee mensual y lo que debe.</p>
     </div>
     <div class="row">
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage" @click="$dispatch('gf:import', { kind: 'clients' })"><svg class="i"><use href="/ui/icons.svg#arrow-in"/></svg>Importar</button>
       <button type="button" class="btn" data-size="sm" x-show="canManage" @click="openCreate()">
         <svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nuevo cliente <kbd class="kbd ml-xs">C</kbd>
       </button>
