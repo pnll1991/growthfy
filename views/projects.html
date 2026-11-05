@@ -572,6 +572,8 @@
     <footer>
       <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="current && canManage && tab === 'datos' && !isInt" @click="askArchive()" :disabled="busy">
         <svg class="i"><use href="/ui/icons.svg#inbox"/></svg><span x-text="current?.archived_at ? 'Restaurar' : 'Archivar'"></span></button>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="current && canManage && tab === 'datos' && !isInt" @click="askDelete()" :disabled="busy">
+        <svg class="i"><use href="/ui/icons.svg#trash"/></svg><span>Eliminar</span></button>
       <div class="form-summary" role="alert" x-show="formError"><span x-text="formError"></span><button type="button" @click="seeError()">Ver</button></div>
       <span class="form-summary muted" x-show="!formError && !readOnly && mode !== 'create'" x-text="formSummary"></span>
       <span class="grow"></span>

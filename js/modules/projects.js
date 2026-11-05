@@ -255,6 +255,7 @@ const realApi = {
   async create(row) { return check(await db.from('project').insert({ ...row, tenant_id: tid() }).select().single()); },   // el trigger crea el primer project_fee
   async update(id, patch) { return check(await db.from('project').update(patch).eq('tenant_id', tid()).eq('id', id).select().single()); },
   async setArchived(id, archived) { return this.update(id, { archived_at: archived ? new Date().toISOString() : null }); },
+  async remove(id) { check(await db.from('project').delete().eq('tenant_id', tid()).eq('id', id).select('id').single()); },   // horas, gastos o facturas lo frenan (23503)
   async applyAdjustment(id, effective_on, fee_cents, reason) {
     check(await db.rpc('apply_fee_adjustment', { p_project_id: id, p_effective_on: effective_on, p_fee_cents: fee_cents, p_reason: reason }));
   },
@@ -333,6 +334,14 @@ const demoApi = {
     return table('project').update(id, r);
   },
   async setArchived(id, archived) { return this.update(id, { archived_at: archived ? new Date().toISOString() : null }, 'No tenés permiso para archivar proyectos.'); },
+  async remove(id) {
+    await delay(150); requirePerm(MANAGE, 'No tenés permiso para eliminar proyectos.');
+    if (!table('project').get(id)) fail('El proyecto no existe o no tenés acceso.', 'P0002');
+    if (['time_entry', 'expense', 'invoice_line'].some(t => { try { return table(t).list(x => x.project_id === id).length; } catch { return 0; } })) fail('Tiene datos asociados', '23503');
+    ['project_fee', 'task', 'allocation'].forEach(t => { try { table(t).list(x => x.project_id === id).forEach(x => table(t).remove(x.id)); } catch {} });   // en la base: ON DELETE CASCADE
+    try { table('content_item').list(x => x.project_id === id).forEach(x => table('content_item').update(x.id, { project_id: null })); } catch {}
+    table('project').remove(id);
+  },
   async applyAdjustment(id, effective_on, fee_cents, reason) {
     await delay(); requirePerm(MANAGE, 'No tenés permiso para ajustar fees.');
     const p = table('project').get(id); if (!p) fail('El proyecto no existe o no tenés acceso.', 'P0002');
@@ -682,6 +691,23 @@ function projectsPage() {
       if (c.archived_at) return this.toggleArchive();
       this.confirmBox = { title: '¿Archivar «' + c.name + '»?', desc: 'Deja de aparecer en las listas y al cargar horas. Lo encontrás con el filtro «Archivados» y podés restaurarlo cuando quieras.', label: 'Archivar', run: () => this.toggleArchive() };
       this.$refs.confirm.showModal();
+    },
+    askDelete() {
+      const c = this.current; if (!c || this.busy) return;
+      this.confirmBox = { title: '¿Eliminar «' + c.name + '»?', desc: 'Se borra para siempre junto con sus tareas, asignaciones y ajustes de fee. No se puede deshacer. Si tiene horas cargadas, gastos o facturas, no se puede eliminar: archivalo.', label: 'Eliminar', run: () => this.doDelete() };
+      this.$refs.confirm.showModal();
+    },
+    async doDelete() {
+      const c = this.current; if (!c || this.busy) return; this.busy = true; this.formError = '';
+      try {
+        await api().remove(c.id);
+        app().toast('success', 'Se eliminó «' + c.name + '»', '');
+        changed('project', { id: c.id }); this.$refs.drawer.close?.(); await this.load(true);
+      } catch (e) {
+        const m = e?.code === '23503' || /foreign key|23503|asociados/i.test(this.msg(e)) ? 'No se puede eliminar: tiene horas, gastos o facturas. Archivalo en su lugar.' : this.msg(e);
+        this.showError(m, '', true);
+      }
+      this.busy = false;
     },
     async confirmRun() { const f = this.confirmBox.run; this.$refs.confirm.close(); if (f) await f(); },
     async toggleArchive() {
