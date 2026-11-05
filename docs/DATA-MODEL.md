@@ -813,8 +813,8 @@ encola lo programado, reclama lotes y envía. Textos y armado de mensajes: `supa
 | `timesheet_reminder` | te faltan horas de la semana | cada persona activa con `horas:own`, capacidad > 0 y cuenta aceptada, **solo si le faltan** | `notify_enqueue_due` (programado) |
 | `weekly_digest` | resumen semanal: facturas vencidas, proyectos mensuales que se pasaron o consumen rápido, presupuestos de puntuales, meses sin facturar, contratos por vencer y clientes en riesgo | con `finanzas:view`: todo lo suyo; sin finanzas: solo lo de los clientes y proyectos que tiene a cargo (`owner_id`) | `notify_enqueue_due` (programado) |
 | `client_reply` | el cliente respondió desde el portal (aprobó o pidió cambios en un contenido, lo comentó; aceptó, rechazó o pidió cambios en una propuesta; aprobó o comentó la estrategia) | el responsable: pieza → persona asignada + responsable del cliente; propuesta → responsable de la oportunidad (o del cliente); estrategia → responsable del cliente. Si no hay, la persona dueña de la agencia | disparadores sobre las tablas |
-| `mention` | te mencionaron en un comentario | la persona mencionada | (reservado para comentarios de tareas) |
-| `timesheet` | aprobación de horas (semana enviada, aprobada o devuelta) | quien corresponda | (reservado para semanas cerradas) |
+| `mention` | te mencionaron en un comentario | la persona mencionada, si ve la tarea (`tareas:view` o asignada) y no es quien escribe | disparador `z_task_comment_notify` (20261120000100) |
+| `timesheet` | aprobación de horas (semana enviada, aprobada o devuelta) | enviada → quien aprueba (`horas:manage_all`), solo si la agencia exige aprobación; aprobada o devuelta → la persona | disparador `z_timesheet_notify` (20261120000100) |
 | `test` | aviso de prueba | la persona que lo pidió, por todos sus canales activos | `send_test_notification` |
 
 Reglas del recordatorio de horas (las mismas que «Mi semana» de Inicio, `expectedByToday`): esperadas = capacidad semanal ÷ 5 × días hábiles de la semana
