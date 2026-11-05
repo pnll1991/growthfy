@@ -149,6 +149,7 @@ function teamPage() {
       window.addEventListener('gf:context', () => { this.loaded = false; this.members = []; this.roles = []; this.util = {}; this.mx = {}; this.closeAll(); maybeLoad(); });
       window.addEventListener('gf:data-changed', e => { if (this.loaded && ['time_entry', 'tenant_settings'].includes(e.detail?.table)) this.reload(); });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
+      window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'team' && this.loaded) this.reload(); });   // refresco automático del shell
       maybeLoad();
     },
     get canView() { return app().hasAny('equipo:view', MANAGE); },

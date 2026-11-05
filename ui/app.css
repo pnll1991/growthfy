@@ -249,6 +249,22 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .bell-count { position: absolute; z-index: 2; top: -5px; right: -5px; min-width: 1.0625rem; height: 1.0625rem; padding: 0 0.3125rem; box-sizing: border-box; font-variant-numeric: tabular-nums; pointer-events: none; border-radius: 999px; display: grid; place-items: center;
   font-size: 0.625rem; font-weight: 700; line-height: 1; letter-spacing: 0; background: var(--muted-foreground); color: var(--background); box-shadow: 0 0 0 2px var(--background); }
 .bell-count.crit { background: var(--danger); color: #fff; }
+/* Campana agrupada por cliente: el grupo es un botón plegable (.notif-ghead) con la más grave arriba; sus alertas van con sangría (.nested)
+   y sus acciones al pie (.notif-gactions). Sin críticas sin leer no hay número: un punto neutro (.bell-dot) avisa que hay algo nuevo. */
+.notif-group { display: grid; border-bottom: 1px solid var(--border); }
+.notif-group:last-of-type { border-bottom: 0; }
+.notif-group > .notif { border-bottom: 0; }
+.notif-group.multi.open { background: color-mix(in oklch, var(--muted) 35%, transparent); }
+.notif-ghead { width: 100%; text-align: left; background: none; border: 0; font: inherit; color: inherit; }
+.notif-gtext { display: grid; gap: 0.125rem; min-width: 0; }
+.notif-chev { margin-top: 0.375rem; color: var(--muted-foreground); transition: rotate 0.15s; }
+.notif-ghead[aria-expanded="true"] .notif-chev { rotate: 180deg; }
+.notif.nested { padding-left: 1.5rem; border-top: 1px dashed var(--border); }
+.notif-gactions { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.25rem 0.5rem 0.5rem 1.25rem; }
+.notif-n { margin-left: 0.375rem; padding: 0.0625rem 0.4375rem; border-radius: 999px; font-size: 0.6875rem; font-weight: 500; background: var(--muted); color: var(--muted-foreground); }
+.notif-n.crit { background: color-mix(in oklch, var(--danger) 14%, transparent); color: var(--danger); }
+.bell-dot { position: absolute; z-index: 2; top: 3px; right: 3px; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--muted-foreground); box-shadow: 0 0 0 2px var(--background); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .notif-chev { transition: none; } }
 /* Campana que titila mientras haya críticas sin confirmar: dos sacudidas y un pulso cada 4 s */
 .bell-btn.ringing { color: var(--danger); border-color: transparent; }
 .bell-btn.ringing > svg { animation: bell-ring 4s ease-in-out infinite; transform-origin: 50% 10%; }
@@ -724,9 +740,6 @@ legend.section-title { padding: 0; margin-bottom: 0.5rem; }
 .tbl tr.log-detail:hover { background: none; }
 .badge.muted { color: var(--muted-foreground); }
 .report-text { min-height: 8.5rem; }
-/* «Reportar un error» (pie del sidebar): .btn outline neutro de Basecoat (alto, radio, peso, hover y foco del sistema); solo el ícono va en
-   ámbar (--warning, ≥ 3:1 como gráfico en claro y oscuro) para que se note sin competir con las acciones principales. */
-.btn.report-btn { margin-bottom: 0.5rem; }
 
 /* Cobro con varias formas de pago (diálogo de Certificaciones) */
 @media (min-width: 40rem) { .dialog > .sm\:max-w-2xl { max-width: min(42rem, calc(100% - 2rem)); } }
@@ -925,6 +938,8 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 .viz-cell:hover { stroke: var(--foreground); stroke-width: 1.5; }
 .viz-label { fill: var(--foreground); font-size: 12px; }
 .viz-value { fill: var(--muted-foreground); font-size: 11px; font-variant-numeric: tabular-nums; }
+.viz-break { stroke: var(--viz-surface); stroke-width: 2; }
+.viz-value.viz-cut { fill: var(--foreground); font-weight: 600; }
 .viz-empty { margin: 0; padding: 2rem 0; text-align: center; color: var(--muted-foreground); font-size: 0.8125rem; }
 .viz-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 1.25rem; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.01em; padding-bottom: 0.25rem; }
 .viz-legend span { display: inline-flex; align-items: center; gap: 0.375rem; }
@@ -1061,8 +1076,6 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 .sidebar header .logo-mark.sm { width: 2rem; height: 2rem; border-radius: 0.625rem; overflow: hidden;
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent), 0 1px 2px rgb(0 0 0 / 10%); }
 .user-btn { border-radius: 0.875rem; }
-.btn.report-btn { border-radius: 0.75rem; }
-.btn.report-btn > svg, .btn.report-btn > svg.warning { color: var(--muted-foreground); }
 
 /* Avisos informativos y estados vacíos: acento de marca en el ícono */
 .alert:not([data-variant]) > svg { color: var(--transfer); }

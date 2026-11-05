@@ -503,6 +503,7 @@ function reportsPage() {
         }, 400);
       });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
+      window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'reports' && this.loaded) { this.loadReports(true); this.loadDeals(true); } });   // refresco automático del shell
       maybeLoad();
     },
 

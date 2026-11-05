@@ -90,3 +90,10 @@ Campos con `<label>`; botones de ícono con `aria-label`; errores con `aria-inva
 - **Primeros pasos** (Inicio): `setupSteps(counts, can)` en `js/modules/home.js` arma la guía de una agencia nueva (cliente → proyecto → equipo → horas → factura), solo con los pasos que la persona puede hacer. Se oculta sola al completarse o con «Ocultar esta guía».
 - **Guardar es idempotente:** todo `save`/`saveDraft` empieza con `if (this.busy) return` para que un segundo clic o un Ctrl+Enter mantenido no duplique el registro.
 - **Acciones del page-head en móvil:** pasan a otra línea (nunca se cortan) y los atajos de teclado (`kbd`) no se muestran donde no hay teclado.
+
+## 7. Ajustes de interfaz (noviembre 2026)
+- **Campana:** las alertas se agrupan por cliente (o por la entidad si no tiene cliente) en un grupo plegable con la más grave sin leer arriba. **El número rojo cuenta solo las críticas sin leer**; si hay otras sin leer, la campana lleva un punto neutro (`.bell-dot`) y el panel dice «N sin leer» en gris (`.notif-n`). Cada grupo ofrece «Marcar leídas», «Posponer un día» y «Silenciar <categoría>» (solo las no críticas: las críticas se ven siempre). Inicio muestra los mismos grupos.
+- **Sin botón «Actualizar»:** las pantallas se refrescan solas al volver a la pestaña y cada pocos minutos (`gf:refresh`, ver `docs/MODULES.md`). Los «Reintentar» de un error se quedan.
+- **Menú:** Estrategia vive en la ficha del cliente (pestaña «Estrategia»; módulo con `menu: false`). «Reportar un error» está en el menú de la persona.
+- **Gráficos con un valor extremo:** escala recortada (`hbars` con `clip`), barra con marca de corte y el valor real en el rótulo, más una nota que lo explica debajo del gráfico.
+- **Inicio:** en el teléfono «Mi día» va primero; en escritorio, quien ve las finanzas tiene arriba la franja «Mi semana» (`.home-week`: horas de la semana, tareas y Cargar horas / cronómetro).

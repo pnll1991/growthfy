@@ -5,9 +5,6 @@
       <h1>Consola de desarrollo</h1>
       <p class="muted small">Reportes de los usuarios y errores de la app, de todas las empresas. Solo la ven las cuentas de desarrollo.</p>
     </div>
-    <div class="page-actions">
-      <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Actualizar" title="Actualizar" :disabled="loading" @click="load()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg></button>
-    </div>
   </div>
 
   <div class="alert" data-variant="destructive" x-show="error" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="error"></section></div>

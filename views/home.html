@@ -18,6 +18,24 @@
     </div>
   </div>
 
+  <!-- ============================================================ mi semana (franja compacta: quien ve las finanzas tiene «Mi día» más abajo; en el teléfono no va, «Mi día» sube) -->
+  <template x-if="canFin">
+    <div class="home-week" role="region" aria-label="Mi semana">
+      <div class="home-week-hours">
+        <span class="small"><b x-text="hoursText(day.logged)"></b> <span class="muted" x-text="'de ' + hoursText(day.capacity, 0) + ' esta semana'"></span></span>
+        <div class="burn" :class="'pace-' + weekPace" x-progress="weekPct" aria-label="Horas cargadas esta semana sobre tu capacidad">
+          <span :style="'width:' + weekPct + '%'"></span><i :style="'left:' + weekExpectedPct + '%'" title="Lo esperado a hoy"></i></div>
+        <span class="muted xs" x-text="day.loading ? 'Cargando…' : weekHint"></span>
+      </div>
+      <button type="button" class="link-btn home-link small" x-show="dayTasks.length" @click="scrollToDay()" x-text="dayTasksText"></button>
+      <div class="day-actions" x-show="canLog">
+        <button type="button" class="btn" data-size="sm" @click="openIn('time', 'openLog', {})"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar horas</button>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="!$store.app.timer" @click="openIn('time', 'startTimer', {})"><svg class="i"><use href="/ui/icons.svg#play"/></svg>Iniciar cronómetro</button>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="$store.app.timer" @click="$store.app.openTimer()"><svg class="i"><use href="/ui/icons.svg#timer"/></svg>Ver cronómetro</button>
+      </div>
+    </div>
+  </template>
+
   <!-- ============================================================ primeros pasos (agencia nueva) -->
   <template x-if="showGuide">
     <section class="card setup-card" aria-labelledby="setup-title">
@@ -115,7 +133,7 @@
               <span class="muted" x-text="' · cobrado ' + money(d.collected_cents)"></span></span>
           </div>
           <div class="kpi" role="listitem">
-            <template x-if="utilTarget"><button type="button" class="kpi-go" @click="openIn(utilTarget)" :aria-label="'Utilización: ver ' + (utilTarget === 'team' ? 'el equipo' : 'las horas')"></button></template>
+            <template x-if="utilTarget"><button type="button" class="kpi-go" @click="openUtil()" :aria-label="'Utilización: ver ' + (utilTarget === 'time' ? 'Horas › Equipo' : 'el equipo')"></button></template>
             <span class="kpi-label">Utilización facturable
               <span class="kpi-help" tabindex="0" role="button" aria-label="Qué es la utilización" aria-describedby="hint-util">?</span>
               <span class="kpi-tip" role="tooltip" id="hint-util" x-text="hints.utilization"></span></span>
@@ -148,10 +166,12 @@
             <template x-if="!marginRows.length">
               <div class="empty-state compact bare"><div class="ic"><svg class="i"><use href="/ui/icons.svg#chart"/></svg></div><strong>Sin ingresos en el mes</strong><span>Cuando haya proyectos con ingreso en el mes, acá ves qué cliente deja más margen.</span></div>
             </template>
+            <template x-if="marginClipped"><p class="muted xs viz-note">Escala recortada entre −100 % y 100 %: las barras con corte siguen más allá y muestran su valor real.</p></template>
             <template x-if="noRevenueClients.length"><p class="muted xs viz-note" x-text="'Sin ingreso en el mes (solo costo): ' + noRevenueClients.map(c => c.name + ' ' + signedMoney(clientMarginCents(c))).join(', ')"></p></template>
           </figure>
           <figure class="viz-panel">
-            <div class="viz-head"><div><h2>Utilización del equipo</h2><p class="muted small" x-text="windowLabel + ' · horas ÷ capacidad.'"></p></div>
+            <div class="viz-head"><div><h2>Utilización del equipo</h2><p class="muted small"><span x-text="windowLabel + ' · horas ÷ capacidad.'"></span>
+              <template x-if="isCurrentMonth && $store.app.canSeeUtilization"><button type="button" class="link-btn link-u" @click="openUtil()">Detalle en Horas › Equipo</button></template></p></div>
               <div class="viz-legend home-legend" aria-hidden="true"><span><i style="background: var(--viz-c1)"></i>Facturable</span><span><i class="nb"></i>No facturable</span></div></div>
             <template x-if="!teamRows.length">
               <div class="empty-state compact bare"><div class="ic"><svg class="i"><use href="/ui/icons.svg#users"/></svg></div><strong>Sin capacidad cargada</strong><span>Cargá la capacidad semanal de cada persona en Equipo.</span></div>
@@ -217,21 +237,23 @@
       </div>
 
       <div class="day-sub">
-        <h3 class="section-title">Alertas <span class="muted small" x-show="$store.alerts.items.length" x-text="'(' + $store.alerts.items.length + ')'"></span></h3>
-        <template x-if="!topAlerts.length">
+        <h3 class="section-title">Alertas <span class="muted small" x-show="$store.alerts.items.length" x-text="alertsCountText"></span></h3>
+        <template x-if="!topGroups.length">
           <div class="empty-state compact"><div class="ic"><svg class="i"><use href="/ui/icons.svg#bell"/></svg></div><strong>Sin alertas</strong><span>Te avisamos acá y en la campana si un proyecto mensual se pasa de horas, vence una factura o una tarea.</span></div>
         </template>
-        <ul class="mini-list home-list" x-show="topAlerts.length">
-          <template x-for="a in topAlerts" :key="a.event_key">
-            <li><button type="button" class="home-item home-alert" :class="['sev-' + a.severity, { unread: !a.read_at }]" @click="$store.alerts.open(a)">
-              <span class="home-alert-ic" aria-hidden="true"><svg class="i sm"><use :href="'/ui/icons.svg#' + $store.alerts.icon(a)"/></svg></span>
-              <span class="grow"><span class="home-item-title" x-text="a.title"></span><span class="home-item-sub muted" x-text="a.detail"></span></span>
-              <span class="home-sev" :class="'sev-' + a.severity" x-text="$store.alerts.sevLabel(a.severity)"></span>
+        <!-- lo mismo que la campana: agrupadas por cliente, la más grave arriba -->
+        <ul class="mini-list home-list" x-show="topGroups.length">
+          <template x-for="g in topGroups" :key="g.key">
+            <li><button type="button" class="home-item home-alert" :class="['sev-' + g.severity, { unread: g.unread }]" @click="$store.alerts.openGroup(g)">
+              <span class="home-alert-ic" aria-hidden="true"><svg class="i sm"><use :href="'/ui/icons.svg#' + $store.alerts.icon(g.top)"/></svg></span>
+              <span class="grow"><span class="home-item-title" x-text="g.top.title"></span>
+                <span class="home-item-sub muted" x-text="g.items.length > 1 ? g.label + ' · y ' + plural(g.items.length - 1, 'alerta más', 'alertas más') : g.top.detail"></span></span>
+              <span class="home-sev" :class="'sev-' + g.severity" x-text="$store.alerts.sevLabel(g.severity)"></span>
             </button></li>
           </template>
         </ul>
-        <template x-if="$store.alerts.items.length > topAlerts.length">
-          <button type="button" class="link-btn home-link small" @click="$store.alerts.openPanel()" x-text="'Ver las ' + $store.alerts.items.length + ' alertas'"></button>
+        <template x-if="$store.alerts.groups.length > topGroups.length">
+          <button type="button" class="link-btn home-link small" @click="$store.alerts.openPanel()" x-text="'Ver las ' + $store.alerts.items.length + ' alertas en la campana'"></button>
         </template>
       </div>
     </section>

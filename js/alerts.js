@@ -1,13 +1,37 @@
 // Store de alertas (campana). Las reglas están en js/data/alerts.js; en producción las calcula la base (current_alerts)
 // y el estado por persona (leída / pospuesta) se guarda en alert_state. Se recalculan al entrar, cada minuto y cuando un
 // módulo avisa que cambiaron datos (evento `gf:data-changed`).
+// La campana las muestra agrupadas por cliente (js/data/alert-groups.js) y el número rojo cuenta solo las críticas sin leer.
 import { demo, db, check, helpers, instanceOf } from './core.js';
 import { computeAlerts, CATEGORIES, categoryOf } from './data/alerts.js';
+import { groupAlerts, missingRefs, emptyIndex, REF_TABLES } from './data/alert-groups.js';
 import { demoDb, demoMeId, demoPerms, demoToday } from './demo/db.js';
 
 const app = () => Alpine.store('app');
 const demoState = new Map();   // event_key → { read_at, snoozed_until }
 const MUTE_KEY = 'gf:alerts-muted';
+// Índice para saber de qué cliente es cada alerta (fuera del store: Alpine no necesita observarlo; `refsVersion` avisa cuándo cambió).
+let refIdx = emptyIndex();
+/** Mismas filas en la demo y en la base: { tabla: [{ id, client_id, … }] } solo para los ids que faltan. */
+const refsApi = {
+  async fetch(need, tid) {
+    const out = {};
+    await Promise.all(Object.entries(need).filter(([, ids]) => ids.size).map(async ([k, ids]) => {
+      const [table, cols] = REF_TABLES[k];
+      try { out[k] = check(await db.from(table).select(cols).eq('tenant_id', tid).in('id', [...ids])) || []; } catch (_) { out[k] = []; }
+    }));
+    return out;
+  },
+};
+const demoRefsApi = {
+  async fetch(need) {
+    const src = { project: demoDb.projects, invoice: demoDb.invoice, task: demoDb.task, deal: demoDb.deal, proposal: demoDb.proposal, content: demoDb.content_item, client: demoDb.clients };
+    return Object.fromEntries(Object.entries(need).map(([k, ids]) => [k, (src[k] || []).filter(r => ids.has(r.id))]));
+  },
+};
+/** Nombre corto de cada categoría para «Silenciar …» desde un grupo de la campana. */
+const CAT_SHORT = { burn: 'consumo de horas', billing: 'facturación', contracts: 'contratos y ajustes', work: 'tareas y horas', clients: 'onboarding',
+  sales: 'comercial', content: 'contenidos', capacity: 'capacidad' };
 
 /** A qué módulo lleva cada tipo de entidad y con qué método del módulo se abre (docs/MODULES.md). */
 const TARGETS = {
@@ -36,12 +60,13 @@ export const SEV_LABELS = { critical: 'Crítica', warning: 'Aviso', info: 'Info'
 export function createAlerts() {
   return {
     ...helpers,
-    all: [], loading: false, error: '', timer: null, categories: CATEGORIES,
+    all: [], loading: false, error: '', timer: null, categories: CATEGORIES, expanded: {}, refsVersion: 0,
     muted: (() => { try { return JSON.parse(localStorage.getItem(MUTE_KEY) || '[]'); } catch (_) { return []; } })(),
 
     init() {
-      window.addEventListener('gf:context', () => this.refresh());
+      window.addEventListener('gf:context', () => { refIdx = emptyIndex(); this.expanded = {}; this.refresh(); });
       window.addEventListener('gf:data-changed', () => this.refresh());
+      window.addEventListener('gf:refresh', e => { if (e.detail?.reason === 'back') this.refresh(); });   // volvió a la pestaña: no esperar al minuto
       clearInterval(this.timer); this.timer = setInterval(() => this.refresh(), 60_000);
     },
     /** Alertas visibles: sin las pospuestas ni las de categorías silenciadas (las críticas se ven siempre). */
@@ -51,7 +76,23 @@ export function createAlerts() {
     },
     get unread() { return this.items.filter(a => !a.read_at); },
     get count() { return this.unread.length; },
+    /** Lo único que va en rojo en la campana: las críticas sin leer. El resto se cuenta en el panel, en neutro. */
     get critical() { return this.unread.filter(a => a.severity === 'critical'); },
+    /** Alertas agrupadas por cliente (o por la entidad), la más grave arriba (js/data/alert-groups.js). */
+    get groups() { this.refsVersion; return groupAlerts(this.items, refIdx); },
+    isOpen(g) { return g.items.length === 1 || !!this.expanded[g.key]; },
+    toggleGroup(g) { this.expanded = { ...this.expanded, [g.key]: !this.expanded[g.key] }; },
+    /** Completa el índice de clientes de las alertas (dos vueltas: tarea → proyecto y propuesta → oportunidad, y después los nombres). */
+    async loadRefs() {
+      const api = demo ? demoRefsApi : refsApi, tid = app()?.tenant?.id;
+      for (let round = 0; round < 3; round++) {
+        const need = missingRefs(this.all, refIdx);
+        if (!Object.values(need).some(x => x.size)) break;
+        const rows = await api.fetch(need, tid);
+        for (const [k, ids] of Object.entries(need)) for (const id of ids) refIdx[k].set(id, (rows[k] || []).find(r => r.id === id) || {});
+      }
+      this.refsVersion++;
+    },
 
     async refresh() {
       if (app()?.view !== 'app') { this.all = []; return; }
@@ -64,6 +105,7 @@ export function createAlerts() {
           this.all = (check(await db.rpc('current_alerts')) || []).map(a => ({ ...a, id: a.event_key }));
         }
         this.error = '';
+        await this.loadRefs().catch(() => {});   // sin el índice se agrupa por entidad: la campana sigue andando
       } catch (e) { this.error = this.msg(e); }
       this.loading = false;
     },
@@ -77,6 +119,20 @@ export function createAlerts() {
     markRead(a) { return this.setState(a, { read_at: new Date().toISOString() }); },
     async markAll() { for (const a of this.unread) await this.markRead(a); },
     snooze(a, hours = 24) { return this.setState(a, { snoozed_until: new Date(Date.now() + hours * 36e5).toISOString(), read_at: new Date().toISOString() }); },
+    async markGroup(g) { for (const a of g.items.filter(x => !x.read_at)) await this.markRead(a); },
+    async snoozeGroup(g, hours = 24) {
+      for (const a of [...g.items]) await this.snooze(a, hours);
+      app().toast('info', 'Pospusiste ' + this.plural(g.items.length, 'alerta', 'alertas') + ' de ' + g.label, 'Vuelven mañana si siguen pendientes.');
+    },
+    /** Categorías que se pueden silenciar desde un grupo: las de sus alertas no críticas (las críticas se ven siempre). */
+    groupCats(g) {
+      const keys = [...new Set(g.items.filter(a => a.severity !== 'critical').map(a => categoryOf(a.rule)))].filter(k => !this.isMuted(k));
+      return keys.map(key => ({ key, short: CAT_SHORT[key] || key }));
+    },
+    muteFromGroup(key) {
+      if (!this.isMuted(key)) this.toggleMute(key);
+      app().toast('info', 'Silenciaste las alertas de ' + (CAT_SHORT[key] || key), 'Las críticas te siguen llegando. Las volvés a activar en «Mis alertas».');
+    },
 
     isMuted(key) { return this.muted.includes(key); },
     toggleMute(key) {
@@ -97,6 +153,14 @@ export function createAlerts() {
       app().go(t.module);
       if (t.method) setTimeout(() => instanceOf(t.module)?.[t.method]?.(a.entity_id), 50);
     },
-    openPanel() { document.querySelector('#notif-pop > button')?.click(); },
+    /** Abre la campana. Después del clic que la pidió (si no, el «clic afuera» del popover la vuelve a cerrar en el mismo evento). */
+    openPanel() { setTimeout(() => { const b = document.querySelector('#notif-pop > button'); if (b?.getAttribute('aria-expanded') !== 'true') b?.click(); }); },
+    /** Desde Inicio: un grupo de una alerta la abre; uno de varias abre la campana con ese grupo desplegado. */
+    openGroup(g) {
+      if (g.items.length === 1) return this.open(g.top);
+      this.expanded = { ...this.expanded, [g.key]: true };
+      this.openPanel();
+    },
+    groupIcon(g) { return g.kind === 'client' || g.kind === 'company' ? 'building' : this.icon(g.top); },
   };
 }

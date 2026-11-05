@@ -306,6 +306,7 @@
         <template x-for="[k, l] in TEAM_RANGES" :key="k"><button type="button" :aria-pressed="teamRange === k" @click="teamRange = k" x-text="l"></button></template>
       </div>
       <span class="xs muted" x-text="fmtShort(team.range.from) + ' – ' + fmtShort(team.range.to) + (team.partial ? ' · las barras comparan con la capacidad esperable a hoy (días hábiles transcurridos)' : '')"></span>
+      <button type="button" class="link-btn link-u xs" x-show="$store.app.canGo('capacity')" @click="$store.app.go('capacity')">Lo planificado, en Capacidad</button>
     </div>
     <div class="alert" data-variant="destructive" x-show="teamError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="teamError"></section></div>
 

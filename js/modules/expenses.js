@@ -135,6 +135,7 @@ function expensesPage() {
         if (['expense', 'invoice', 'invoice_line', 'client', 'project', 'fx_rate', 'tenant_settings'].includes(e.detail?.table)) { this.loaded = false; maybeLoad(); }
       });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
+      window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'expenses' && this.loaded) this.load(); });   // refresco automático del shell
       maybeLoad();
     },
 

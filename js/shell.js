@@ -35,6 +35,12 @@ const BADGE_META = {
   dev: { tone: 'info', title: n => pl(n, 'reporte nuevo', 'reportes nuevos') },
 };
 const CMD_RECENT_KEY = 'gf:cmd-recent';
+/**
+ * Refresco automático del módulo activo (docs/MODULES.md → «Refresco automático»): al volver a la pestaña o a la ventana después de
+ * REFRESH_AWAY_MS y cada REFRESH_EVERY_MS mientras está visible. Si hay un panel abierto, cambios sin guardar o se está escribiendo
+ * en un campo, se espera y se refresca apenas se pueda (se revisa cada REFRESH_TICK_MS).
+ */
+export const REFRESH_AWAY_MS = 60_000, REFRESH_EVERY_MS = 180_000, REFRESH_TICK_MS = 15_000;
 const readRecent = () => { try { return JSON.parse(localStorage.getItem(CMD_RECENT_KEY) || '[]'); } catch (_) { return []; } };
 
 export function createShell() {
@@ -64,6 +70,7 @@ export function createShell() {
       window.addEventListener('gf:timer', () => this.syncTimer());
       window.addEventListener('gf:context', () => this.syncTimer());
       window.addEventListener('storage', e => { if (String(e.key || '').startsWith('gf:timer:')) this.syncTimer(); });
+      this.startAutoRefresh();
       if (!configured) {
         this.view = 'login'; this.noBackend = true; return;   // sin base de datos: el login lo explica y ofrece la demo (index.html)
       }
@@ -103,6 +110,30 @@ export function createShell() {
           : /fetch|network/i.test(this.msg(e)) ? 'No hay conexión con el servidor. Revisá internet y volvé a intentar.'
           : 'No se pudo entrar: ' + this.msg(e);
       }
+    },
+
+    // ---- refresco automático: el shell avisa con `gf:refresh` ({ page, reason }) y cada módulo recarga con su carga silenciosa
+    startAutoRefresh() {
+      if (this._autoRefresh) return; this._autoRefresh = true;
+      let away = 0; this._lastRefresh = Date.now(); this._refreshPending = false;
+      const leave = () => { away ||= Date.now(); };
+      const back = () => { const t = away; away = 0; if (t && Date.now() - t >= REFRESH_AWAY_MS) this.autoRefresh('back'); };
+      document.addEventListener('visibilitychange', () => (document.hidden ? leave() : back()));
+      addEventListener('blur', leave); addEventListener('focus', back);
+      setInterval(() => { if (this._refreshPending || Date.now() - this._lastRefresh >= REFRESH_EVERY_MS) this.autoRefresh(this._refreshPending ? 'back' : 'interval'); }, REFRESH_TICK_MS);
+    },
+    /** ¿Ahora no conviene recargar? Panel o diálogo abierto, cambios sin guardar en la pantalla o el foco en un campo de edición. */
+    refreshBlocked() {
+      if (document.querySelector('dialog[open]')) return true;
+      if (pageGuards.get(this.page)?.()) return true;
+      const el = document.activeElement;
+      return !!el?.closest?.('#views') && !!el.closest('textarea, select, [contenteditable], input:not([type="search"]):not([type="checkbox"]):not([type="radio"])');
+    },
+    autoRefresh(reason = 'interval') {
+      if (this.view !== 'app' || document.hidden || !this.page) return;
+      if (this.refreshBlocked()) { this._refreshPending = true; return; }
+      this._refreshPending = false; this._lastRefresh = Date.now();
+      window.dispatchEvent(new CustomEvent('gf:refresh', { detail: { page: this.page, reason } }));
     },
 
     // ---- cronómetro global (pastilla de la barra superior)
@@ -156,6 +187,13 @@ export function createShell() {
     /** ¿La persona puede abrir el módulo? (encendido, de desarrollo solo para devs, y con alguno de sus permisos). */
     canOpen(m) { return !!m && isOn(m) && (!m.devOnly || this.isDev) && (!m.permission || this.hasAny(...[].concat(m.permission))); },
     resolvePage() { return pageFromHash(m => this.canOpen(m)); },
+    canGo(id) { return this.canOpen(modules.find(m => m.id === id)); },
+    /**
+     * La utilización real del equipo (horas cargadas ÷ capacidad, A.utilization) se mira en Horas → Equipo; Inicio, Capacidad y Reportes enlazan ahí
+     * con el mismo período que muestran (por defecto, los últimos 30 días). Ver docs/MODULES.md → «Utilización».
+     */
+    get canSeeUtilization() { return this.canGo('time') && this.has('horas:view_all'); },
+    async openUtilization(range = 'last30') { if (this.canSeeUtilization && (await this.go('time'))) setTimeout(() => instanceOf('time')?.openTeam(range), 50); },
 
     /** ¿La cuenta es de un desarrollador? (is_app_developer en la base). Si la migración no está, nadie lo es. */
     async loadDev() {
@@ -274,7 +312,8 @@ export function createShell() {
     get nav() {
       const groups = [];
       const dev = this.isDev;   // se lee primero: así Alpine vuelve a armar el menú cuando cambia
-      for (const m of modules.filter(x => !x.hidden && isOn(x) && (!x.devOnly || dev))) {
+      // menu: false = no va en el menú lateral pero sigue en ⌘K y por URL (Estrategia vive en la ficha del cliente: parent 'clients')
+      for (const m of modules.filter(x => !x.hidden && x.menu !== false && isOn(x) && (!x.devOnly || dev))) {
         const allowed = m.soon || !m.permission || this.hasAny(...[].concat(m.permission));
         if (!allowed) continue;
         let g = groups.find(x => x.label === (m.soon ? 'Próximamente' : m.group));
@@ -313,6 +352,8 @@ export function createShell() {
         d.returnValue = ''; d.addEventListener('close', onClose, { once: true }); d.showModal();
       });
     },
+    /** Qué ítem del menú se marca: el del módulo, o el de su `parent` si no está en el menú (Estrategia → Clientes). */
+    get navActive() { const m = modules.find(x => x.id === this.page); return (m?.menu === false && m.parent) || this.page; },
     get pageLabel() { const m = modules.find(x => x.id === this.page); return m ? this.modLabel(m) : ''; },
     modLabel(m) { return m.label; },
 

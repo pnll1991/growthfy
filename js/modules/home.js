@@ -268,6 +268,8 @@ const api = () => (demo ? demoApi : realApi);
 // ================================================================ vista
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const C = { mrr: 'var(--viz-c1)', pos: 'var(--viz-pos)', neg: 'var(--viz-neg)' };
+/** Escala del gráfico «Margen por cliente»: un −213 % no aplasta a los demás (js/charts.js → hbars `clip`). */
+const MARGIN_CLIP = [-100, 100];
 const fmtMonth = (period, opts) => { try { return new Intl.DateTimeFormat(cfg.LOCALE || 'es-AR', { timeZone: 'UTC', ...opts }).format(A.dayNum(period) * 864e5).replace(/\./g, ''); } catch (_) { return period.slice(0, 7); } };
 
 /** Qué significa cada KPI (se muestra en el «?» de cada uno). */
@@ -312,6 +314,7 @@ function homePage() {
         clearTimeout(t);
         t = setTimeout(() => { if (app().view === 'app' && app().page === 'home') this.load(true); else this.loaded = false; }, 400);
       });
+      window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'home' && this.loaded) this.load(true); });   // refresco automático del shell
       maybeLoad();
     },
 
@@ -330,7 +333,9 @@ function homePage() {
       if (!(await app().go(id))) return;
       if (method) setTimeout(() => instanceOf(id)?.[method]?.(...args), 50);
     },
-    get utilTarget() { return this.canOpen('team') ? 'team' : this.canOpen('time') ? 'time' : null; },
+    /** La utilización real se detalla en Horas → Equipo (mismo cálculo y, en el mes en curso, el mismo período: últimos 30 días); si no, en Equipo. */
+    get utilTarget() { return this.isCurrentMonth && app().canSeeUtilization ? 'time' : this.canOpen('team') ? 'team' : this.canOpen('time') ? 'time' : null; },
+    openUtil() { return this.utilTarget === 'time' && app().canSeeUtilization ? app().openUtilization('last30') : this.openIn(this.utilTarget); },
 
     // ---- cabecera
     get firstName() { return (app().me?.name || '').split(/\s+/)[0] || ''; },
@@ -482,11 +487,13 @@ function homePage() {
       hatchLastColumn(el);
     },
     get marginRows() { return (this.d?.clients || []).filter(c => this.clientMarginPct(c) != null).sort((a, b) => this.clientMarginPct(b) - this.clientMarginPct(a)); },
+    /** Hay algún margen fuera de ±100 %: la escala se recorta (la barra lleva una marca de corte y el rótulo, el valor real). */
+    get marginClipped() { return this.marginRows.some(c => { const v = this.clientMarginPct(c); return v < MARGIN_CLIP[0] || v > MARGIN_CLIP[1]; }); },
     get noRevenueClients() { return (this.d?.clients || []).filter(c => this.clientMarginPct(c) == null); },
     drawMargin(el) {
       const cur = this.cur;
       viz.hbars(el, {
-        title: 'Margen por cliente', pos: C.pos, neg: C.neg, fmt: v => this.pctText(v, 0), rowH: 28,
+        title: 'Margen por cliente', pos: C.pos, neg: C.neg, fmt: v => this.pctText(v, 0), rowH: 28, clip: MARGIN_CLIP,
         rows: this.marginRows.map(c => ({ label: c.name, value: this.clientMarginPct(c), c })),
         tip: r => { const c = r.c, td = this.inProgress ? ' a la fecha' : ''; return `<strong>${esc(c.name)}</strong><div>Ingreso${td} <b>${esc(this.fmtCentsShort(this.clientRevenue(c), cur))}</b></div><div>Costo <b>${esc(this.fmtCentsShort(c.cost_cents, cur))}</b></div>
           <div class="sep">Margen${td} <b>${esc(this.signedMoney(this.clientMarginCents(c)))}</b></div><div class="muted">${esc(this.hoursText(c.minutes))} cargadas · margen ${esc(this.pctText(this.clientMarginPct(c), 1))}</div>`; },
@@ -506,6 +513,9 @@ function homePage() {
     // ---- mi día
     get dayTasks() { const g = this.day.groups; return [...g.overdue.map(t => ({ ...t, when: 'overdue' })), ...g.today.map(t => ({ ...t, when: 'today' })), ...g.week.map(t => ({ ...t, when: 'week' }))]; },
     get dayTasksShown() { return this.dayTasks.slice(0, 8); },
+    /** «5 tareas esta semana · 2 vencidas» (franja de arriba; lleva a «Mi día»). */
+    get dayTasksText() { const n = this.dayTasks.length, late = this.day.groups.overdue.length; return this.plural(n, 'tarea esta semana', 'tareas esta semana') + (late ? ' · ' + this.plural(late, 'vencida', 'vencidas') : ''); },
+    scrollToDay() { const h = document.getElementById('h-day'); h?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
     dueText(t) {
       if (t.when === 'today') return 'Vence hoy';
       if (t.when === 'overdue') { const n = A.dayNum(app().today) - A.dayNum(t.end_date); return n === 1 ? 'Venció ayer' : 'Venció hace ' + n + ' días'; }
@@ -520,7 +530,12 @@ function homePage() {
       return gap > 30 ? 'A esta altura de la semana tocaría tener ' + this.hoursText(d.expected) + ': te faltan ' + this.hoursText(gap) + '.' : 'Vas al día con la carga de horas.';
     },
     get canLog() { return this.can('horas:own') && this.canOpen('time'); },
-    get topAlerts() { return (Alpine.store('alerts').items || []).slice(0, 5); },
+    /** Las mismas alertas que la campana, agrupadas igual (por cliente, la más grave arriba). */
+    get topGroups() { return (Alpine.store('alerts').groups || []).slice(0, 5); },
+    get alertsCountText() {
+      const st = Alpine.store('alerts'), crit = st.critical.length;
+      return '(' + (crit ? this.plural(crit, 'crítica', 'críticas') + ' · ' : '') + st.items.length + ' en total)';
+    },
   };
 }
 

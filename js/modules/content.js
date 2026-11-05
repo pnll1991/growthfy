@@ -306,6 +306,7 @@ function contentPage() {
         if (['content_item', 'content_comment', 'share_link', 'client', 'project', 'member', 'task'].includes(t)) this.loaded ? this.refresh(true) : this.refreshCount();
       });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
+      window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'content' && this.loaded) this.refresh(true); });   // refresco automático del shell
       this.$watch('draft.client_id', cid => this.loadBrand(cid));
       window.addEventListener('gf:data-changed', e => { if (e.detail?.table === 'client_strategy') this.brandFor = null; });
       if (app().view === 'app') this.refreshCount();

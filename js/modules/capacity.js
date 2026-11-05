@@ -196,6 +196,7 @@ function capacityPage() {
         if (['allocation', 'member', 'project', 'client', 'time_entry'].includes(t)) { if (app().page === 'capacity' && this.loaded) this.load(true); else this.loaded = false; }
       });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
+      window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'capacity' && this.loaded) this.load(true); });   // refresco automático del shell
       this.$watch('tab', t => store.set('capTab', t));
       this.$watch('span', n => { store.set('capSpan', String(n)); if (this.mWeek >= n) this.mWeek = 0; this.loaded && this.loadPlan(); });
       this.$watch('start', () => this.loaded && this.loadPlan());

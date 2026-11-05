@@ -393,6 +393,7 @@ function projectsPage() {
         if (this.$refs.drawer?.open && this.current) this.loadDetail();
       });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
+      window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'projects' && this.loaded) this.load(true); });   // refresco automático del shell
       this.refreshCount(); maybeLoad();
     },
     get canManage() { return app().has(MANAGE); },
