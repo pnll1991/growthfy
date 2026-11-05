@@ -250,14 +250,43 @@
       <!-- Módulos -->
       <fieldset class="ag-card fieldset-reset" data-tab="modules" x-show="tab === 'modules'" :disabled="busy">
         <header><h2>Módulos activos</h2><p class="muted small">Los que apagues desaparecen del menú para todo el equipo; los datos no se borran. Inicio, Equipo y Configuración siempre están activos.</p></header>
+        <div class="ag-profile">
+          <fieldset class="su-profile">
+            <legend class="label">Qué hace la agencia</legend>
+            <div class="su-chips" role="group" aria-label="Servicios de la agencia">
+              <template x-for="sv in SERVICES" :key="sv.id"><button type="button" class="chip-btn" :class="{ on: f.profile.services.includes(sv.id) }" :aria-pressed="f.profile.services.includes(sv.id)" @click="toggleService(sv.id)" x-text="sv.label"></button></template>
+            </div>
+          </fieldset>
+          <fieldset class="su-profile">
+            <legend class="label">Cuántas personas son</legend>
+            <div class="segmented su-team" role="group" aria-label="Cuántas personas son">
+              <template x-for="tm in TEAM_SIZES" :key="tm.id"><button type="button" :aria-pressed="f.profile.team === tm.id" @click="setTeam(tm.id)" x-text="tm.label"></button></template>
+            </div>
+          </fieldset>
+          <p class="muted xs" x-show="!profile">Con el perfil te marcamos qué módulos te conviene tener prendidos.</p>
+          <div class="row ag-profile-rec" x-show="profile && !matchesRecommended">
+            <span class="muted xs">Los módulos activos no son los recomendados para este perfil.</span>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="useRecommended()">Usar los recomendados</button>
+          </div>
+        </div>
         <div class="ag-mods">
           <template x-for="t in toggles" :key="t.id">
             <label class="ag-mod" :class="{ off: f.off.includes(t.id), locked: t.locked }">
               <svg class="i"><use :href="'/ui/icons.svg#' + t.icon"/></svg>
-              <span class="stack-2xs"><span class="small" x-text="t.label"></span><span class="muted xs" x-text="t.locked ? 'Siempre activo' : t.group"></span></span>
+              <span class="stack-2xs"><span class="small"><span x-text="t.label"></span>
+                <span class="badge" data-variant="secondary" x-show="recommended[t.id]" :title="recommended[t.id]" x-text="'Recomendado'"></span></span>
+                <span class="muted xs" x-text="moduleInfo(t)"></span>
+                <span class="xs ag-mod-why" x-show="recommended[t.id]" x-text="recommended[t.id]"></span></span>
               <input class="input" type="checkbox" role="switch" :checked="!f.off.includes(t.id)" :disabled="t.locked" @change="toggleModule(t)" :aria-label="t.label">
             </label>
           </template>
+        </div>
+        <div class="ag-sample">
+          <div class="stack-2xs"><strong class="small">Datos de ejemplo</strong>
+            <span class="muted xs" x-show="!sample?.count">Cargá 3 clientes con proyectos, tareas, horas y una factura en borrador para ver cómo queda. Se borran con un clic.</span>
+            <span class="muted xs" x-show="sample?.count">Hay datos de ejemplo cargados: sus clientes se marcan «Ejemplo».</span></div>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="sample && !sample.count" :disabled="sampleBusy" @click="loadSample()" x-text="sampleBusy ? 'Cargando…' : 'Cargar datos de ejemplo'"></button>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="sample?.count" @click="removeSampleFromHome()">Borrarlos</button>
         </div>
       </fieldset>
 

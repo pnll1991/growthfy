@@ -30,6 +30,7 @@ módulos) y las reglas de `js/rbac.js`, `js/data/agency.js` y `js/data/alerts.js
 | `migrations/20261111000100_oauth.sql` | **OAuth 2.1 para clientes MCP** (Grok Bot, Claude, ChatGPT): `oauth_client`, `oauth_grant`, `oauth_code`, `oauth_refresh` (solo hashes; sin acceso desde el navegador), `assistant_token.kind = 'oauth'` + `grant_id` (access `gf_oat_…` 1 h, refresh `gf_ort_…` 30 d); RPC `oauth_register_client`, `oauth_client_info`, `oauth_approve`, `oauth_exchange_code`, `oauth_refresh`, `oauth_revoke`, `list_oauth_grants`, `revoke_oauth_grant`; `assistant.gate_begin` rechaza tokens de un grant revocado. Va última: deja los GRANT de anon | `rollback/20261111000100_oauth_drop.sql` |
 | `migrations/20261112000100_assistant_write.sql` | **MCP con escritura.** `create_assistant_token(label, días, p_write)` (scopes `read`/`write`), catálogo = `catalog_read()` + `catalog_write()` (8 herramientas `create_*`, `update_client`, `log_hours`), validación de listas anidadas y 16 KB, `write_not_allowed`, 60 cambios/hora por token y errores legibles. Corren como la persona (RLS y permisos de la app) | `rollback/20261112000100_assistant_write_drop.sql` |
 | `migrations/20261113000100_backoffice.sql` | **Backoffice del producto** (`admin.html`, ver `docs/BACKOFFICE.md`). `site_visit` (visitas anónimas, sin IP) y `tenant_note` (nota interna por agencia); `track_visit` (anon: registra una visita, nunca falla, con límites); `bo_overview`, `bo_agencies`, `bo_agency`, `bo_set_note`, `bo_users`, `bo_traffic`, `bo_admins`, `bo_add_admin`, `bo_remove_admin` (solo `app_developer`, validado adentro) | `rollback/20261113000100_backoffice_drop.sql` (**borra visitas y notas**) |
+| `migrations/20261117000100_onboarding.sql` | **Alta según el tipo de agencia.** `tenant_settings.agency_profile` (normalizado por disparador), `create_agency(nombre, persona, p_profile = null)` (con perfil fija `enabled_modules` con `private.modules_for_profile`; reemplaza la versión de dos parámetros), `member_ui_pref` + `set_ui_pref` (preferencias de interfaz propias), `sample_record` + `load_sample_data` / `remove_sample_data(p_keep_used)` (datos de ejemplo) | `rollback/20261117000100_onboarding_drop.sql` (vuelve `create_agency` de dos parámetros; los datos de ejemplo quedan como datos comunes) |
 
 Las vueltas atrás van en orden inverso y se pueden repetir. Las migraciones se aplican una vez cada una (la CLI lleva la cuenta).
 
@@ -115,7 +116,7 @@ mueve **a** `in_progress` o `internal_review` con `set_content_status`. Los toke
 
 | Función | Permiso | Notas |
 |---|---|---|
-| `create_agency(p_name, p_member_name) → uuid` | autenticado sin agencia | tenant, `tenant_settings`, 5 roles de fábrica, la persona dueña, el cliente interno y su proyecto «Gestión interna» |
+| `create_agency(p_name, p_member_name, p_profile = null) → uuid` | autenticado sin agencia | tenant, `tenant_settings` (con perfil: `agency_profile` y `enabled_modules` según la regla de `js/data/onboarding.js`), 5 roles de fábrica, la persona dueña, el cliente interno y su proyecto «Gestión interna» |
 | `effective_permissions() → text[]` | autenticado | en el orden del catálogo |
 | `current_context() → jsonb` | autenticado | `{ member (con role_name), tenant, settings, permissions }`; sin agencia `member: null`; desactivada → error |
 | `issue_invoice(p_invoice_id) → invoice` | `facturacion:manage` | número por agencia (fila contador bloqueada: sin repetidos ni huecos con emisiones simultáneas), fecha, vencimiento +15, cambio a moneda base |
@@ -140,6 +141,8 @@ mueve **a** `in_progress` o `internal_review` con `set_content_status`. Los toke
 | `create_share_link(p_kind, p_client_id, p_proposal_id, p_label, p_expires_at) → share_link` / `revoke_share_link(p_id)` | según tipo | token de 32 bytes en base64url generado por la base; no se borran ni se des-revocan |
 | `agency_reports(p_from, p_to) → jsonb` | `finanzas:view` | DEFINER. Forma de DATA-MODEL «Reportes»; meses completos, hasta 36; mismos números que `buildAgencyReports` (`js/modules/reports.js`) |
 | `save_strategy(p_client_id, p_fields, p_note = null) → client_strategy` / `set_strategy_status(p_client_id, p_status)` / `restore_strategy(p_client_id, p_version)` | `clientes:manage` o `contenidos:manage` | upsert validado; cambio de contenido = versión nueva (+ la anterior al historial) y una aprobada vuelve a borrador; aprobar fija `approved_by_name`; restaurar crea una versión nueva |
+| `set_ui_pref(p_key, p_value) → jsonb` | autenticado | DEFINER. Upsert de una preferencia de interfaz de quien llama en `member_ui_pref` (null borra la clave) |
+| `load_sample_data() → jsonb` / `remove_sample_data(p_keep_used = false) → jsonb` | `agencia:manage` | DEFINER. Datos de ejemplo registrados en `sample_record`; el borrado falla con `HINT 'keep_used'` si hay datos reales colgando o una factura de ejemplo emitida (ver DATA-MODEL «Datos de ejemplo») |
 | **`portal_get(p_token) → jsonb`** / **`portal_act(p_token, p_action, p_payload) → jsonb`** | **anon** (y authenticated), por token | ver «Portal» abajo |
 
 Edge Function `functions/invite-member` (ver `functions/README.md`): crea la cuenta de auth y el `member` juntos o nada (si falla el `member`, borra la
@@ -191,6 +194,7 @@ impersonadas con `request.jwt.claims` vía `t.as_m('a3')`). Se pueden correr tam
 | `22_assistant_tokens` | formato y hash de los tokens, límite de 10 activos, vencimientos, RLS, revocar, `issue_assistant_session_token` solo para `service_role`, retención de `ai_audit` |
 | `23_assistant_tools` | catálogo, matriz de permisos y paridad con la app, aislamiento entre agencias, tokens inválidos (error único), límites de uso, validación de argumentos, recorte de salida, auditoría y texto libre en `*_text` |
 | `24_oauth` | registro (matriz de redirect_uri y límite de 60/h), consentimiento, canje con PKCE S256, refresh con rotación, reutilización de código / refresh (revoca el grant), vencimientos, revocación, apps conectadas por persona / agencia, personas inactivas o pendientes, aislamiento, EXECUTE y secretos |
+| `30_onboarding` | regla perfil → módulos (misma tabla de casos que `tests/onboarding.test.mjs`), `create_agency` con y sin perfil, perfil inválido, editar el perfil, `set_ui_pref` (propia, validación, aislamiento), datos de ejemplo: permisos, una sola carga, borrado exacto, datos reales colgando, factura emitida y «quedarme con lo usado» |
 | `16_alerts_phase2` | reglas de Fase 2 de `current_alerts` por persona, mismos textos y orden que `alerts.js`, y cómo se resuelven |
 
 `tests/rbac.test.mjs` (en la raíz, corre con `npm test`) compara el catálogo y los roles de fábrica de las migraciones con `js/rbac.js`

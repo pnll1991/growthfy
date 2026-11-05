@@ -80,7 +80,8 @@
                 <div class="t-sub"><span x-text="c.industry || lbl('taxCondition', c.tax_condition)"></span><span class="cl-sm-inline" x-show="c.owner_id" x-text="' · ' + memberName(c.owner_id)"></span></div></div></div></td>
             <td class="c-status"><div class="cl-status">
               <span class="badge" data-variant="outline" :class="statusClass(c.status)" x-text="lbl('clientStatus', c.status)"></span>
-              <span class="badge" data-variant="outline" x-show="c.archived_at">Archivado</span></div></td>
+              <span class="badge" data-variant="outline" x-show="c.archived_at">Archivado</span>
+              <span class="badge" data-variant="secondary" x-show="isSample(c.id)" title="Dato de ejemplo: se borra desde Inicio">Ejemplo</span></div></td>
             <td class="hide-sm c-health"><span class="row gap-xs small" x-show="c.status !== 'churned'"><span class="pace-dot" :class="healthPace(c.health)" aria-hidden="true"></span><span x-text="lbl('health', c.health)"></span></span>
               <span class="muted" x-show="c.status === 'churned'">—</span></td>
             <td class="hide-sm"><div class="row gap-sm" x-show="c.owner_id"><span class="av" :style="'--h:' + hue(c.owner_id)" x-text="initials(memberName(c.owner_id))" aria-hidden="true"></span><span class="small" x-text="memberName(c.owner_id)"></span></div>

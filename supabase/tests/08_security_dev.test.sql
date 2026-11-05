@@ -29,10 +29,10 @@ SELECT t.eq('funciones de public que puede llamar authenticated = las RPC del co
       WHERE n.nspname = 'public' AND has_function_privilege('authenticated', p.oid, 'EXECUTE')),
     'accept_proposal,agency_metrics,agency_reports,apply_fee_adjustment,assistant_call,assistant_tools,bo_add_admin,bo_admins,bo_agencies,bo_agency,bo_overview,bo_remove_admin,bo_set_note,bo_traffic,bo_users,create_agency,'
     'create_assistant_token,create_share_link,current_alerts,current_context,delete_payment,dev_clear_logs,dev_update_bug_report,'
-    'duplicate_proposal,effective_permissions,invoice_from_period,is_app_developer,issue_invoice,list_oauth_grants,log_client_event,'
+    'duplicate_proposal,effective_permissions,invoice_from_period,is_app_developer,issue_invoice,list_oauth_grants,load_sample_data,log_client_event,'
     'move_deal,oauth_approve,oauth_client_info,oauth_exchange_code,oauth_refresh,oauth_register_client,oauth_revoke,portal_act,'
-    'portal_get,project_usage,record_payment,reject_proposal,restore_strategy,retainer_periods,revoke_assistant_token,'
-    'revoke_oauth_grant,revoke_share_link,save_strategy,send_proposal,set_alert_state,set_content_status,set_strategy_status,'
+    'portal_get,project_usage,record_payment,reject_proposal,remove_sample_data,restore_strategy,retainer_periods,revoke_assistant_token,'
+    'revoke_oauth_grant,revoke_share_link,save_strategy,send_proposal,set_alert_state,set_content_status,set_strategy_status,set_ui_pref,'
     'submit_bug_report,track_visit,void_invoice,win_deal');
 SELECT t.eq('member_public no expone costos', (SELECT count(*)::int FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'member_public' AND column_name LIKE 'cost%'), 0);
 

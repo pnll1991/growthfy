@@ -206,3 +206,20 @@ test('primeros pasos: qué falta según lo cargado y los permisos', () => {
   // Cada paso lleva a una pantalla y abre un método que existe.
   for (const s of vacio.steps) assert.ok(s.module && s.method && s.cta && s.title);
 });
+
+test('setupSteps: datos de ejemplo e importación son opcionales y no cuentan para el progreso', () => {
+  const base = { clients: 0, projects: 0, members: 1, entries: 0, invoices: 0 };
+  const g = setupSteps(base, () => true, { sample: 'available', hasImport: true });
+  assert.deepEqual(g.steps.map(s => s.key), ['sample', 'clients', 'import', 'projects', 'team', 'time', 'invoices']);
+  assert.equal(g.total, 5); assert.equal(g.next, 'clients', 'el siguiente paso obligatorio sigue siendo el cliente');
+  assert.ok(g.steps.filter(s => s.optional).every(s => ['sample', 'import'].includes(s.key)));
+  // sin módulo de importación el paso no aparece; con clientes cargados tampoco
+  assert.ok(!setupSteps(base, () => true, { sample: 'available' }).steps.some(s => s.key === 'import'));
+  assert.ok(!setupSteps({ ...base, clients: 2 }, () => true, { hasImport: true }).steps.some(s => s.key === 'import'));
+  // datos de ejemplo: solo con agencia:manage; cargados = hecho; sin la base (false) no se ofrece
+  assert.ok(!setupSteps(base, p => p !== 'agencia:manage', { sample: 'available' }).steps.some(s => s.key === 'sample'));
+  assert.equal(setupSteps(base, () => true, { sample: 'loaded' }).steps[0].done, true);
+  assert.ok(!setupSteps(base, () => true, { sample: false }).steps.some(s => s.key === 'sample'));
+  // el paso de importación abre el importador de clientes
+  const imp = g.steps.find(s => s.key === 'import'); assert.equal(imp.module, 'import'); assert.equal(imp.method, 'openImport');
+});

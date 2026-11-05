@@ -4,6 +4,7 @@ import { demoContext, DEMO_PERSONAS, setDemoPersona, delay, demoSettings } from 
 import { setLogging, logEvent, recentEvents, clientContext } from './devlog.js';
 import { includes } from './rbac.js';
 import { readStoredTimer, fmtClock, clockAria, titleWithTimer } from './data/timer.js';
+import { SERVICES, TEAM_SIZES, normalizeProfile } from './data/onboarding.js';
 
 // Módulos que la agencia tiene activos (null = todos). Inicio, Equipo y Agencia nunca se apagan: así nadie se queda sin poder volver a encenderlos.
 const ALWAYS_ON = ['home', 'team', 'agency'];
@@ -45,7 +46,7 @@ export function createShell() {
     isMac: /Mac|iPhone|iPad/.test(navigator.platform),
     theme: store.get('theme', 'system'),
     login: { email: '', password: '', error: '', info: '' }, pw: { a: '', b: '', error: '', kind: '' },
-    signup: { agency: '', name: '', email: '', password: '', error: '', info: '' }, authTab: 'login', authId: null,
+    signup: { agency: '', name: '', email: '', password: '', error: '', info: '', services: [], team: '' }, SIGNUP_SERVICES: SERVICES, SIGNUP_TEAMS: TEAM_SIZES, authTab: 'login', authId: null,
     discard: { title: '', text: '', confirm: '', cancel: '' }, crumbDetail: '',
     pwShow: false, sidebarOpen: innerWidth >= 1024,
     me: null, tenant: null, settings: null, cmdQ: '', timer: null, timerNow: Date.now(), isDev: false, noBackend: false,
@@ -199,10 +200,10 @@ export function createShell() {
       if (f.password.length < 8) return (f.error = 'La contraseña necesita al menos 8 caracteres.');
       this.busy = true;
       try {
-        const res = check(await db.auth.signUp({ email, password: f.password, options: { data: { name, agency }, emailRedirectTo: location.origin + '/' } }));
+        const res = check(await db.auth.signUp({ email, password: f.password, options: { data: { name, agency, profile: this.signupProfile }, emailRedirectTo: location.origin + '/' } }));
         f.password = '';
         if (!res.session) { f.info = 'Te mandamos un email para confirmar la cuenta. Después entrá con tu email y contraseña y terminás de crear la agencia.'; this.busy = false; return; }
-        check(await db.rpc('create_agency', { p_name: agency, p_member_name: name }));
+        await this.rpcCreateAgency(agency, name);
         await this.enter(res.session.user.id);
         this.toast('success', 'Agencia creada', 'Ya podés invitar a tu equipo desde Equipo.');
       } catch (e) { f.error = this.authMsg(e); }
@@ -217,14 +218,28 @@ export function createShell() {
       if (name.length < 2) return (f.error = 'Escribí tu nombre.');
       this.busy = true;
       try {
-        check(await db.rpc('create_agency', { p_name: agency, p_member_name: name }));
+        await this.rpcCreateAgency(agency, name);
         await this.enter(this.authId);
         this.toast('success', 'Agencia creada', 'Ya podés invitar a tu equipo desde Equipo.');
       } catch (e) { f.error = this.authMsg(e); }
       this.busy = false;
     },
     async prefillOnboard() {
-      try { const u = (await db.auth.getUser()).data.user; this.signup.agency ||= u?.user_metadata?.agency || ''; this.signup.name ||= u?.user_metadata?.name || ''; } catch (_) {}
+      try {
+        const u = (await db.auth.getUser()).data.user, p = normalizeProfile(u?.user_metadata?.profile);
+        this.signup.agency ||= u?.user_metadata?.agency || ''; this.signup.name ||= u?.user_metadata?.name || '';
+        if (p && !this.signup.services.length && !this.signup.team) { this.signup.services = p.services; this.signup.team = p.team_size || ''; }
+      } catch (_) {}
+    },
+    // ---- perfil opcional del alta (js/data/onboarding.js): con él, create_agency prende los módulos que le sirven a la agencia
+    get signupProfile() { return normalizeProfile({ services: this.signup.services, team_size: this.signup.team }); },
+    toggleService(id) { const a = this.signup.services, i = a.indexOf(id); i < 0 ? a.push(id) : a.splice(i, 1); },
+    /** create_agency con el perfil; si la base todavía no tiene la versión de tres parámetros, se crea igual sin perfil. */
+    async rpcCreateAgency(agency, name) {
+      const profile = this.signupProfile;
+      const res = await db.rpc('create_agency', { p_name: agency, p_member_name: name, ...(profile ? { p_profile: profile } : {}) });
+      if (res.error && profile && /PGRST202|could not find the function/i.test(`${res.error.code} ${res.error.message}`)) return check(await db.rpc('create_agency', { p_name: agency, p_member_name: name }));
+      return check(res);
     },
 
     async setPassword() {

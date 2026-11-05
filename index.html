@@ -108,6 +108,19 @@
             <span class="pw-field"><input class="input" id="su-pw" :type="pwShow ? 'text' : 'password'" minlength="8" required autocomplete="new-password" aria-describedby="su-pw-hint" x-model="signup.password"><button type="button" class="btn pw-toggle" data-variant="ghost" data-size="icon-xs" :aria-label="pwShow ? 'Ocultar la contraseña' : 'Mostrar la contraseña'" :aria-pressed="pwShow" @click="pwShow = !pwShow"><svg class="i sm"><use href="/ui/icons.svg#eye"/></svg></button></span>
             <span class="muted xs" id="su-pw-hint">Al menos 8 caracteres.</span>
           </div>
+          <fieldset class="su-profile">
+            <legend class="label">¿Qué hace tu agencia? <span class="muted xs">Opcional</span></legend>
+            <div class="su-chips" role="group" aria-label="Servicios de la agencia">
+              <template x-for="s in SIGNUP_SERVICES" :key="s.id"><button type="button" class="chip-btn" :class="{ on: signup.services.includes(s.id) }" :aria-pressed="signup.services.includes(s.id)" @click="toggleService(s.id)" x-text="s.label"></button></template>
+            </div>
+          </fieldset>
+          <fieldset class="su-profile">
+            <legend class="label">¿Cuántas personas son? <span class="muted xs">Opcional</span></legend>
+            <div class="segmented su-team" role="group" aria-label="Cuántas personas son">
+              <template x-for="t in SIGNUP_TEAMS" :key="t.id"><button type="button" :aria-pressed="signup.team === t.id" @click="signup.team = signup.team === t.id ? '' : t.id" x-text="t.label"></button></template>
+            </div>
+            <span class="muted xs">Con esto prendemos los módulos que te sirven. Lo cambiás cuando quieras en Configuración.</span>
+          </fieldset>
           <div class="alert" data-variant="destructive" x-show="signup.error" role="alert">
             <svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="signup.error"></section></div>
           <div class="alert" x-show="signup.info" role="status"><svg class="i"><use href="/ui/icons.svg#mail"/></svg><section x-text="signup.info"></section></div>
@@ -136,6 +149,19 @@
             <input class="input" id="ob-agency" maxlength="120" required x-model="signup.agency"></div>
           <div class="field"><label class="label" for="ob-name">Tu nombre</label>
             <input class="input" id="ob-name" maxlength="120" required x-model="signup.name"></div>
+          <fieldset class="su-profile">
+            <legend class="label">¿Qué hace tu agencia? <span class="muted xs">Opcional</span></legend>
+            <div class="su-chips" role="group" aria-label="Servicios de la agencia">
+              <template x-for="s in SIGNUP_SERVICES" :key="s.id"><button type="button" class="chip-btn" :class="{ on: signup.services.includes(s.id) }" :aria-pressed="signup.services.includes(s.id)" @click="toggleService(s.id)" x-text="s.label"></button></template>
+            </div>
+          </fieldset>
+          <fieldset class="su-profile">
+            <legend class="label">¿Cuántas personas son? <span class="muted xs">Opcional</span></legend>
+            <div class="segmented su-team" role="group" aria-label="Cuántas personas son">
+              <template x-for="t in SIGNUP_TEAMS" :key="t.id"><button type="button" :aria-pressed="signup.team === t.id" @click="signup.team = signup.team === t.id ? '' : t.id" x-text="t.label"></button></template>
+            </div>
+            <span class="muted xs">Con esto prendemos los módulos que te sirven. Lo cambiás cuando quieras en Configuración.</span>
+          </fieldset>
           <div class="alert" data-variant="destructive" x-show="signup.error" role="alert">
             <svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="signup.error"></section></div>
           <button class="btn w-full" type="submit" :disabled="busy"><span x-text="busy ? 'Creando…' : 'Crear agencia'"></span></button>

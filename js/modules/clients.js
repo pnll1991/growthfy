@@ -8,6 +8,7 @@ import * as A from '../data/agency.js';
 import { shareUrl, newToken } from '../data/share.js';
 import { saveDemoLinks, mergeDemoLinks } from '../portal/demo-links.js';
 import { strategyCompleteness, missingSections } from '../data/strategy.js';
+import { sampleInfo } from '../sample-data.js';
 
 const app = () => Alpine.store('app');
 const MANAGE = 'clientes:manage';
@@ -361,7 +362,7 @@ const notify = t => window.dispatchEvent(new CustomEvent('gf:data-changed', { de
 function clientsPage() {
   return {
     ...helpers, cfg, CURRENCIES, COUNTRIES, A_fmtCuit: A.fmtCuit, PLATFORMS, ACCESS_STATUS, KINDS, TAX, STATUSES, HEALTH,
-    loaded: false, loading: false, loadError: '', busy: false, listGen: 0, loadPromise: null,
+    loaded: false, loading: false, loadError: '', busy: false, listGen: 0, loadPromise: null, sample: null,
     clients: [], members: [], projects: [], fees: [], invoices: [],
     q: '', show: 'active', owner: '', archived: false,
     // panel
@@ -412,6 +413,7 @@ function clientsPage() {
       const gen = ++this.listGen, tid = app().tenant.id, a = api();
       this.loadPromise = (async () => {
         try {
+          sampleInfo({ fresh: true }).then(x => { if (gen === this.listGen) this.sample = x; }, () => {});
           const [clients, members, projects, fees, invoices] = await Promise.all([a.list(tid), a.members(tid).catch(() => []),
             this.canProjects ? a.projects(tid).catch(() => []) : [], this.canProjects ? a.fees(tid).catch(() => []) : [], this.canBilling ? a.invoices(tid).catch(() => []) : []]);
           if (gen !== this.listGen) return;
@@ -424,6 +426,9 @@ function clientsPage() {
       })();
       return this.loadPromise;
     },
+
+    /** ¿Es un cliente de los datos de ejemplo? (marca «Ejemplo»; se borran desde Inicio). */
+    isSample(id) { return !!this.sample?.has('client', id); },
 
     // ---- datos derivados de la lista
     decorate(c) {

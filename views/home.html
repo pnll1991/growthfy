@@ -18,6 +18,15 @@
     </div>
   </div>
 
+  <!-- ============================================================ datos de ejemplo cargados -->
+  <template x-if="hasSample">
+    <div class="alert home-sample" role="status">
+      <svg class="i"><use href="/ui/icons.svg#package"/></svg>
+      <section><p><strong>Estás viendo datos de ejemplo.</strong> Los clientes marcados «Ejemplo» no son reales.
+        <template x-if="canSample"><button type="button" class="link-btn" @click="askRemoveSample()">Borrarlos</button></template></p></section>
+    </div>
+  </template>
+
   <!-- ============================================================ primeros pasos (agencia nueva) -->
   <template x-if="showGuide">
     <section class="card setup-card" aria-labelledby="setup-title">
@@ -42,10 +51,13 @@
                 <svg class="i" x-show="!st.done"><use :href="'/ui/icons.svg#' + st.icon"/></svg>
               </span>
               <div class="setup-text">
-                <strong x-text="st.title"></strong><span class="sr-only" x-text="st.done ? ' (hecho)' : ' (pendiente)'"></span>
+                <span><strong x-text="st.title"></strong><span class="sr-only" x-text="st.done ? ' (hecho)' : ' (pendiente)'"></span>
+                  <span class="badge" data-variant="outline" x-show="st.optional">Opcional</span></span>
                 <span class="muted xs" x-text="st.hint" x-show="!st.done"></span>
+                <span class="muted xs" x-show="st.done && st.key === 'sample'">Cargados. Los borrás desde el aviso de arriba.</span>
               </div>
-              <button type="button" class="btn" :data-variant="st.key === guide.next ? 'primary' : 'outline'" data-size="sm" x-show="!st.done && canOpen(st.module)" @click="runStep(st)" x-text="st.cta"></button>
+              <button type="button" class="btn" :data-variant="st.key === guide.next ? 'primary' : 'outline'" data-size="sm" x-show="!st.done && canOpen(st.module)" @click="runStep(st)"
+                :disabled="st.key === 'sample' && sampleBusy" x-text="st.key === 'sample' && sampleBusy ? 'Cargando…' : st.cta"></button>
             </li>
           </template>
         </ol>
@@ -301,3 +313,15 @@
     </div>
   </div>
 </section>
+
+<!-- ============================================================ borrar datos de ejemplo -->
+<dialog class="alert-dialog" x-ref="sampleDialog" aria-labelledby="home-sd-title" aria-describedby="home-sd-desc">
+  <div>
+    <header><h2 id="home-sd-title">¿Borrar los datos de ejemplo?</h2>
+      <p id="home-sd-desc" x-show="!sampleAsk.error">Se borran los clientes de ejemplo con sus proyectos, tareas, horas y la factura en borrador. Lo que cargaste vos no se toca.</p>
+      <p id="home-sd-err" x-show="sampleAsk.error" x-text="sampleAsk.error" role="alert"></p></header>
+    <footer><button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" data-variant="destructive" @click="removeSample()" :disabled="sampleBusy"
+        x-text="sampleBusy ? 'Borrando…' : sampleAsk.keep ? 'Borrar el resto y quedarme con eso' : 'Borrar datos de ejemplo'"></button></footer>
+  </div>
+</dialog>

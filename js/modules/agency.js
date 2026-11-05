@@ -5,6 +5,8 @@ import { demo, db, check, helpers, register, modules, instanceOf, CURRENCIES, gu
 import { demoDb, table, requirePerm, delay, clone, fail, ONBOARDING_TEMPLATE } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { contactErrors, brandChecklist, brandMark, contactLines, whatsappUrl } from '../data/brand.js';
+import { SERVICES, TEAM_SIZES, MODULE_INFO, normalizeProfile, recommendedModules, modulesForProfile } from '../data/onboarding.js';
+import { sampleInfo, loadSampleData } from '../sample-data.js';
 
 const app = () => Alpine.store('app');
 const MANAGE = 'agencia:manage';
@@ -146,7 +148,7 @@ const rateInput = n => (n == null ? '' : String(Number(n)).replace('.', ','));
 
 function agencyPage() {
   return {
-    ...helpers, CURRENCIES, LOCALES, TIMEZONES, TAX, SOURCES, ALERT_RULES, ALWAYS_ON,
+    ...helpers, CURRENCIES, LOCALES, TIMEZONES, TAX, SOURCES, ALERT_RULES, ALWAYS_ON, SERVICES, TEAM_SIZES, sample: null, sampleBusy: false,
     loaded: false, loading: false, loadError: '', busy: false, error: '', tried: false, tab: 'agency', fxAll: false, logoFailed: '',
     tenant: null, saved: null, f: null, orig: '', fx: [], used: [], fxCur: 'all', fxEd: null, fxOrig: '', fxTried: false, fxError: '', fxDel: null, newStep: '',
 
@@ -182,7 +184,9 @@ function agencyPage() {
         alert: Object.fromEntries(ALERT_RULES.map(r => [r.key, String(s.alert_config?.[r.key] ?? ALERT_DEFAULTS[r.key])])),
         onbCustom: !!s.onboarding_template, onb: onbItems(s.onboarding_template),
         off: s.enabled_modules ? this.toggles.filter(t => !t.locked && !s.enabled_modules.includes(t.id)).map(t => t.id) : [],
+        profile: { services: [...(normalizeProfile(s.agency_profile)?.services || [])], team: normalizeProfile(s.agency_profile)?.team_size || '' },
       };
+      sampleInfo({ fresh: true }).then(x => { this.sample = x; }, () => {});
       this.orig = this.key(); this.error = ''; this.tried = false;
     },
     key() { const { onb, ...rest } = this.f || {}; return JSON.stringify([rest, (onb || []).map(x => x.title)]); },
@@ -214,6 +218,7 @@ function agencyPage() {
         alert_config: Object.fromEntries(ALERT_RULES.map(r => [r.key, int(f.alert[r.key])])),
         onboarding_template: f.onbCustom && !factory ? titles : null,
         enabled_modules: f.off.length ? this.toggles.filter(t => !f.off.includes(t.id)).map(t => t.id) : null,
+        agency_profile: this.profile,
       };
     },
     get errors() { return this.f ? settingsErrors(this.tenantRow, this.settingsRow, { prevCuit: this.saved?.cuit || null }) : {}; },
@@ -263,6 +268,7 @@ function agencyPage() {
         // Si no tocó el contacto, no se mandan esas columnas: una base sin la actualización sigue guardando lo demás.
         const row = { ...this.settingsRow }, sv = this.saved || {};
         if (CONTACT_KEYS.every(k => (row[k] || null) === (sv[k] || null))) for (const k of CONTACT_KEYS) delete row[k];
+        if (JSON.stringify(row.agency_profile) === JSON.stringify(normalizeProfile(sv.agency_profile))) delete row.agency_profile;   // idem con el perfil
         const out = await api().save(this.tid, this.tenantRow, row);
         app().applySettings(out.settings);
         const t = app().tenant; if (t) { t.name = out.tenant.name; t.logo_url = out.tenant.logo_url; t.logo = /^https:/.test(out.tenant.logo_url || '') ? out.tenant.logo_url : null; }
@@ -278,6 +284,30 @@ function agencyPage() {
       return modules.filter(m => !m.devOnly && !m.soon && !m.hidden).map(m => ({ id: m.id, label: m.label, icon: m.icon, group: m.group, locked: ALWAYS_ON.includes(m.id) }));
     },
     toggleModule(t) { if (t.locked || !this.canManage) return; const i = this.f.off.indexOf(t.id); i < 0 ? this.f.off.push(t.id) : this.f.off.splice(i, 1); },
+    /** Una línea que explica el módulo (js/data/onboarding.js → MODULE_INFO). */
+    moduleInfo(t) { return (t.locked ? 'Siempre activo. ' : '') + (MODULE_INFO[t.id] || t.group); },
+
+    // ---- perfil de la agencia (servicios y tamaño): marca los módulos recomendados; editarlo no prende ni apaga nada solo
+    get profile() { return normalizeProfile({ services: this.f.profile.services, team_size: this.f.profile.team }); },
+    toggleService(id) { const a = this.f.profile.services, i = a.indexOf(id); i < 0 ? a.push(id) : a.splice(i, 1); },
+    setTeam(id) { this.f.profile.team = this.f.profile.team === id ? '' : id; },
+    get recommended() { return recommendedModules(this.profile); },
+    /** Módulos apagados según el perfil (los de Fase 2 que no se justifican), para «Usar los recomendados». */
+    get recommendedOff() { const on = modulesForProfile(this.profile); return on ? this.toggles.filter(t => !t.locked && !on.includes(t.id)).map(t => t.id) : null; },
+    get matchesRecommended() { const off = this.recommendedOff; return !off || JSON.stringify([...off].sort()) === JSON.stringify([...this.f.off].sort()); },
+    useRecommended() { const off = this.recommendedOff; if (off && this.canManage) this.f.off = off; },
+
+    // ---- datos de ejemplo (se cargan acá o desde Inicio; se borran desde el aviso de Inicio)
+    async loadSample() {
+      if (this.sampleBusy || !this.canManage) return;
+      this.sampleBusy = true;
+      try {
+        const n = await loadSampleData(); this.sample = await sampleInfo({ fresh: true });
+        app().toast('success', 'Cargamos los datos de ejemplo', `${n.clients} clientes, ${n.projects} proyectos, ${n.tasks} tareas y una factura en borrador. Los borrás desde Inicio.`);
+      } catch (e) { app().toast('error', 'No se pudieron cargar los datos de ejemplo', this.msg(e)); }
+      this.sampleBusy = false;
+    },
+    async removeSampleFromHome() { if (await app().go('home')) instanceOf('home')?.askRemoveSample(); },
 
     // ---- onboarding
     addStep() { const t = this.newStep.trim(); if (!t) return; this.f.onb.push({ k: ++onbSeq, title: t.slice(0, 120) }); this.f.onbCustom = true; this.newStep = ''; },

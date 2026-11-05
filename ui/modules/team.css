@@ -116,3 +116,9 @@
 .ag-fake-btn { justify-self: start; pointer-events: none; }
 .ag-prev-contact { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
 .ag-prev-foot { margin: 0; padding-top: 0.5rem; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+/* Configuración → Módulos: perfil de la agencia, recomendados y datos de ejemplo */
+.ag-profile { display: grid; gap: 0.75rem; margin-bottom: 1rem; max-width: 40rem; }
+.ag-profile-rec { flex-wrap: wrap; gap: 0.5rem; }
+.ag-mod .badge { margin-left: 0.25rem; vertical-align: 0.0625rem; }
+.ag-mod-why { color: var(--success); }
+.ag-sample { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 1rem; padding: 0.75rem; border: 1px dashed var(--border); border-radius: var(--radius); }

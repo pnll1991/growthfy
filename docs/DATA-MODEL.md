@@ -36,6 +36,7 @@ Si algo cambia, se cambia primero acá.
 | weekly_hours_default | int | 40 |
 | onboarding_template | text[] null | null = plantilla de fábrica (`ONBOARDING_TEMPLATE` de `js/demo/seed.js`) |
 | alert_config | jsonb | `{"burn_warn_pct":80,"burn_crit_pct":100,"invoice_overdue_grace_days":0,"timesheet_missing_days":2,"contract_notice_days":30,"adjust_notice_days":15}` |
+| agency_profile | jsonb null | perfil del alta: `{ services: [...], team_size }` (ver «Alta según el tipo de agencia»). null = sin perfil |
 
 ### role
 | columna | tipo | notas |
@@ -213,7 +214,7 @@ Todas validan tenant y permisos adentro. Ninguna se le concede a `anon`.
 
 | función | permiso | qué hace |
 |---|---|---|
-| `create_agency(p_name text, p_member_name text) → uuid` | usuario autenticado sin agencia | crea tenant, tenant_settings, los 5 roles de fábrica y el member dueño (`is_owner`) |
+| `create_agency(p_name text, p_member_name text, p_profile jsonb default null) → uuid` | usuario autenticado sin agencia | crea tenant, tenant_settings, los 5 roles de fábrica y el member dueño (`is_owner`); con perfil guarda `agency_profile` y fija `enabled_modules` (migración 20261117000100) |
 | `effective_permissions() → text[]` | autenticado | permisos efectivos de quien llama |
 | `current_context() → jsonb` | autenticado | `{ member: {...}, tenant: {...}, settings: {...}, permissions: [...] }` |
 | `issue_invoice(p_invoice_id uuid) → invoice` | facturacion:manage | borrador → `issued`, asigna `number` (secuencia por tenant, segura con concurrencia), fija `issue_date` (hoy si es null), `due_date` (default +15 días) y `fx_rate` |
@@ -798,3 +799,48 @@ Solo PKCE S256 · `redirect_uri` exacto y de los esquemas permitidos · códigos
 - Las RPC anónimas de OAuth devuelven `{ error, error_description }` **como valor**, no como excepción (una excepción desharía la revocación del grant al detectar reutilización de un código o de un refresh). `oauth_register_client` puede devolver `rate_limited` (el endpoint lo traduce a 429). `oauth_approve` sí lanza: `message` = código RFC, `detail` = descripción en español, y `42501` si no hay sesión o la persona está inactiva o con la invitación pendiente.
 - Los access tokens `oauth` no aparecen en `assistant_token_public`: las apps conectadas se listan con `list_oauth_grants()`. Tras un refresh, el access token anterior vale hasta su vencimiento (1 hora); revocar el grant los mata a todos. `oauth_revoke` no devuelve nada: revocar un access token mata solo ese token; revocar un refresh token mata el grant entero.
 - `oauth_client` no tiene `tenant_id` (se registra sin sesión).
+
+# Alta según el tipo de agencia, datos de ejemplo y primeros pasos (migración `20261117000100_onboarding.sql`)
+
+## Perfil de la agencia y módulos
+`tenant_settings.agency_profile jsonb` = `{ "services": [...], "team_size": "…" }`, opcional (no frena el alta).
+- `services` ⊂ `ads` (pauta y performance), `content` (contenido y redes), `seo`, `web` (desarrollo web), `branding` (branding y diseño), `consulting` (consultoría y estrategia), sin repetir y en ese orden.
+- `team_size` ∈ `1-3`, `4-10`, `11-30`, `30+` o null.
+- Un disparador lo normaliza (`private.normalize_agency_profile`, igual que `normalizeProfile` de `js/data/onboarding.js`): lo inválido se descarta y un perfil vacío queda null. Si no es un objeto JSON: «El perfil de la agencia no es válido.» (22023).
+- Lo edita `agencia:manage` en Configuración → Módulos (update directo de `tenant_settings`). Editarlo **no** cambia `enabled_modules`: solo marca los recomendados.
+
+`create_agency(p_name, p_member_name, p_profile = null)`: con perfil, `enabled_modules = private.modules_for_profile(perfil)` (= `modulesForProfile`): los de todos los días
+(`home, clients, projects, tasks, time, invoices, expenses, team, agency, assistant, import`) + los de Fase 2 que el perfil justifica (`recommendedModules`):
+
+| condición | módulos |
+|---|---|
+| contenido y redes · branding y diseño | `content`, `strategy` |
+| consultoría y estrategia | `strategy`, `proposals`, `reports` |
+| pauta · SEO | `reports` |
+| desarrollo web | `proposals` |
+| 4 a 10 personas | `capacity` |
+| 11 a 30 · más de 30 | `capacity`, `crm`, `proposals`, `reports` |
+
+Sin perfil, `enabled_modules` queda null (todos, como antes). La paridad JS ↔ SQL la verifican `tests/onboarding.test.mjs` y `supabase/tests/30_onboarding.test.sql` sobre la misma tabla de casos.
+
+## member_ui_pref — preferencias de interfaz de cada persona
+`member_id` (PK, → member, cascade), `prefs jsonb` (objeto, ≤ 16 KB), `updated_at`. Solo la lee la propia persona (RLS); se escribe con
+`set_ui_pref(p_key text, p_value jsonb) → jsonb` (DEFINER; clave `^[a-z][a-z0-9_.-]{0,63}$`, valor ≤ 2 KB, `p_value = null` borra la clave; devuelve todas sus preferencias).
+Claves en uso: `home.setup_hidden` (`true` = «Ocultar esta guía» de Inicio). **No** es para preferencias de notificaciones.
+
+## sample_record y datos de ejemplo
+`sample_record`: `table_name`, `row_id` (único por tabla), `position` (orden de carga). La lee toda la agencia (para el aviso de Inicio y la marca «Ejemplo»); solo la escriben las RPC.
+
+| función | permiso | qué hace |
+|---|---|---|
+| `load_sample_data() → jsonb` | `agencia:manage` | carga 3 clientes («Panadería La Espiga», «Estudio Ríos & Asociados», «Verde Market»), dos proyectos mensuales y uno puntual, 8 tareas asignadas a quien llama, horas de quien llama en los días hábiles de las últimas dos semanas y un borrador de factura (fee del mes); montos en la moneda base. Registra cada fila, también las que crean los disparadores (onboarding, primer fee, línea). Devuelve `{ clients, projects, tasks, time_entries, invoices }`. Si ya hay datos de ejemplo: «Los datos de ejemplo ya están cargados.» (23505) |
+| `remove_sample_data(p_keep_used boolean default false) → jsonb` | `agencia:manage` | borra exactamente las filas registradas, al revés del orden de carga. Devuelve `{ removed, kept }`. Sin datos de ejemplo: P0002 |
+
+**Casos (decisión):**
+- Si hay **datos reales colgando** de una fila de ejemplo (cualquier fila no registrada con una clave foránea a una de ejemplo: horas, tareas, contactos, cobros, oportunidades, tablas de otros módulos…) o una **factura de ejemplo ya no es borrador** (una factura con número no se borra), sin `p_keep_used` no borra nada y falla con 23514 y `HINT = 'keep_used'`:
+  «No se pueden borrar todos los datos de ejemplo: cargaste 1 contacto, 1 registro de horas sobre ellos y la factura de ejemplo N° 4 ya no es un borrador. Podés borrar el resto y quedarte con eso: pasa a ser parte de tus datos.»
+- Con `p_keep_used = true` conserva lo usado, las filas de ejemplo de las que depende (cliente, proyecto, tarea, factura…) y sus hijos de ejemplo que se borrarían en cascada (onboarding, historial de fees, líneas); borra el resto. Lo conservado deja de estar registrado: pasa a ser dato de la agencia.
+- Nunca deja la base a medias: todo corre en una transacción y el borrado no saltea los disparadores de la base.
+- Después de borrar (del todo o quedándose con lo usado) se pueden volver a cargar.
+- La demo hace lo mismo en memoria (`js/sample-data.js` + `js/data/sample.js`, con las relaciones de `SAMPLE_FKS`), con los mismos mensajes.
+
