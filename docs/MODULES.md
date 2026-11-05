@@ -82,7 +82,7 @@ Nunca importes otro módulo. Usá `instanceOf('<id>')?.metodo(...)` después de 
 | clients | `openClient(id, { tab })` (`tab`: pestaña con la que abre, p. ej. `'estrategia'`), `openCreate()` |
 | projects | `openProject(id)`, `openCreate({ client_id })` |
 | tasks | `openTask(id)`, `openCreate({ project_id })`, `filterBy({ client_id, project_id })` |
-| time | `openLog({ project_id, task_id })` (abre el formulario de carga con eso elegido), `startTimer({ project_id, task_id })`, `openTeam(range)` (Horas → Equipo con `'week_todate' \| 'month_todate' \| 'last30'`) |
+| time | `openLog({ project_id, task_id })` (abre el formulario de carga con eso elegido), `startTimer({ project_id, task_id })`, `openTeam(range)` (Horas → Equipo con `'week_todate' \| 'month_todate' \| 'last30'`), `openTimesheet(id)` (abre la semana de una fila de `timesheet`), `quickLog({ member_id, project_id, task_id, minutes, date, note })` (carga una entrada con las reglas de siempre; lanza el error de la base) |
 | invoices | `openInvoice(id)`, `openCreate({ client_id, project_id, period })` |
 | expenses | `openCreate({ client_id, project_id })` |
 | team | `openMember(id)` |
@@ -96,7 +96,7 @@ Nunca importes otro módulo. Usá `instanceOf('<id>')?.metodo(...)` después de 
 
 Links públicos para el cliente: `js/data/share.js` → `shareUrl(token)` arma `<origen>/portal.html#t=<token>` (usalo siempre, no armes la URL a mano).
 
-Las alertas (`js/alerts.js`) usan `openProject`, `openClient`, `openInvoice`, `openTask`, `openDeal`, `openProposal`, `openItem` y `focusMember`.
+Las alertas (`js/alerts.js`) usan `openProject`, `openClient`, `openInvoice`, `openTask`, `openDeal`, `openProposal`, `openItem`, `focusMember` y `openTimesheet`.
 
 ## Menú lateral
 

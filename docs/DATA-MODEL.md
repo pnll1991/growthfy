@@ -967,3 +967,80 @@ Si quien deshace no puede borrar todo por RLS → 42501 y no se borra nada.
   Confirmados en la documentación de cada producto: los nombres de columna de Harvest `First Name` / `Last Name` y, en ClickUp, `Username`, `Start Text`, `Stop Text`, `Time Tracked` (ms) y `Time Tracked Text`. **Sin verificar con un archivo real:** el resto de los encabezados de Harvest y su orden, el formato de fecha de `Start Text` de ClickUp y que `Task Name`, `List Name`, `Folder Name` y `Description` vengan en ese export. Si no coinciden, el usuario elige las columnas a mano.
 - **Plantillas:** cada tipo tiene una plantilla CSV descargable (UTF-8 con BOM, separador `;`), que el importador reconoce entera.
 
+---
+
+# Horas con menos fricción y comentarios en tareas (migraciones 20261119000100 y 20261119000200)
+
+## `tenant_settings`: columnas nuevas
+| columna | tipo | default | notas |
+|---|---|---|---|
+| ask_hours_on_done | bool | true | al pasar una tarea a «Terminada» sin horas de la persona asignada, la app pregunta «¿Cuánto te llevó?» |
+| timesheet_lock_days | int null | null | null = las semanas no se cierran solas; N (0–60) = la semana se cierra N días después de su domingo (`hoy > lunes + 6 + N`) |
+| timesheet_approval | bool | false | las semanas enviadas esperan que alguien con `horas:manage_all` las apruebe o rechace |
+
+## Tablas nuevas
+
+### timesheet — la semana de horas de una persona
+| columna | tipo | notas |
+|---|---|---|
+| member_id | uuid | → member (`ON DELETE CASCADE`) |
+| week_start | date | lunes (CHECK `isodow = 1`). Único `(member_id, week_start)` |
+| status | text | `submitted` (enviada), `approved` (aprobada), `rejected` (rechazada) |
+| submitted_at | timestamptz | |
+| reviewed_by | uuid null | → member: quién aprobó o rechazó |
+| reviewed_at | timestamptz null | |
+| review_note | text null | ≤ 1000; obligatoria (≥ 3) al rechazar |
+
+Sin fila = semana abierta. Solo se escribe por RPC. La leen la persona (las suyas), `horas:view_all` y `horas:manage_all`.
+
+**Semana bloqueada** (para `time_entry`, en la base con el disparador `c_time_entry_week_lock` y en la demo con `js/data/timesheets.js → weekLock`): la semana de la fecha
+está `submitted` o `approved`, o pasó el cierre automático (`timesheet_lock_days`) y no está `rejected`. En una semana bloqueada no se crean, cambian ni borran horas, salvo con
+`horas:manage_all` (y lo que hacen las RPC, p. ej. anular una factura). Cambiar solo `invoice_id`, o que `task_id` pase a null porque se borró la tarea, no cuenta como cambio.
+Mensajes (código `23514`; «D/M» = lunes de la semana, p. ej. `2/11`):
+- aprobada: «La semana del D/M ya está aprobada: no se pueden cargar, cambiar ni borrar horas. Si hace falta corregirla, pedile a quien aprueba las horas que la reabra.»
+- enviada: «La semana del D/M ya está enviada: no se pueden cargar, cambiar ni borrar horas. Para corregirla, retirá el envío.»
+- cerrada: «La semana del D/M ya está cerrada: no se pueden cargar, cambiar ni borrar horas. Si hace falta corregirla, pedíselo a quien administra las horas.»
+
+### member_calendar — dirección secreta iCal de cada persona
+`member_id` (PK, → member, cascade), `tenant_id`, `ics_url text` (https, ≤ 2000; `webcal://` se guarda como `https://`), `updated_at`.
+**Solo la persona** la lee, escribe y borra (ni la dirección ni `equipo:manage`): es una llave de su calendario. La usa la Edge Function `calendar-events` con el JWT de la persona.
+
+### task_comment — comentarios de una tarea
+| columna | tipo | notas |
+|---|---|---|
+| task_id | uuid | → task (`ON DELETE CASCADE`) |
+| author_id | uuid | → member; lo fija la base (quien escribe) |
+| body | text | 1–4000 (sin contar espacios de los bordes) |
+| mentions | uuid[] | personas mencionadas con @ (activas de la agencia, sin repetir, hasta 20) |
+| edited_at | timestamptz null | lo fija la base al cambiar el texto |
+
+Visible para quien ve la tarea (`tareas:view` o la tiene asignada). Comenta quien ve la tarea. Editar: solo quien lo escribió (solo `body` y `mentions`). Borrar: quien lo escribió o `tareas:manage`.
+
+## RPC nuevas
+| función | permiso | qué hace |
+|---|---|---|
+| `submit_timesheet(p_week date) → timesheet` | `horas:own` | envía la semana propia (lunes, ya empezada): fila `submitted`; si estaba rechazada, se vuelve a enviar y se limpia la revisión. «Esta semana ya está enviada.» / «Esta semana ya está aprobada.» |
+| `reopen_timesheet(p_week date, p_member_id uuid default null)` | la persona (su semana `submitted` o `rejected`) o `horas:manage_all` (cualquiera) | borra la fila: la semana vuelve a estar abierta |
+| `review_timesheet(p_id uuid, p_approve bool, p_note text default null) → timesheet` | `horas:manage_all` | solo semanas `submitted`; rechazar exige nota (3–1000) |
+
+Las tres son DEFINER (`search_path = ''`) y validan sesión, agencia y permiso adentro.
+
+## Alertas nuevas (reglas en `js/data/alerts.js`; en la base, `current_alerts` = las de siempre + estas, que van después de las otras de su misma severidad)
+| clave | cuándo | severidad | a quién |
+|---|---|---|---|
+| `timesheet_review:<timesheet>:<submitted_at en segundos>` | semana `submitted` con `timesheet_approval` activo | info | `horas:manage_all` (menos la persona de la semana) |
+| `timesheet_rejected:<timesheet>:<reviewed_at en segundos>` | semana `rejected` | warning | la persona |
+| `task_mention:<comment>` | comentario de otra persona que te menciona, de los últimos 7 días (UTC), en una tarea que ves | info | la persona mencionada |
+
+Textos: `«<persona> envió sus horas de la semana del DD/MM»` / `«<h:mm> h para aprobar»`; `«Te rechazaron las horas de la semana del DD/MM»` / la nota;
+`«<autor> te mencionó en «<tarea>»»` / el comentario en una línea (hasta 140 caracteres, con «…»). `entity_type`: `timesheet` (abre Horas) y `task`.
+
+## Edge Function `calendar-events`
+`POST { from, to }` (fechas, hasta 42 días) con el JWT de la persona → `{ configured, events: [{ uid, title, date, start, end, minutes }] }`. Lee `member_calendar` con la sesión de la persona (RLS),
+baja el ICS del lado del servidor y lo expande con `supabase/functions/calendar-events/ics.js` (función pura, ver `tests/ics.test.mjs`) en la zona horaria de la agencia.
+Ignora los eventos de todo el día y los cancelados.
+
+### Aclaraciones de la implementación
+- Una semana `submitted` también bloquea cuando la agencia no exige aprobación: «Enviar semana» la da por cerrada; la persona puede retirar el envío.
+- Las semanas se envían aunque tengan 0 horas (vacaciones). Quien aprueba puede aprobar su propia semana.
+- Mencionar a alguien que no ve la tarea no le genera aviso.

@@ -5,9 +5,13 @@
 // Permisos (la base los vuelve a validar; la demo aplica las mismas reglas y mensajes):
 //  * tareas:view → ve todas las tareas; sin él, solo las asignadas a la persona.
 //  * tareas:manage → crea, edita y borra cualquier tarea; sin él, solo cambia estado y orden de las suyas.
+// Comentarios (task_comment): los ve y escribe quien ve la tarea; edita quien lo escribió y borra quien lo escribió o tareas:manage.
+// Las @menciones generan un aviso en la campana (alerta task_mention). Al terminar una tarea sin horas de la persona asignada,
+// pregunta «¿Cuánto te llevó?» (tenant_settings.ask_hours_on_done) y carga la hora con Horas (instanceOf('time').quickLog).
 import { cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError } from '../core.js';
-import { table, requirePerm, delay, fail, deny, demoMeId, demoHas, nowIso } from '../demo/db.js';
+import { table, requirePerm, delay, fail, deny, demoMeId, demoHas, nowIso, demoDb } from '../demo/db.js';
 import * as A from '../data/agency.js';
+import { mentionQuery, mentionMatches, insertMention, mentionsIn, splitMentions } from '../data/timesheets.js';
 
 const VIEW = 'tareas:view', MANAGE = 'tareas:manage';
 const NO_EDIT = 'No tenés permiso para editar esta tarea.';
@@ -82,6 +86,34 @@ const realApi = {
   },
   async remove(tid, id) { check(await db.from('task').delete().eq('tenant_id', tid).eq('id', id).select('id').single()); },
   /** Minutos cargados en la tarea por todo el equipo (project_usage, con tareas:view o proyectos:view); sin esos permisos, solo los propios. */
+  // ---- comentarios
+  async commentCounts(tid) {
+    const { data, error } = await db.from('task_comment').select('task_id').eq('tenant_id', tid).limit(20000);
+    if (error) return {};   // sin la migración de comentarios: sin contador
+    const out = {}; for (const r of data || []) out[r.task_id] = (out[r.task_id] || 0) + 1; return out;
+  },
+  async comments(tid, taskId) {
+    return check(await db.from('task_comment').select('id, task_id, author_id, body, mentions, edited_at, created_at').eq('tenant_id', tid).eq('task_id', taskId).order('created_at'));
+  },
+  async addComment(tid, c) { return check(await db.from('task_comment').insert({ tenant_id: tid, task_id: c.task_id, body: c.body, mentions: c.mentions }).select().single()); },
+  async editComment(tid, id, c) {
+    const rows = check(await db.from('task_comment').update({ body: c.body, mentions: c.mentions }).eq('tenant_id', tid).eq('id', id).select());
+    if (!rows?.length) fail('No existe o no tenés acceso.', 'P0002'); return rows[0];
+  },
+  async deleteComment(tid, id) {
+    const rows = check(await db.from('task_comment').delete().eq('tenant_id', tid).eq('id', id).select('id'));
+    if (!rows?.length) fail('No existe o no tenés acceso.', 'P0002');
+  },
+  /** Minutos de la persona asignada en la tarea (para «¿Cuánto te llevó?»); null si no se puede saber. */
+  async assigneeMinutes(tid, task) {
+    if (!task.project_id || !task.assigned_to) return null;
+    if (app().hasAny(VIEW, 'proyectos:view')) {
+      const rows = check(await db.rpc('project_usage', { p_from: '2000-01-01', p_to: addDays(app().today, 366), p_project_ids: [task.project_id] })) || [];
+      return A.sum(rows.filter(r => r.task_id === task.id && r.member_id === task.assigned_to), r => r.minutes);
+    }
+    if (task.assigned_to !== app().me.id) return null;
+    return A.sum(check(await db.from('time_entry').select('minutes').eq('tenant_id', tid).eq('task_id', task.id).eq('member_id', app().me.id)), e => e.minutes);
+  },
   async logged(tid, task) {
     if (!task.project_id) return 0;   // toda hora cuelga de un proyecto: sin proyecto no puede haber horas
     if (app().hasAny(VIEW, 'proyectos:view')) {
@@ -105,6 +137,16 @@ function demoValidate(t) {
   if (t.estimate_minutes != null && !(Number.isInteger(t.estimate_minutes) && t.estimate_minutes > 0)) fail('La estimación tiene que ser un número de horas mayor a cero.');
   if (t.project_id && !table('project').get(t.project_id)) fail('El proyecto no existe.', 'P0002');
   if (t.assigned_to && !table('member').get(t.assigned_to)) fail('La persona no existe.', 'P0002');
+}
+/** Texto y menciones de un comentario como los deja la base (o el error con su mensaje). */
+function demoCommentFields(c) {
+  const body = String(c.body ?? '').trim();
+  if (!body) fail('Escribí el comentario.', '22023');
+  if (body.length > 4000) fail('El comentario puede tener hasta 4000 caracteres.', '22023');
+  const mentions = [...new Set((c.mentions || []).filter(Boolean))];
+  if (mentions.length > 20) fail('Podés mencionar hasta 20 personas por comentario.', '22023');
+  if (mentions.some(id => !demoDb.members.find(m => m.id === id && m.active))) fail('Solo podés mencionar a personas activas de la agencia.', '22023');
+  return { body, mentions };
 }
 const demoApi = {
   async board() {
@@ -143,6 +185,32 @@ const demoApi = {
     for (const e of table('time_entry').rows()) if (e.task_id === id) e.task_id = null;   // en la base: ON DELETE SET NULL
     T().remove(id);
   },
+  // ---- comentarios (mismas reglas y mensajes que private.task_comment_biu y la RLS)
+  async commentCounts() { const out = {}; for (const c of table('task_comment').list(c => { const t = T().get(c.task_id); return t && demoVisible(t); })) out[c.task_id] = (out[c.task_id] || 0) + 1; return out; },
+  async comments(_, taskId) { await delay(120); demoGet(taskId); return table('task_comment').list(c => c.task_id === taskId).sort((a, b) => a.created_at.localeCompare(b.created_at)); },
+  async addComment(_, c) {
+    await delay(); demoGet(c.task_id);
+    return table('task_comment').insert({ task_id: c.task_id, author_id: demoMeId(), ...demoCommentFields(c), edited_at: null });
+  },
+  async editComment(_, id, c) {
+    await delay();
+    const cur = table('task_comment').get(id);
+    if (!cur || cur.author_id !== demoMeId() || !demoVisible(T().get(cur.task_id) || {})) fail('No existe o no tenés acceso.', 'P0002');
+    const f = demoCommentFields(c);
+    return table('task_comment').update(id, { ...f, edited_at: f.body !== cur.body ? nowIso() : cur.edited_at });
+  },
+  async deleteComment(_, id) {
+    await delay();
+    const cur = table('task_comment').get(id), t = cur && T().get(cur.task_id);
+    if (!cur || !t || !demoVisible(t) || !(cur.author_id === demoMeId() || demoHas(MANAGE))) fail('No existe o no tenés acceso.', 'P0002');
+    table('task_comment').remove(id);
+  },
+  async assigneeMinutes(_, task) {
+    await delay(80);
+    if (!task.project_id || !task.assigned_to) return null;
+    if (!(demoHas(VIEW) || demoHas('proyectos:view')) && task.assigned_to !== demoMeId()) return null;
+    return A.sum(table('time_entry').list(e => e.task_id === task.id && e.member_id === task.assigned_to), e => e.minutes);
+  },
   async logged(_, task) {
     await delay(120);
     const all = demoHas(VIEW) || demoHas('proyectos:view');   // igual que project_usage; si no, solo las propias
@@ -172,13 +240,18 @@ function tasksPage() {
       group: GANTT_GROUPS.includes(store.get('gf:ganttGroup')) ? store.get('gf:ganttGroup') : 'project', collapsed: {}, mini: store.get('gf:ganttMini') === '1' },
     zooms: Object.entries(GANTT_ZOOM).map(([key, z]) => ({ key, label: z.label })),
     gv: null, gDrag: null, gNudge: {}, openId: null,
+    // comentarios del panel, contador por tarea y autocompletado de @personas
+    counts: {}, comments: [], cmFor: null, cmLoading: false, cmError: '', cm: { body: '', picked: [], busy: false, error: '' },
+    cmEdit: { id: null, body: '', picked: [], busy: false, error: '' }, cmDel: null, mention: { open: false, start: 0, query: '', idx: 0, list: [], target: '' },
+    // «¿Cuánto te llevó?» al terminar una tarea
+    doneAsk: null,
 
     init() {
       const active = () => app().view === 'app' && app().page === 'tasks';
       const maybeLoad = () => { if (active() && !this.loaded) this.load(); };
       this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
       window.addEventListener('gf:context', () => {
-        this.loaded = false; this.tasks = []; this.gen++; clearInterval(this.timer);
+        this.loaded = false; this.tasks = []; this.gen++; clearInterval(this.timer); this.doneAsk = null; this.counts = {};
         if (this.$refs.drawer?.open) this.$refs.drawer.close();
         this.refreshCount(); maybeLoad();
       });
@@ -217,6 +290,7 @@ function tasksPage() {
         const d = await api().board(app().tenant.id, this.me.id);
         if (gen !== this.gen) return;   // respuesta vieja (cambió la persona o hubo otra carga)
         Object.assign(this, { tasks: d.tasks, members: d.members, projects: d.projects, clients: d.clients });
+        api().commentCounts(app().tenant.id).then(c => { if (gen === this.gen) this.counts = c; }).catch(() => {});
         Alpine.store('counts').tasks = this.myOpenCount || null;
       } catch (e) { if (gen === this.gen && !quiet) app().toast('error', 'No se pudieron cargar las tareas', this.msg(e)); }
       if (gen !== this.gen) return;
@@ -349,9 +423,9 @@ function tasksPage() {
       }
       this.original = { ...t }; this.draft = { ...t, assigned_to: t.assigned_to || '', project_id: t.project_id || '', description: t.description || '' };
       this.estimateText = this.estimateOrig; this.draftError = ''; this.tried = false;
-      this.loadLogged(t.id);
+      this.loadLogged(t.id); this.loadComments(t.id);
       if (!this.$refs.drawer.open) this.$refs.drawer.showModal();
-      guardDialog(this.$refs.drawer, () => this.dirty && this.canSaveDraft);
+      guardDialog(this.$refs.drawer, () => (this.dirty && this.canSaveDraft) || !!this.cm.body.trim() || (!!this.cmEdit.id && this.cmEdit.body.trim() !== (this.comments.find(c => c.id === this.cmEdit.id)?.body || '')));
     },
     /** Abre el panel para crear una tarea, con el proyecto (y estado) elegidos si vienen. */
     async openCreate({ project_id = '', status = 'pending' } = {}) {
@@ -363,6 +437,7 @@ function tasksPage() {
       const pid = project_id || (this.filters.projects.length === 1 ? this.filters.projects[0] : '');
       const t = { ...EMPTY_TASK, status: LABELS.taskStatus[status] ? status : 'pending', start_date: today, end_date: addDays(today, 7), project_id: pid || '' };
       this.original = { ...t }; this.draft = { ...t }; this.draftError = ''; this.tried = false; this.estimateText = ''; this.logged = null; this.loggedFor = null;
+      this.resetComments(null);
       if (!this.$refs.drawer.open) this.$refs.drawer.showModal();
       guardDialog(this.$refs.drawer, () => this.dirty && this.canSaveDraft);
       this.$nextTick(() => this.$refs.titleInput?.focus());
@@ -436,7 +511,9 @@ function tasksPage() {
         }
         if (row) { const i = this.tasks.findIndex(x => x.id === row.id); i < 0 ? this.tasks.push(row) : (this.tasks[i] = row); }
         app().toast('success', isNew ? 'Tarea creada' : 'Cambios guardados', d.title || prev.title);
-        this.$refs.drawer.close(); changed(); await this.refresh(true);
+        this.$refs.drawer.close(); changed();
+        if (row && row.status === 'done' && (isNew || prev.status !== 'done')) this.maybeAskHours(row);
+        await this.refresh(true);
       } catch (e) { this.draftError = this.msg(e); app().toast('error', 'No se pudo guardar', this.msg(e)); }
       this.busy = false;
     },
@@ -450,6 +527,119 @@ function tasksPage() {
       } catch (e) { this.$refs.confirm.close(); this.draftError = this.msg(e); }
       this.busy = false;
     },
+
+    // ---- comentarios
+    get mentionable() { return this.members.filter(m => m.active !== false && m.id !== this.me?.id); },
+    resetComments(taskId) {
+      this.cmFor = taskId; this.comments = []; this.cmError = '';
+      this.cm = { body: '', picked: [], busy: false, error: '' }; this.cmEdit = { id: null, body: '', picked: [], busy: false, error: '' }; this.closeMention();
+    },
+    async loadComments(taskId) {
+      this.resetComments(taskId); this.cmLoading = true;
+      try { const rows = await api().comments(app().tenant.id, taskId); if (this.cmFor === taskId) { this.comments = rows; this.counts = { ...this.counts, [taskId]: rows.length }; } }
+      catch (e) { if (this.cmFor === taskId) this.cmError = this.missingFeature(e, 'comentarios de tareas') || this.msg(e); }
+      if (this.cmFor === taskId) this.cmLoading = false;
+    },
+    commentParts(c) { return splitMentions(c.body, this.members); },
+    canEditComment(c) { return c.author_id === this.me?.id; },
+    canDeleteComment(c) { return c.author_id === this.me?.id || this.canManage; },
+    /** @personas: abre la lista mientras se escribe «@…» en `which` ('cm' = caja nueva, 'edit' = edición). */
+    onMentionInput(ev, which) {
+      const el = ev.target, q = mentionQuery(el.value, el.selectionStart);
+      const list = q ? mentionMatches(q.query, this.mentionable) : [];
+      this.mention = q && list.length ? { open: true, start: q.start, query: q.query, idx: 0, list, target: which } : { ...this.mention, open: false, list: [] };
+    },
+    closeMention() { this.mention = { open: false, start: 0, query: '', idx: 0, list: [], target: '' }; },
+    pickMention(m, el) {
+      const box = this.mention.target === 'edit' ? this.cmEdit : this.cm, caret = el?.selectionStart ?? box.body.length;
+      const r = insertMention(box.body, this.mention.start, caret, m.name);
+      box.body = r.text; if (!box.picked.some(x => x.id === m.id)) box.picked.push({ id: m.id, name: m.name });
+      this.closeMention();
+      this.$nextTick(() => { if (el) { el.focus(); el.setSelectionRange(r.caret, r.caret); } });
+    },
+    onMentionKey(ev, which) {
+      const mn = this.mention;
+      if (mn.open && mn.target === which) {
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); mn.idx = (mn.idx + (ev.key === 'ArrowDown' ? 1 : -1) + mn.list.length) % mn.list.length; return; }
+        if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); this.pickMention(mn.list[mn.idx], ev.target); return; }
+        if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); this.closeMention(); return; }
+      }
+      if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); which === 'edit' ? this.saveEditComment() : this.addComment(); }
+    },
+    /** Menciones vigentes: las personas cuyo «@Nombre» está en el texto (elegidas de la lista o escritas a mano). */
+    mentionIds(body, picked) {
+      const all = [...picked, ...this.mentionable.map(m => ({ id: m.id, name: m.name }))].filter((m, i, a) => a.findIndex(x => x.id === m.id) === i && this.members.find(x => x.id === m.id)?.active !== false);
+      return mentionsIn(body, all);
+    },
+    get cmProblem() { const b = this.cm.body.trim(); return b.length > 4000 ? 'El comentario puede tener hasta 4000 caracteres.' : ''; },
+    async addComment() {
+      const body = this.cm.body.trim(), taskId = this.cmFor;
+      if (this.cm.busy || !body || !taskId) return;
+      if (this.cmProblem) return (this.cm.error = this.cmProblem);
+      this.cm.busy = true; this.cm.error = '';
+      try {
+        const row = await api().addComment(app().tenant.id, { task_id: taskId, body, mentions: this.mentionIds(body, this.cm.picked) });
+        if (this.cmFor === taskId) { this.comments.push(row); this.cm = { body: '', picked: [], busy: false, error: '' }; this.counts = { ...this.counts, [taskId]: this.comments.length }; }
+        window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'task_comment', source: 'tasks' } }));
+        if (row.mentions?.length) app().toast('success', 'Comentario publicado', 'Avisamos a ' + row.mentions.map(id => this.userName(id).split(' ')[0]).join(', ') + '.');
+      } catch (e) { this.cm.error = this.msg(e); app().toast('error', 'No se pudo comentar', this.msg(e)); }
+      this.cm.busy = false;
+    },
+    startEditComment(c) {
+      this.cmEdit = { id: c.id, body: c.body, picked: (c.mentions || []).map(id => ({ id, name: this.userName(id) })), busy: false, error: '' };
+      this.$nextTick(() => this.$root.querySelector(`[data-cm-edit="${c.id}"]`)?.focus());
+    },
+    async saveEditComment() {
+      const ed = this.cmEdit, body = ed.body.trim(); if (!ed.id || ed.busy) return;
+      if (!body) return (ed.error = 'Escribí el comentario.');
+      if (body.length > 4000) return (ed.error = 'El comentario puede tener hasta 4000 caracteres.');
+      ed.busy = true; ed.error = '';
+      try {
+        const row = await api().editComment(app().tenant.id, ed.id, { body, mentions: this.mentionIds(body, ed.picked) });
+        const i = this.comments.findIndex(c => c.id === row.id); if (i >= 0) this.comments.splice(i, 1, row);
+        this.cmEdit = { id: null, body: '', picked: [], busy: false, error: '' };
+        window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'task_comment', source: 'tasks' } }));
+      } catch (e) { ed.error = this.msg(e); }
+      ed.busy = false;
+    },
+    async deleteComment(c) {
+      if (!c || this.cmDel === c.id) return;
+      this.cmDel = c.id;
+      try {
+        await api().deleteComment(app().tenant.id, c.id);
+        this.comments = this.comments.filter(x => x.id !== c.id); this.counts = { ...this.counts, [c.task_id]: this.comments.length };
+        window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'task_comment', source: 'tasks' } }));
+        app().toast('success', 'Comentario eliminado', '');
+      } catch (e) { app().toast('error', 'No se pudo eliminar', this.msg(e)); }
+      this.cmDel = null;
+    },
+
+    // ---- «¿Cuánto te llevó?» (al pasar a Terminada una tarea sin horas de la persona asignada)
+    async maybeAskHours(t) {
+      if (!t || app().settings?.ask_hours_on_done === false || !app().isEnabled('time') || !t.project_id || !t.assigned_to) return;
+      const mine = t.assigned_to === this.me?.id;
+      if (mine ? !app().has('horas:own') : !app().has('horas:manage_all')) return;   // si no puede cargarlas, no pregunta
+      const p = this.projects.find(x => x.id === t.project_id); if (!p || p.archived_at || p.status === 'cancelled') return;
+      try { const m = await api().assigneeMinutes(app().tenant.id, t); if (m == null || m > 0) return; } catch (_) { return; }
+      this.doneAsk = { task: { id: t.id, title: t.title, project_id: t.project_id, assigned_to: t.assigned_to }, mine, other: '', otherOpen: false, busy: false, error: '' };
+    },
+    get doneAskTitle() { const a = this.doneAsk; return !a ? '' : a.mine ? '¿Cuánto te llevó?' : '¿Cuánto le llevó a ' + this.userName(a.task.assigned_to).split(' ')[0] + '?'; },
+    get doneOtherMinutes() { return A.parseDuration(this.doneAsk?.other || ''); },
+    openDoneOther() { this.doneAsk.otherOpen = true; this.$nextTick(() => this.$refs.doneOther?.focus()); },
+    async logDone(minutes) {
+      const a = this.doneAsk; if (!a || a.busy) return;
+      if (!(Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440)) return (a.error = 'Escribí una duración de 1 minuto a 24 horas: 1:30, 1,5, 90m o 2h.');
+      const time = instanceOf('time');
+      if (!time?.quickLog) return (a.error = 'El módulo Horas no está disponible.');
+      a.busy = true; a.error = '';
+      try {
+        await time.quickLog({ member_id: a.task.assigned_to, project_id: a.task.project_id, task_id: a.task.id, minutes });
+        this.doneAsk = null;
+        app().toast('success', 'Cargaste ' + this.fmtHours(minutes) + ' h', a.task.title);
+        if (this.$refs.drawer.open && this.draft.id === a.task.id) this.loadLogged(a.task.id);
+      } catch (e) { a.error = this.msg(e); a.busy = false; }
+    },
+    dismissDone() { this.doneAsk = null; },
 
     // ---- arrastre en el tablero (eventos de puntero: funciona igual en todos los navegadores y desde cualquier punto de la tarjeta)
     // Soltar sobre una columna cambia el estado; la altura donde se suelta define el orden (position) dentro de la columna.
@@ -507,6 +697,7 @@ function tasksPage() {
       try {
         Object.assign(t, await api().move(app().tenant.id, t.id, { status, position }, prev));
         Alpine.store('counts').tasks = this.myOpenCount || null; changed();
+        if (status === 'done' && prev.status !== 'done') this.maybeAskHours(t);
       } catch (e) { Object.assign(t, { status: prev.status, position: prev.position }); app().toast('error', 'No se pudo mover la tarea', this.msg(e)); }
     },
 
@@ -685,7 +876,10 @@ function tasksPage() {
     // ---- atajos y búsqueda global
     onKey(e) {
       if (app().page !== 'tasks') return;
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && this.$refs.drawer.open) { e.preventDefault(); if (this.dirty && this.canSaveDraft && !this.busy) this.saveDraft(); return; }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && this.$refs.drawer.open) {
+        if (e.target.closest?.('[data-cm]')) return;   // en la caja de comentarios, Ctrl+Enter comenta
+        e.preventDefault(); if (this.dirty && this.canSaveDraft && !this.busy) this.saveDraft(); return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
       if (e.key === '/') { e.preventDefault(); this.$refs.search.focus(); }
       else if (e.key.toLowerCase() === 'c' && this.canManage) { e.preventDefault(); this.openCreate(); }

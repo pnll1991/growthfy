@@ -122,3 +122,7 @@
 .ag-mod .badge { margin-left: 0.25rem; vertical-align: 0.0625rem; }
 .ag-mod-why { color: var(--success); }
 .ag-sample { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 1rem; padding: 0.75rem; border: 1px dashed var(--border); border-radius: var(--radius); }
+
+/* Configuración → Horas */
+.ag-check-row { align-items: flex-start; }
+.ag-check-row > input { margin-top: 0.1875rem; flex-shrink: 0; }

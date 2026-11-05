@@ -14,7 +14,7 @@
   <template x-if="canManage && f">
   <div class="stack-lg ag-root">
     <div class="cl-tabs page-tabs" role="tablist" aria-label="Secciones de la configuración">
-      <template x-for="t in [['agency', 'Datos'], ['contact', 'Contacto y cobros'], ['money', 'Monedas y cambio'], ['alerts', 'Alertas'], ['onboarding', 'Onboarding'], ['modules', 'Módulos'], ['notify', 'Notificaciones']]" :key="t[0]">
+      <template x-for="t in [['agency', 'Datos'], ['contact', 'Contacto y cobros'], ['money', 'Monedas y cambio'], ['hours', 'Horas'], ['alerts', 'Alertas'], ['onboarding', 'Onboarding'], ['modules', 'Módulos'], ['notify', 'Notificaciones']].filter(t => t[0] !== 'hours' || tsAvailable)" :key="t[0]">
         <button type="button" role="tab" :aria-selected="tab === t[0]" @click="tab = t[0]"><span x-text="t[1]"></span>
           <span class="pace-dot pace-over" x-show="problemTab === t[0]" role="img" aria-label="Tiene un error"></span>
           <span class="pace-dot pace-warn" x-show="t[0] === 'money' && problemTab !== 'money' && fxWarnings.length" role="img" aria-label="Tiene avisos"></span></button>
@@ -212,6 +212,22 @@
             <span class="muted small">Sin cotizaciones solo se pueden mostrar montos en <span x-text="base"></span>. Cargá la de hoy del BNA o el MEP.</span></div>
         </section>
       </div>
+
+      <!-- Horas: preguntar al terminar una tarea, cierre de semanas y aprobación -->
+      <fieldset class="ag-card fieldset-reset" data-tab="hours" x-show="tab === 'hours'" :disabled="busy">
+        <header><h2>Carga de horas</h2><p class="muted small">Cómo se cargan y se cierran las horas de todo el equipo.</p></header>
+        <label class="row small check ag-check-row"><input class="input" type="checkbox" x-model="f.ts_ask">
+          <span class="stack-2xs"><span>Preguntar «¿Cuánto te llevó?» al terminar una tarea</span>
+            <span class="muted xs">Solo si la tarea no tiene horas de la persona asignada. Se responde con un clic o «Ahora no».</span></span></label>
+        <label class="row small check ag-check-row"><input class="input" type="checkbox" x-model="f.ts_approval">
+          <span class="stack-2xs"><span>Las semanas enviadas necesitan aprobación</span>
+            <span class="muted xs">Quien tiene «Editar y borrar horas de cualquier persona» las aprueba o rechaza con una nota en Horas → Equipo.</span></span></label>
+        <div class="field" :data-invalid="err('timesheet_lock_days') ? 'true' : null"><label class="label" for="ag-ts-lock">Cerrar las semanas automáticamente</label>
+          <div class="row gap-sm"><input class="input ag-num" id="ag-ts-lock" inputmode="numeric" placeholder="—" x-model="f.ts_lock" :aria-invalid="err('timesheet_lock_days') ? 'true' : null" aria-describedby="ag-ts-lock-h ag-ts-lock-e">
+            <span class="muted small">días después del domingo</span></div>
+          <p class="field-error" id="ag-ts-lock-e" x-show="err('timesheet_lock_days')" x-text="err('timesheet_lock_days')" role="alert"></p>
+          <span class="muted xs" id="ag-ts-lock-h">Vacío: nunca se cierran solas. Con 2, la semana del lunes 2 al domingo 8 se puede cargar hasta el martes 10. Una semana cerrada solo la cambia quien edita las horas de cualquier persona.</span></div>
+      </fieldset>
 
       <!-- Alertas -->
       <fieldset class="ag-card fieldset-reset" data-tab="alerts" x-show="tab === 'alerts'" :disabled="busy">
