@@ -376,7 +376,7 @@ function projectsPage() {
     mode: 'view', tab: 'datos', draft: draftFrom({}), original: '', formError: '', errField: '', busy: false, showInternalClients: false,
     det: EMPTY_DET(), gen: 0,
     adj: { effective: '', pct: '', fee: '', reason: '', error: '', busy: false },
-    st: { to: '', end_on: '', error: '', busy: false },
+    st: { to: '', end_on: '', month: '', error: '', busy: false },
     confirmBox: { title: '', desc: '', label: '', run: null },
 
     init() {
@@ -641,7 +641,12 @@ function projectsPage() {
     askStatus(to) {
       const c = this.current; if (!c || !this.canManage) return;
       if (to === 'active' || to === 'paused') return this.setStatus(to);
-      this.st = { to, end_on: c.end_on && c.end_on <= this.today ? c.end_on : this.today, error: '', busy: false };
+      // Mensuales: se elige el último mes del servicio (fin = último día de ese mes), porque el mes de la fecha de fin cuenta completo en
+      // MRR e ingreso. Por defecto el mes anterior al actual (lo habitual al cerrar un retainer que ya no se presta), nunca antes del inicio.
+      const cur = A.periodOf(this.today), startM = c.start_on ? A.periodOf(c.start_on) : cur;
+      let month = c.end_on && c.end_on <= this.today ? A.periodOf(c.end_on) : A.addMonths(cur, -1);
+      if (month < startM) month = startM;
+      this.st = { to, end_on: c.end_on && c.end_on <= this.today ? c.end_on : this.today, month: month.slice(0, 7), error: '', busy: false };
       this.$refs.statusDialog.showModal();
     },
     async setStatus(to, end_on) {
@@ -661,7 +666,17 @@ function projectsPage() {
       }
       this.st.busy = false;
     },
-    confirmStatus() { if (!this.st.end_on) return (this.st.error = 'Elegí la fecha de fin.'); this.setStatus(this.st.to, this.st.end_on); },
+    /** Mes elegido en el diálogo de terminar/cancelar un mensual, como período (YYYY-MM-01), o '' si no hay. */
+    get stPeriod() { return /^\d{4}-\d{2}$/.test(this.st.month || '') ? this.st.month + '-01' : ''; },
+    get stHint() { const per = this.stPeriod; return per ? 'Cuenta hasta ' + monthName(per) + ' inclusive. Fecha de fin: ' + this.fmtLong(A.periodEnd(per)) + '.' : ''; },
+    confirmStatus() {
+      if (this.isMonthly(this.current)) {
+        const per = this.stPeriod; if (!per) return (this.st.error = 'Elegí el último mes del servicio.');
+        if (this.current.start_on && per < A.periodOf(this.current.start_on)) return (this.st.error = 'El último mes no puede ser anterior al inicio.');
+        return this.setStatus(this.st.to, A.periodEnd(per));
+      }
+      if (!this.st.end_on) return (this.st.error = 'Elegí la fecha de fin.'); this.setStatus(this.st.to, this.st.end_on);
+    },
     askArchive() {
       const c = this.current; if (!c || this.busy) return;
       if (c.archived_at) return this.toggleArchive();

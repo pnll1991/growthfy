@@ -364,6 +364,7 @@
               <div class="field">
                 <label class="label" for="pj-end" x-text="isMonthly(draft) ? 'Fin del contrato (opcional)' : 'Entrega (opcional)'"></label>
                 <input id="pj-end" class="input" type="date" x-model="draft.end_on" :min="draft.start_on" :aria-invalid="fieldErr('end_on') ? 'true' : null" aria-describedby="pj-end-err"><p class="field-error" id="pj-end-err" x-show="fieldErr('end_on')" x-text="formError" role="alert"></p>
+                <span class="muted xs" x-show="isMonthly(draft) && !fieldErr('end_on')">El mes de esta fecha cuenta completo en el MRR y el ingreso.</span>
               </div>
             </div>
           </fieldset>
@@ -600,13 +601,24 @@
   <div>
     <header>
       <h2 id="pj-status-title" x-text="(st.to === 'done' ? '¿Terminar ' : '¿Cancelar ') + (current?.name || '') + '?'"></h2>
-      <p id="pj-status-desc" x-text="current?.kind === 'retainer'
-        ? 'El retainer deja de sumar al MRR desde el mes siguiente a la fecha de fin. Las horas y facturas cargadas se conservan.'
+      <p id="pj-status-desc" x-text="isMonthly(current)
+        ? 'Elegí el último mes en que prestaste el servicio: ese mes cuenta completo en el MRR y el ingreso, y desde el siguiente deja de sumar. Las horas y facturas cargadas se conservan.'
         : 'El proyecto pasa a «Terminados». Las horas y facturas cargadas se conservan.'"></p>
     </header>
     <section class="stack-sm py-sm">
-      <label class="label small" for="pj-status-end">Fecha de fin</label>
-      <input class="input" id="pj-status-end" type="date" x-model="st.end_on" :min="current?.start_on">
+      <template x-if="isMonthly(current)">
+        <div class="stack-sm">
+          <label class="label small" for="pj-status-month">Último mes del servicio</label>
+          <input class="input" id="pj-status-month" type="month" x-model="st.month" :min="current?.start_on?.slice(0, 7)" :max="today.slice(0, 7)">
+          <span class="muted xs" x-show="stHint" x-text="stHint"></span>
+        </div>
+      </template>
+      <template x-if="!isMonthly(current)">
+        <div class="stack-sm">
+          <label class="label small" for="pj-status-end">Fecha de fin</label>
+          <input class="input" id="pj-status-end" type="date" x-model="st.end_on" :min="current?.start_on">
+        </div>
+      </template>
       <div class="alert" data-variant="destructive" x-show="st.error" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="st.error"></section></div>
     </section>
     <footer>
