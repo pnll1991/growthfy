@@ -3,6 +3,7 @@
 | Función | Qué hace | Quién la llama |
 |---|---|---|
 | `fx-sync` | Baja las cotizaciones del día (dolarapi.com: BNA, MEP, EUR, BRL) y las guarda en `fx_rate` de cada agencia con tipos de cambio automáticos | `pg_cron`, con la clave de servicio |
+| `calendar-events` | Eventos del calendario de la persona (Google Calendar, Outlook…) para «Del calendario» y «Proponer mi semana» en Horas | Módulo Horas (`js/modules/time.js`), con el JWT de la persona |
 | `invite-member` | Invita a una persona por email: crea su cuenta de Supabase Auth y su fila en `member` juntas (si falla la fila, borra la cuenta) | Módulo Equipo (`js/modules/team.js`), quien tiene `equipo:manage` |
 
 ## Desplegar `invite-member`
@@ -41,3 +42,23 @@ select cron.schedule('fx-sync', '30 12 * * 1-5', $$
 
 Cada agencia elige la fuente en Configuración → Monedas y tipos de cambio (BNA, MEP o manual; por defecto BNA). Solo se guardan las monedas que la agencia usa
 y nunca se pisa una cotización cargada a mano ese día. Si la API no responde, queda la última cotización y el aviso de «cotización vieja» sigue funcionando.
+
+## Desplegar `calendar-events` (horas desde el calendario)
+
+```bash
+supabase functions deploy calendar-events --project-ref <ref> --use-api     # verify_jwt queda activo: solo personas con sesión
+```
+
+No necesita secretos propios (usa `SUPABASE_URL` y `SUPABASE_ANON_KEY`). `POST { from, to }` (hasta 42 días) con el JWT de la persona → `{ configured, events: [{ uid, title, date, start, end, minutes }] }`
+o `{ error }` (400/401/502, en español).
+
+Seguridad:
+- La dirección iCal es una **llave** del calendario de la persona: se guarda en `member_calendar` con RLS de **solo la persona** (ni la dirección ni `equipo:manage` la leen).
+  La función la lee **con la sesión de quien llama** (clave anónima + su JWT), nunca con la de servicio, así que no puede leer la de otra persona. No se devuelve ni se escribe en los logs.
+- Para no servir de puente a la red interna (SSRF), `checkIcsUrl` (`ics.js`) solo acepta `https` (o `webcal`) a nombres públicos: sin IPs, `localhost`, `.local`/`.internal`/`.lan`,
+  usuario/contraseña ni otro puerto; cada redirección se vuelve a validar (hasta 3). Tope de 5 MB y 10 s por descarga.
+- El parser (`ics.js`) es puro y está probado con Node (`tests/ics.test.mjs`): eventos con hora, `TZID` (IANA y nombres de Windows de Outlook), repeticiones diarias y semanales
+  (`INTERVAL`, `COUNT`, `UNTIL`, `BYDAY`), `EXDATE` y `RECURRENCE-ID`. Ignora eventos de todo el día y cancelados; lo que no entiende (repeticiones mensuales) queda con su primera fecha.
+- Dónde encuentra cada persona su dirección: Google Calendar → Configuración → (su calendario) → Integrar el calendario → «Dirección secreta en formato iCal»;
+  Outlook → Configuración → Calendario → Calendarios compartidos → Publicar un calendario → vínculo ICS. Si la comparte por error, la regenera desde su calendario.
+

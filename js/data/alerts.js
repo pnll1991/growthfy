@@ -2,6 +2,7 @@
 // en producción las calcula la base (current_alerts) con las mismas reglas. Las alertas no se guardan: se recalculan
 // y cada una tiene un `event_key` estable para recordar si la persona la leyó o la pospuso (alert_state).
 import * as A from './agency.js';
+import { alertSnippet, ddmm } from './timesheets.js';
 
 export const DEFAULT_CONFIG = { burn_warn_pct: 80, burn_crit_pct: 100, invoice_overdue_grace_days: 0, timesheet_missing_days: 2, contract_notice_days: 30, adjust_notice_days: 15 };
 
@@ -20,7 +21,7 @@ export const CATEGORIES = [
   { key: 'burn', label: 'Consumo de horas de proyectos mensuales y puntuales', rules: ['burn_warn', 'burn_over', 'budget_over'] },
   { key: 'billing', label: 'Facturas vencidas y meses sin facturar', rules: ['invoice_overdue', 'period_unbilled'] },
   { key: 'contracts', label: 'Contratos por vencer y ajustes de fee', rules: ['contract_ending', 'fee_adjust_due'] },
-  { key: 'work', label: 'Tareas vencidas y horas sin cargar', rules: ['task_overdue', 'timesheet_missing'] },
+  { key: 'work', label: 'Tareas vencidas, menciones y horas (sin cargar, para aprobar o rechazadas)', rules: ['task_overdue', 'timesheet_missing', 'task_mention', 'timesheet_review', 'timesheet_rejected'] },
   { key: 'clients', label: 'Onboarding de clientes demorado', rules: ['onboarding_stuck'] },
   { key: 'sales', label: 'Oportunidades sin seguimiento y propuestas por vencer, aceptadas o con cambios pedidos', rules: ['deal_stale', 'deal_close_overdue', 'proposal_expiring', 'proposal_viewed', 'proposal_accepted', 'proposal_changes'] },
   { key: 'content', label: 'Contenidos esperando al cliente, con cambios o por publicar', rules: ['content_waiting_client', 'content_changes', 'content_due'] },
@@ -31,7 +32,7 @@ export const categoryOf = rule => CATEGORIES.find(c => c.rules.includes(rule))?.
 /**
  * Calcula las alertas visibles para una persona.
  * data: { projects, project_fee, time_entry, task, invoice, invoice_line, clients, onboarding_item, members,
- *         deal, proposal, content_item, allocation }   (las listas que falten se toman como vacías)
+ *         deal, proposal, content_item, allocation, settings, timesheet, task_comment }   (las listas que falten se toman como vacías)
  * who:  { id, permissions }
  * Devuelve [{ event_key, rule, severity: info|warning|critical, title, detail, entity_type, entity_id, created_at }] (más graves primero).
  */
@@ -188,6 +189,28 @@ export function computeAlerts(data, who, { today, config = {} } = {}) {
         title: memberId === me ? 'Tenés más horas planificadas que tu capacidad' : `${name} tiene más horas planificadas que su capacidad`,
         detail: `Semana del ${w.split('-').reverse().slice(0, 2).join('/')}: ${A.fmtDuration(c.planned)} de ${A.fmtDuration(c.capacity)} h`, entity_type: 'capacity', entity_id: memberId });
     }
+  }
+
+  // ---------------------------------------------------------------- horas y comentarios (migraciones 20261119): van después de todas las demás
+  const memberName = id => (data.members || []).find(m => m.id === id)?.name;
+  const secs = ts => Math.floor(Date.parse(ts) / 1000);
+  const byTime = k => (a, b) => String(a[k]).localeCompare(String(b[k])) || String(a.id).localeCompare(String(b.id));
+  if (data.settings?.timesheet_approval && has('horas:manage_all')) for (const s of (data.timesheet || []).filter(s => s.status === 'submitted' && s.member_id !== me).sort(byTime('submitted_at'))) {
+    const minutes = A.sum(entries.filter(e => e.member_id === s.member_id && e.date >= s.week_start && e.date <= A.addDays(s.week_start, 6)), e => e.minutes);
+    push({ event_key: `timesheet_review:${s.id}:${secs(s.submitted_at)}`, rule: 'timesheet_review', severity: 'info', title: `${memberName(s.member_id) || ''} envió sus horas de la semana del ${ddmm(s.week_start)}`,
+      detail: `${A.fmtDuration(minutes)} h para aprobar`, entity_type: 'timesheet', entity_id: s.id });
+  }
+  for (const s of (data.timesheet || []).filter(s => s.status === 'rejected' && s.member_id === me).sort(byTime('reviewed_at'))) {
+    push({ event_key: `timesheet_rejected:${s.id}:${secs(s.reviewed_at)}`, rule: 'timesheet_rejected', severity: 'warning', title: `Te rechazaron las horas de la semana del ${ddmm(s.week_start)}`,
+      detail: alertSnippet(s.review_note), entity_type: 'timesheet', entity_id: s.id });
+  }
+  const tasksById = new Map((data.task || []).map(t => [t.id, t]));
+  for (const c of [...(data.task_comment || [])].sort(byTime('created_at'))) {
+    const t = tasksById.get(c.task_id);
+    if (!t || !(c.mentions || []).includes(me) || c.author_id === me || A.dayNum(today) - A.dayNum(String(c.created_at).slice(0, 10)) > 7) continue;
+    if (!(has('tareas:view') || t.assigned_to === me)) continue;
+    push({ event_key: `task_mention:${c.id}`, rule: 'task_mention', severity: 'info', title: `${memberName(c.author_id) || 'Alguien'} te mencionó en «${t.title}»`,
+      detail: alertSnippet(c.body), entity_type: 'task', entity_id: t.id });
   }
 
   const rank = { critical: 0, warning: 1, info: 2 };

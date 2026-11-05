@@ -20,15 +20,18 @@ const TARGETS = {
   proposal: { module: 'proposals', method: 'openProposal', label: 'la propuesta' },
   content: { module: 'content', method: 'openItem', label: 'el contenido' },
   capacity: { module: 'capacity', method: 'focusMember', label: 'la planificación' },
+  timesheet: { module: 'time', method: 'openTimesheet', label: 'la semana' },
 };
 const ICONS = { burn_warn: 'clock', burn_over: 'alert', budget_over: 'alert', invoice_overdue: 'receipt', period_unbilled: 'receipt',
   contract_ending: 'calendar', fee_adjust_due: 'trending-up', task_overdue: 'tasks', timesheet_missing: 'timer', onboarding_stuck: 'building',
   deal_stale: 'funnel', deal_close_overdue: 'funnel', proposal_expiring: 'file-text', proposal_viewed: 'eye', proposal_accepted: 'thumbs-up', proposal_changes: 'message', content_waiting_client: 'calendar-check',
-  content_changes: 'message', content_due: 'alert', overallocated: 'gauge' };
+  content_changes: 'message', content_due: 'alert', overallocated: 'gauge',
+  timesheet_review: 'calendar-check', timesheet_rejected: 'timer', task_mention: 'message' };
 const RULE_LABELS = { burn_warn: 'Consumo de horas', burn_over: 'Horas superadas', budget_over: 'Presupuesto de horas', invoice_overdue: 'Cobranza',
   period_unbilled: 'Facturación', contract_ending: 'Contrato', fee_adjust_due: 'Ajuste de fee', task_overdue: 'Tarea', timesheet_missing: 'Horas', onboarding_stuck: 'Onboarding',
   deal_stale: 'Comercial', deal_close_overdue: 'Comercial', proposal_expiring: 'Propuesta', proposal_viewed: 'Propuesta', proposal_accepted: 'Propuesta', proposal_changes: 'Propuesta', content_waiting_client: 'Contenidos',
-  content_changes: 'Contenidos', content_due: 'Contenidos', overallocated: 'Capacidad' };
+  content_changes: 'Contenidos', content_due: 'Contenidos', overallocated: 'Capacidad',
+  timesheet_review: 'Horas para aprobar', timesheet_rejected: 'Horas', task_mention: 'Mención' };
 
 /** Escala de severidad única (campana, Inicio y alertas). */
 export const SEV_LABELS = { critical: 'Crítica', warning: 'Aviso', info: 'Info' };

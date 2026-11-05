@@ -31,9 +31,9 @@ SELECT t.eq('funciones de public que puede llamar authenticated = las RPC del co
     'create_assistant_token,create_share_link,current_alerts,current_context,delete_payment,dev_clear_logs,dev_update_bug_report,'
     'duplicate_proposal,effective_permissions,invoice_from_period,is_app_developer,issue_invoice,list_oauth_grants,log_client_event,'
     'move_deal,oauth_approve,oauth_client_info,oauth_exchange_code,oauth_refresh,oauth_register_client,oauth_revoke,portal_act,'
-    'portal_get,project_usage,record_payment,reject_proposal,restore_strategy,retainer_periods,revoke_assistant_token,'
+    'portal_get,project_usage,record_payment,reject_proposal,reopen_timesheet,restore_strategy,retainer_periods,review_timesheet,revoke_assistant_token,'
     'revoke_oauth_grant,revoke_share_link,save_strategy,send_proposal,set_alert_state,set_content_status,set_strategy_status,'
-    'submit_bug_report,track_visit,void_invoice,win_deal');
+    'submit_bug_report,submit_timesheet,track_visit,void_invoice,win_deal');
 SELECT t.eq('member_public no expone costos', (SELECT count(*)::int FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'member_public' AND column_name LIKE 'cost%'), 0);
 
 SELECT t.as_anon();

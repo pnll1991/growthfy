@@ -30,6 +30,8 @@ módulos) y las reglas de `js/rbac.js`, `js/data/agency.js` y `js/data/alerts.js
 | `migrations/20261111000100_oauth.sql` | **OAuth 2.1 para clientes MCP** (Grok Bot, Claude, ChatGPT): `oauth_client`, `oauth_grant`, `oauth_code`, `oauth_refresh` (solo hashes; sin acceso desde el navegador), `assistant_token.kind = 'oauth'` + `grant_id` (access `gf_oat_…` 1 h, refresh `gf_ort_…` 30 d); RPC `oauth_register_client`, `oauth_client_info`, `oauth_approve`, `oauth_exchange_code`, `oauth_refresh`, `oauth_revoke`, `list_oauth_grants`, `revoke_oauth_grant`; `assistant.gate_begin` rechaza tokens de un grant revocado. Va última: deja los GRANT de anon | `rollback/20261111000100_oauth_drop.sql` |
 | `migrations/20261112000100_assistant_write.sql` | **MCP con escritura.** `create_assistant_token(label, días, p_write)` (scopes `read`/`write`), catálogo = `catalog_read()` + `catalog_write()` (8 herramientas `create_*`, `update_client`, `log_hours`), validación de listas anidadas y 16 KB, `write_not_allowed`, 60 cambios/hora por token y errores legibles. Corren como la persona (RLS y permisos de la app) | `rollback/20261112000100_assistant_write_drop.sql` |
 | `migrations/20261113000100_backoffice.sql` | **Backoffice del producto** (`admin.html`, ver `docs/BACKOFFICE.md`). `site_visit` (visitas anónimas, sin IP) y `tenant_note` (nota interna por agencia); `track_visit` (anon: registra una visita, nunca falla, con límites); `bo_overview`, `bo_agencies`, `bo_agency`, `bo_set_note`, `bo_users`, `bo_traffic`, `bo_admins`, `bo_add_admin`, `bo_remove_admin` (solo `app_developer`, validado adentro) | `rollback/20261113000100_backoffice_drop.sql` (**borra visitas y notas**) |
+| `migrations/20261119000100_timesheets.sql` | **Horas con menos fricción.** `tenant_settings.ask_hours_on_done`, `timesheet_lock_days` (0–60), `timesheet_approval`; `timesheet` (semana por persona: enviada / aprobada / rechazada con nota; solo por RPC) con `submit_timesheet`, `reopen_timesheet`, `review_timesheet` (DEFINER); disparador `c_time_entry_week_lock` (sin `horas:manage_all` no se tocan horas de una semana enviada, aprobada o cerrada; textos de `js/data/timesheets.js`); `member_calendar` (dirección iCal: **solo la persona** la ve) | `rollback/20261119000100_timesheets_drop.sql` (**borra semanas y direcciones**) |
+| `migrations/20261119000200_task_comments.sql` | `task_comment` (hilo de una tarea: lo ve quien ve la tarea, edita quien lo escribió, borra quien lo escribió o `tareas:manage`; autor y menciones los fija la base); `current_alerts` pasa a ser `private.current_alerts_base()` (sin cambios) + `timesheet_review`, `timesheet_rejected` y `task_mention` | `rollback/20261119000200_task_comments_drop.sql` (**borra los comentarios**; vuelve `current_alerts` a la versión anterior) |
 
 Las vueltas atrás van en orden inverso y se pueden repetir. Las migraciones se aplican una vez cada una (la CLI lleva la cuenta).
 
@@ -130,6 +132,9 @@ mueve **a** `in_progress` o `internal_review` con `set_content_status`. Los toke
 | `current_alerts() → setof jsonb` | autenticado | reglas y textos de `js/data/alerts.js`, con `read_at`/`snoozed_until` de quien llama |
 | `set_alert_state(p_event_key, p_read, p_snoozed_until)` | autenticado | upsert en `alert_state` de quien llama |
 | `is_app_developer()`, `submit_bug_report(…)`, `log_client_event(…)`, `dev_update_bug_report(…)`, `dev_clear_logs(…)` | autenticado / desarrolladores | consola de desarrollo |
+| `submit_timesheet(p_week) → timesheet` | `horas:own` | DEFINER. Envía la semana propia (lunes, ya empezada); una rechazada se reenvía y se limpia la revisión |
+| `reopen_timesheet(p_week, p_member_id = null)` | la persona (su semana enviada o rechazada) o `horas:manage_all` | DEFINER. Borra la fila: la semana vuelve a estar abierta |
+| `review_timesheet(p_id, p_approve, p_note = null) → timesheet` | `horas:manage_all` | DEFINER. Aprueba o rechaza (nota de 3 a 1000) una semana enviada |
 | `move_deal(p_deal_id, p_stage, p_position, p_lost_reason = null) → deal` | `crm:manage` | probabilidad por defecto si no se tocó (ganada 100, perdida 0), `won_at`/`lost_at`; perder exige motivo; no mueve archivadas |
 | `win_deal(p_deal_id, p_position, p_create_client) → { deal, client }` | `crm:manage` (+ `clientes:manage` si crea el cliente) | DEFINER. Ganada y, si se pide, cliente nuevo («Cliente nuevo desde una oportunidad»: CF, AR, onboarding, notas + aviso fiscal, contacto principal del deal); las actividades del deal completan `client_id` |
 | `send_proposal(p_proposal_id) → share_link` | `crm:manage` | borrador → enviada (`valid_until` = hoy + 15 si falta), link `proposal` que vence con la propuesta (o el vigente); deal a `proposal` si estaba en lead/qualified |
@@ -141,6 +146,12 @@ mueve **a** `in_progress` o `internal_review` con `set_content_status`. Los toke
 | `agency_reports(p_from, p_to) → jsonb` | `finanzas:view` | DEFINER. Forma de DATA-MODEL «Reportes»; meses completos, hasta 36; mismos números que `buildAgencyReports` (`js/modules/reports.js`) |
 | `save_strategy(p_client_id, p_fields, p_note = null) → client_strategy` / `set_strategy_status(p_client_id, p_status)` / `restore_strategy(p_client_id, p_version)` | `clientes:manage` o `contenidos:manage` | upsert validado; cambio de contenido = versión nueva (+ la anterior al historial) y una aprobada vuelve a borrador; aprobar fija `approved_by_name`; restaurar crea una versión nueva |
 | **`portal_get(p_token) → jsonb`** / **`portal_act(p_token, p_action, p_payload) → jsonb`** | **anon** (y authenticated), por token | ver «Portal» abajo |
+
+Edge Function `functions/calendar-events` (ver `functions/README.md`): con el JWT de la persona lee su `member_calendar` (RLS), baja el ICS del lado del servidor y devuelve
+los eventos de un rango en la zona de la agencia.
+
+**`current_alerts` desde 20261119000200:** la función de siempre vive en `private.current_alerts_base()` y `public.current_alerts()` le suma las reglas nuevas (ordenadas por
+severidad; dentro de cada una, primero las de siempre). Para cambiar una regla vieja se reemplaza `private.current_alerts_base()`; para sumar una, `public.current_alerts()`.
 
 Edge Function `functions/invite-member` (ver `functions/README.md`): crea la cuenta de auth y el `member` juntos o nada (si falla el `member`, borra la
 cuenta), verificando con `current_context` de quien invita que tenga `equipo:manage`.
@@ -191,6 +202,8 @@ impersonadas con `request.jwt.claims` vía `t.as_m('a3')`). Se pueden correr tam
 | `22_assistant_tokens` | formato y hash de los tokens, límite de 10 activos, vencimientos, RLS, revocar, `issue_assistant_session_token` solo para `service_role`, retención de `ai_audit` |
 | `23_assistant_tools` | catálogo, matriz de permisos y paridad con la app, aislamiento entre agencias, tokens inválidos (error único), límites de uso, validación de argumentos, recorte de salida, auditoría y texto libre en `*_text` |
 | `24_oauth` | registro (matriz de redirect_uri y límite de 60/h), consentimiento, canje con PKCE S256, refresh con rotación, reutilización de código / refresh (revoca el grant), vencimientos, revocación, apps conectadas por persona / agencia, personas inactivas o pendientes, aislamiento, EXECUTE y secretos |
+| `32_timesheets` | enviar / aprobar / rechazar / reabrir semanas, quién ve y quién aprueba, bloqueo de `time_entry` (textos exactos, `horas:manage_all` pasa, borrar una tarea no cuenta), cierre automático (y la rechazada se corrige igual), alertas `timesheet_review` / `timesheet_rejected`, `member_calendar` (solo la persona, `webcal://` → `https://`) |
+| `33_task_comments` | comentarios: autor y menciones de la base, quién ve / comenta / edita / borra, otra agencia, borrado en cascada; alerta `task_mention` (texto de una línea de 140, 7 días, sin ver la tarea no avisa) y las alertas nuevas al final de su severidad |
 | `16_alerts_phase2` | reglas de Fase 2 de `current_alerts` por persona, mismos textos y orden que `alerts.js`, y cómo se resuelven |
 
 `tests/rbac.test.mjs` (en la raíz, corre con `npm test`) compara el catálogo y los roles de fábrica de las migraciones con `js/rbac.js`
