@@ -22,20 +22,11 @@
 @keyframes gf-shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 @keyframes gf-reveal-x { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 
-/* ---------- Pantallas: al abrir una, el contenido sube apenas y aparece en cascada ---------- */
-/* x-show pasa la sección de display:none a visible, y eso reinicia la animación en cada cambio de pantalla. */
-.page > :not(dialog) { animation: gf-rise var(--dur-3) var(--ease-out) backwards; }
-.page > :nth-child(2) { animation-delay: 30ms; }
-.page > :nth-child(3) { animation-delay: 60ms; }
-.page > :nth-child(4) { animation-delay: 90ms; }
-.page > :nth-child(5) { animation-delay: 120ms; }
-.page > :nth-child(n + 6) { animation-delay: 150ms; }
-/* Las tarjetas de KPI entran una detrás de otra */
-:is(.stats, .kpis, .home-kpis) > * { animation: gf-rise var(--dur-3) var(--ease-out) backwards; }
-:is(.stats, .kpis, .home-kpis) > :nth-child(2) { animation-delay: 70ms; }
-:is(.stats, .kpis, .home-kpis) > :nth-child(3) { animation-delay: 100ms; }
-:is(.stats, .kpis, .home-kpis) > :nth-child(4) { animation-delay: 130ms; }
-:is(.stats, .kpis, .home-kpis) > :nth-child(n + 5) { animation-delay: 160ms; }
+/* ---------- Pantallas: al cambiar de sección, la pantalla entera aparece con un solo fundido corto ----------
+   Sin cascada: todos los bloques entran juntos. (Las animaciones CSS se reinician cada vez que x-show muestra la
+   sección; por eso acá solo va la entrada de la pantalla. Lo que llega o cambia adentro lo anima js/motion.js.) */
+@keyframes gf-page { from { opacity: 0; translate: 0 4px; } }
+.page > :not(dialog) { animation: gf-page 200ms var(--ease-out) backwards; }
 /* Pantallas de ingreso y del portal */
 .auth-box, .auth-panel { animation: gf-rise 320ms var(--ease-out) backwards; }
 
@@ -153,57 +144,38 @@ details[open] > summary svg.i:last-child:has(use[href$="#chevron-right"]) { rota
 .toaster .toast .toast-content > svg { animation: gf-pop 380ms var(--ease-spring) 80ms backwards; }
 /* Barra de cambios sin guardar */
 .savebar.is-visible { animation: gf-rise var(--dur-3) var(--ease-out); }
-/* Aviso en línea */
-.alert { animation: gf-fade var(--dur-2) var(--ease-out); }
 
 /* ---------- Datos ---------- */
-/* Barras de progreso: crecen desde cero al aparecer */
+/* Barras de progreso: cuando cambia el valor, la barra se desliza (al llegar, js/motion.js las hace crecer desde cero) */
 :is(.progress > span, .cap-bar > span, .st-bar > span, .setup-bar i) { transition: width 600ms var(--ease-out); }
-@starting-style { :is(.progress > span, .cap-bar > span, .st-bar > span, .setup-bar i) { width: 0 !important; } }
-/* Gráficos: la primera vez que se dibujan, entran de izquierda a derecha (js/charts.js pone .viz-enter) */
-.viz-enter > svg { animation: gf-reveal-x 700ms var(--ease-out) backwards, gf-fade 400ms var(--ease-out) backwards; }
+/* Gráficos: al señalar una categoría o fila, las demás se apagan (la entrada la hace js/charts.js con datos nuevos) */
+.viz .viz-bar, .viz .viz-cell { transition: opacity var(--dur-2) var(--ease-out); }
+.viz svg.is-hover .viz-colg:not(.on) .viz-bar,
+.viz svg:has(.viz-row:hover) .viz-row:not(:hover) :is(.viz-bar, .viz-value, .viz-label) { opacity: 0.4; }
+.viz .viz-row :is(.viz-value, .viz-label) { transition: opacity var(--dur-2) var(--ease-out); }
+.viz svg:has(.viz-cell:hover) .viz-cell:not(:hover) { opacity: 0.55; }
+.viz-dot { transition: r var(--dur-1) var(--ease-out); }
 .viz-tip { transition: opacity var(--dur-1) var(--ease-out), left 80ms linear, top 80ms linear; }
 /* Esqueletos de carga: un brillo que recorre en lugar del parpadeo */
-.skeleton { animation: gf-shimmer 1.4s ease-in-out infinite;
+/* Aparecen con 150 ms de demora: si los datos llegan rápido (lo normal), no hay parpadeo de esqueleto a contenido */
+.skeleton { animation: gf-fade 200ms var(--ease-out) 150ms backwards, gf-shimmer 1.4s ease-in-out infinite;
   background-image: linear-gradient(100deg, transparent 30%, color-mix(in oklab, var(--background) 55%, transparent) 50%, transparent 70%);
   background-size: 200% 100%; background-repeat: no-repeat; }
 /* Datos que se recargan (.is-stale) vuelven con un fundido */
 .is-stale { transition: opacity var(--dur-2) var(--ease-out); }
-/* Estados vacíos */
-.empty-state > .ic { animation: gf-pop 420ms var(--ease-spring) 120ms backwards; }
 
-/* ---------- Dentro de cada vista: lo que llega, cambia o se completa ---------- */
-/* Todo lo que pinta un x-for (filas, tarjetas, ítems de lista, eventos del calendario) entra en cascada: así se
-   ve llegar al cargar, al filtrar (lo que vuelve a aparecer) y al mover una tarjeta de columna (Alpine la reinserta).
-   Las filas de tabla solo se funden (un translate en <tr> desalinea los bordes en algunos navegadores). */
-@keyframes gf-land { from { opacity: 0; translate: 0 4px; scale: 0.985; } }
-/* :where() deja la especificidad en cero: cualquier animación propia (avisos, Gantt, KPIs) le gana. */
-:where(template[x-for] ~ :not(template, option, tr, td, th, dialog, [data-popover], .skeleton)) { animation: gf-land var(--dur-3) var(--ease-out) backwards; }
-:where(template[x-for] ~ tr) { animation: gf-fade var(--dur-3) var(--ease-out) backwards; }
-:where(template[x-for] ~ :nth-child(3)) { animation-delay: 25ms; }
-:where(template[x-for] ~ :nth-child(4)) { animation-delay: 50ms; }
-:where(template[x-for] ~ :nth-child(5)) { animation-delay: 75ms; }
-:where(template[x-for] ~ :nth-child(6)) { animation-delay: 100ms; }
-:where(template[x-for] ~ :nth-child(7)) { animation-delay: 125ms; }
-:where(template[x-for] ~ :nth-child(8)) { animation-delay: 150ms; }
-:where(template[x-for] ~ :nth-child(9)) { animation-delay: 175ms; }
-:where(template[x-for] ~ :nth-child(n + 10)) { animation-delay: 200ms; }
-/* Lo que está en los menús ya está pintado cuando el menú se abre: sin cascada ahí */
-:where([data-popover], .segmented, select) :where(template[x-for] ~ *) { animation: none; }
-
-/* Pestañas: el panel nuevo entra con un fundido corto (x-show reinicia la animación en cada cambio) */
-:is([role="tabpanel"], [data-tab]) { animation: gf-rise var(--dur-2) var(--ease-out) backwards; }
+/* ---------- Dentro de cada vista ----------
+   Filas y tarjetas que llegan, bloques que aparecen, marcas de completar y barras que crecen: js/motion.js
+   (Web Animations, solo cuando el contenido llega o cambia; no al volver a una sección ya cargada). */
 
 /* Cifras de los KPIs: cuentan hasta su valor (js/motion.js); con dígitos de ancho fijo la tarjeta no tiembla */
 :is(.stat-value, .kpi-value, .rp-kpi-value, .bo-kpi-value) { font-variant-numeric: tabular-nums; }
 
-/* Completar: la marca aparece con un pequeño salto y el título terminado se apaga con fundido */
-:is(.tick, .setup-mark) > svg.i { animation: gf-pop 300ms var(--ease-spring) backwards; }
+/* Completar: el título terminado se apaga con fundido (la marca salta desde js/motion.js) */
 .tick { transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out); }
 :is(.card-title, .g-link, .setup-step) { transition: color var(--dur-2) var(--ease-out), text-decoration-color var(--dur-2) var(--ease-out), opacity var(--dur-2); }
 
-/* Gantt: las barras se dibujan de izquierda a derecha (recorte, para que la etiqueta no se deforme) */
-:is(.g-bar, .g-summary) { animation: gf-reveal-x 460ms var(--ease-out) backwards; }
+/* Gantt */
 .g-bar { transition: box-shadow var(--dur-1), border-color var(--dur-1), background-color var(--dur-2); }
 
 /* Avatares apilados: el que señalás se adelanta */

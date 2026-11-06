@@ -381,10 +381,10 @@ const HINTS = {
 /** Columnas apiladas divergentes (los movimientos de MRR suman hacia arriba y restan hacia abajo), con línea opcional. Mismo estilo que js/charts.js. */
 function stackColumns(el, spec) {
   el._spec = spec; el.classList.add('viz');
-  if (!el._ro) { el._ro = new ResizeObserver(() => { const w = Math.round(el.clientWidth); if (w && w !== el._w) { el._w = w; el.classList.remove('viz-enter'); drawStackCols(el, el._spec); } }); el._ro.observe(el); }
+  if (!el._ro) { el._ro = new ResizeObserver(() => { const w = Math.round(el.clientWidth); if (w && w !== el._w) { el._w = w; drawStackCols(el, el._spec); } }); el._ro.observe(el); }
   el._w = Math.round(el.clientWidth) || 640;
-  el._t0 ??= performance.now(); el.classList.toggle('viz-enter', performance.now() - el._t0 < 1000);   // entrada como en js/charts.js
   drawStackCols(el, spec);
+  if (viz.dataChanged(el, spec)) viz.enterChart(el);   // entrada como en js/charts.js: solo con datos nuevos
 }
 function drawStackCols(el, spec) {
   const NS = 'http://www.w3.org/2000/svg', W = el._w, H = spec.height || 260, compact = W < 560, m = { t: 10, r: compact ? 8 : 16, b: 30, l: compact ? 56 : 72 };
@@ -412,7 +412,7 @@ function drawStackCols(el, spec) {
         const v = Math.max(0, sr.values[i] || 0); if (!v) continue;
         const a = Y(sign * acc), b = Y(sign * (acc + v)); acc += v;
         const y = Math.min(a, b), h = Math.abs(b - a) - 1; if (h < 0.5) continue;
-        node('rect', { x, y: sign > 0 ? y : y + 1, width: bw, height: h, rx: Math.min(2, h / 2), style: `fill:${sr.color}` }, s);
+        viz.bar(node('rect', { x, y: sign > 0 ? y : y + 1, width: bw, height: h, rx: Math.min(2, h / 2), style: `fill:${sr.color}` }, s), i, 'y', 0, Y(0));
       }
     };
     stack(spec.pos, 1); stack(spec.neg, -1);

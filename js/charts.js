@@ -3,6 +3,8 @@
 // Cada función dibuja dentro de un elemento, se redibuja sola al cambiar el ancho y trae su capa de tooltip.
 // Los colores son variables CSS (.viz en ui/app.css): claro y oscuro se resuelven ahí.
 
+import { countUp, play, reduced } from './motion.js';
+
 const NS = 'http://www.w3.org/2000/svg';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -59,12 +61,58 @@ const text = (parent, x, y, str, attrs = {}) => { const t = node('text', { x, y,
 function mount(el, spec, draw) {
   el._spec = spec; el._draw = draw;
   el.classList.add('viz');
-  if (!el._ro) { el._ro = new ResizeObserver(() => { const w = Math.round(el.clientWidth); if (w && w !== el._w) { el._w = w; el.classList.remove('viz-enter'); el._draw(el, el._spec); } }); el._ro.observe(el); }
+  if (!el._ro) { el._ro = new ResizeObserver(() => { const w = Math.round(el.clientWidth); if (w && w !== el._w) { el._w = w; el._draw(el, el._spec); } }); el._ro.observe(el); }
   el._w = Math.round(el.clientWidth) || 640;
-  // La primera vez que se dibuja, el gráfico entra de izquierda a derecha (ui/motion.css); los redibujos por datos nuevos o por ancho, no.
-  // (Los montajes del primer segundo cuentan como el primero: una pantalla suele montar dos veces al llegar los datos.)
-  el._t0 ??= performance.now(); el.classList.toggle('viz-enter', performance.now() - el._t0 < 1000);
   draw(el, spec);
+  if (dataChanged(el, spec)) enterChart(el);
+}
+
+// ---------- Entrada de los gráficos ----------
+// Solo cuando llegan datos nuevos (el primer dibujo, otro período, otro filtro): no al redibujar por ancho ni al volver a la
+// pantalla con los mismos datos. Las barras crecen desde la base en cascada, las líneas se dibujan, los puntos aparecen al
+// final y los valores escritos cuentan hasta su cifra. Con Web Animations: no queda nada puesto al terminar.
+
+/** ¿Los datos del gráfico son otros que los del último dibujo? (Las funciones del spec, formato y tooltip, no cuentan.) */
+export function dataChanged(el, spec) {
+  let key; try { key = JSON.stringify(spec, (k, v) => (typeof v === 'function' ? undefined : v)); } catch { key = Math.random(); }
+  const changed = el._key !== key; el._key = key; return changed;
+}
+
+/** Marca una barra para la entrada: crece en `axis` desde (ox, oy), en el orden `i` de su categoría. */
+export function bar(n, i, axis, ox, oy) {
+  n.classList.add('viz-bar'); n.dataset.i = i; n.dataset.ax = axis;
+  n.style.transformBox = 'view-box'; n.style.transformOrigin = `${ox}px ${oy}px`;
+  return n;
+}
+
+export function enterChart(el) {
+  const s = el.querySelector(':scope > svg');
+  if (!s || reduced() || !el.getClientRects().length) return;
+  const fade = (n, delay = 0, duration = 320) => play(n, [{ opacity: 0 }, { opacity: 1 }], { duration, delay });
+  for (const n of s.querySelectorAll('.viz-grid, .viz-zero, .viz-tick, .viz-axis, .viz-axis-title, .viz-band, .viz-label')) fade(n, 0, 260);
+  for (const n of el.querySelectorAll(':scope > .viz-legend > span')) fade(n, 60, 260);
+  const bars = [...s.querySelectorAll('.viz-bar')], n = bars.reduce((m, b) => Math.max(m, +b.dataset.i), 0) + 1;
+  const step = Math.min(45, 420 / n), end = Math.min(n * step, 420) + 520;
+  for (const b of bars) {
+    const from = b.dataset.ax === 'x' ? 'scaleX(0)' : 'scaleY(0)';
+    play(b, [{ transform: from, opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 620, delay: +b.dataset.i * step });
+  }
+  const lines = [...s.querySelectorAll('.viz-line')], after = bars.length ? 260 : 0;
+  lines.forEach((ln, k) => {
+    const dashed = /dasharray/.test(ln.getAttribute('style') || '');
+    if (dashed || !ln.getTotalLength) return play(ln, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 900, delay: after + k * 120 });
+    const len = Math.ceil(ln.getTotalLength());
+    play(ln, [{ strokeDasharray: `${len} ${len}`, strokeDashoffset: len }, { strokeDasharray: `${len} ${len}`, strokeDashoffset: 0 }], { duration: 950, delay: after + k * 120, easing: 'cubic-bezier(0.65, 0, 0.35, 1)' });
+  });
+  const lineEnd = lines.length ? after + 700 : end - 300;
+  [...s.querySelectorAll('.viz-pt, .viz-anchor')].forEach((p, k) => play(p, [{ transform: 'scale(0)', transformBox: 'fill-box', transformOrigin: 'center' }, { transform: 'scale(1.25)', transformBox: 'fill-box', transformOrigin: 'center', offset: 0.6 }, { transform: 'none', transformBox: 'fill-box', transformOrigin: 'center' }], { duration: 360, delay: lineEnd + Math.min(k * 18, 300), easing: 'cubic-bezier(0.34, 1.4, 0.64, 1)' }));
+  for (const c of s.querySelectorAll('.viz-callout, .viz-leader, .viz-band-label')) play(c, [{ opacity: 0, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: lineEnd + 120 });
+  for (const c of s.querySelectorAll('.viz-cell')) play(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 380, delay: Math.min(+c.dataset.i * 14, 520) });
+  // Valores escritos al lado de cada barra: cuentan mientras la barra crece
+  for (const v of s.querySelectorAll('.viz-value')) {
+    const i = +(v.closest('.viz-row')?.querySelector('.viz-bar')?.dataset.i || 0);
+    fade(v, i * step + 120, 300); countUp(v, '', { delay: i * step, duration: 620 });
+  }
 }
 function tipLayer(el) {
   let tip = el.querySelector(':scope > .viz-tip');
@@ -213,8 +261,9 @@ function drawColumns(el, spec) {
   for (const v of yt) { const y = Y(v); node('line', { x1: m.l, x2: W - m.r, y1: y, y2: y, class: v === 0 ? 'viz-zero' : 'viz-grid' }, s); text(s, m.l - 8, y + 4, spec.y.fmt(v), { class: 'viz-axis', 'text-anchor': 'end' }); }
   const every = spec.labelEvery || Math.max(1, Math.ceil(n / Math.floor((W - m.l - m.r) / (spec.labelWidth || 54))));
   const y0 = Y(0);
+  const groups = [];
   spec.cats.forEach((c, i) => {
-    const bx = m.l + i * band + (band - inner) / 2;
+    const bx = m.l + i * band + (band - inner) / 2, cg = node('g', { class: 'viz-colg' }, s); groups.push(cg);
     spec.series.forEach((sr, j) => {
       const v = sr.values[i] || 0, y = Y(v), x = bx + j * (bw + gap), h = Math.abs(y - y0); if (h < 0.5) return;
       const r = Math.min(3, bw / 2, h);
@@ -223,7 +272,7 @@ function drawColumns(el, spec) {
       const d = v >= 0
         ? `M${x},${bot}V${top + r}Q${x},${top} ${x + r},${top}H${x + bw - r}Q${x + bw},${top} ${x + bw},${top + r}V${bot}Z`
         : `M${x},${top}V${bot - r}Q${x},${bot} ${x + r},${bot}H${x + bw - r}Q${x + bw},${bot} ${x + bw},${bot - r}V${top}Z`;
-      node('path', { d, style: `fill:${sr.color}` }, s);
+      bar(node('path', { d, style: `fill:${sr.color}` }, cg), i, 'y', 0, y0);
     });
     if (i % every === 0) {
       const max = Math.max(3, Math.floor((band * every) / 6) - 1), lab = c.length > max ? c.slice(0, max - 1) + '…' : c;
@@ -241,10 +290,11 @@ function drawColumns(el, spec) {
   const move = ev => {
     const r = s.getBoundingClientRect(), px = (ev.clientX - r.left) * (W / r.width), i = clamp(Math.floor((px - m.l) / band), 0, n - 1);
     hl.setAttribute('x', m.l + i * band); hl.setAttribute('visibility', 'visible');
+    s.classList.add('is-hover'); groups.forEach((g, k) => g.classList.toggle('on', k === i));
     placeTip(el, tip, (m.l + i * band + band / 2) * (r.width / W), ev.clientY - r.top, spec.tip ? spec.tip(i) : esc(spec.cats[i]));
   };
   hit.addEventListener('pointermove', move); hit.addEventListener('pointerdown', move);
-  hit.addEventListener('pointerleave', () => { tip.hidden = true; hl.setAttribute('visibility', 'hidden'); });
+  hit.addEventListener('pointerleave', () => { tip.hidden = true; hl.setAttribute('visibility', 'hidden'); s.classList.remove('is-hover'); });
 }
 
 // =====================================================================================================
@@ -279,7 +329,7 @@ function drawHbars(el, spec) {
       : `M${a + w},${y}H${a + rr}Q${a},${y} ${a},${y + rr}V${y + bh - rr}Q${a},${y + bh} ${a + rr},${y + bh}H${a + w}Z`;
     const g = node('g', { class: 'viz-row' }, s);
     node('rect', { x: 0, y: y - 4, width: W, height: rowH, class: 'viz-row-hit' }, g);
-    node('path', { d, style: `fill:${r.color && r.value >= 0 ? r.color : r.value >= 0 ? spec.pos : spec.neg}` }, g);
+    bar(node('path', { d, style: `fill:${r.color && r.value >= 0 ? r.color : r.value >= 0 ? spec.pos : spec.neg}` }, g), i, 'x', x0, 0);
     // fuera de escala: dos cortes diagonales cerca de la punta (la barra «sigue») y el valor real en el rótulo
     if (cut) for (const k of [6, 10]) { const cx = r.value >= 0 ? a + w - k : a + k; node('line', { x1: cx - 2, y1: y + bh + 1, x2: cx + 2, y2: y - 1, class: 'viz-break' }, g); }
     const lab = r.label.length > maxChars ? r.label.slice(0, maxChars - 1) + '…' : r.label;
@@ -307,6 +357,7 @@ function drawStack(el, spec) {
   const Y = scale(0, 100, H - m.b, m.t), band = (W - m.l - m.r) / n, bw = Math.min(56, band * 0.7);
   for (const v of [0, 25, 50, 75, 100]) { node('line', { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), class: v ? 'viz-grid' : 'viz-zero' }, s); text(s, m.l - 6, Y(v) + 4, v + '%', { class: 'viz-axis', 'text-anchor': 'end' }); }
   const tip = tipLayer(el);
+  const base = Y(0);
   spec.cats.forEach((c, i) => {
     const tot = spec.series.reduce((t, sr) => t + Math.max(0, sr.values[i] || 0), 0), x = m.l + i * band + (band - bw) / 2;
     let acc = 0;
@@ -316,7 +367,7 @@ function drawStack(el, spec) {
       const v = Math.max(0, sr.values[i] || 0); if (!tot || !v) return;
       const p = v / tot * 100, y1 = Y(acc), y2 = Y(acc + p); acc += p;
       const h = Math.max(0, y1 - y2 - 2); if (h <= 0) return;
-      node('rect', { x, y: y2 + 1, width: bw, height: h, rx: Math.min(2, h / 2), style: `fill:${sr.color}` }, g);
+      bar(node('rect', { x, y: y2 + 1, width: bw, height: h, rx: Math.min(2, h / 2), style: `fill:${sr.color}` }, g), i, 'y', 0, base);
     });
     text(s, x + bw / 2, H - m.b + 17, c, { class: 'viz-axis', 'text-anchor': 'middle' });
     g.addEventListener('pointermove', ev => { const b = el.getBoundingClientRect(); placeTip(el, tip, ev.clientX - b.left, ev.clientY - b.top, spec.tip(i)); });
@@ -346,7 +397,7 @@ function drawHeat(el, spec) {
       const v = spec.value(r, c), x = labW + c * cw + 1, y = top + r * ch + 1;
       const t = v == null ? 0 : clamp(Math.abs(v) / cap, 0, 1);
       const fill = v == null ? 'var(--viz-empty)' : `color-mix(in srgb, ${v >= 0 ? 'var(--viz-pos)' : 'var(--viz-neg)'} ${Math.round(12 + t * 80)}%, var(--viz-mid))`;
-      const cell = node('rect', { x, y, width: Math.max(1, cw - 2), height: ch - 2, rx: 2, style: `fill:${fill}`, class: 'viz-cell' }, s);
+      const cell = node('rect', { x, y, width: Math.max(1, cw - 2), height: ch - 2, rx: 2, style: `fill:${fill}`, class: 'viz-cell', 'data-i': r + c }, s);
       if (v == null) return;
       cell.addEventListener('pointermove', ev => { const b = el.getBoundingClientRect(); placeTip(el, tip, ev.clientX - b.left, ev.clientY - b.top, spec.tip(r, c)); });
       cell.addEventListener('pointerleave', () => { tip.hidden = true; });
@@ -381,7 +432,7 @@ function drawLanes(el, spec) {
     const yy = y + (rowH - bh) / 2, rr = Math.min(3, bh / 2);
     const d = r.open ? `M${a + rr},${yy}H${z - 4}L${z + 2},${yy + bh / 2}L${z - 4},${yy + bh}H${a + rr}Q${a},${yy + bh} ${a},${yy + bh - rr}V${yy + rr}Q${a},${yy} ${a + rr},${yy}Z`
       : `M${a + rr},${yy}H${z - rr}Q${z},${yy} ${z},${yy + rr}V${yy + bh - rr}Q${z},${yy + bh} ${z - rr},${yy + bh}H${a + rr}Q${a},${yy + bh} ${a},${yy + bh - rr}V${yy + rr}Q${a},${yy} ${a + rr},${yy}Z`;
-    node('path', { d, style: `fill:${r.color}` }, g);
+    bar(node('path', { d, style: `fill:${r.color}` }, g), i, 'x', a, 0);
     text(g, labW, y + rowH / 2 + 4, r.label.length > maxChars ? r.label.slice(0, maxChars - 1) + '…' : r.label, { class: 'viz-label', 'text-anchor': 'end' });
     if (r.value != null) text(g, W - valW + 2, y + rowH / 2 + 4, r.value, { class: 'viz-value' });
     if (spec.tip) {
