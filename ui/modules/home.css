@@ -40,7 +40,6 @@
 /* ---------- gráficos ---------- */
 .home-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: stretch; }
 .home-charts .viz-panel { align-content: start; }
-@media (min-width: 90rem) { .home-charts { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); } .home-charts .home-wide { grid-column: auto; } }
 .home-charts .home-wide { grid-column: 1 / -1; }
 .home-legend { justify-content: flex-end; font-weight: 500; font-size: 0.75rem; }
 .home-legend i.nb, .util-bar .n { background: color-mix(in oklab, var(--viz-c1, #2a78d6) 35%, var(--muted)); }
@@ -63,10 +62,51 @@
 .util-val b { font-weight: 600; }
 
 /* ---------- Mi día + retainers + cobranzas ---------- */
-.home-grid.no-fin { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.home-grid { display: grid; grid-template-columns: minmax(0, 23rem) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
-.home-side { display: grid; gap: 1.25rem; min-width: 0; }
+/* Orden en escritorio: KPIs → para hoy (tareas · alertas · cobranzas) → proyectos mensuales → gráficos.
+   .home-block se disuelve para que sus KPIs y gráficos tomen su lugar en la grilla de la página. */
+.page.home > .home-block { display: contents; }
+.page.home > .home-block > .home-charts { order: 3; }
+.page.home > .home-grid { order: 1; }
+.page.home > .home-ret { order: 2; }
+/* «Necesitan atención» a la izquierda a todo el alto; «Mis tareas» y «Cobranzas» apiladas a la derecha: las dos columnas terminan juntas */
+.home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: auto; gap: 1rem; align-items: stretch; }
+.home-grid > .home-alerts { grid-column: 1; grid-row: 1 / span 2; }
+.home-grid > .home-day { grid-column: 2; grid-row: 1; }
+.home-grid > [aria-labelledby="h-coll"] { grid-column: 2; grid-row: 2; }
+.home-grid:not(:has(> [aria-labelledby="h-coll"])) > .home-alerts { grid-row: 1; }
 .home-day { align-content: start; }
+
+/* Tarjetas de lista (Mis tareas, Necesitan atención, Cobranzas): cabecera en mayúsculas con contador, filas de borde a borde */
+.viz-panel.home-card { display: flex; flex-direction: column; padding: 0; gap: 0; overflow: hidden; }
+.home-card-body { flex: 1; }
+.home-card-more { margin-top: auto; }
+.home-card-head { display: flex; align-items: center; gap: 0.5rem; min-height: 3rem; padding: 0.5rem 1rem 0.5rem 1.25rem; border-bottom: 1px solid var(--border); }
+.home-card-head h2 { margin: 0; white-space: nowrap; font-size: 0.75rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: color-mix(in oklab, var(--foreground) 72%, var(--card)); }
+.home-n { min-width: 1.25rem; padding: 0 0.375rem; text-align: center; border-radius: 999px; font-size: 0.6875rem; line-height: 1.25rem; font-weight: 500; font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); }
+.home-card-body { display: grid; align-content: start; }
+.home-card .mini-list { border: 0; border-radius: 0; box-shadow: none; }
+.home-card .home-item { padding: 0.75rem 1.25rem; }
+.home-card .home-list > li { border-color: color-mix(in oklab, var(--border) 80%, transparent); }
+.home-card .empty-state.compact { border: 0; margin: 0; padding: 2rem 1.25rem; }
+.home-card .day-skel { padding: 1rem 1.25rem; }
+.home-card > .alert, .home-card-body > .alert { margin: 0.75rem 1rem 0; }
+.home-card > .day-hours { margin: 1rem 1.25rem 0.25rem; }
+.home-card-more { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 0.375rem; padding: 0.75rem 1.25rem; border-top: 1px solid var(--border);
+  font-size: 0.8125rem; font-weight: 500; color: var(--brand); cursor: pointer; }
+.home-card-more:hover { background: color-mix(in oklch, var(--foreground) 2.5%, transparent); }
+.home-card-more:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.home-ret .ret-list { --cols: minmax(0, 1.5fr) 7rem minmax(8rem, 2fr) 9.5rem 9rem; border-radius: 0.75rem; }
+.home-ret .ret-list.no-fee { --cols: minmax(0, 1.5fr) minmax(8rem, 2fr) 9.5rem 9rem; }
+.home-ret .ret-head { white-space: nowrap; font-size: 0.6875rem; letter-spacing: 0.07em; text-transform: uppercase; background: transparent; }
+.home-ret .ret-head > span:nth-child(2), .home-ret .ret-head > span:nth-child(4) { text-align: right; }
+@container (min-width: 44.0625rem) {
+  .home-ret .ret-row { padding-block: 0.75rem; }
+  .home-ret .ret-hours { display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 0.25rem; white-space: nowrap; }
+  .home-ret .ret-roll { flex-basis: 100%; text-align: right; }
+  .home-ret .ret-pace { flex-wrap: nowrap; white-space: nowrap; }
+  .home-ret .ret-pace .muted { flex-basis: auto; padding-left: 0; margin-top: 0; }
+}
 .day-sub { display: grid; gap: 0.5rem; }
 .day-sub .section-title { font-size: 0.875rem; }
 .day-skel { display: grid; gap: 0.375rem; }
@@ -139,7 +179,8 @@
 
 /* ---------- responsive ---------- */
 @media (max-width: 90rem) { .home-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .kpi:nth-child(6n-1) .kpi-tip { left: -0.25rem; right: auto; } .kpi:nth-child(3n) .kpi-tip { left: auto; right: -0.25rem; } }
-@media (max-width: 72rem) { .home-grid, .home-grid.no-fin { grid-template-columns: minmax(0, 1fr); } .home-charts { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 72rem) { .home-charts { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 48rem) { .home-grid { grid-template-columns: minmax(0, 1fr); } .home-grid > * { grid-column: 1 !important; grid-row: auto !important; } }
 @media (max-width: 40rem) {
   /* En el teléfono «Mi día» (cronómetro, cargar horas, mis tareas) va primero, antes de los KPIs y los gráficos */
   .home-week { display: none; }

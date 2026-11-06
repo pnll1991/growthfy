@@ -207,12 +207,12 @@
     </div>
   </template>
 
+  <!-- ============================================================ para hoy: mis tareas · alertas · cobranzas (tarjetas de lista, mismo alto) -->
   <div class="home-grid" :class="{ 'no-fin': !canFin }">
-    <!-- ============================================================ mi día -->
-    <section class="viz-panel home-day" aria-labelledby="h-day">
-      <div class="viz-head"><div><h2 id="h-day">Mi día</h2><p class="muted small">Tus tareas, tus horas de la semana y tus alertas.</p></div></div>
+    <section class="viz-panel home-card home-day" aria-labelledby="h-day">
+      <header class="home-card-head"><h2 id="h-day">Mis tareas</h2><span class="home-n" x-show="dayTasks.length" x-text="dayTasks.length"></span>
+        <span class="grow"></span><span class="muted xs" x-show="day.groups.overdue.length" x-text="plural(day.groups.overdue.length, 'vencida', 'vencidas')"></span></header>
       <template x-if="day.error"><div class="alert" data-variant="destructive" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><span x-text="day.error"></span> <button type="button" class="btn" data-variant="outline" data-size="xs" @click="loadDay()">Reintentar</button></section></div></template>
-
       <div class="day-hours">
         <div class="day-hours-head">
           <span class="small"><b x-text="hoursText(day.logged)"></b> <span class="muted" x-text="'de ' + hoursText(day.capacity, 0) + ' esta semana'"></span></span>
@@ -228,8 +228,7 @@
         </div>
       </div>
 
-      <div class="day-sub">
-        <h3 class="section-title">Mis tareas <span class="muted small" x-show="dayTasks.length" x-text="'(' + dayTasks.length + ')'"></span></h3>
+      <div class="home-card-body">
         <template x-if="day.loading && !dayTasks.length"><div class="day-skel"><div class="skeleton row"></div><div class="skeleton row"></div><div class="skeleton row"></div></div></template>
         <template x-if="!day.loading && !dayTasks.length && !day.error">
           <div class="empty-state compact"><div class="ic"><svg class="i"><use href="/ui/icons.svg#check"/></svg></div><strong>Nada urgente esta semana</strong><span>No tenés tareas vencidas ni que venzan en los próximos días.</span></div>
@@ -244,12 +243,16 @@
           </template>
         </ul>
         <template x-if="dayTasks.length > dayTasksShown.length && canOpen('tasks')">
-          <button type="button" class="link-btn home-link small" @click="openIn('tasks')" x-text="'Ver las ' + dayTasks.length + ' en Tareas'"></button>
+          <button type="button" class="home-card-more" @click="openIn('tasks')"><span x-text="'Ver las ' + dayTasks.length + ' en Tareas'"></span><svg class="i sm"><use href="/ui/icons.svg#arrow-right"/></svg></button>
         </template>
       </div>
 
-      <div class="day-sub">
-        <h3 class="section-title">Alertas <span class="muted small" x-show="$store.alerts.items.length" x-text="alertsCountText"></span></h3>
+    </section>
+
+    <section class="viz-panel home-card home-alerts" aria-labelledby="h-alerts">
+      <header class="home-card-head"><h2 id="h-alerts">Necesitan atención</h2><span class="home-n" x-show="$store.alerts.items.length" x-text="$store.alerts.items.length"></span>
+        <span class="grow"></span><span class="muted xs" x-show="$store.alerts.critical.length" x-text="plural($store.alerts.critical.length, 'crítica', 'críticas')"></span></header>
+      <div class="home-card-body">
         <template x-if="!topGroups.length">
           <div class="empty-state compact"><div class="ic"><svg class="i"><use href="/ui/icons.svg#bell"/></svg></div><strong>Sin alertas</strong><span>Te avisamos acá y en la campana si un proyecto mensual se pasa de horas, vence una factura o una tarea.</span></div>
         </template>
@@ -265,75 +268,78 @@
           </template>
         </ul>
         <template x-if="$store.alerts.groups.length > topGroups.length">
-          <button type="button" class="link-btn home-link small" @click="$store.alerts.openPanel()" x-text="'Ver las ' + $store.alerts.items.length + ' alertas en la campana'"></button>
+          <button type="button" class="home-card-more" @click="$store.alerts.openPanel()"><span x-text="'Ver las ' + $store.alerts.items.length + ' alertas en la campana'"></span><svg class="i sm"><use href="/ui/icons.svg#arrow-right"/></svg></button>
         </template>
       </div>
     </section>
 
-    <div class="home-side">
-      <!-- ============================================================ retainers -->
-      <template x-if="canRet">
-        <section class="viz-panel" aria-labelledby="h-ret">
-          <div class="viz-head">
-            <div><h2 id="h-ret">Proyectos mensuales de <span x-text="monthName"></span></h2>
-              <p class="muted small" x-text="seesAll ? 'Consumo de horas contra lo incluido. La marca es el % del mes transcurrido.' : 'Los proyectos mensuales que tenés a cargo. La marca es el % del mes transcurrido.'"></p></div>
-            <div class="ret-summary small" x-show="ret.rows.length">
-              <span x-show="retCounts.over"><i class="pace-dot pace-over"></i> <span x-text="retCounts.over + ' superado' + (retCounts.over > 1 ? 's' : '')"></span></span>
-              <span x-show="retCounts.warn"><i class="pace-dot pace-warn"></i> <span x-text="retCounts.warn + ' en riesgo'"></span></span>
-              <span x-show="retCounts.ok"><i class="pace-dot pace-ok"></i> <span x-text="retCounts.ok + ' en ritmo'"></span></span>
-            </div>
-          </div>
-          <template x-if="ret.error && !canFin"><div class="alert" data-variant="destructive" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><span x-text="ret.error"></span> <button type="button" class="btn" data-variant="outline" data-size="xs" @click="loadMonth()">Reintentar</button></section></div></template>
-          <template x-if="ret.loading && !ret.rows.length"><div class="day-skel"><div class="skeleton row"></div><div class="skeleton row"></div><div class="skeleton row"></div><div class="skeleton row"></div></div></template>
-          <template x-if="!ret.loading && !ret.rows.length && !ret.error">
-            <div class="empty-state compact"><div class="ic"><svg class="i"><use href="/ui/icons.svg#repeat"/></svg></div>
-              <strong x-text="seesAll ? 'No hay proyectos mensuales activos en el mes' : 'No tenés proyectos mensuales a cargo en el mes'"></strong>
-              <span x-text="seesAll ? 'Creá un proyecto mensual en Proyectos para seguir su consumo de horas acá.' : 'Cuando te asignen un proyecto mensual, vas a ver acá cómo viene su consumo.'"></span></div>
+    <!-- ============================================================ cobranzas -->
+    <template x-if="canColl">
+      <section class="viz-panel home-card" aria-labelledby="h-coll">
+        <header class="home-card-head">
+          <h2 id="h-coll">Cobranzas vencidas</h2><span class="home-n" x-show="coll.count" x-text="coll.count"></span>
+          <span class="grow"></span>
+          <template x-if="canOpen('invoices')"><button type="button" class="btn" data-variant="ghost" data-size="xs" @click="openIn('invoices')">Ver facturas<svg class="i sm"><use href="/ui/icons.svg#arrow-right"/></svg></button></template>
+        </header>
+        <div class="home-card-body">
+        <template x-if="coll.error"><div class="alert" data-variant="destructive" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><span x-text="coll.error"></span> <button type="button" class="btn" data-variant="outline" data-size="xs" @click="loadCollections()">Reintentar</button></section></div></template>
+        <template x-if="coll.loading && !coll.rows.length"><div class="day-skel"><div class="skeleton row"></div><div class="skeleton row"></div></div></template>
+        <template x-if="!coll.loading && !coll.rows.length && !coll.error">
+          <div class="empty-state compact"><div class="ic"><svg class="i"><use href="/ui/icons.svg#check"/></svg></div><strong>Todo cobrado a tiempo</strong><span>No hay facturas vencidas con saldo pendiente.</span></div>
+        </template>
+        <ul class="mini-list home-list" x-show="coll.rows.length">
+          <template x-for="i in coll.rows" :key="i.id">
+            <li><button type="button" class="home-item" :disabled="!canOpen('invoices')" @click="openIn('invoices', 'openInvoice', i.id)">
+              <span class="home-alert-ic coll-ic" :class="{ crit: i.days > 30 }" aria-hidden="true"><svg class="i sm"><use href="/ui/icons.svg#receipt"/></svg></span>
+              <span class="grow"><span class="home-item-title" x-text="i.client_name"></span>
+                <span class="home-item-sub muted" x-text="(i.number ? 'Factura N.º ' + i.number + ' · ' : '') + 'venció el ' + fmtShort(i.due_date)"></span></span>
+              <span class="coll-amt"><b class="money" x-text="fmtCentsShort(i.balance, i.currency)"></b><span class="due late" x-text="plural(i.days, 'día', 'días')"></span></span>
+            </button></li>
           </template>
-          <div class="ret-wrap" x-show="ret.rows.length"><div class="ret-list" role="list" :class="{ 'no-fee': !canFin, 'is-stale': ret.loading }">
-            <div class="ret-head" aria-hidden="true"><span>Cliente y proyecto</span><span x-show="canFin">Fee</span><span>Consumo</span><span>Horas</span><span>Ritmo</span></div>
-            <template x-for="r in ret.rows" :key="r.project_id">
-              <div role="listitem">
-                <button type="button" class="ret-row" :class="'pace-' + r.pace" :title="retainerTitle(r)" :aria-label="retainerTitle(r) + '. ' + paceText(r)" @click="openIn('projects', 'openProject', r.project_id)">
-                  <span class="ret-name"><b x-text="r.client_name"></b><span class="muted" x-text="r.name"></span></span>
-                  <span class="ret-fee money" x-show="canFin" x-text="fmtCentsShort(r.fee_cents, r.currency)"></span>
-                  <span class="ret-burn"><span class="burn" :class="'pace-' + r.pace"><span :style="'width:' + burnWidth(r) + '%'"></span><i :style="'left:' + r.elapsed_pct + '%'"></i></span></span>
-                  <span class="ret-hours money small"><span x-text="fmtHours(r.used)"></span><span class="muted" x-text="' / ' + fmtHours(r.available)"></span>
-                    <template x-if="r.rollover_in"><span class="muted xs ret-roll" x-text="'+' + fmtHours(r.rollover_in) + ' del mes anterior'"></span></template></span>
-                  <span class="ret-pace small"><i class="pace-dot"></i><span class="pace-text" x-text="pctOr(r.burn_pct)"></span><span class="muted xs" x-text="paceText(r)"></span></span>
-                </button>
-              </div>
-            </template>
-          </div></div>
-        </section>
-      </template>
-
-      <!-- ============================================================ cobranzas -->
-      <template x-if="canColl">
-        <section class="viz-panel" aria-labelledby="h-coll">
-          <div class="viz-head">
-            <div><h2 id="h-coll">Cobranzas vencidas</h2><p class="muted small" x-text="coll.count ? plural(coll.count, 'factura vencida', 'facturas vencidas') + ', las más viejas primero.' : 'Facturas emitidas con saldo y vencimiento pasado, a hoy.'"></p></div>
-            <template x-if="canOpen('invoices')"><button type="button" class="btn" data-variant="ghost" data-size="sm" @click="openIn('invoices')">Ver facturas<svg class="i"><use href="/ui/icons.svg#arrow-right"/></svg></button></template>
-          </div>
-          <template x-if="coll.error"><div class="alert" data-variant="destructive" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><span x-text="coll.error"></span> <button type="button" class="btn" data-variant="outline" data-size="xs" @click="loadCollections()">Reintentar</button></section></div></template>
-          <template x-if="coll.loading && !coll.rows.length"><div class="day-skel"><div class="skeleton row"></div><div class="skeleton row"></div></div></template>
-          <template x-if="!coll.loading && !coll.rows.length && !coll.error">
-            <div class="empty-state compact"><div class="ic"><svg class="i"><use href="/ui/icons.svg#check"/></svg></div><strong>Todo cobrado a tiempo</strong><span>No hay facturas vencidas con saldo pendiente.</span></div>
-          </template>
-          <ul class="mini-list home-list" x-show="coll.rows.length">
-            <template x-for="i in coll.rows" :key="i.id">
-              <li><button type="button" class="home-item" :disabled="!canOpen('invoices')" @click="openIn('invoices', 'openInvoice', i.id)">
-                <span class="home-alert-ic coll-ic" :class="{ crit: i.days > 30 }" aria-hidden="true"><svg class="i sm"><use href="/ui/icons.svg#receipt"/></svg></span>
-                <span class="grow"><span class="home-item-title" x-text="i.client_name"></span>
-                  <span class="home-item-sub muted" x-text="(i.number ? 'Factura N.º ' + i.number + ' · ' : '') + 'venció el ' + fmtShort(i.due_date)"></span></span>
-                <span class="coll-amt"><b class="money" x-text="fmtCentsShort(i.balance, i.currency)"></b><span class="due late" x-text="plural(i.days, 'día', 'días')"></span></span>
-              </button></li>
-            </template>
-          </ul>
-        </section>
-      </template>
-    </div>
+        </ul>
+        </div>
+      </section>
+    </template>
   </div>
+
+  <!-- ============================================================ proyectos mensuales: a todo el ancho, una línea por proyecto -->
+  <!-- ============================================================ retainers -->
+  <template x-if="canRet">
+    <section class="viz-panel home-ret" aria-labelledby="h-ret">
+      <div class="viz-head">
+        <div><h2 id="h-ret">Proyectos mensuales de <span x-text="monthName"></span></h2>
+          <p class="muted small" x-text="seesAll ? 'Consumo de horas contra lo incluido. La marca es el % del mes transcurrido.' : 'Los proyectos mensuales que tenés a cargo. La marca es el % del mes transcurrido.'"></p></div>
+        <div class="ret-summary small" x-show="ret.rows.length">
+          <span x-show="retCounts.over"><i class="pace-dot pace-over"></i> <span x-text="retCounts.over + ' superado' + (retCounts.over > 1 ? 's' : '')"></span></span>
+          <span x-show="retCounts.warn"><i class="pace-dot pace-warn"></i> <span x-text="retCounts.warn + ' en riesgo'"></span></span>
+          <span x-show="retCounts.ok"><i class="pace-dot pace-ok"></i> <span x-text="retCounts.ok + ' en ritmo'"></span></span>
+        </div>
+      </div>
+      <template x-if="ret.error && !canFin"><div class="alert" data-variant="destructive" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><span x-text="ret.error"></span> <button type="button" class="btn" data-variant="outline" data-size="xs" @click="loadMonth()">Reintentar</button></section></div></template>
+      <template x-if="ret.loading && !ret.rows.length"><div class="day-skel"><div class="skeleton row"></div><div class="skeleton row"></div><div class="skeleton row"></div><div class="skeleton row"></div></div></template>
+      <template x-if="!ret.loading && !ret.rows.length && !ret.error">
+        <div class="empty-state compact"><div class="ic"><svg class="i"><use href="/ui/icons.svg#repeat"/></svg></div>
+          <strong x-text="seesAll ? 'No hay proyectos mensuales activos en el mes' : 'No tenés proyectos mensuales a cargo en el mes'"></strong>
+          <span x-text="seesAll ? 'Creá un proyecto mensual en Proyectos para seguir su consumo de horas acá.' : 'Cuando te asignen un proyecto mensual, vas a ver acá cómo viene su consumo.'"></span></div>
+      </template>
+      <div class="ret-wrap" x-show="ret.rows.length"><div class="ret-list" role="list" :class="{ 'no-fee': !canFin, 'is-stale': ret.loading }">
+        <div class="ret-head" aria-hidden="true"><span>Cliente y proyecto</span><span x-show="canFin">Fee</span><span>Consumo</span><span>Horas</span><span>Ritmo</span></div>
+        <template x-for="r in ret.rows" :key="r.project_id">
+          <div role="listitem">
+            <button type="button" class="ret-row" :class="'pace-' + r.pace" :title="retainerTitle(r)" :aria-label="retainerTitle(r) + '. ' + paceText(r)" @click="openIn('projects', 'openProject', r.project_id)">
+              <span class="ret-name"><b x-text="r.client_name"></b><span class="muted" x-text="r.name"></span></span>
+              <span class="ret-fee money" x-show="canFin" x-text="fmtCentsShort(r.fee_cents, r.currency)"></span>
+              <span class="ret-burn"><span class="burn" :class="'pace-' + r.pace"><span :style="'width:' + burnWidth(r) + '%'"></span><i :style="'left:' + r.elapsed_pct + '%'"></i></span></span>
+              <span class="ret-hours money small"><span x-text="fmtHours(r.used)"></span><span class="muted" x-text="' / ' + fmtHours(r.available)"></span>
+                <template x-if="r.rollover_in"><span class="muted xs ret-roll" x-text="'+' + fmtHours(r.rollover_in) + ' del mes anterior'"></span></template></span>
+              <span class="ret-pace small"><i class="pace-dot"></i><span class="pace-text" x-text="pctOr(r.burn_pct)"></span><span class="muted xs" x-text="paceText(r)"></span></span>
+            </button>
+          </div>
+        </template>
+      </div></div>
+    </section>
+  </template>
+
 </section>
 
 <!-- ============================================================ borrar datos de ejemplo -->

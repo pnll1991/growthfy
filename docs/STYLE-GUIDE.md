@@ -99,7 +99,7 @@ Campos con `<label>`; botones de ícono con `aria-label`; errores con `aria-inva
 - **Sin botón «Actualizar»:** las pantallas se refrescan solas al volver a la pestaña y cada pocos minutos (`gf:refresh`, ver `docs/MODULES.md`). Los «Reintentar» de un error se quedan.
 - **Menú:** Estrategia vive en la ficha del cliente (pestaña «Estrategia»; módulo con `menu: false`). «Reportar un error» está en el menú de la persona.
 - **Gráficos con un valor extremo:** escala recortada (`hbars` con `clip`), barra con marca de corte y el valor real en el rótulo, más una nota que lo explica debajo del gráfico.
-- **Inicio:** en el teléfono «Mi día» va primero; en escritorio, quien ve las finanzas tiene arriba la franja «Mi semana» (`.home-week`: horas de la semana, tareas y Cargar horas / cronómetro).
+- **Inicio:** en escritorio el orden es franja «Mi semana» (`.home-week`, para quien ve las finanzas) → KPIs → «Para hoy» → proyectos mensuales a todo el ancho (una línea por proyecto) → gráficos (MRR a lo ancho; margen y utilización en dos columnas parejas). «Para hoy» son tarjetas de lista (`.home-card`: cabecera en mayúsculas con contador, filas de borde a borde): «Necesitan atención» a la izquierda a todo el alto, «Mis tareas» y «Cobranzas vencidas» apiladas a la derecha. En el teléfono «Mis tareas» (con las horas de la semana) va primero.
 - **Tipografía e íconos:** fuente **Inter** (la de shadcn/ui, con eje óptico) con `cv05` (l con cola) y `cv11` (a de un piso) para que no se confundan l / I / 1; Geist Mono para lo monoespaciado. Íconos **Lucide** (`ui/icons.svg`) con trazo **1,75**, más fino y prolijo que el 2 por defecto.
 
 ## 8. Terminación visual (noviembre 2026)
