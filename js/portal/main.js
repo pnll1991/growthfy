@@ -6,6 +6,7 @@ import { inkOn, lines } from '../data/strategy.js';
 import { brandMark, whatsappUrl, clientLineText } from '../data/brand.js';
 import { serviceDetails, taxBreakdown } from '../data/proposals.js';
 import { simpleMarkdown, groupContent, kpiByChannel, nameKey, safeUrl, GENERIC_ERROR, MAX_NAME, MAX_COMMENT } from './model.js';
+import { startMotion } from '../motion.js';
 
 const cfg = window.APP_CONFIG || {};
 const demo = new URLSearchParams(location.search).has('demo');
@@ -455,3 +456,4 @@ window.Alpine = Alpine;
 Alpine.data('portal', portalPage);
 Alpine.data('contentCard', contentCard);
 Alpine.start();
+startMotion();

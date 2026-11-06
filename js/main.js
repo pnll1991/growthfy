@@ -4,6 +4,7 @@ import './devlog.js';   // primero: así registra también los errores del arran
 import { createShell } from './shell.js';
 import { createAlerts } from './alerts.js';
 import { trackVisit, screenOf } from './track.js';
+import { startMotion } from './motion.js';
 import './modules/home.js';
 import './modules/crm.js';
 import './modules/proposals.js';
@@ -50,5 +51,6 @@ live.forEach((m, i) => {
 });
 
 Alpine.start();
+startMotion();   // «Guardando…» con indicador giratorio (js/motion.js)
 // Visitas del producto (backoffice → Visitas): ingreso, alta y cada pantalla que abre una persona con sesión.
 Alpine.effect(() => { const app = Alpine.store('app'); const screen = screenOf(app.view, app.page); if (screen != null) trackVisit(screen); });

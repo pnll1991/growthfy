@@ -381,13 +381,14 @@ const HINTS = {
 /** Columnas apiladas divergentes (los movimientos de MRR suman hacia arriba y restan hacia abajo), con línea opcional. Mismo estilo que js/charts.js. */
 function stackColumns(el, spec) {
   el._spec = spec; el.classList.add('viz');
-  if (!el._ro) { el._ro = new ResizeObserver(() => { const w = Math.round(el.clientWidth); if (w && w !== el._w) { el._w = w; drawStackCols(el, el._spec); } }); el._ro.observe(el); }
+  if (!el._ro) { el._ro = new ResizeObserver(() => { const w = Math.round(el.clientWidth); if (w && w !== el._w) { el._w = w; el.classList.remove('viz-enter'); drawStackCols(el, el._spec); } }); el._ro.observe(el); }
   el._w = Math.round(el.clientWidth) || 640;
+  el._t0 ??= performance.now(); el.classList.toggle('viz-enter', performance.now() - el._t0 < 1000);   // entrada como en js/charts.js
   drawStackCols(el, spec);
 }
 function drawStackCols(el, spec) {
   const NS = 'http://www.w3.org/2000/svg', W = el._w, H = spec.height || 260, compact = W < 560, m = { t: 10, r: compact ? 8 : 16, b: 30, l: compact ? 56 : 72 };
-  const node = (tag, attrs, parent) => { const x = document.createElementNS(NS, tag); for (const k in attrs) if (attrs[k] != null) x.setAttribute(k, attrs[k]); parent?.appendChild(x); return x; };
+  const node = (tag, attrs, parent) => { const x = document.createElementNS(NS, tag); for (const k in attrs) if (attrs[k] != null) x.setAttribute(k, (k === 'width' || k === 'height') && typeof attrs[k] === 'number' ? Math.max(0, attrs[k]) : attrs[k]); parent?.appendChild(x); return x; };
   el.replaceChildren(); el.style.position = 'relative';
   const n = spec.cats.length; if (!n) { el.innerHTML = '<p class="viz-empty">Sin datos para graficar.</p>'; return; }
   const up = spec.cats.map((_, i) => A.sum(spec.pos, s => Math.max(0, s.values[i] || 0))), down = spec.cats.map((_, i) => A.sum(spec.neg, s => Math.max(0, s.values[i] || 0)));

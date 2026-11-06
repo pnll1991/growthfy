@@ -50,15 +50,20 @@ function svg(w, h, label) {
   s.setAttribute('role', 'img'); if (label) s.setAttribute('aria-label', label);
   return s;
 }
-const node = (tag, attrs = {}, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) if (attrs[k] != null) n.setAttribute(k, attrs[k]); parent?.appendChild(n); return n; };
+const node = (tag, attrs = {}, parent) => { const n = document.createElementNS(NS, tag);
+  // En anchos muy chicos (o mientras se achica la ventana) un ancho/alto puede dar negativo: SVG lo rechaza con un error en consola.
+  for (const k in attrs) if (attrs[k] != null) n.setAttribute(k, (k === 'width' || k === 'height') && typeof attrs[k] === 'number' ? Math.max(0, attrs[k]) : attrs[k]); parent?.appendChild(n); return n; };
 const text = (parent, x, y, str, attrs = {}) => { const t = node('text', { x, y, ...attrs }, parent); t.textContent = str; return t; };
 
 /** Monta el gráfico: guarda el spec, se redibuja al cambiar el ancho y deja una capa para el tooltip. */
 function mount(el, spec, draw) {
   el._spec = spec; el._draw = draw;
   el.classList.add('viz');
-  if (!el._ro) { el._ro = new ResizeObserver(() => { const w = Math.round(el.clientWidth); if (w && w !== el._w) { el._w = w; el._draw(el, el._spec); } }); el._ro.observe(el); }
+  if (!el._ro) { el._ro = new ResizeObserver(() => { const w = Math.round(el.clientWidth); if (w && w !== el._w) { el._w = w; el.classList.remove('viz-enter'); el._draw(el, el._spec); } }); el._ro.observe(el); }
   el._w = Math.round(el.clientWidth) || 640;
+  // La primera vez que se dibuja, el gráfico entra de izquierda a derecha (ui/motion.css); los redibujos por datos nuevos o por ancho, no.
+  // (Los montajes del primer segundo cuentan como el primero: una pantalla suele montar dos veces al llegar los datos.)
+  el._t0 ??= performance.now(); el.classList.toggle('viz-enter', performance.now() - el._t0 < 1000);
   draw(el, spec);
 }
 function tipLayer(el) {

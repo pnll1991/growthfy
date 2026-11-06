@@ -5,6 +5,7 @@
 import { cfg, demo, db, configured, check, store, helpers } from '../core.js';
 import { demoApi } from './demo.js';
 import { AGENCY_STATUS, agencyStatus, statusLabel, statusTone, pctDelta, filterAgencies, filterUsers, sortRows, chartSvg, total, toCsv, attentionItems, ratio, daysSince } from './model.js';
+import { startMotion } from '../motion.js';
 
 const { default: Alpine } = await import('https://cdn.jsdelivr.net/npm/alpinejs@3.17.5/dist/module.esm.min.js');
 window.Alpine = Alpine;
@@ -266,3 +267,4 @@ Alpine.data('admin', () => ({
 }));
 
 Alpine.start();
+startMotion();

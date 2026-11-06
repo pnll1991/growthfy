@@ -1,0 +1,184 @@
+/* Microinteracciones de Growthfy: movimiento corto, sobrio y con propósito (confirma, orienta o da continuidad).
+   Se carga al final, después de ui/refine.css. Reglas (docs/STYLE-GUIDE.md → «Movimiento»):
+   - Duraciones de 120 a 280 ms; nada se anima más de 400 ms salvo la entrada de un gráfico.
+   - Solo se animan opacity, translate, scale, rotate, colores y sombras (nada que mueva el layout).
+   - Las entradas usan animation-fill-mode «backwards»: al terminar no dejan transform puesto (si no, los
+     position: fixed/sticky de adentro tomarían la página como referencia).
+   - Con «reducir movimiento» del sistema todo pasa a instantáneo (al final del archivo). */
+
+:root {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);        /* entradas y respuestas: arranca rápido y se posa suave */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);   /* un rebote mínimo: checks, insignias, interruptores */
+  --dur-1: 120ms;   /* hover, color */
+  --dur-2: 180ms;   /* presionar, popovers */
+  --dur-3: 260ms;   /* entradas de pantalla, diálogos */
+}
+
+@keyframes gf-rise { from { opacity: 0; translate: 0 6px; } }
+@keyframes gf-fade { from { opacity: 0; } }
+@keyframes gf-pop { 0% { scale: 0.6; opacity: 0; } 60% { scale: 1.08; opacity: 1; } 100% { scale: 1; } }
+@keyframes gf-spin { to { rotate: 360deg; } }
+@keyframes gf-shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@keyframes gf-reveal-x { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* ---------- Pantallas: al abrir una, el contenido sube apenas y aparece en cascada ---------- */
+/* x-show pasa la sección de display:none a visible, y eso reinicia la animación en cada cambio de pantalla. */
+.page > :not(dialog) { animation: gf-rise var(--dur-3) var(--ease-out) backwards; }
+.page > :nth-child(2) { animation-delay: 30ms; }
+.page > :nth-child(3) { animation-delay: 60ms; }
+.page > :nth-child(4) { animation-delay: 90ms; }
+.page > :nth-child(5) { animation-delay: 120ms; }
+.page > :nth-child(n + 6) { animation-delay: 150ms; }
+/* Las tarjetas de KPI entran una detrás de otra */
+:is(.stats, .kpis, .home-kpis) > * { animation: gf-rise var(--dur-3) var(--ease-out) backwards; }
+:is(.stats, .kpis, .home-kpis) > :nth-child(2) { animation-delay: 70ms; }
+:is(.stats, .kpis, .home-kpis) > :nth-child(3) { animation-delay: 100ms; }
+:is(.stats, .kpis, .home-kpis) > :nth-child(4) { animation-delay: 130ms; }
+:is(.stats, .kpis, .home-kpis) > :nth-child(n + 5) { animation-delay: 160ms; }
+/* Pantallas de ingreso y del portal */
+.auth-box, .auth-panel { animation: gf-rise 320ms var(--ease-out) backwards; }
+
+/* ---------- Botones: responden al clic ---------- */
+.btn { transition-property: color, background-color, border-color, box-shadow, opacity, scale, translate;
+  transition-duration: var(--dur-1); transition-timing-function: var(--ease-out); }
+.btn:active:not(:disabled):not([aria-disabled="true"]) { scale: 0.97; transition-duration: 60ms; }
+.btn:is([data-size^="icon"]):active:not(:disabled) { scale: 0.9; }
+:is(.chip-btn, .segmented button, .search-trigger, .user-btn, .tp-main, .g-toggle):active { scale: 0.97; }
+:is(.chip-btn, .segmented button, .search-trigger, .user-btn, .tp-main) {
+  transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out), scale var(--dur-2) var(--ease-out); }
+
+/* Íconos que anticipan lo que va a pasar */
+.btn svg.i, .chip-btn svg.i, .link-btn svg.i { transition: translate var(--dur-2) var(--ease-out), rotate var(--dur-2) var(--ease-out), scale var(--dur-2) var(--ease-out); }
+:is(.btn, a, .link-btn):hover:not(:disabled) > svg.i:has(use[href$="#arrow-right"], use[href$="#chevron-right"]) { translate: 2px 0; }
+:is(.btn, a, .link-btn):hover:not(:disabled) > svg.i:has(use[href$="#external"], use[href$="#arrow-out"], use[href$="#send"], use[href$="#share"]) { translate: 1.5px -1.5px; }
+:is(.btn, a):hover:not(:disabled) > svg.i:has(use[href$="#download"], use[href$="#arrow-in"]) { translate: 0 1.5px; }
+.btn:hover:not(:disabled) > svg.i:has(use[href$="#plus"]) { rotate: 90deg; }
+.btn:hover:not(:disabled) > svg.i:has(use[href$="#refresh"]) { rotate: 180deg; transition-duration: 400ms; }
+.btn:hover:not(:disabled) > svg.i:has(use[href$="#x"]) { rotate: 90deg; }
+.btn:hover:not(:disabled) > svg.i:has(use[href$="#bell"]) { rotate: -12deg; }
+.btn:hover:not(:disabled) > svg.i:has(use[href$="#copy"], use[href$="#pencil"], use[href$="#trash"]) { scale: 1.1; }
+
+/* Guardando…: el botón muestra un indicador y el cursor de espera (aria-busy lo pone js/motion.js) */
+.btn[aria-busy="true"] { cursor: progress; opacity: 0.85; }
+.btn[aria-busy="true"]::before { content: ""; flex: none; width: 0.875rem; height: 0.875rem; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent; opacity: 0.8; animation: gf-spin 0.7s linear infinite; }
+.btn[aria-busy="true"][data-size^="icon"] > svg.i { display: none; }
+
+/* Enlaces de texto: el subrayado entra suave */
+.link-btn { text-decoration-color: color-mix(in oklab, currentColor 40%, transparent); transition: color var(--dur-1), text-decoration-color var(--dur-1); }
+.link-btn:hover { text-decoration-color: currentColor; }
+
+/* ---------- Campos: el foco se enciende, no aparece de golpe ---------- */
+:is(.input, .textarea, .select, .field > input, .field > textarea, .field > select, .search-field input) {
+  transition: color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), background-color var(--dur-1); }
+:is(.input, .textarea, .select, .field > input, .field > textarea, .field > select, .search-field input):hover:not(:focus):not(:disabled) {
+  border-color: color-mix(in oklab, var(--input), var(--foreground) 20%); }
+.search-field svg.i { transition: color var(--dur-1); }
+.search-field:focus-within svg.i { color: var(--foreground); }
+/* Un error marcado en un campo lo sacude una vez */
+@keyframes gf-shake { 20%, 60% { translate: -3px 0; } 40%, 80% { translate: 3px 0; } }
+[aria-invalid="true"]:is(.input, .textarea, .select, input, textarea, select) { animation: gf-shake 280ms var(--ease-in-out); }
+
+/* Casillas, radios e interruptores */
+input[type="checkbox"]:not([role="switch"]), input[type="radio"] { transition: background-color var(--dur-1), border-color var(--dur-1), box-shadow var(--dur-2), scale var(--dur-2) var(--ease-spring); }
+input[type="checkbox"]:not([role="switch"]):active:not(:disabled), input[type="radio"]:active:not(:disabled) { scale: 0.88; transition-duration: 60ms; }
+input[type="checkbox"][role="switch"] { transition-duration: var(--dur-2); transition-timing-function: var(--ease-out); }
+input[type="checkbox"][role="switch"]::before { transition: translate var(--dur-2) var(--ease-spring), transform var(--dur-2) var(--ease-spring), width var(--dur-2); }
+input[type="checkbox"][role="switch"]:active:not(:disabled)::before { width: calc(var(--spacing, 0.25rem) * 4.75); }
+
+/* ---------- Superficies con acción: se levantan un píxel al pasar el mouse ---------- */
+:is(.proj, .card-task, .kpi:has(> .kpi-go), .bo-kpi) {
+  transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), translate var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out), opacity var(--dur-2), background-color var(--dur-1); }
+:is(.proj, .card-task:not(.dragging), .kpi:has(> .kpi-go), button.bo-kpi):hover { translate: 0 -1px; }
+:is(.proj, .card-task, .kpi:has(> .kpi-go), button.bo-kpi):active { translate: 0; transition-duration: 60ms; }
+.stat:not(.static) { transition: background-color var(--dur-1) var(--ease-out), box-shadow var(--dur-2) var(--ease-out); }
+.stat:not(.static):active { background: color-mix(in oklch, var(--muted) 80%, transparent); }
+.kpi:has(> .kpi-go)::after { transition: opacity var(--dur-2) var(--ease-out), translate var(--dur-2) var(--ease-out); translate: -3px 0; }
+.kpi:has(> .kpi-go):hover::after { translate: 0; }
+
+/* Tablero de tareas: el indicador de dónde cae la tarjeta aparece con un fundido */
+.card-task.drop-before::before, .column.drop-end .column-body::after { animation: gf-fade var(--dur-1) var(--ease-out); }
+.column { transition: border-color var(--dur-1), background-color var(--dur-1); }
+
+/* Filas de tablas y listas */
+.tbl tbody tr, .table tbody tr { transition: background-color var(--dur-1) var(--ease-out); }
+:is(.cl-item, .notif, .mini-list > *, [role="menuitem"], [role="menuitemradio"], [role="option"]) { transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1); }
+
+/* ---------- Navegación ---------- */
+.sidebar nav a[data-mod] { transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1), scale var(--dur-2) var(--ease-out); }
+.sidebar nav a[data-mod]:active { scale: 0.98; }
+.sidebar nav a[data-mod] > svg { transition: color var(--dur-1), translate var(--dur-2) var(--ease-out); }
+.sidebar nav a[data-mod]:hover:not([data-active="true"]) > svg { translate: 1px 0; }
+/* Pestañas: el subrayado y el color se encienden */
+.cl-tabs button { transition: color var(--dur-1) var(--ease-out), border-color var(--dur-2) var(--ease-out); }
+.cl-tabs button:active { opacity: 0.75; }
+/* Contadores e insignias: aparecen con un pequeño salto */
+:is(.sidebar nav .count, .bell-count, .bell-dot) { animation: gf-pop 320ms var(--ease-spring) backwards; }
+.badge { transition: background-color var(--dur-1), color var(--dur-1), border-color var(--dur-1); }
+
+/* Plegables: chevrons que giran suave */
+:is(.notif-chev, .cc-brand-chev, .g-toggle .i, .g-corner .i, .cap-person .chev, .bill-todo-head .i) { transition: rotate var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out) !important; }
+details > summary svg.i:last-child { transition: rotate var(--dur-2) var(--ease-out); }
+details[open] > summary svg.i:last-child:has(use[href$="#chevron-down"]) { rotate: 180deg; }
+details[open] > summary svg.i:last-child:has(use[href$="#chevron-right"]) { rotate: 90deg; }
+/* Contenido que se despliega dentro de un grupo de alertas */
+.notif-group.open .notif.nested, .notif-gactions { animation: gf-rise var(--dur-2) var(--ease-out) backwards; }
+
+/* ---------- Capas: diálogos, paneles, menús y avisos ---------- */
+/* Diálogos: escalan desde 96 % con la curva de entrada; el fondo se oscurece y desenfoca apenas */
+:is(.dialog, .alert-dialog) { transition-duration: var(--dur-2); transition-timing-function: var(--ease-out); }
+:is(.dialog, .alert-dialog) > * { transition-duration: var(--dur-3); transition-timing-function: var(--ease-out); }
+:is(.dialog, .alert-dialog, .command-dialog)::backdrop { backdrop-filter: blur(2px); }   /* los paneles laterales ya traen el suyo de Basecoat (4 px) */
+.command-dialog { transition-duration: var(--dur-2); transition-timing-function: var(--ease-out); }
+.command-dialog > .command { transition-duration: var(--dur-2); transition-timing-function: var(--ease-out); }
+/* Paneles laterales: Basecoat ya los desliza (500 ms, curva tipo iOS); se acortan para que el panel llegue antes */
+.drawer, .drawer > *, .drawer::backdrop { transition-duration: 340ms; }
+/* El contenido del panel entra apenas después del marco */
+.drawer[open]:not([data-closing]) > article > :is(header, section, .drawer-body) { animation: gf-rise var(--dur-3) var(--ease-out) 80ms backwards; }
+/* Popovers y menús: nacen desde el lado del botón que los abre */
+[data-popover] { transform-origin: top center; transition-duration: var(--dur-2); transition-timing-function: var(--ease-out); }
+[data-popover][data-align="end"] { transform-origin: top right; }
+[data-popover][data-align="start"] { transform-origin: top left; }
+[data-popover][data-side="top"] { transform-origin: bottom center; }
+[data-popover][aria-hidden="true"] { transition-duration: var(--dur-1); }
+/* Tooltips de Basecoat: con una demora corta para no parpadear al cruzar la pantalla con el mouse */
+[data-tooltip]:hover::before { transition-delay: 250ms; transition-duration: var(--dur-2); }
+.kpi-tip { transition: opacity var(--dur-2) var(--ease-out), translate var(--dur-2) var(--ease-out); }
+/* Avisos: suben con la curva de entrada y un leve resorte */
+@keyframes gf-toast-in { from { opacity: 0; translate: 0 12px; scale: 0.96; } }
+.toaster .toast { animation: gf-toast-in 300ms var(--ease-out); }
+@media (max-width: 40rem) { .toaster .toast { animation: toast-down 300ms var(--ease-out); } }
+.toaster .toast .toast-content > svg { animation: gf-pop 380ms var(--ease-spring) 80ms backwards; }
+/* Barra de cambios sin guardar */
+.savebar.is-visible { animation: gf-rise var(--dur-3) var(--ease-out); }
+/* Aviso en línea */
+.alert { animation: gf-fade var(--dur-2) var(--ease-out); }
+
+/* ---------- Datos ---------- */
+/* Barras de progreso: crecen desde cero al aparecer */
+:is(.progress > span, .cap-bar > span, .st-bar > span, .setup-bar i) { transition: width 600ms var(--ease-out); }
+@starting-style { :is(.progress > span, .cap-bar > span, .st-bar > span, .setup-bar i) { width: 0 !important; } }
+/* Gráficos: la primera vez que se dibujan, entran de izquierda a derecha (js/charts.js pone .viz-enter) */
+.viz-enter > svg { animation: gf-reveal-x 700ms var(--ease-out) backwards, gf-fade 400ms var(--ease-out) backwards; }
+.viz-tip { transition: opacity var(--dur-1) var(--ease-out), left 80ms linear, top 80ms linear; }
+/* Esqueletos de carga: un brillo que recorre en lugar del parpadeo */
+.skeleton { animation: gf-shimmer 1.4s ease-in-out infinite;
+  background-image: linear-gradient(100deg, transparent 30%, color-mix(in oklab, var(--background) 55%, transparent) 50%, transparent 70%);
+  background-size: 200% 100%; background-repeat: no-repeat; }
+/* Datos que se recargan (.is-stale) vuelven con un fundido */
+.is-stale { transition: opacity var(--dur-2) var(--ease-out); }
+/* Estados vacíos */
+.empty-state > .ic { animation: gf-pop 420ms var(--ease-spring) 120ms backwards; }
+
+/* Cambio de tema: fundido cruzado (js/shell.js usa View Transitions si el navegador las tiene) */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 280ms; animation-timing-function: var(--ease-in-out); }
+
+/* ---------- Reducir movimiento: todo instantáneo, sin animaciones en bucle ---------- */
+@media (prefers-reduced-motion: reduce) {
+  /* animation: none (no una duración mínima): así ningún bloque pasa ni un cuadro en su estado inicial invisible */
+  *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; transition-delay: 0ms !important; }
+  .btn[aria-busy="true"]::before { border-right-color: currentColor; opacity: 0.4; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

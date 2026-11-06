@@ -5,6 +5,7 @@ import { setLogging, logEvent, recentEvents, clientContext } from './devlog.js';
 import { includes } from './rbac.js';
 import { readStoredTimer, fmtClock, clockAria, titleWithTimer } from './data/timer.js';
 import { SERVICES, TEAM_SIZES, normalizeProfile } from './data/onboarding.js';
+import { withThemeTransition } from './motion.js';
 
 // Módulos que la agencia tiene activos (null = todos). Inicio, Equipo y Agencia nunca se apagan: así nadie se queda sin poder volver a encenderlos.
 const ALWAYS_ON = ['home', 'team', 'agency'];
@@ -375,7 +376,7 @@ export function createShell() {
     modLabel(m) { return m.label; },
 
     // ---- tema
-    setTheme(t) { this.theme = t; store.set('theme', t); this.applyTheme(); },
+    setTheme(t) { this.theme = t; store.set('theme', t); withThemeTransition(() => this.applyTheme()); },
     applyTheme() {
       const dark = this.theme === 'dark' || (this.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.classList.toggle('dark', dark);

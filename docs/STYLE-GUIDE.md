@@ -111,3 +111,17 @@ Vive en `ui/refine.css`, que se carga **después** del CSS de cada módulo; los 
 - **Pestañas:** subrayado en tinta (`--foreground`), no en color; contadores en un círculo con borde fino (`.cl-tab-n`, `.tab-count`, números del menú).
 - **Segmentado:** riel gris y la opción elegida en blanco, levantada.
 - **Badges:** píldoras. Las de tono (`.ok`, `.warn`, `.danger`, `.info`, `.accent`) sin borde y con fondo suave.
+
+## 9. Movimiento (noviembre 2026)
+Vive en `ui/motion.css` (se carga último en la app, el backoffice, el portal y la pantalla de OAuth) y `js/motion.js`. El movimiento confirma, orienta o da continuidad; nunca decora.
+- **Tokens:** `--ease-out` (entradas y respuestas), `--ease-spring` (rebote mínimo: insignias, interruptores, íconos de avisos), `--dur-1` 120 ms (hover, color), `--dur-2` 180 ms (presionar, popovers), `--dur-3` 260 ms (pantallas, diálogos). Nada pasa de 400 ms salvo la entrada de un gráfico.
+- **Solo se animan** opacity, translate, scale, rotate, colores y sombras. Las entradas usan `animation-fill-mode: backwards` para no dejar un transform puesto (rompería los `fixed`/`sticky` de adentro).
+- **Pantallas:** al abrir una, sus bloques suben 6 px y aparecen en cascada (30 ms entre uno y otro); los KPIs, uno detrás de otro.
+- **Botones:** se hunden al 97 % al presionar (90 % los de ícono). Los íconos anticipan la acción al pasar el mouse: la flecha avanza, el «+» y la «×» giran, «Actualizar» da media vuelta, descargar baja.
+- **Ocupado:** un botón deshabilitado cuyo texto termina en «…» («Guardando…») recibe `aria-busy="true"` (`js/motion.js`, sin tocar las vistas) y muestra un indicador giratorio.
+- **Superficies con acción** (proyectos, tareas, KPIs que llevan a otra pantalla) se levantan 1 px al pasar el mouse.
+- **Campos:** el borde y el anillo de foco se encienden con fundido; un campo con `aria-invalid="true"` se sacude una vez.
+- **Capas:** diálogos que escalan desde 95 % con fondo apenas desenfocado; paneles laterales en 340 ms con el contenido entrando 80 ms después; popovers que nacen desde el lado del botón; tooltips con 250 ms de demora; avisos que suben con un leve resorte.
+- **Datos:** las barras de progreso crecen desde cero al aparecer (`@starting-style`); los gráficos entran de izquierda a derecha **solo la primera vez** que se dibujan (`.viz-enter`, `js/charts.js`); los esqueletos de carga brillan en vez de parpadear.
+- **Tema:** el cambio claro/oscuro es un fundido cruzado (View Transitions, si el navegador las tiene).
+- **Reducir movimiento:** con la preferencia del sistema todo pasa a instantáneo y no hay animaciones en bucle.
