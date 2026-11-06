@@ -100,3 +100,4 @@ Campos con `<label>`; botones de ícono con `aria-label`; errores con `aria-inva
 - **Menú:** Estrategia vive en la ficha del cliente (pestaña «Estrategia»; módulo con `menu: false`). «Reportar un error» está en el menú de la persona.
 - **Gráficos con un valor extremo:** escala recortada (`hbars` con `clip`), barra con marca de corte y el valor real en el rótulo, más una nota que lo explica debajo del gráfico.
 - **Inicio:** en el teléfono «Mi día» va primero; en escritorio, quien ve las finanzas tiene arriba la franja «Mi semana» (`.home-week`: horas de la semana, tareas y Cargar horas / cronómetro).
+- **Tipografía e íconos:** fuente **Inter** (la de shadcn/ui, con eje óptico) con `cv05` (l con cola) y `cv11` (a de un piso) para que no se confundan l / I / 1; Geist Mono para lo monoespaciado. Íconos **Lucide** (`ui/icons.svg`) con trazo **1,75**, más fino y prolijo que el 2 por defecto.
