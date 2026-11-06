@@ -21,7 +21,7 @@ Supabase con RLS y un modo demo (`?demo`) que funciona sin backend. Antes de esc
 Hojas de estilo ya enlazadas: `import.css`, `home.css`, `clients.css`, `projects.css`, `tasks.css`, `time.css`, `billing.css` (facturación + gastos), `team.css` (equipo + configuración), `crm.css` (oportunidades), `proposals.css`, `content.css`, `capacity.css`, `reports.css`, `strategy.css`. El portal público (`portal.html`) usa `ui/portal.css`.
 
 **Cada módulo se queda en sus archivos.** No edites `index.html`, `js/core.js`, `js/shell.js`, `js/main.js`, `js/rbac.js`, `js/alerts.js`, `js/data/*`, `js/demo/*`, `ui/app.css`,
-`ui/growthfy.css`, `ui/theme.css`, `ui/icons.svg` ni `docs/*`: los comparten todos. Si necesitás un cambio ahí (un ícono, un dato de demo, una columna),
+`ui/growthfy.css`, `ui/theme.css`, `ui/refine.css` (terminación visual: se carga al final y gana a tu CSS), `ui/icons.svg` ni `docs/*`: los comparten todos. Si necesitás un cambio ahí (un ícono, un dato de demo, una columna),
 no lo cambies dentro del módulo: proponelo como un cambio aparte, con el diff exacto, para que lo revise quien mantiene esos archivos.
 Mientras tanto, resolvelo dentro de tu módulo (por ejemplo, datos extra de demo creados en tu `demoApi`).
 

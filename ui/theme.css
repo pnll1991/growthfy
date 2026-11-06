@@ -5,7 +5,11 @@
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;   /* la fuente de shadcn/ui; con cv05/cv11 (l con cola, a de un piso) para leer mejor */
   --font-mono: "Geist Mono", ui-monospace, monospace;
 
-  --brand: oklch(0.55 0.15 155);         /* acento Growthfy (verde crecimiento): links, foco, selección */
+  --brand: oklch(0.55 0.2 259);          /* acento de interacción (azul): links, foco, selección. El verde queda para el logo, el dinero y «va bien» */
+  --canvas: oklch(0.984 0 0);            /* lienzo de la app (barra lateral y fondo); las tarjetas van en blanco encima */
+  --border: oklch(0.925 0 0);            /* bordes de tarjetas y separadores: finos y suaves */
+  --secondary: oklch(0.958 0 0);         /* botones grises sin borde («Importar», filtros) */
+  --sidebar: var(--canvas);
   --status-pending: oklch(0.6 0 0);
   --status-in_progress: oklch(0.6 0.16 70);
   --status-done: oklch(0.55 0.15 155);
@@ -28,31 +32,36 @@
   --pace-ok: var(--success);
   --pace-warn: var(--warning);
   --pace-over: var(--danger);
-  --brand-solid: oklch(0.5 0.14 155);
+  --brand-solid: oklch(0.53 0.2 259);
   --income-solid: oklch(0.5 0.13 155);
   --expense-solid: oklch(0.52 0.2 27);
 
-  /* Acción principal en el color de marca (Basecoat trae negro / blanco) */
-  --primary: oklch(0.18 0 0);            /* negro tinta, como Vercel: el verde queda solo para marca y dinero */
+  /* Acción principal en azul (Basecoat trae negro / blanco): texto blanco ≥ 4,5:1 */
+  --primary: oklch(0.56 0.2 259);
   --primary-foreground: oklch(0.99 0 0);
-  --ring: oklch(0.55 0 0);
+  --ring: oklch(0.6 0.17 259);
 
   /* Sombras (las usan tarjetas, segmentados y la barra de guardado) */
   --shadow-xs: 0 1px 2px rgb(0 0 0 / 4%);
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 8%);
   --shadow-md: 0 4px 12px rgb(0 0 0 / 6%);
   --shadow-lg: 0 8px 24px rgb(0 0 0 / 14%);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 3%), 0 2px 6px -2px rgb(0 0 0 / 4%);   /* tarjetas: apenas despegadas del lienzo */
 }
 
 .dark {
   --background: oklch(0.13 0 0);
+  --canvas: oklch(0.11 0 0);
+  --secondary: oklch(0.22 0 0);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 30%);
   --card: oklch(0.16 0 0);
   --popover: oklch(0.17 0 0);
   --muted: oklch(0.2 0 0);
   --border: oklch(1 0 0 / 9%);
   --input: oklch(1 0 0 / 36%);           /* borde de campos: ≥ 3:1 sobre el fondo y sobre el relleno del campo (el relleno es 30 % de este mismo color) */
-  --sidebar: oklch(0.12 0 0);
-  --brand: oklch(0.72 0.15 155);
+  --sidebar: var(--canvas);
+  --brand: oklch(0.72 0.14 259);
+  --brand-solid: oklch(0.56 0.2 259);
   --status-done: oklch(0.68 0.15 155);
   --status-review: oklch(0.72 0.14 300);
   --muted-foreground: oklch(0.708 0 0);
@@ -61,7 +70,7 @@
   --warning: oklch(0.68 0.16 65);
   --success: oklch(0.6 0.15 155);
   --accent-2: oklch(0.72 0.14 300);
-  --primary: oklch(0.97 0 0);
-  --primary-foreground: oklch(0.18 0 0);
-  --ring: oklch(0.7 0 0);
+  --primary: oklch(0.56 0.2 259);
+  --primary-foreground: oklch(0.99 0 0);
+  --ring: oklch(0.68 0.15 259);
 }

@@ -6,9 +6,9 @@
   <title>Growthfy</title>
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="/assets/manifest.webmanifest">
-  <!-- Color de la barra del navegador: el --background de ui/theme.css (claro / oscuro). js/shell.js lo ajusta si se elige un tema a mano. -->
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#070707" media="(prefers-color-scheme: dark)">
+  <!-- Color de la barra del navegador: el --canvas de ui/theme.css (claro / oscuro). js/shell.js lo ajusta si se elige un tema a mano. -->
+  <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#040404" media="(prefers-color-scheme: dark)">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=Geist+Mono:wght@400;500&display=swap">
@@ -33,6 +33,8 @@
   <link rel="stylesheet" href="/ui/modules/assistant.css">
   <link rel="stylesheet" href="/ui/modules/notify.css">
   <link rel="stylesheet" href="/ui/modules/import.css">
+  <!-- Terminación visual: va al final para ganar a los estilos de cada módulo -->
+  <link rel="stylesheet" href="/ui/refine.css">
   <script>
     // Tema antes de pintar, para evitar el parpadeo.
     (function () {
