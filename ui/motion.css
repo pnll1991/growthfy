@@ -172,6 +172,51 @@ details[open] > summary svg.i:last-child:has(use[href$="#chevron-right"]) { rota
 /* Estados vacíos */
 .empty-state > .ic { animation: gf-pop 420ms var(--ease-spring) 120ms backwards; }
 
+/* ---------- Dentro de cada vista: lo que llega, cambia o se completa ---------- */
+/* Todo lo que pinta un x-for (filas, tarjetas, ítems de lista, eventos del calendario) entra en cascada: así se
+   ve llegar al cargar, al filtrar (lo que vuelve a aparecer) y al mover una tarjeta de columna (Alpine la reinserta).
+   Las filas de tabla solo se funden (un translate en <tr> desalinea los bordes en algunos navegadores). */
+@keyframes gf-land { from { opacity: 0; translate: 0 4px; scale: 0.985; } }
+/* :where() deja la especificidad en cero: cualquier animación propia (avisos, Gantt, KPIs) le gana. */
+:where(template[x-for] ~ :not(template, option, tr, td, th, dialog, [data-popover], .skeleton)) { animation: gf-land var(--dur-3) var(--ease-out) backwards; }
+:where(template[x-for] ~ tr) { animation: gf-fade var(--dur-3) var(--ease-out) backwards; }
+:where(template[x-for] ~ :nth-child(3)) { animation-delay: 25ms; }
+:where(template[x-for] ~ :nth-child(4)) { animation-delay: 50ms; }
+:where(template[x-for] ~ :nth-child(5)) { animation-delay: 75ms; }
+:where(template[x-for] ~ :nth-child(6)) { animation-delay: 100ms; }
+:where(template[x-for] ~ :nth-child(7)) { animation-delay: 125ms; }
+:where(template[x-for] ~ :nth-child(8)) { animation-delay: 150ms; }
+:where(template[x-for] ~ :nth-child(9)) { animation-delay: 175ms; }
+:where(template[x-for] ~ :nth-child(n + 10)) { animation-delay: 200ms; }
+/* Lo que está en los menús ya está pintado cuando el menú se abre: sin cascada ahí */
+:where([data-popover], .segmented, select) :where(template[x-for] ~ *) { animation: none; }
+
+/* Pestañas: el panel nuevo entra con un fundido corto (x-show reinicia la animación en cada cambio) */
+:is([role="tabpanel"], [data-tab]) { animation: gf-rise var(--dur-2) var(--ease-out) backwards; }
+
+/* Cifras de los KPIs: cuentan hasta su valor (js/motion.js); con dígitos de ancho fijo la tarjeta no tiembla */
+:is(.stat-value, .kpi-value, .rp-kpi-value, .bo-kpi-value) { font-variant-numeric: tabular-nums; }
+
+/* Completar: la marca aparece con un pequeño salto y el título terminado se apaga con fundido */
+:is(.tick, .setup-mark) > svg.i { animation: gf-pop 300ms var(--ease-spring) backwards; }
+.tick { transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out); }
+:is(.card-title, .g-link, .setup-step) { transition: color var(--dur-2) var(--ease-out), text-decoration-color var(--dur-2) var(--ease-out), opacity var(--dur-2); }
+
+/* Gantt: las barras se dibujan de izquierda a derecha (recorte, para que la etiqueta no se deforme) */
+:is(.g-bar, .g-summary) { animation: gf-reveal-x 460ms var(--ease-out) backwards; }
+.g-bar { transition: box-shadow var(--dur-1), border-color var(--dur-1), background-color var(--dur-2); }
+
+/* Avatares apilados: el que señalás se adelanta */
+.av-stack .av { position: relative; transition: translate var(--dur-2) var(--ease-out), z-index 0s; }
+.av-stack .av:hover { translate: 0 -2px; z-index: 1; }
+
+/* Tablero: la columna sobre la que vas a soltar se ilumina con fundido; al levantar una tarjeta se inclina apenas */
+.column-body { transition: background-color var(--dur-2) var(--ease-out); }
+.card-task.dragging { transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out); }
+
+/* Insignias de estado que cambian (p. ej. «Pendiente» → «Pagada»): el color cruza en lugar de saltar */
+.badge, .pace-dot, .tab-count { transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out); }
+
 /* Cambio de tema: fundido cruzado (js/shell.js usa View Transitions si el navegador las tiene) */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 280ms; animation-timing-function: var(--ease-in-out); }
 
