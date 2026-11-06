@@ -53,18 +53,16 @@
 
     <div class="stack">
       <div class="toolbar">
+        <label class="search-field"><span class="sr-only">Buscar propuestas</span>
+          <svg class="i"><use href="/ui/icons.svg#search"/></svg>
+          <input class="input" x-ref="search" type="search" placeholder="Título, prospecto, cliente o número" x-model.debounce.150ms="q" @keydown.escape="q = ''; $el.blur()">
+          <kbd class="kbd" x-show="!q">/</kbd></label>
         <div class="segmented seg-scroll" role="group" aria-label="Estado">
           <template x-for="s in SEGMENTS" :key="s.key">
             <button type="button" :aria-pressed="seg === s.key" @click="seg = s.key">
               <span x-text="s.label"></span><span class="seg-n" x-show="s.key !== 'all' && segCount(s.key)" x-text="segCount(s.key)"></span></button>
           </template>
         </div>
-      </div>
-      <div class="toolbar">
-        <label class="search-field"><span class="sr-only">Buscar propuestas</span>
-          <svg class="i"><use href="/ui/icons.svg#search"/></svg>
-          <input class="input" x-ref="search" type="search" placeholder="Título, prospecto, cliente o número" x-model.debounce.150ms="q" @keydown.escape="q = ''; $el.blur()">
-          <kbd class="kbd" x-show="!q">/</kbd></label>
         <span class="grow"></span>
         <span class="muted xs hide-sm" x-show="!loading || proposals.length" x-text="plural(shown.length, 'propuesta', 'propuestas')"></span>
       </div>

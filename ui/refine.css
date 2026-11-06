@@ -85,6 +85,8 @@ legend.section-title { margin-bottom: 0.25rem; }
 .stat-value { font-weight: 600; letter-spacing: -0.035em; }
 .kpi-value { font-weight: 600; letter-spacing: -0.035em; }
 .stats .stat { padding: 1.125rem 1.25rem; }
+/* Los KPIs son botones (centran su contenido): rótulo, cifra y pie arriba, alineados entre tarjetas aunque una cifra ocupe dos líneas */
+.stat { align-content: start; }
 
 /* ---------- Tablas: cabecera en versalitas sobre blanco, filas con separador fino ---------- */
 .tbl thead th { padding-block: 0.75rem; background: transparent; font-size: 0.6875rem; font-weight: 500; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted-foreground); }

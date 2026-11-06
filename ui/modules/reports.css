@@ -30,8 +30,9 @@
 .rp-help:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
 
 /* ---------- grillas de gráficos ---------- */
-.rp-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; align-items: start; }
-.rp-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; align-items: start; }
+.rp-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; align-items: stretch; }   /* los dos paneles del par, del mismo alto */
+.rp-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; align-items: stretch; }
+.rp-grid2 > .viz-panel, .rp-grid3 > .viz-panel { align-content: start; }
 .rp .viz-panel { --viz-c1: #2a78d6; }
 .dark .rp .viz-panel { --viz-c1: #3987e5; }
 .rp .viz-head { align-items: center; }

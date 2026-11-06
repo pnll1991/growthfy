@@ -6,6 +6,12 @@
       <p class="muted small" x-text="canManage ? 'El calendario editorial de todos los clientes. Arrastrá una pieza a otro día para cambiar la fecha.' : 'El calendario editorial de todos los clientes.'"></p>
     </div>
     <div class="row cc-head-actions">
+      <div class="segmented cc-modes" role="group" aria-label="Vista">
+        <button type="button" :aria-pressed="mode === 'calendar'" @click="setMode('calendar')"><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg>Calendario</button>
+        <button type="button" :aria-pressed="mode === 'week'" @click="setMode('week')"><svg class="i sm"><use href="/ui/icons.svg#layout"/></svg>Semana</button>
+        <button type="button" :aria-pressed="mode === 'board'" @click="setMode('board')"><svg class="i sm"><use href="/ui/icons.svg#board"/></svg>Tablero</button>
+        <button type="button" :aria-pressed="mode === 'list'" @click="setMode('list')"><svg class="i sm"><use href="/ui/icons.svg#list"/></svg>Lista</button>
+      </div>
       <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage" @click="openShare()">
         <svg class="i"><use href="/ui/icons.svg#share"/></svg>Link de aprobación</button>
       <button type="button" class="btn" data-size="sm" x-show="canManage" @click="openCreate()">
@@ -131,12 +137,6 @@
 
     <span class="grow"></span>
     <span class="muted xs hide-md" x-show="activeFilters" x-text="filtered.length + ' de ' + items.length + ' piezas'"></span>
-    <div class="segmented cc-modes" role="group" aria-label="Vista">
-      <button type="button" :aria-pressed="mode === 'calendar'" @click="setMode('calendar')"><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg>Calendario</button>
-      <button type="button" :aria-pressed="mode === 'week'" @click="setMode('week')"><svg class="i sm"><use href="/ui/icons.svg#layout"/></svg>Semana</button>
-      <button type="button" :aria-pressed="mode === 'board'" @click="setMode('board')"><svg class="i sm"><use href="/ui/icons.svg#board"/></svg>Tablero</button>
-      <button type="button" :aria-pressed="mode === 'list'" @click="setMode('list')"><svg class="i sm"><use href="/ui/icons.svg#list"/></svg>Lista</button>
-    </div>
   </div>
 
   <!-- Esqueleto -->
