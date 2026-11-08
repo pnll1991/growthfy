@@ -275,12 +275,10 @@ export function createShell() {
     // ---- perfil opcional del alta (js/data/onboarding.js): con él, create_agency prende los módulos que le sirven a la agencia
     get signupProfile() { return normalizeProfile({ services: this.signup.services, team_size: this.signup.team }); },
     toggleService(id) { const a = this.signup.services, i = a.indexOf(id); i < 0 ? a.push(id) : a.splice(i, 1); },
-    /** create_agency con el perfil; si la base todavía no tiene la versión de tres parámetros, se crea igual sin perfil. */
+    /** create_agency con el perfil (sin perfil, p_profile queda en NULL: todos los módulos). */
     async rpcCreateAgency(agency, name) {
       const profile = this.signupProfile;
-      const res = await db.rpc('create_agency', { p_name: agency, p_member_name: name, ...(profile ? { p_profile: profile } : {}) });
-      if (res.error && profile && /PGRST202|could not find the function/i.test(`${res.error.code} ${res.error.message}`)) return check(await db.rpc('create_agency', { p_name: agency, p_member_name: name }));
-      return check(res);
+      return check(await db.rpc('create_agency', { p_name: agency, p_member_name: name, ...(profile ? { p_profile: profile } : {}) }));
     },
 
     async setPassword() {

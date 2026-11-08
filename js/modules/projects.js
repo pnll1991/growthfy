@@ -5,8 +5,7 @@
 //  * Horas: nunca se lee time_entry directo (las tarifas no se pueden leer y RLS deja ver solo las propias sin horas:view_all). Se usa la RPC
 //    project_usage(p_from, p_to, p_project_ids) y A.usageToEntries: tarjetas (mes anterior y actual; todo el historial de los puntuales),
 //    horas por persona del mes y rentabilidad (labor_cents, solo con finanzas:view).
-//  * Meses del retainer: RPC retainer_periods(p_project_id, p_from, p_to). Si todavía no está en el servidor, se calcula en el navegador
-//    con project_usage y las líneas `fee` de invoice_line (lo que deje ver RLS).
+//  * Meses del retainer: RPC retainer_periods(p_project_id, p_from, p_to). La demo los calcula con computePeriods (las mismas reglas).
 //  * Ajustes: RPC apply_fee_adjustment. El primer project_fee de un retainer lo crea un trigger de la base (acá no se inserta).
 import { cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT } from '../core.js';
 import { table, requirePerm, delay, clone, fail, demoHas } from '../demo/db.js';
@@ -255,24 +254,12 @@ const realApi = {
     check(await db.rpc('apply_fee_adjustment', { p_project_id: id, p_effective_on: effective_on, p_fee_cents: fee_cents, p_reason: reason }));
   },
   async fees(id) { return check(await db.from('project_fee').select('*').eq('tenant_id', tid()).eq('project_id', id).order('effective_on', { ascending: false })); },
-  async periods(p, periods, fees) {
+  async periods(p, periods) {
     if (!periods.length) return [];
-    const from = periods[periods.length - 1], to = periods[0];
-    try {
-      const rows = check(await db.rpc('retainer_periods', { p_project_id: p.id, p_from: from, p_to: to })) || [];
-      return rows.map(r => (typeof r === 'string' ? JSON.parse(r) : r)).map(r => ({ period: String(r.period).slice(0, 10), fee_cents: Number(r.fee_cents ?? 0),
-        included: Number(r.included ?? 0), rollover_in: Number(r.rollover_in ?? 0), used: Number(r.used ?? 0), invoice_id: r.invoice_id ?? null }))
-        .sort((a, b) => b.period.localeCompare(a.period));
-    } catch (e) {
-      if (!['PGRST202', '42883'].includes(e?.code)) throw e;
-      console.warn('Falta la RPC retainer_periods: los meses se calculan en el navegador.');
-      const t = tid();
-      const [entries, lines] = await Promise.all([
-        usage(A.addMonths(from, -1), A.periodEnd(to), [p.id]),
-        db.from('invoice_line').select('period, invoice_id, invoice!inner(status)').eq('tenant_id', t).eq('project_id', p.id).eq('kind', 'fee').neq('invoice.status', 'void').then(check).catch(() => []),
-      ]);
-      return computePeriods(p, periods, entries, fees, Object.fromEntries(lines.map(l => [String(l.period).slice(0, 10), l.invoice_id])));
-    }
+    const rows = check(await db.rpc('retainer_periods', { p_project_id: p.id, p_from: periods[periods.length - 1], p_to: periods[0] })) || [];
+    return rows.map(r => (typeof r === 'string' ? JSON.parse(r) : r)).map(r => ({ period: String(r.period).slice(0, 10), fee_cents: Number(r.fee_cents ?? 0),
+      included: Number(r.included ?? 0), rollover_in: Number(r.rollover_in ?? 0), used: Number(r.used ?? 0), invoice_id: r.invoice_id ?? null }))
+      .sort((a, b) => b.period.localeCompare(a.period));
   },
   async monthEntries(id, period) { return usage(period, A.periodEnd(period), [id]); },
   async openTasks(id) {
