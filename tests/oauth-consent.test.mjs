@@ -85,3 +85,7 @@ test('mensajes y validación del ingreso', () => {
   assert.match(M.approveMessage({ code: 'PGRST202', message: 'x' }), /migración/);
   assert.match(M.approveMessage({ message: 'raro' }), /No se pudo autorizar/);
 });
+
+test('approveMessage: «falta la migración» con la misma lista de códigos que el resto de la app', () => {
+  for (const code of ['PGRST202', '42883', 'PGRST205', '42P01']) assert.match(M.approveMessage({ code, message: '' }), /falta la migración/);
+});

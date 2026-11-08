@@ -1,5 +1,6 @@
 // Pantalla de autorización OAuth (oauth-consent.html): funciones puras, sin DOM, para que corran también en Node (tests/oauth-consent.test.mjs).
 // Contrato: docs/DATA-MODEL.md → «OAuth para clientes MCP interactivos».
+import { isMissing } from '../data/errors.js';
 
 /** Esquemas que nunca se aceptan como destino de retorno, aunque el cliente los tenga registrados. */
 export const BLOCKED_SCHEMES = ['javascript', 'data', 'file', 'vbscript', 'blob', 'about', 'ftp', 'ws', 'wss', 'chrome', 'view-source'];
@@ -117,6 +118,6 @@ export function approveMessage(e) {
   if (/fetch|network/i.test(m)) return 'No hay conexión con el servidor. Revisá internet y volvé a intentar.';
   if (/pendiente|pending|invit|inactiv|inactive/i.test(m)) return 'Tu invitación todavía está pendiente o tu usuario está inactivo, así que no podés autorizar apps. Aceptá la invitación desde tu mail.';
   if (/invalid_client|invalid_request|redirect/i.test(m)) return 'El pedido ya no es válido. Volvé a la aplicación y reintentá la conexión.';
-  if (/oauth_approve|does not exist|PGRST202/i.test(m) || e?.code === 'PGRST202' || e?.code === '42883') return 'Esta función todavía no está activada en el servidor (falta la migración de OAuth). Avisá a quien administra el sistema.';
+  if (isMissing(e) || /oauth_approve|does not exist|PGRST202/i.test(m)) return 'Esta función todavía no está activada en el servidor (falta la migración de OAuth). Avisá a quien administra el sistema.';
   return 'No se pudo autorizar la aplicación. Volvé a intentar en un momento.';
 }

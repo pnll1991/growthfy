@@ -3,6 +3,7 @@
 // se envía y se muestran los mensajes de error de la base. En la demo (?demo) no hay base: cada módulo usa js/demo/.
 import { PERM } from './rbac.js';
 import { fmtDuration, dayNum, addDays } from './data/agency.js';
+import { MISSING_CODES, isMissing } from './data/errors.js';
 export { PERM };
 
 export const cfg = window.APP_CONFIG || {};
@@ -16,9 +17,7 @@ export const db = demo || !cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY
   ? null : window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
 export const configured = demo || !!db;
 
-/** Códigos de PostgREST/Postgres cuando falta una función (PGRST202, 42883) o una tabla (PGRST205, 42P01): la migración no está aplicada. */
-export const MISSING_CODES = ['PGRST202', '42883', 'PGRST205', '42P01'];
-export const isMissing = e => MISSING_CODES.includes(e?.code);
+export { MISSING_CODES, isMissing };   // «falta la migración» (js/data/errors.js)
 /** Devuelve `data` o lanza el error de Supabase, para encadenar con await. */
 export const check = ({ data, error }) => { if (error) throw error; return data; };
 
