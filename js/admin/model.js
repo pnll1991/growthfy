@@ -1,6 +1,6 @@
 // Backoffice: funciones puras (sin DOM ni Supabase) para clasificar agencias, filtrar, ordenar, armar gráficos y exportar a CSV.
 // Las usan main.js y tests/admin.test.mjs.
-import { esc } from '../data/text.js';
+import { esc, csvCell } from '../data/text.js';
 
 const DAY = 864e5;
 
@@ -77,16 +77,10 @@ export function chartGeom(series, { w = 300, h = 80, gap = 0.2 } = {}) {
 /** Suma de la serie. */
 export const total = series => series.reduce((t, s) => t + (Number(s.n) || 0), 0);
 
-/** Texto de CSV de un celda; neutraliza fórmulas (=, +, -, @) para que Excel no las ejecute. */
-function csvCell(v) {
-  let s = v == null ? '' : v instanceof Date ? v.toISOString() : String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
-  return /[",;\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-}
 /** CSV con BOM (Excel lo abre bien con acentos). cols: [[clave, título], …]. */
 export function toCsv(rows, cols) {
-  const head = cols.map(c => csvCell(c[1])).join(',');
-  const body = rows.map(r => cols.map(c => csvCell(typeof c[2] === 'function' ? c[2](r) : r[c[0]])).join(','));
+  const head = cols.map(c => csvCell(c[1], ',')).join(',');
+  const body = rows.map(r => cols.map(c => csvCell(typeof c[2] === 'function' ? c[2](r) : r[c[0]], ',')).join(','));
   return '﻿' + [head, ...body].join('\r\n') + '\r\n';
 }
 

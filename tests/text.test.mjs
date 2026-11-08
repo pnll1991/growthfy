@@ -13,3 +13,15 @@ test('toCsv: «;», comillas, saltos de línea (también \\r), BOM y filas sin e
   assert.equal(T.toCsv(['a', 'b'], [['x;y', 'r\rn'], [null, 3]]), '﻿a;b\r\n"x;y";"r\rn"\r\n;3\r\n');
   assert.equal(T.toCsv(null, [['h'], ['v']]), '﻿h\r\nv\r\n');
 });
+
+test('csvCell: neutraliza fórmulas en todos los CSV, pero no los números negativos', () => {
+  assert.equal(T.csvCell('=HYPERLINK("x")'), `"'=HYPERLINK(""x"")"`);
+  assert.equal(T.csvCell('@SUM(A1)'), "'@SUM(A1)");
+  assert.equal(T.csvCell('+54 9 11 5555-1234'), '+54 9 11 5555-1234');
+  assert.equal(T.csvCell('-2+cmd|x'), "'-2+cmd|x");
+  assert.equal(T.csvCell('-1500,50'), '-1500,50');
+  assert.equal(T.csvCell('-0,05'), '-0,05');
+  assert.equal(T.csvCell('a,b', ','), '"a,b"');
+  assert.equal(T.csvCell('a,b'), 'a,b');
+  assert.ok(T.toCsv(['Nota'], [['=1+1']]).includes("'=1+1"));
+});
