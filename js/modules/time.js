@@ -4,7 +4,7 @@
 // Los snapshots de costo y tarifa los pone un trigger en la base; en la demo se copian de la persona. El cronómetro vive en localStorage.
 // Semanas (timesheet): «Enviar semana», aprobar / rechazar (horas:manage_all) y semanas bloqueadas (js/data/timesheets.js, los mismos textos
 // que la base). «Del calendario»: eventos de la dirección iCal de cada persona (Edge Function calendar-events). «Proponer mi semana».
-import { app, emitChange, demo, db, check, helpers, register, instanceOf, store, dayIn, guardDialog, closeGuarded, focusFirstError, shortcutBlocked } from '../core.js';
+import { app, emitChange, demo, db, check, helpers, register, instanceOf, store, dayIn, guardDialog, closeGuarded, focusFirstError, shortcutBlocked, downloadFile } from '../core.js';
 import { demoDb, table, requirePerm, delay, fail, deny, demoMeId, demoHas, clone, nowIso } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { fmtClock, timerKey, parseTimer } from '../data/timer.js';
@@ -1029,9 +1029,7 @@ function timePage() {
       const header = ['Fecha', 'Persona', 'Cliente', 'Proyecto', 'Tarea', 'Horas', 'Minutos', 'Facturable', 'Facturada', 'Nota'];
       const rows = list.map(e => [e.date, this.memberName(e.member_id), this.clientLabel(e.project_id), this.projectName(e.project_id), this.taskTitle(e.task_id),
         decimalHours(e.minutes), e.minutes, e.billable === false ? 'No' : 'Sí', e.invoice_id ? 'Sí' : 'No', e.note || '']);
-      const r = this.listRange, blob = new Blob([toCsv(header, rows)], { type: 'text/csv;charset=utf-8' });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `horas_${r.from}_${r.to}.csv`;
-      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      const r = this.listRange; downloadFile(`horas_${r.from}_${r.to}.csv`, toCsv(header, rows));
       app().toast('success', 'CSV descargado', this.plural(list.length, 'entrada', 'entradas') + ' · ' + this.hoursText(this.totals.minutes));
     },
 

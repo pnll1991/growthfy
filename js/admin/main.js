@@ -2,7 +2,7 @@
 // Solo para las cuentas de app_developer: la base lo valida en cada función bo_* (migración 20261113000100_backoffice.sql) y en la RLS de
 // bug_report / app_log. Real: RPC con la sesión de Supabase (la misma del producto: si ya estás adentro, entrás directo).
 // Demo (?demo): js/admin/demo.js, sin base de datos.
-import { cfg, demo, db, configured, check, store, helpers } from '../core.js';
+import { cfg, demo, db, configured, check, store, helpers, downloadFile } from '../core.js';
 import { demoApi } from './demo.js';
 import { AGENCY_STATUS, agencyStatus, statusLabel, statusTone, pctDelta, filterAgencies, filterUsers, sortRows, chartSvg, total, toCsv, attentionItems, ratio, daysSince } from './model.js';
 import { startMotion } from '../motion.js';
@@ -46,10 +46,6 @@ const realApi = {
 const api = demo ? demoApi : realApi;
 
 const sectionFromHash = () => { const s = (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]) || 'overview'; return SECTIONS.some(x => x.id === s) ? s : 'overview'; };
-const download = (name, text, type = 'text/csv;charset=utf-8') => {
-  const url = URL.createObjectURL(new Blob([text], { type })), a = Object.assign(document.createElement('a'), { href: url, download: name });
-  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-};
 const stamp = () => new Date().toISOString().slice(0, 10);
 const fmtDay = d => new Date(d + 'T12:00:00').toLocaleDateString(cfg.LOCALE || 'es-AR', { weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -176,7 +172,7 @@ Alpine.data('admin', () => ({
   agencyBugs(a) { this.closeAgency(); this.bq = a.name; this.bstatus = 'all'; this.go('bugs'); },
   exportAgencies() {
     const rows = this.agencyRows;
-    download(`growthfy-agencias-${stamp()}.csv`, toCsv(rows, [['name', 'Agencia'], ['owner_name', 'Dueño/a'], ['owner_email', 'Email'], ['created_at', 'Alta', r => r.created_at?.slice(0, 10)],
+    downloadFile(`growthfy-agencias-${stamp()}.csv`, toCsv(rows, [['name', 'Agencia'], ['owner_name', 'Dueño/a'], ['owner_email', 'Email'], ['created_at', 'Alta', r => r.created_at?.slice(0, 10)],
       ['status', 'Estado', r => statusLabel(agencyStatus(r))], ['members', 'Personas'], ['clients', 'Clientes'], ['projects', 'Proyectos activos'], ['invoices', 'Facturas'], ['time_entries', 'Horas cargadas (registros)'],
       ['last_login_at', 'Último ingreso', r => r.last_login_at?.slice(0, 10)], ['open_bugs', 'Reportes abiertos']]));
     this.toast(`${rows.length} agencias exportadas`);
@@ -187,7 +183,7 @@ Alpine.data('admin', () => ({
   userCount(kind) { return filterUsers(this.data.users || [], { kind }).length; },
   exportUsers() {
     const rows = this.userRows;
-    download(`growthfy-usuarios-${stamp()}.csv`, toCsv(rows, [['email', 'Email'], ['name', 'Nombre'], ['tenant_name', 'Agencia'], ['role', 'Rol'], ['created_at', 'Alta', r => r.created_at?.slice(0, 10)],
+    downloadFile(`growthfy-usuarios-${stamp()}.csv`, toCsv(rows, [['email', 'Email'], ['name', 'Nombre'], ['tenant_name', 'Agencia'], ['role', 'Rol'], ['created_at', 'Alta', r => r.created_at?.slice(0, 10)],
       ['last_sign_in_at', 'Último ingreso', r => r.last_sign_in_at?.slice(0, 10)], ['confirmed', 'Email confirmado', r => (r.confirmed ? 'sí' : 'no')]]));
     this.toast(`${rows.length} usuarios exportados`);
   },

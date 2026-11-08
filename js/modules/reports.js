@@ -4,7 +4,7 @@
 //  * KPIs de performance (clientes:view; cargar con clientes:manage): kpi_snapshot por cliente, mes y canal (carga manual en Fase 2).
 //
 // Las funciones puras de arriba no tocan window ni Alpine: tests/reports.test.mjs las importa en Node.
-import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, modules, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, tid, shortcutBlocked } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, modules, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, tid, shortcutBlocked, downloadFile } from '../core.js';
 import { demoDb, table, requirePerm, delay, clone, fail, demoToday } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import * as viz from '../charts.js';
@@ -878,9 +878,7 @@ function reportsPage() {
     // ---- CSV
     download(name, header, rows) {
       if (!rows.length) return app().toast('info', 'No hay datos para exportar', 'Cambiá el rango.');
-      const blob = new Blob([toCsv(header, rows)], { type: 'text/csv;charset=utf-8' }), r = this.range;
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${name}_${r.from.slice(0, 7)}_${r.to.slice(0, 7)}.csv`;
-      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      const r = this.range; downloadFile(`${name}_${r.from.slice(0, 7)}_${r.to.slice(0, 7)}.csv`, toCsv(header, rows));
       app().toast('success', 'CSV descargado', this.plural(rows.length, 'fila', 'filas'));
     },
     csvRevenue() {

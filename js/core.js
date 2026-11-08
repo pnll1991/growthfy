@@ -30,6 +30,12 @@ export const tid = () => app().tenant.id;
 export const pick = (o, keys) => Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]]));
 /** Fila con exactamente las columnas `cols` (las que faltan, en null): para insertar en una tabla. */
 export const pickCols = (o, cols) => Object.fromEntries(cols.map(k => [k, o[k] ?? null]));
+/** Descarga `content` como archivo `name` (CSV, CSR…). La URL se libera después: si se libera en el acto, algunos navegadores cortan la descarga. */
+export function downloadFile(name, content, type = 'text/csv;charset=utf-8') {
+  const url = URL.createObjectURL(content instanceof Blob ? content : new Blob([content], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 /** Los atajos de una sola tecla («/», «c»…) no se aplican con Cmd/Ctrl/Alt, con un diálogo abierto ni mientras se escribe en un campo. */
 export const shortcutBlocked = e => e.metaKey || e.ctrlKey || e.altKey || !!document.querySelector('dialog[open]') || !!e.target?.closest?.('input, textarea, select, [contenteditable]');
 /** Avisa a las otras pantallas que cambiaron filas de `table` (evento `gf:data-changed`). `source` = id del módulo que escribió: su propio listener lo ignora. */

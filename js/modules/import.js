@@ -6,7 +6,7 @@
 // (undo_import), así una importación entra completa o no entra.
 // Otros módulos lo abren con `instanceOf('import')?.openImport('clients' | 'projects' | 'time' | 'invoices')`, o con el evento
 // `gf:import` ({ detail: { kind } }) desde un botón de su vista.
-import { app, emitChange, demo, db, check, helpers, register, instanceOf, tid } from '../core.js';
+import { app, emitChange, demo, db, check, helpers, register, instanceOf, tid, downloadFile } from '../core.js';
 import { table, delay, fail, deny, demoHas, demoMeId, demoDb, demoSettings, uid, nowIso, ONBOARDING_TEMPLATE } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import * as I from '../data/import.js';
@@ -297,9 +297,7 @@ function importPage() {
     // ---- paso 1: archivo
     pickKind(k) { if (can(k)) { this.kind = k; this.error = ''; } },
     downloadTemplate(k = this.kind) {
-      const blob = new Blob([I.templateCsv(k)], { type: 'text/csv;charset=utf-8' }), a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = `plantilla-${KIND_NOUN[k]}.csv`; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      downloadFile(`plantilla-${KIND_NOUN[k]}.csv`, I.templateCsv(k));
     },
     async onFile(file) {
       if (!file) return;
@@ -389,8 +387,7 @@ function importPage() {
     downloadErrors() {
       const rows = (this.result?.rows || []).filter(r => r.status === 'error');
       const csv = toCsv(['Fila', 'Errores', ...this.headers], rows.map(r => [r.line, r.errors.join(' · '), ...this.rows[r.line - 2]]));
-      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'filas-con-error.csv';
-      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      downloadFile('filas-con-error.csv', csv);
     },
 
     // ---- paso 4: importar

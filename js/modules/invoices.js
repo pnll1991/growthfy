@@ -3,7 +3,7 @@
 // expense, fx_rate y las RPC issue_invoice, void_invoice, invoice_from_period, record_payment, delete_payment).
 // Factura electrónica de ARCA (docs/ARCA.md): «Emitir en ARCA» pide el CAE con la Edge Function `arca`; la carga manual del CAE sigue
 // disponible como alternativa.
-import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, tid, pickCols, shortcutBlocked } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, tid, pickCols, shortcutBlocked, downloadFile } from '../core.js';
 import { table, requirePerm, delay, fail, demoToday, demoSettings } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { docAgency, pageFooterCss, preloadImage } from '../data/proposals.js';
@@ -1132,8 +1132,7 @@ function invoicesPage() {
     async downloadCsr() {
       const r = await this.arcaAction('csr', {}, 'Pedido de certificado descargado. Subilo en ARCA (Administración de Certificados Digitales) y después cargá acá el certificado que te dé.');
       if (!r?.csr) return;
-      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.csr], { type: 'application/pkcs10' })); a.download = r.filename || 'growthfy.csr';
-      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+      downloadFile(r.filename || 'growthfy.csr', r.csr, 'application/pkcs10');
     },
     async readFile(ev, which) {
       const file = ev.target.files?.[0]; if (!file) return;
