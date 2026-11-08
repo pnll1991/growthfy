@@ -1,7 +1,7 @@
 // Módulo Configuración: datos de la agencia (tenant + tenant_settings), monedas y zona horaria, tipos de cambio (fx_rate),
 // umbrales de las alertas, plantilla de onboarding de clientes y módulos activos. Escribir exige agencia:manage (la base lo valida
 // con RLS). Al guardar se aplica en el momento: idioma, monedas, zona horaria y módulos (Alpine.store('app').applySettings).
-import { app, emitChange, demo, db, check, helpers, register, modules, instanceOf, CURRENCIES, guardDialog, closeGuarded, focusFirstError, registerPageGuard } from '../core.js';
+import { app, emitChange, demo, db, check, helpers, register, modules, instanceOf, CURRENCIES, guardDialog, closeGuarded, focusFirstError, registerPageGuard, isDenied } from '../core.js';
 import { demoDb, table, requirePerm, delay, clone, fail, ONBOARDING_TEMPLATE } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { contactErrors, brandChecklist, brandMark, contactLines, whatsappUrl } from '../data/brand.js';
@@ -195,7 +195,7 @@ function agencyPage() {
     get dirty() { return !!this.f && this.orig !== '' && this.key() !== this.orig; },
     discard() { const [rest, onb] = JSON.parse(this.orig); this.f = { ...rest, onb: onb.map(title => ({ k: ++onbSeq, title })) }; this.error = ''; this.tried = false; },
     explain(e) {
-      if (e?.code === '42501' || /row-level security|permission denied/i.test(e?.message || '')) return /row-level|permission denied/i.test(e?.message || '') ? 'No tenés permiso para hacer este cambio.' : e.message;
+      if (isDenied(e)) return /row-level|permission denied/i.test(e?.message || '') ? 'No tenés permiso para hacer este cambio.' : e.message;
       if (e?.code === '23505' && !/^Ya hay/.test(e?.message || '')) return 'Ya hay una cotización de esa moneda para ese día: editala.';
       if (e?.code === 'PGRST204' || e?.code === '42703' || /could not find the '(contact_|website|payment_|document_footer)/i.test(e?.message || '')) {
         console.warn('Falta aplicar la migración de contacto y cobros de la agencia en Supabase.');

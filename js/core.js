@@ -30,6 +30,19 @@ export const tid = () => app().tenant.id;
 export const pick = (o, keys) => Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]]));
 /** Fila con exactamente las columnas `cols` (las que faltan, en null): para insertar en una tabla. */
 export const pickCols = (o, cols) => Object.fromEntries(cols.map(k => [k, o[k] ?? null]));
+/** Error de permisos de la base (RLS o 42501). */
+export const isDenied = e => e?.code === '42501' || /row-level security|permission denied/i.test(e?.message || '');
+/**
+ * Error de una Edge Function (`db.functions.invoke`) → { message, status }. message es lo que respondió la función; si no respondió nada
+ * y da 404, cómo desplegarla; si no, null (el llamador elige su texto). Async: el cuerpo de la respuesta se lee una sola vez.
+ */
+export async function functionError(error, name) {
+  const status = error?.context?.status;
+  let body = null; try { body = (await error?.context?.json?.())?.error || null; } catch (_) { /* sin detalle */ }
+  if (body) return { message: body, status };
+  if (status === 404) return { message: `Falta desplegar la función ${name} en Supabase (ver supabase/functions/README.md).`, status };
+  return { message: null, status };
+}
 /** Descarga `content` como archivo `name` (CSV, CSR…). La URL se libera después: si se libera en el acto, algunos navegadores cortan la descarga. */
 export function downloadFile(name, content, type = 'text/csv;charset=utf-8') {
   const url = URL.createObjectURL(content instanceof Blob ? content : new Blob([content], { type }));

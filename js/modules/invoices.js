@@ -3,7 +3,7 @@
 // expense, fx_rate y las RPC issue_invoice, void_invoice, invoice_from_period, record_payment, delete_payment).
 // Factura electrónica de ARCA (docs/ARCA.md): «Emitir en ARCA» pide el CAE con la Edge Function `arca`; la carga manual del CAE sigue
 // disponible como alternativa.
-import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, tid, pickCols, shortcutBlocked, downloadFile } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, tid, pickCols, shortcutBlocked, downloadFile, functionError, isDenied } from '../core.js';
 import { table, requirePerm, delay, fail, demoToday, demoSettings } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { docAgency, pageFooterCss, preloadImage } from '../data/proposals.js';
@@ -240,9 +240,8 @@ async function qrSvgFor(url) {
 async function arcaCall(action, body) {
   const { data, error } = await db.functions.invoke('arca', { body: { action, ...body } });
   if (error) {
-    let m = error.message; try { const j = await error.context?.json?.(); if (j?.error) m = j.error; } catch (_) { /* sin detalle */ }
-    if (error.context?.status === 404 && !/no existe/i.test(m || '')) m = 'Falta desplegar la función arca en Supabase (ver supabase/functions/README.md).';
-    const e = new Error(m); e.code = error.context?.status === 403 ? '42501' : '23514'; throw e;
+    const f = await functionError(error, 'arca');
+    const e = new Error(f.message || error.message); e.code = f.status === 403 ? '42501' : '23514'; throw e;
   }
   return data;
 }
@@ -846,7 +845,7 @@ function invoicesPage() {
     async closeDrawer() { return closeGuarded(this.$refs.drawer); },
 
     explain(e) {
-      if (e?.code === '42501' || /row-level security|permission denied/i.test(e?.message || '')) return NO_PERM;
+      if (isDenied(e)) return NO_PERM;
       if (e?.code === '23505' && /period|invoice_line/i.test(e?.message || '')) return 'Ese mes ya está facturado en otra factura.';
       if (e?.code === '23505' && /idempotency/i.test(e?.message || '')) return 'Ese cobro ya se registró.';
       return this.missingFeature(e, 'billing') || this.msg(e);

@@ -2,7 +2,7 @@
 // y roles con su matriz de permisos. La base protege lo importante (RLS + triggers): solo equipo:manage cambia personas y roles,
 // quien creó la agencia no se desactiva ni pierde el rol con «*», nadie se quita a sí mismo equipo:manage y siempre queda
 // alguien activo que administre el equipo. Acá se aplican las mismas reglas (teamProblem) para avisar antes de guardar.
-import { app, emitChange, demo, db, check, helpers, register, instanceOf, CURRENCIES, guardDialog, closeGuarded, focusFirstError, shortcutBlocked } from '../core.js';
+import { app, emitChange, demo, db, check, helpers, register, instanceOf, CURRENCIES, guardDialog, closeGuarded, focusFirstError, shortcutBlocked, functionError, isDenied } from '../core.js';
 import { demoDb, table, requirePerm, demoHas, demoMeId, delay, clone, fail } from '../demo/db.js';
 import { CATALOG, GROUPS, PRESETS, CODES, effective, validPattern, sortPerms } from '../rbac.js';
 import * as A from '../data/agency.js';
@@ -63,8 +63,7 @@ const realApi = {
   async invite(a) {
     const { data, error } = await db.functions.invoke('invite-member', { body: { email: a.email, name: a.name, role_id: a.role_id, title: a.title || null, redirect_to: location.origin + '/' } });
     if (error) {
-      let m = error.message; try { const j = await error.context?.json?.(); if (j?.error) m = j.error; } catch (_) { /* sin detalle */ }
-      if (error.context?.status === 404) m = 'Falta desplegar la función invite-member en Supabase (ver supabase/functions/README.md).';
+      let m = (await functionError(error, 'invite-member')).message || error.message;
       if (/duplicate|already|ya (existe|hay|está)/i.test(m || '')) m = 'Ya hay una persona con ese email.';
       throw new Error(m);
     }
@@ -74,8 +73,7 @@ const realApi = {
   async resendInvite(memberId) {
     const { error } = await db.functions.invoke('invite-member', { body: { resend_member_id: memberId, redirect_to: location.origin + '/' } });
     if (error) {
-      let m = error.message; try { const j = await error.context?.json?.(); if (j?.error) m = j.error; } catch (_) { /* sin detalle */ }
-      throw new Error(m);
+      throw new Error((await functionError(error, 'invite-member')).message || error.message);
     }
   },
   /** Ids de quienes todavía no aceptaron la invitación (lo sabe auth.users, que solo lee la base). Sin la migración: nadie pendiente. */
@@ -202,7 +200,7 @@ function teamPage() {
     explain(e) {
       if (e?.code === '23503') return 'El rol tiene personas asignadas: reasignalas antes de eliminarlo.';
       if (e?.code === '23505') return /role/i.test(e?.message || '') ? 'Ya hay un rol con ese nombre.' : (e?.message?.startsWith('Ya hay') ? e.message : 'Ya hay una persona con ese email.');
-      if (e?.code === '42501' || /row-level security|permission denied/i.test(e?.message || '')) return e?.message && !/row-level|permission denied/i.test(e.message) ? e.message : 'No tenés permiso para hacer este cambio.';
+      if (isDenied(e)) return e?.message && !/row-level|permission denied/i.test(e.message) ? e.message : 'No tenés permiso para hacer este cambio.';
       return this.missingFeature(e, 'equipo') || this.msg(e);
     },
     refreshMe() { window.dispatchEvent(new CustomEvent('gf:context-refresh')); },

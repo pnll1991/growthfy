@@ -1,7 +1,7 @@
 // Módulo Gastos: freelancers, herramientas, pauta y otros gastos, por mes. Los gastos pagados por cuenta del cliente (`pass_through` en la base:
 // pauta u otro gasto que la agencia paga y le corresponde al cliente) no cuentan como costo ni ingreso de la agencia; los re-facturables aparecen en Facturación → «Por facturar».
 // Contrato: docs/DATA-MODEL.md → expense, fx_rate.
-import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, tid, pickCols, shortcutBlocked } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, tid, pickCols, shortcutBlocked, isDenied } from '../core.js';
 import { table, requirePerm, delay, fail, demoSettings } from '../demo/db.js';
 import * as A from '../data/agency.js';
 
@@ -251,7 +251,7 @@ function expensesPage() {
         pass_through: d.pass_through, rebillable: d.rebillable };
     },
     explain(e) {
-      if (e?.code === '42501' || /row-level security|permission denied/i.test(e?.message || '')) return NO_PERM;
+      if (isDenied(e)) return NO_PERM;
       if (e?.code === 'PGRST116' && this.draft?.id) return LOCKED;
       return this.msg(e);
     },

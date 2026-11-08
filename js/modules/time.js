@@ -4,7 +4,7 @@
 // Los snapshots de costo y tarifa los pone un trigger en la base; en la demo se copian de la persona. El cronómetro vive en localStorage.
 // Semanas (timesheet): «Enviar semana», aprobar / rechazar (horas:manage_all) y semanas bloqueadas (js/data/timesheets.js, los mismos textos
 // que la base). «Del calendario»: eventos de la dirección iCal de cada persona (Edge Function calendar-events). «Proponer mi semana».
-import { app, emitChange, demo, db, check, helpers, register, instanceOf, store, dayIn, guardDialog, closeGuarded, focusFirstError, shortcutBlocked, downloadFile } from '../core.js';
+import { app, emitChange, demo, db, check, helpers, register, instanceOf, store, dayIn, guardDialog, closeGuarded, focusFirstError, shortcutBlocked, downloadFile, functionError } from '../core.js';
 import { demoDb, table, requirePerm, delay, fail, deny, demoMeId, demoHas, clone, nowIso } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { fmtClock, timerKey, parseTimer } from '../data/timer.js';
@@ -179,9 +179,7 @@ const realApi = {
   async calendarEvents(from, to) {
     const { data, error } = await db.functions.invoke('calendar-events', { body: { from, to } });
     if (error) {
-      let m = ''; try { m = (await error.context?.json?.())?.error || ''; } catch (_) { /* sin detalle */ }
-      if (error.context?.status === 404) m = 'Falta desplegar la función calendar-events en Supabase (ver supabase/functions/README.md).';
-      fail(m || 'No se pudo leer tu calendario. Probá de nuevo en un rato.');
+      fail((await functionError(error, 'calendar-events')).message || 'No se pudo leer tu calendario. Probá de nuevo en un rato.');
     }
     return data || { configured: false, events: [] };
   },

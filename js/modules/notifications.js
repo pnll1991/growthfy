@@ -5,7 +5,7 @@
 //    horas de los recordatorios y del resumen semanal. Escribe agencia:manage.
 // Contrato: docs/DATA-MODEL.md → «Notificaciones fuera de la app». Reglas puras: js/data/notify.js. Envío: supabase/functions/notify.
 // En la demo todo vive en memoria y no sale ningún mensaje.
-import { app, demo, db, check, helpers, register, instanceOf, guardDialog, closeGuarded, focusFirstError, pageGuards, registerPageGuard } from '../core.js';
+import { app, demo, db, check, helpers, register, instanceOf, guardDialog, closeGuarded, focusFirstError, pageGuards, registerPageGuard, functionError, isDenied } from '../core.js';
 import { delay, fail, clone, demoMeId, demoDb, requirePerm, uid, minutesAgo } from '../demo/db.js';
 import * as N from '../data/notify.js';
 
@@ -31,9 +31,7 @@ const realApi = {
   async sendTest() {
     const { data, error } = await db.functions.invoke('notify', { body: { test: true } });
     if (error) {
-      let m = error.message; try { const j = await error.context?.json?.(); if (j?.error) m = j.error; } catch (_) { /* sin detalle */ }
-      if (error.context?.status === 404) m = 'Falta desplegar la función notify en Supabase (ver supabase/functions/README.md).';
-      throw new Error(m);
+      throw new Error((await functionError(error, 'notify')).message || error.message);
     }
     return data || {};
   },
@@ -90,7 +88,7 @@ const api = () => (demo ? demoApi : realApi);
 /** Error para mostrar: falta la migración, sin permiso o el mensaje de la base. */
 function explain(e) {
   const missing = helpers.missingFeature(e, '20261116000100_notifications.sql'); if (missing) return missing;
-  if (/row-level security|permission denied/i.test(e?.message || '')) return 'No tenés permiso para hacer este cambio.';
+  if (isDenied(e)) return 'No tenés permiso para hacer este cambio.';
   return e?.message || String(e);
 }
 
