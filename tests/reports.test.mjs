@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 globalThis.window ??= globalThis;
 globalThis.location ??= { search: '?demo', hash: '' };
 const R = await import('../js/modules/reports.js');
+const X = await import('../js/data/text.js');
 const { demoDb, demoToday } = await import('../js/demo/db.js');
 const A = await import('../js/data/agency.js');
 
@@ -197,7 +198,7 @@ test('formulario de KPIs: dinero con A.toCents, conteos enteros, no negativos', 
 });
 
 test('CSV con punto y coma y BOM; orden con null al final', () => {
-  const csv = R.toCsv(['a', 'b'], [['x;y', '1,5'], [null, 'z"q']]);
+  const csv = X.toCsv(['a', 'b'], [['x;y', '1,5'], [null, 'z"q']]);
   assert.ok(csv.startsWith('﻿a;b\r\n'));
   assert.ok(csv.includes('"x;y";1,5'));
   assert.ok(csv.includes(';"z""q"'));

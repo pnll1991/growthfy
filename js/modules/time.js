@@ -9,7 +9,7 @@ import { demoDb, table, requirePerm, delay, fail, deny, demoMeId, demoHas, clone
 import * as A from '../data/agency.js';
 import { fmtClock, timerKey, parseTimer } from '../data/timer.js';
 import { weekLock, weekLockMessage, sheetState, SHEET_STATUS, suggestProject, proposeWeek, alertSnippet } from '../data/timesheets.js';
-import { esc } from '../data/text.js';
+import { esc, toCsv } from '../data/text.js';
 
 const app = () => Alpine.store('app');
 const P = { OWN: 'horas:own', ALL: 'horas:view_all', MANAGE: 'horas:manage_all' };
@@ -114,11 +114,6 @@ export function projectGroups(projects, clients, { include } = {}) {
     .map(g => ({ ...g, projects: g.projects.sort((a, b) => a.name.localeCompare(b.name, 'es')) }));
 }
 
-/** CSV separado por punto y coma (Excel en es-AR), con BOM para que abra bien los acentos. */
-export function toCsv(header, rows) {
-  const cell = v => { const s = v == null ? '' : String(v); return /[";\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  return '﻿' + [header, ...rows].map(r => r.map(cell).join(';')).join('\r\n') + '\r\n';
-}
 /** Minutos → horas decimales con coma («1,5»), para planillas. */
 export const decimalHours = min => (Math.round(((Number(min) || 0) / 60) * 100) / 100).toString().replace('.', ',');
 

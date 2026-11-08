@@ -10,6 +10,7 @@ import { emitChange, demo, db, check, helpers, register, instanceOf } from '../c
 import { table, delay, fail, deny, demoHas, demoMeId, demoDb, demoSettings, uid, nowIso, ONBOARDING_TEMPLATE } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import * as I from '../data/import.js';
+import { toCsv } from '../data/text.js';
 
 const app = () => Alpine.store('app');
 const KIND_NOUN = { clients: 'clientes', projects: 'proyectos', time: 'horas', invoices: 'facturas' };
@@ -389,8 +390,7 @@ function importPage() {
     },
     downloadErrors() {
       const rows = (this.result?.rows || []).filter(r => r.status === 'error');
-      const esc = c => (/[";\n]/.test(c) ? '"' + String(c).replace(/"/g, '""') + '"' : c);
-      const csv = '﻿' + [['Fila', 'Errores', ...this.headers].map(esc).join(';'), ...rows.map(r => [String(r.line), r.errors.join(' · '), ...this.rows[r.line - 2]].map(esc).join(';'))].join('\r\n');
+      const csv = toCsv(['Fila', 'Errores', ...this.headers], rows.map(r => [r.line, r.errors.join(' · '), ...this.rows[r.line - 2]]));
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'filas-con-error.csv';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },

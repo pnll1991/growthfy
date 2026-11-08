@@ -8,7 +8,7 @@ import { emitChange, cfg, demo, db, check, helpers, register, instanceOf, module
 import { demoDb, table, requirePerm, delay, clone, fail, demoToday } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import * as viz from '../charts.js';
-import { esc } from '../data/text.js';
+import { esc, toCsv } from '../data/text.js';
 
 // ================================================================ cálculos puros (sin DOM)
 /** Porcentaje con un decimal; null si no hay base (∞, NaN o null). */
@@ -285,11 +285,6 @@ export function kpiRowError(r) {
   return null;
 }
 
-/** CSV separado por punto y coma (Excel en es-AR), con BOM para que abra bien los acentos (igual que Horas). */
-export function toCsv(header, rows) {
-  const cell = v => { const s = v == null ? '' : String(v); return /[";\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  return '﻿' + [header, ...rows].map(r => r.map(cell).join(';')).join('\r\n') + '\r\n';
-}
 /** Centavos → «1234,56» (sin separador de miles: planillas). */
 export const csvMoney = c => (c == null ? '' : (Math.round(Number(c)) / 100).toFixed(2).replace('.', ','));
 export const csvNum = (v, d = 1) => (v == null || !Number.isFinite(Number(v)) ? '' : String(Math.round(Number(v) * 10 ** d) / 10 ** d).replace('.', ','));

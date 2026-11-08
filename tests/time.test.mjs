@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 globalThis.window ??= globalThis;
 globalThis.location ??= { search: '?demo', hash: '', pathname: '/' };
 const T = await import('../js/modules/time.js');
+const X = await import('../js/data/text.js');
 
 const E = (id, date, minutes, extra = {}) => ({ id, member_id: 'm1', project_id: 'p1', task_id: null, date, minutes, billable: true, ...extra });
 
@@ -108,7 +109,7 @@ test('projectGroups: agrupa por cliente, saca archivados y cancelados, internos 
 });
 
 test('toCsv y decimalHours: punto y coma, comillas y BOM para Excel es-AR', () => {
-  const csv = T.toCsv(['Fecha', 'Nota'], [['2026-11-03', 'Reunión; "kickoff"'], ['2026-11-02', 'línea\nnueva'], ['2026-11-01', null]]);
+  const csv = X.toCsv(['Fecha', 'Nota'], [['2026-11-03', 'Reunión; "kickoff"'], ['2026-11-02', 'línea\nnueva'], ['2026-11-01', null]]);
   assert.ok(csv.startsWith('﻿Fecha;Nota\r\n'));
   assert.ok(csv.includes('2026-11-03;"Reunión; ""kickoff"""\r\n'));
   assert.ok(csv.includes('"línea\nnueva"'));

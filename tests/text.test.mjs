@@ -8,3 +8,8 @@ test('esc: escapa los cinco caracteres de HTML y tolera null', () => {
   assert.equal(T.esc(null), '');
   assert.equal(T.esc(0), '0');
 });
+
+test('toCsv: «;», comillas, saltos de línea (también \\r), BOM y filas sin encabezado aparte', () => {
+  assert.equal(T.toCsv(['a', 'b'], [['x;y', 'r\rn'], [null, 3]]), '﻿a;b\r\n"x;y";"r\rn"\r\n;3\r\n');
+  assert.equal(T.toCsv(null, [['h'], ['v']]), '﻿h\r\nv\r\n');
+});

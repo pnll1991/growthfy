@@ -3,6 +3,7 @@
 // entiende fechas, números, duraciones, monedas y personas como las escriben las agencias de LatAm, y arma las filas que se importan.
 // Docs: docs/DATA-MODEL.md → «Importación de datos».
 import { rateOn, validCuit } from './agency.js';
+import { toCsv } from './text.js';
 
 export const KINDS = ['clients', 'projects', 'time', 'invoices'];
 export const KIND_LABELS = { clients: 'Clientes', projects: 'Proyectos', time: 'Horas', invoices: 'Facturas históricas' };
@@ -398,8 +399,7 @@ export const TEMPLATES = {
 };
 /** Plantilla CSV (UTF-8 con BOM para que Excel muestre bien los acentos; separador «;» como el Excel en español). */
 export function templateCsv(kind) {
-  const esc = c => (/[";\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c);
-  return '﻿' + TEMPLATES[kind].map(r => r.map(esc).join(';')).join('\r\n') + '\r\n';
+  return toCsv(null, TEMPLATES[kind]);
 }
 
 // ================================================================ armar las filas
