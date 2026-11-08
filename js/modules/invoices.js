@@ -3,7 +3,7 @@
 // expense, fx_rate y las RPC issue_invoice, void_invoice, invoice_from_period, record_payment, delete_payment).
 // Factura electrónica de ARCA (docs/ARCA.md): «Emitir en ARCA» pide el CAE con la Edge Function `arca`; la carga manual del CAE sigue
 // disponible como alternativa.
-import { cfg, demo, db, check, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { table, requirePerm, delay, fail, demoToday, demoSettings } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { docAgency, pageFooterCss, preloadImage } from '../data/proposals.js';
@@ -13,7 +13,6 @@ import * as ARCA from '../data/arca.js';
 const app = () => Alpine.store('app');
 const VIEW = 'facturacion:view', MANAGE = 'facturacion:manage';
 const NO_PERM = 'No tenés permiso para facturar.';
-const changed = (table, extra = {}) => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table, source: 'invoices', ...extra } }));
 const base = () => cfg.CURRENCY || 'ARS';
 
 // ---------------------------------------------------------------- funciones puras (tests/billing.test.mjs)
@@ -631,7 +630,7 @@ function invoicesPage() {
       this.arcaWorking = true;
       try {
         const r = await api().arca('emit', { invoice_id: inv.id });
-        changed('invoice'); await this.load(); this.reopen(inv.id);
+        emitChange('invoice', 'invoices'); await this.load(); this.reopen(inv.id);
         const d = r?.doc;
         if (d?.status === 'authorized') app().toast('success', 'Emitida en ARCA', `${ARCA.CBTE_NAME[d.cbte_tipo] || 'Factura'} ${ARCA.fiscalNumber(d.point_of_sale, d.cbte_nro)} · CAE ${d.cae}`);
         else app().toast('error', 'ARCA no autorizó la factura', d?.message || 'Revisá el detalle en la factura.');
@@ -722,7 +721,7 @@ function invoicesPage() {
       try {
         const id = await api().fromPeriod(t.project_id, t.period);
         app().toast('success', 'Borrador creado', `${t.client_name} · ${t.name} — ${periodLabel(t.period)}`);
-        changed('invoice'); await this.load(); this.openInvoice(id);
+        emitChange('invoice', 'invoices'); await this.load(); this.openInvoice(id);
       } catch (e) { app().toast('error', 'No se pudo crear el borrador', this.explain(e)); }
       this.busy = false;
     },
@@ -868,7 +867,7 @@ function invoicesPage() {
         const prev = this.form.id ? this.lines.filter(l => l.invoice_id === this.form.id).map(l => l.expense_id).filter(Boolean) : [];
         const id = await api().saveDraft(f, prev);
         this.form.id = id;
-        changed('invoice', { expenses: f.lines.some(l => l.expense_id) || prev.length > 0 });
+        emitChange('invoice', 'invoices', { expenses: f.lines.some(l => l.expense_id) || prev.length > 0 });
         await this.load();
         this.reopen(id);
         if (!quiet) app().toast('success', 'Borrador guardado', this.clientName(f.client_id));
@@ -898,7 +897,7 @@ function invoicesPage() {
       this.busy = true;
       try {
         const inv = await api().issue(id);
-        changed('invoice'); await this.load(); this.reopen(id);
+        emitChange('invoice', 'invoices'); await this.load(); this.reopen(id);
         app().toast('success', 'Factura emitida', `${this.numText(inv)} · ${this.clientName(inv.client_id)}`);
       } catch (e) { this.fail('No se pudo emitir la factura', e); }
       this.busy = false;
@@ -909,7 +908,7 @@ function invoicesPage() {
       if (v.cae && !/^\d{14}$/.test(v.cae)) { this.formError = ''; this.$nextTick(() => this.showError()); return; }
       this.formError = '';
       this.busy = true; this.formError = '';
-      try { await api().saveFiscal(this.form.id, v); changed('invoice'); await this.load(); this.reopen(this.form.id); app().toast('success', 'Datos fiscales guardados'); }
+      try { await api().saveFiscal(this.form.id, v); emitChange('invoice', 'invoices'); await this.load(); this.reopen(this.form.id); app().toast('success', 'Datos fiscales guardados'); }
       catch (e) { this.fail('No se pudieron guardar los datos fiscales', e); }
       this.busy = false;
     },
@@ -921,14 +920,14 @@ function invoicesPage() {
       try {
         if (this.voidForm.nc) {
           const d = (await api().arca('credit_note', { invoice_id: this.form.id, reason }))?.doc;
-          changed('invoice', { expenses: true }); await this.load(); this.reopen(this.form.id);
+          emitChange('invoice', 'invoices', { expenses: true }); await this.load(); this.reopen(this.form.id);
           if (d?.status !== 'authorized') { this.voidForm.error = d?.message || 'ARCA no autorizó la nota de crédito.'; app().toast('error', 'ARCA no autorizó la nota de crédito', this.voidForm.error); this.busy = false; return; }
           this.$refs.voidDialog.close();
           app().toast('success', 'Factura anulada con nota de crédito', `${ARCA.CBTE_NAME[d.cbte_tipo]} ${ARCA.fiscalNumber(d.point_of_sale, d.cbte_nro)} · CAE ${d.cae}`);
           this.busy = false; return;
         }
         await api().void(this.form.id, reason);
-        this.$refs.voidDialog.close(); changed('invoice', { expenses: true }); await this.load(); this.reopen(this.form.id);
+        this.$refs.voidDialog.close(); emitChange('invoice', 'invoices', { expenses: true }); await this.load(); this.reopen(this.form.id);
         app().toast('success', 'Factura anulada', 'Los meses y gastos que tenía vuelven a quedar por facturar.');
       } catch (e) { this.voidForm.error = this.explain(e); app().toast('error', 'No se pudo anular la factura', this.voidForm.error); }
       this.busy = false;
@@ -936,7 +935,7 @@ function invoicesPage() {
     askDelete() {
       this.confirm('¿Eliminar el borrador?', 'Se borra con sus líneas. Los gastos que tenía vuelven a quedar pendientes de re-facturar.', 'Eliminar', async () => {
         this.busy = true;
-        try { await api().removeDraft(this.form.id); changed('invoice', { expenses: true }); this.$refs.drawer.close(); this.form = null; await this.load(); app().toast('success', 'Borrador eliminado'); }
+        try { await api().removeDraft(this.form.id); emitChange('invoice', 'invoices', { expenses: true }); this.$refs.drawer.close(); this.form = null; await this.load(); app().toast('success', 'Borrador eliminado'); }
         catch (e) { this.fail('No se pudo eliminar el borrador', e); }
         this.busy = false;
       });
@@ -993,7 +992,7 @@ function invoicesPage() {
       try {
         await api().recordPayment({ invoice_id: inv.id, date: p.date, amount_cents, fx_rate: this.payIsFx ? this.payRate : 1, method: p.method,
           reference: p.reference.trim() || null, note: p.note.trim() || null, idempotency_key: p.key });
-        this.paySnap = this.payKey; this.$refs.payDialog.close(); changed('payment'); await this.load(); this.reopen(inv.id);
+        this.paySnap = this.payKey; this.$refs.payDialog.close(); emitChange('payment', 'invoices'); await this.load(); this.reopen(inv.id);
         const after = this.current;
         app().toast('success', after?.status === 'paid' ? 'Factura cobrada' : 'Cobro registrado', `${this.fmtCents(amount_cents, inv.currency)} · ${this.numText(inv)} · ${this.clientName(inv.client_id)}`);
       } catch (e) { this.payError = this.explain(e); app().toast('error', 'No se pudo registrar el cobro', this.payError); }
@@ -1002,7 +1001,7 @@ function invoicesPage() {
     askDeletePayment(p) {
       this.confirm('¿Eliminar este cobro?', `${this.fmtCents(p.amount_cents, p.currency)} del ${this.fmtShort(p.date, true)}. El saldo de la factura vuelve a quedar pendiente.`, 'Eliminar cobro', async () => {
         this.busy = true;
-        try { await api().deletePayment(p.id); changed('payment'); await this.load(); this.reopen(this.form.id); app().toast('success', 'Cobro eliminado'); }
+        try { await api().deletePayment(p.id); emitChange('payment', 'invoices'); await this.load(); this.reopen(this.form.id); app().toast('success', 'Cobro eliminado'); }
         catch (e) { this.fail('No se pudo eliminar el cobro', e); }
         this.busy = false;
       });

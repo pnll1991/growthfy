@@ -4,7 +4,7 @@
 // Los snapshots de costo y tarifa los pone un trigger en la base; en la demo se copian de la persona. El cronómetro vive en localStorage.
 // Semanas (timesheet): «Enviar semana», aprobar / rechazar (horas:manage_all) y semanas bloqueadas (js/data/timesheets.js, los mismos textos
 // que la base). «Del calendario»: eventos de la dirección iCal de cada persona (Edge Function calendar-events). «Proponer mi semana».
-import { demo, db, check, helpers, register, instanceOf, store, dayIn, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { emitChange, demo, db, check, helpers, register, instanceOf, store, dayIn, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { demoDb, table, requirePerm, delay, fail, deny, demoMeId, demoHas, clone, nowIso } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { fmtClock, timerKey, parseTimer } from '../data/timer.js';
@@ -329,7 +329,6 @@ const demoApi = {
   },
 };
 const api = () => (demo ? demoApi : realApi);
-const changed = () => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'time_entry', source: 'time' } }));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const TABS = ['week', 'list', 'team'];
@@ -435,7 +434,7 @@ function timePage() {
     get canWithdraw() { return this.weekWho === this.meId && this.weekSheet?.status === 'submitted'; },
     get canReopen() { return this.canManageAll && !!this.weekSheet && !(this.weekWho === this.meId && this.weekSheet.status === 'submitted'); },
     get canReview() { return this.canManageAll && this.weekSheet?.status === 'submitted'; },
-    sheetChanged() { window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'timesheet', source: 'time' } })); },
+    sheetChanged() { emitChange('timesheet', 'time'); },
     askSendWeek() { this.$refs.sendDlg.showModal(); },
     async sendWeek() {
       if (this.busy) return;
@@ -551,7 +550,7 @@ function timePage() {
         }
         app().toast('success', 'Cargaste ' + this.plural(n, 'evento', 'eventos'), this.hoursText(A.sum(list, ev => Math.min(MAX_MIN, ev.minutes))) + ' desde tu calendario.');
       } catch (e) { app().toast('error', n ? `Se cargaron ${n} de ${list.length}` : 'No se pudo cargar', this.msg(e)); }
-      if (n) changed();
+      if (n) emitChange('time_entry', 'time');
       this.cal.busy = false;
     },
     async openCalSettings() {
@@ -630,7 +629,7 @@ function timePage() {
         this.$refs.propDlg.close();
         app().toast('success', 'Cargaste ' + this.plural(n, 'entrada', 'entradas'), this.hoursText(A.sum(list, x => this.propMinutes(x) || 0)) + '. Revisalas en la planilla.');
       } catch (e) { app().toast('error', n ? `Se cargaron ${n} de ${list.length}` : 'No se pudo cargar', this.msg(e)); }
-      if (n) { changed(); if (this.cal.open) this.loadCal(); }
+      if (n) { emitChange('time_entry', 'time'); if (this.cal.open) this.loadCal(); }
       this.prop.busy = false;
     },
 
@@ -641,7 +640,7 @@ function timePage() {
       const task = row.task_id ? this.tasks.find(t => t.id === row.task_id) : null;
       const err = validateEntry(row, { today: app().today, project: this.projectById(project_id), task }); if (err) fail(err);
       const saved = await api().create(row);
-      this.merge(saved); changed();
+      this.merge(saved); emitChange('time_entry', 'time');
       return saved;
     },
 
@@ -774,7 +773,7 @@ function timePage() {
       try {
         const row = await api().create({ member_id: this.meId, project_id: t.project_id, task_id: t.task_id, date, minutes, billable: !this.isInternal(t.project_id), note: t.note });
         this.writeTimer(null); this.$refs.longDlg?.close();
-        this.merge(row); changed();
+        this.merge(row); emitChange('time_entry', 'time');
         app().toast('success', 'Guardaste ' + this.fmtHours(minutes) + ' h', this.projectName(row.project_id));
         this.busy = false; return true;
       } catch (e) { app().toast('error', 'No se pudo guardar el cronómetro', this.msg(e)); }
@@ -869,7 +868,7 @@ function timePage() {
       this.busy = true;
       try {
         const saved = l.id ? await api().update(l.id, row) : await api().create(row);
-        this.merge(saved); changed();
+        this.merge(saved); emitChange('time_entry', 'time');
         this.lastProject = row.project_id;
         if (l.fromTimer) this.writeTimer(null);
         const what = this.fmtHours(minutes) + ' h en ' + this.projectName(row.project_id);
@@ -900,7 +899,7 @@ function timePage() {
     async confirmDelete() {
       const e = this.del; if (!e || this.busy) return;
       this.busy = true;
-      try { await api().remove(e.id); this.drop(e.id); changed(); this.$refs.delDlg.close(); app().toast('success', 'Horas borradas', this.fmtHours(e.minutes) + ' h en ' + this.projectName(e.project_id)); }
+      try { await api().remove(e.id); this.drop(e.id); emitChange('time_entry', 'time'); this.$refs.delDlg.close(); app().toast('success', 'Horas borradas', this.fmtHours(e.minutes) + ' h en ' + this.projectName(e.project_id)); }
       catch (err) { app().toast('error', 'No se pudieron borrar', this.msg(err)); }
       this.busy = false;
     },
@@ -974,7 +973,7 @@ function timePage() {
         } else {
           await api().remove(plan.entry.id); this.drop(plan.entry.id);
         }
-        changed();
+        emitChange('time_entry', 'time');
       } catch (e) { el.value = this.cellText(c); app().toast('error', 'No se pudo guardar', this.msg(e)); }
       this.savingCell = '';
     },

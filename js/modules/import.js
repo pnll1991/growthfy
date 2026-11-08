@@ -6,13 +6,12 @@
 // (undo_import), así una importación entra completa o no entra.
 // Otros módulos lo abren con `instanceOf('import')?.openImport('clients' | 'projects' | 'time' | 'invoices')`, o con el evento
 // `gf:import` ({ detail: { kind } }) desde un botón de su vista.
-import { demo, db, check, helpers, register, instanceOf } from '../core.js';
+import { emitChange, demo, db, check, helpers, register, instanceOf } from '../core.js';
 import { table, delay, fail, deny, demoHas, demoMeId, demoDb, demoSettings, uid, nowIso, ONBOARDING_TEMPLATE } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import * as I from '../data/import.js';
 
 const app = () => Alpine.store('app');
-const changed = t => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: t, source: 'import' } }));
 const KIND_NOUN = { clients: 'clientes', projects: 'proyectos', time: 'horas', invoices: 'facturas' };
 const ENTITY_LABEL = { client: ['cliente', 'clientes'], contact: ['contacto', 'contactos'], project: ['proyecto', 'proyectos'], time_entry: ['hora cargada', 'horas cargadas'],
   invoice: ['factura', 'facturas'], payment: ['cobro', 'cobros'] };
@@ -431,13 +430,13 @@ function importPage() {
         this.summary = { ok: true, batch, kind: this.kind, imported: rows.length, skipped: r.counts.skip, errors: r.counts.error,
           newClients: r.newClients.length, newProjects: r.newProjects.length, file: this.fileName };
         app().toast('success', 'Importación terminada', this.plural(rows.length, 'fila importada', 'filas importadas'));
-        for (const t of ['client', 'project', 'time_entry', 'invoice']) changed(t);
+        for (const t of ['client', 'project', 'time_entry', 'invoice']) emitChange(t, 'import');
       } catch (e) {
         let rolled = !batch;
         if (batch) { try { await api().undo(batch); rolled = true; } catch (_) { rolled = false; } }
         this.summary = { ok: false, error: this.msg(e), rolled, batch };
         app().toast('error', rolled ? 'No se importó nada' : 'La importación quedó a medias', this.msg(e));
-        if (rolled && batch) for (const t of ['client', 'project', 'time_entry', 'invoice']) changed(t);
+        if (rolled && batch) for (const t of ['client', 'project', 'time_entry', 'invoice']) emitChange(t, 'import');
       }
       this.busy = false;
       this.loadHistory();
@@ -467,7 +466,7 @@ function importPage() {
         this.$refs.undoDialog.close();
         app().toast('success', 'Importación deshecha', countsText(del) ? 'Se borró: ' + countsText(del) + '.' : 'No quedaba nada para borrar.');
         if (this.summary?.batch === b.id) this.summary = { ...this.summary, undone: true };
-        for (const t of ['client', 'project', 'time_entry', 'invoice']) changed(t);
+        for (const t of ['client', 'project', 'time_entry', 'invoice']) emitChange(t, 'import');
         this.loadHistory();
       } catch (e) {
         this.undoError = this.missingFeature(e, '20261118000100_import.sql') || this.msg(e);

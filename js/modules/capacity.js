@@ -2,7 +2,7 @@
 // con lo cargado de verdad (time_entry) para las semanas pasadas y la actual.
 // Reglas (las mismas que la base, docs/DATA-MODEL.md → allocation): week_start siempre lunes, minutes 0–10080,
 // único (member_id, project_id, week_start) → upsert. Ver con equipo:view (o la propia), editar con capacidad:manage.
-import { demo, db, check, helpers, register, instanceOf, store, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { emitChange, demo, db, check, helpers, register, instanceOf, store, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { demoDb, table, requirePerm, delay, fail, demoMeId, demoHas } from '../demo/db.js';
 import * as A from '../data/agency.js';
 
@@ -11,7 +11,6 @@ const P = { VIEW: 'equipo:view', MANAGE: 'capacidad:manage', H_ALL: 'horas:view_
 export const MAX_WEEK_MIN = 10080;
 const COLS = 'id, member_id, project_id, week_start, minutes, note';
 const MSG = { noPerm: 'No tenés permiso para planificar.' };
-const changed = () => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'allocation', source: 'capacity' } }));
 
 // ================================================================ funciones puras (tests/capacity.test.mjs)
 export const akey = (member_id, project_id, week_start) => member_id + '|' + project_id + '|' + week_start;
@@ -352,7 +351,7 @@ function capacityPage() {
         const { saved, deleted } = await api().apply(ops);
         const gone = new Set(deleted), touched = new Set(saved.map(a => akey(a.member_id, a.project_id, a.week_start)));
         this.allocs = [...this.allocs.filter(a => { const k = akey(a.member_id, a.project_id, a.week_start); return !gone.has(k) && !touched.has(k); }), ...saved];
-        this.reindex(); changed();
+        this.reindex(); emitChange('allocation', 'capacity');
         return true;
       } catch (e) { app().toast('error', 'No se pudo guardar la planificación', this.msg(e)); if (this.$refs.toolDlg?.open) this.tool.error = this.msg(e); return false; }
     },

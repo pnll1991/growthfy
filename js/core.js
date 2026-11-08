@@ -23,6 +23,8 @@ export const isMissing = e => MISSING_CODES.includes(e?.code);
 export const check = ({ data, error }) => { if (error) throw error; return data; };
 
 // ---- utilidades
+/** Avisa a las otras pantallas que cambiaron filas de `table` (evento `gf:data-changed`). `source` = id del módulo que escribió: su propio listener lo ignora. */
+export const emitChange = (table, source, extra = {}) => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table, source, ...extra } }));
 export const store = {
   get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (_) { return d; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} },

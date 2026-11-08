@@ -7,7 +7,7 @@
 //    horas por persona del mes y rentabilidad (labor_cents, solo con finanzas:view).
 //  * Meses del retainer: RPC retainer_periods(p_project_id, p_from, p_to). La demo los calcula con computePeriods (las mismas reglas).
 //  * Ajustes: RPC apply_fee_adjustment. El primer project_fee de un retainer lo crea un trigger de la base (acá no se inserta).
-import { cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT } from '../core.js';
+import { emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT } from '../core.js';
 import { table, requirePerm, delay, clone, fail, demoHas } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { adjustApplied } from '../data/alerts.js';
@@ -20,7 +20,6 @@ const KINDS = ['retainer', 'one_off'], STATUSES = ['active', 'paused', 'done', '
 const ROLLOVERS = ['none', 'next_month', 'capped'], ADJUSTS = ['none', 'ipc', 'usd', 'fixed_pct'];
 const NAME_MIN = 2, NAME_MAX = 120;
 const pad = n => String(n).padStart(2, '0');
-const changed = (t, extra = {}) => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: t, source: 'projects', ...extra } }));
 
 // ================================================================ funciones puras (tests/projects.test.mjs)
 export { PACE_TEXT };
@@ -595,14 +594,14 @@ function projectsPage() {
         if (this.mode === 'create') {
           const p = await api().create(row);
           app().toast('success', 'Proyecto creado', '«' + p.name + '» de ' + this.clientName(p.client_id) + '.');
-          changed('project', { id: p.id }); await this.load(true);
+          emitChange('project', 'projects', { id: p.id }); await this.load(true);
           this.mode = 'view'; this.setDraft(draftFrom(p)); this.tab = 'datos'; this.loadDetail();
         } else {
           const patch = { ...row }; if (this.feeLocked) delete patch.fee_cents;
           delete patch.kind; delete patch.status;
           const p = await api().update(this.draft.id, patch);
           app().toast('success', 'Cambios guardados', p.name);
-          changed('project', { id: p.id }); await this.load(true); this.setDraft(draftFrom(p)); this.loadDetail();
+          emitChange('project', 'projects', { id: p.id }); await this.load(true); this.setDraft(draftFrom(p)); this.loadDetail();
         }
       } catch (e) { this.showError(this.missingFeature(e, 'projects') || this.msg(e), '', true); }
       this.busy = false;
@@ -649,7 +648,7 @@ function projectsPage() {
         const p = await api().update(c.id, patch);
         this.$refs.statusDialog.open && this.$refs.statusDialog.close();
         app().toast('success', { active: 'Proyecto reactivado', paused: 'Proyecto en pausa', done: 'Proyecto terminado', cancelled: 'Proyecto cancelado' }[to], p.name);
-        changed('project', { id: p.id }); await this.load(true); this.setDraft(draftFrom(p)); this.loadDetail();
+        emitChange('project', 'projects', { id: p.id }); await this.load(true); this.setDraft(draftFrom(p)); this.loadDetail();
       } catch (e) {
         const msg = this.missingFeature(e, 'projects') || this.msg(e);
         if (this.$refs.statusDialog.open) this.st.error = msg;
@@ -684,7 +683,7 @@ function projectsPage() {
       try {
         await api().remove(c.id);
         app().toast('success', 'Se eliminó «' + c.name + '»', '');
-        changed('project', { id: c.id }); this.$refs.drawer.close?.(); await this.load(true);
+        emitChange('project', 'projects', { id: c.id }); this.$refs.drawer.close?.(); await this.load(true);
       } catch (e) {
         const m = e?.code === '23503' || /foreign key|23503|asociados/i.test(this.msg(e)) ? 'No se puede eliminar: tiene horas, gastos o facturas. Archivalo en su lugar.' : this.msg(e);
         this.showError(m, '', true);
@@ -697,7 +696,7 @@ function projectsPage() {
       try {
         const p = await api().setArchived(c.id, !c.archived_at);
         app().toast('success', c.archived_at ? 'Se restauró «' + c.name + '»' : 'Se archivó «' + c.name + '»', c.archived_at ? '' : 'Lo encontrás con el filtro «Archivados».');
-        changed('project', { id: p.id }); await this.load(true); this.setDraft(draftFrom(p));
+        emitChange('project', 'projects', { id: p.id }); await this.load(true); this.setDraft(draftFrom(p));
       } catch (e) { this.showError(this.msg(e), '', true); }
       this.busy = false;
     },
@@ -767,7 +766,7 @@ function projectsPage() {
       try {
         await api().applyAdjustment(c.id, eff, fee, this.adj.reason.trim() || 'ajuste');
         app().toast('success', 'Ajuste aplicado', this.fmtCents(fee, c.currency) + ' desde ' + this.monthLabel(eff).toLowerCase() + '.');
-        changed('project_fee', { id: c.id }); await this.load(true); this.setDraft(draftFrom(this.projects.find(p => p.id === c.id))); await this.loadDetail();
+        emitChange('project_fee', 'projects', { id: c.id }); await this.load(true); this.setDraft(draftFrom(this.projects.find(p => p.id === c.id))); await this.loadDetail();
       } catch (e) { this.adj.error = this.missingFeature(e, 'fee_adjustments') || this.msg(e); }
       this.adj.busy = false;
     },

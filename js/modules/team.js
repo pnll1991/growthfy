@@ -2,7 +2,7 @@
 // y roles con su matriz de permisos. La base protege lo importante (RLS + triggers): solo equipo:manage cambia personas y roles,
 // quien creó la agencia no se desactiva ni pierde el rol con «*», nadie se quita a sí mismo equipo:manage y siempre queda
 // alguien activo que administre el equipo. Acá se aplican las mismas reglas (teamProblem) para avisar antes de guardar.
-import { demo, db, check, helpers, register, instanceOf, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { emitChange, demo, db, check, helpers, register, instanceOf, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { demoDb, table, requirePerm, demoHas, demoMeId, delay, clone, fail } from '../demo/db.js';
 import { CATALOG, GROUPS, PRESETS, CODES, effective, validPattern, sortPerms } from '../rbac.js';
 import * as A from '../data/agency.js';
@@ -12,7 +12,6 @@ const MANAGE = 'equipo:manage';
 const LABEL = Object.fromEntries(CATALOG.map(c => [c.code, c.label]));
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DAYS = 30;   // utilización: últimos 30 días hasta hoy
-const changed = t => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: t } }));
 const canSeeCosts = () => app().has('finanzas:view') || app().has(MANAGE);
 
 // ---------------------------------------------------------------- reglas (funciones puras: las usa la demo, la vista y tests/team.test.mjs)
@@ -266,7 +265,7 @@ function teamPage() {
       this.busy = true; this.invError = '';
       try {
         await api().invite({ name, email, role_id: v.role_id, title: v.title.trim() || null });
-        this.invDone = { name, email }; changed('member'); await this.reload();
+        this.invDone = { name, email }; emitChange('member', 'team'); await this.reload();
       } catch (e) { this.invError = this.explain(e); app().toast('error', 'No se pudo enviar la invitación', this.invError); }
       this.busy = false;
     },
@@ -371,7 +370,7 @@ function teamPage() {
       try {
         await api().updateMember(this.tid, id, p);
         this.$refs.member._gfDirty = null; this.$refs.member.close(); app().toast('success', 'Cambios guardados', name);
-        changed('member'); await this.reload();
+        emitChange('member', 'team'); await this.reload();
         if (id === this.meId) this.refreshMe();
       } catch (e) { this.edError = this.explain(e); app().toast('error', 'No se pudo guardar', this.edError); }
       this.busy = false;
@@ -436,7 +435,7 @@ function teamPage() {
       try {
         r.id ? await api().updateRole(this.tid, r.id, v) : await api().createRole(this.tid, v);
         this.$refs.role._gfDirty = null; this.$refs.role.close(); app().toast('success', r.id ? 'Rol actualizado' : 'Rol creado', v.name + (r.id ? ' · vale al instante para quienes lo tienen.' : ''));
-        changed('role'); await this.reload(); if (mine) this.refreshMe();
+        emitChange('role', 'team'); await this.reload(); if (mine) this.refreshMe();
       } catch (e) { this.rlError = this.explain(e); app().toast('error', 'No se pudo guardar el rol', this.rlError); }
       this.busy = false;
     },
@@ -446,7 +445,7 @@ function teamPage() {
     },
     async confirmDeleteRole() {
       const r = this.delRole; if (!r) return; this.busy = true;
-      try { await api().deleteRole(this.tid, r.id); this.$refs.confirm.close(); app().toast('success', 'Rol eliminado', r.name); changed('role'); await this.reload(); }
+      try { await api().deleteRole(this.tid, r.id); this.$refs.confirm.close(); app().toast('success', 'Rol eliminado', r.name); emitChange('role', 'team'); await this.reload(); }
       catch (e) { this.$refs.confirm.close(); app().toast('error', 'No se pudo eliminar el rol', this.explain(e)); }
       this.busy = false;
     },
@@ -480,7 +479,7 @@ function teamPage() {
       try {
         for (const r of list) await api().updateRole(this.tid, r.id, { perms: sortPerms(this.mx[r.id]) });
         app().toast('success', list.length === 1 ? 'Rol actualizado' : 'Roles actualizados', list.map(r => r.name).join(', '));
-        changed('role'); await this.reload(); if (me && list.some(r => r.id === me.role_id)) this.refreshMe();
+        emitChange('role', 'team'); await this.reload(); if (me && list.some(r => r.id === me.role_id)) this.refreshMe();
       } catch (e) { this.mxError = this.explain(e); await this.reload(); }
       this.busy = false;
     },

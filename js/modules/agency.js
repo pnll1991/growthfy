@@ -1,7 +1,7 @@
 // Módulo Configuración: datos de la agencia (tenant + tenant_settings), monedas y zona horaria, tipos de cambio (fx_rate),
 // umbrales de las alertas, plantilla de onboarding de clientes y módulos activos. Escribir exige agencia:manage (la base lo valida
 // con RLS). Al guardar se aplica en el momento: idioma, monedas, zona horaria y módulos (Alpine.store('app').applySettings).
-import { demo, db, check, helpers, register, modules, instanceOf, CURRENCIES, guardDialog, closeGuarded, focusFirstError, registerPageGuard } from '../core.js';
+import { emitChange, demo, db, check, helpers, register, modules, instanceOf, CURRENCIES, guardDialog, closeGuarded, focusFirstError, registerPageGuard } from '../core.js';
 import { demoDb, table, requirePerm, delay, clone, fail, ONBOARDING_TEMPLATE } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { contactErrors, brandChecklist, brandMark, contactLines, whatsappUrl } from '../data/brand.js';
@@ -281,7 +281,7 @@ function agencyPage() {
         const t = app().tenant; if (t) { t.name = out.tenant.name; t.logo_url = out.tenant.logo_url; t.logo = /^https:/.test(out.tenant.logo_url || '') ? out.tenant.logo_url : null; }
         const d = await api().load(this.tid); this.fill(d);
         app().toast('success', 'Configuración guardada', 'Ya se aplicó en toda la agencia.');
-        window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'tenant_settings', source: 'agency' } }));
+        emitChange('tenant_settings', 'agency');
       } catch (e) { this.error = this.explain(e); app().toast('error', 'No se pudo guardar la configuración', this.error); }
       this.busy = false;
     },
@@ -398,7 +398,7 @@ function agencyPage() {
       try {
         const r = this.fxRow; await api().saveFx(this.tid, r);
         this.$refs.fx._gfDirty = null; this.$refs.fx.close(); app().toast('success', 'Tipo de cambio guardado', `1 ${r.currency} = ${this.fmtRate(r.rate)} ${this.base} · ${this.fmtShort(r.on_date, true)}`);
-        await this.reloadFx(); window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'fx_rate', source: 'agency' } }));
+        await this.reloadFx(); emitChange('fx_rate', 'agency');
       } catch (e) { this.fxError = this.explain(e); app().toast('error', 'No se pudo guardar la cotización', this.fxError); }
       this.busy = false;
     },
@@ -407,7 +407,7 @@ function agencyPage() {
       const r = this.fxDel; if (!r) return; this.busy = true;
       try {
         await api().deleteFx(this.tid, r.id); this.$refs.fxConfirm.close(); app().toast('success', 'Cotización eliminada', `${r.currency} del ${this.fmtShort(r.on_date, true)}`);
-        await this.reloadFx(); window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'fx_rate', source: 'agency' } }));
+        await this.reloadFx(); emitChange('fx_rate', 'agency');
       } catch (e) { this.$refs.fxConfirm.close(); app().toast('error', 'No se pudo eliminar', this.explain(e)); }
       this.busy = false;
     },

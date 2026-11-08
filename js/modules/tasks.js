@@ -8,7 +8,7 @@
 // Comentarios (task_comment): los ve y escribe quien ve la tarea; edita quien lo escribió y borra quien lo escribió o tareas:manage.
 // Las @menciones generan un aviso en la campana (alerta task_mention). Al terminar una tarea sin horas de la persona asignada,
 // pregunta «¿Cuánto te llevó?» (tenant_settings.ask_hours_on_done) y carga la hora con Horas (instanceOf('time').quickLog).
-import { cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { emitChange, cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { table, requirePerm, delay, fail, deny, demoMeId, demoHas, nowIso, demoDb } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { mentionQuery, mentionMatches, insertMention, mentionsIn, splitMentions } from '../data/timesheets.js';
@@ -52,7 +52,6 @@ const WRITABLE = ['title', 'description', 'status', 'priority', 'assigned_to', '
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]]));
 
 const app = () => Alpine.store('app');
-const changed = () => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'task', source: 'tasks' } }));
 
 // ---------------------------------------------------------------------------
 // Datos: Supabase real o demo en memoria (misma interfaz y mismos errores)
@@ -511,7 +510,7 @@ function tasksPage() {
         }
         if (row) { const i = this.tasks.findIndex(x => x.id === row.id); i < 0 ? this.tasks.push(row) : (this.tasks[i] = row); }
         app().toast('success', isNew ? 'Tarea creada' : 'Cambios guardados', d.title || prev.title);
-        this.$refs.drawer.close(); changed();
+        this.$refs.drawer.close(); emitChange('task', 'tasks');
         if (row && row.status === 'done' && (isNew || prev.status !== 'done')) this.maybeAskHours(row);
         await this.refresh(true);
       } catch (e) { this.draftError = this.msg(e); app().toast('error', 'No se pudo guardar', this.msg(e)); }
@@ -523,7 +522,7 @@ function tasksPage() {
       try {
         await api().remove(app().tenant.id, this.original.id);
         this.$refs.confirm.close(); this.$refs.drawer.close();
-        app().toast('success', 'Tarea eliminada', this.original.title); changed(); await this.refresh(true);
+        app().toast('success', 'Tarea eliminada', this.original.title); emitChange('task', 'tasks'); await this.refresh(true);
       } catch (e) { this.$refs.confirm.close(); this.draftError = this.msg(e); }
       this.busy = false;
     },
@@ -580,7 +579,7 @@ function tasksPage() {
       try {
         const row = await api().addComment(app().tenant.id, { task_id: taskId, body, mentions: this.mentionIds(body, this.cm.picked) });
         if (this.cmFor === taskId) { this.comments.push(row); this.cm = { body: '', picked: [], busy: false, error: '' }; this.counts = { ...this.counts, [taskId]: this.comments.length }; }
-        window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'task_comment', source: 'tasks' } }));
+        emitChange('task_comment', 'tasks');
         if (row.mentions?.length) app().toast('success', 'Comentario publicado', 'Avisamos a ' + row.mentions.map(id => this.userName(id).split(' ')[0]).join(', ') + '.');
       } catch (e) { this.cm.error = this.msg(e); app().toast('error', 'No se pudo comentar', this.msg(e)); }
       this.cm.busy = false;
@@ -598,7 +597,7 @@ function tasksPage() {
         const row = await api().editComment(app().tenant.id, ed.id, { body, mentions: this.mentionIds(body, ed.picked) });
         const i = this.comments.findIndex(c => c.id === row.id); if (i >= 0) this.comments.splice(i, 1, row);
         this.cmEdit = { id: null, body: '', picked: [], busy: false, error: '' };
-        window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'task_comment', source: 'tasks' } }));
+        emitChange('task_comment', 'tasks');
       } catch (e) { ed.error = this.msg(e); }
       ed.busy = false;
     },
@@ -608,7 +607,7 @@ function tasksPage() {
       try {
         await api().deleteComment(app().tenant.id, c.id);
         this.comments = this.comments.filter(x => x.id !== c.id); this.counts = { ...this.counts, [c.task_id]: this.comments.length };
-        window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'task_comment', source: 'tasks' } }));
+        emitChange('task_comment', 'tasks');
         app().toast('success', 'Comentario eliminado', '');
       } catch (e) { app().toast('error', 'No se pudo eliminar', this.msg(e)); }
       this.cmDel = null;
@@ -696,7 +695,7 @@ function tasksPage() {
       Object.assign(t, { status, position }); // optimista
       try {
         Object.assign(t, await api().move(app().tenant.id, t.id, { status, position }, prev));
-        Alpine.store('counts').tasks = this.myOpenCount || null; changed();
+        Alpine.store('counts').tasks = this.myOpenCount || null; emitChange('task', 'tasks');
         if (status === 'done' && prev.status !== 'done') this.maybeAskHours(t);
       } catch (e) { Object.assign(t, { status: prev.status, position: prev.position }); app().toast('error', 'No se pudo mover la tarea', this.msg(e)); }
     },
@@ -856,7 +855,7 @@ function tasksPage() {
     async commitDates(t, start, end, prev = [t.start_date, t.end_date]) {
       if (start === prev[0] && end === prev[1]) { [t.start_date, t.end_date] = prev; return; }
       [t.start_date, t.end_date] = [start, end];   // optimista
-      try { Object.assign(t, await api().save(app().tenant.id, { id: t.id, start_date: start, end_date: end }, t)); changed(); }
+      try { Object.assign(t, await api().save(app().tenant.id, { id: t.id, start_date: start, end_date: end }, t)); emitChange('task', 'tasks'); }
       catch (e) { [t.start_date, t.end_date] = prev; app().toast('error', 'No se pudieron cambiar las fechas', this.msg(e)); }
     },
     /** Teclado sobre una barra: ←/→ mueve un día; Mayús+←/→ cambia la finalización. Se guarda al dejar de tocar las flechas. */

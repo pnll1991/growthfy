@@ -1,7 +1,7 @@
 // Módulo Propuestas: presupuestos con ítems mensuales (retainer) y puntuales, envío por link privado, respuesta interna
 // (aceptada / rechazada) y conversión en cliente + proyectos. Contrato: docs/DATA-MODEL.md → Fase 2 (proposal, proposal_item,
 // share_link y las RPC send_proposal, accept_proposal, reject_proposal, duplicate_proposal, create_share_link, revoke_share_link).
-import { cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { table, requirePerm, delay, fail, demoToday, demoMeId, demoSettings, nowIso, ONBOARDING_TEMPLATE } from '../demo/db.js';
 import { shareUrl, newToken } from '../data/share.js';
 import * as A from '../data/agency.js';
@@ -10,7 +10,6 @@ import { applyConversion } from '../demo/convert.js';
 const app = () => Alpine.store('app');
 const VIEW = 'crm:view', MANAGE = 'crm:manage';
 const NO_PERM = 'No tenés permiso para gestionar propuestas.';
-const changed = (table, extra = {}) => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table, source: 'proposals', ...extra } }));
 
 // ---------------------------------------------------------------- funciones puras (tests/proposals.test.mjs)
 // MSG, startOnFor, endOnFor, acceptError, rejectError y buildConversion viven en js/data/proposals.js (los usan también el portal y Oportunidades).
@@ -409,7 +408,7 @@ function proposalsPage() {
       const p = this.current, v = p && this.versionOf(p); if (!v?.by) return;
       this.confirm('¿Marcarla como reemplazada?', `Se desactiva el link de la ${this.numText(p)} y queda marcada como «Reemplazada por ${this.numText(v.by)}».`, 'Marcar como reemplazada', async () => {
         this.busy = true;
-        try { await api().supersede(p.id, v.by.id); changed('proposal'); changed('share_link'); await this.load(); app().toast('success', 'Propuesta reemplazada', `Ahora vale la ${this.numText(v.by)}.`); }
+        try { await api().supersede(p.id, v.by.id); emitChange('proposal', 'proposals'); emitChange('share_link', 'proposals'); await this.load(); app().toast('success', 'Propuesta reemplazada', `Ahora vale la ${this.numText(v.by)}.`); }
         catch (e) { this.fail('No se pudo marcar como reemplazada', e); }
         this.busy = false;
       });
@@ -541,7 +540,7 @@ function proposalsPage() {
       this.busy = true;
       try {
         const id = await api().save(f);
-        changed('proposal'); await this.load();
+        emitChange('proposal', 'proposals'); await this.load();
         const p = this.proposals.find(x => x.id === id);
         if (p) { this.form = this.toForm(p); this.snap = JSON.stringify(this.form); this.tried = false; }
         if (!quiet) app().toast('success', 'Borrador guardado', p ? this.numText(p) + ' · ' + p.title : '');
@@ -564,8 +563,8 @@ function proposalsPage() {
       this.busy = true;
       try {
         await api().send(id);
-        if (supersede && this.ask.checked) { await api().supersede(supersede.id, id); changed('share_link'); }
-        changed('proposal'); changed('share_link'); changed('deal');
+        if (supersede && this.ask.checked) { await api().supersede(supersede.id, id); emitChange('share_link', 'proposals'); }
+        emitChange('proposal', 'proposals'); emitChange('share_link', 'proposals'); emitChange('deal', 'proposals');
         await this.load(); await this.openProposal(id);
         app().toast('success', 'Propuesta enviada', 'Copiá el link y mandáselo al cliente.');
         this.$nextTick(() => document.getElementById('pp-link')?.select());
@@ -579,7 +578,7 @@ function proposalsPage() {
         try {
           const old = this.linkOf(p.id); if (old) await api().revokeLink(old.id);
           await api().createLink(p.id, `Propuesta #${p.number}`, linkExpiry(p.valid_until));
-          changed('share_link'); await this.load(); app().toast('success', 'Link nuevo listo', 'El anterior ya no funciona.');
+          emitChange('share_link', 'proposals'); await this.load(); app().toast('success', 'Link nuevo listo', 'El anterior ya no funciona.');
         } catch (e) { this.fail('No se pudo generar el link', e); await this.load(); }
         this.busy = false;
       }, false);
@@ -588,7 +587,7 @@ function proposalsPage() {
       const p = this.current, l = p && this.linkOf(p.id); if (!l) return;
       this.confirm('¿Desactivar el link?', 'El cliente ya no va a poder abrir la propuesta con ese link. Podés generar uno nuevo cuando quieras.', 'Desactivar link', async () => {
         this.busy = true;
-        try { await api().revokeLink(l.id); changed('share_link'); await this.load(); app().toast('success', 'Link desactivado'); }
+        try { await api().revokeLink(l.id); emitChange('share_link', 'proposals'); await this.load(); app().toast('success', 'Link desactivado'); }
         catch (e) { this.fail('No se pudo desactivar el link', e); }
         this.busy = false;
       });
@@ -596,7 +595,7 @@ function proposalsPage() {
     async createLink() {
       const p = this.current; if (!p) return;
       this.busy = true;
-      try { await api().createLink(p.id, `Propuesta #${p.number}`, linkExpiry(p.valid_until)); changed('share_link'); await this.load(); app().toast('success', 'Link listo'); }
+      try { await api().createLink(p.id, `Propuesta #${p.number}`, linkExpiry(p.valid_until)); emitChange('share_link', 'proposals'); await this.load(); app().toast('success', 'Link listo'); }
       catch (e) { this.fail('No se pudo crear el link', e); }
       this.busy = false;
     },
@@ -637,7 +636,7 @@ function proposalsPage() {
         const r = await api().accept(p.id, f.name.trim(), f.email.trim());
         this.$refs.acceptDialog.close();
         this.result = { proposal_id: p.id, client_id: r.client_id, project_ids: r.project_ids || [], client_created: r.client_created ?? this.isProspect(p) };
-        for (const t of ['proposal', 'deal', 'client', 'project']) changed(t);
+        for (const t of ['proposal', 'deal', 'client', 'project']) emitChange(t, 'proposals');
         await this.load(); await this.openProposal(p.id);
         app().toast('success', 'Propuesta aceptada', (this.result.client_created ? 'Se creó el cliente y ' : 'Se crearon ') + this.plural(this.result.project_ids.length, 'proyecto', 'proyectos') + '.');
       } catch (e) { f.error = this.explain(e); }
@@ -671,7 +670,7 @@ function proposalsPage() {
       try {
         await api().reject(p.id, { reason: f.detail.trim(), code: f.code, action: f.action });
         this.rejectF = null; this.$refs.rejectDialog.close();
-        changed('proposal'); changed('share_link'); if (effect !== 'none') changed('deal');
+        emitChange('proposal', 'proposals'); emitChange('share_link', 'proposals'); if (effect !== 'none') emitChange('deal', 'proposals');
         await this.load(); await this.openProposal(p.id);
         const tail = effect === 'lost' ? `«${dealTitle}» quedó como perdida.` : effect === 'negotiation' ? `«${dealTitle}» volvió a Negociación.` : 'Si cambia algo, duplicala como nueva versión.';
         app().toast('success', 'Propuesta marcada como rechazada', tail);
@@ -683,7 +682,7 @@ function proposalsPage() {
       this.busy = true;
       try {
         const id = await api().duplicate(p.id);
-        changed('proposal'); await this.load(); await this.openProposal(id);
+        emitChange('proposal', 'proposals'); await this.load(); await this.openProposal(id);
         app().toast('success', 'Nueva versión lista', `${this.numText(this.current)} en borrador: revisala, elegí la validez y enviala.`);
       } catch (e) { this.fail('No se pudo duplicar la propuesta', e); }
       this.busy = false;
@@ -691,7 +690,7 @@ function proposalsPage() {
     askDelete() {
       this.confirm('¿Eliminar el borrador?', 'Se borra con sus ítems. No se puede deshacer.', 'Eliminar', async () => {
         this.busy = true;
-        try { await api().remove(this.form.id); changed('proposal'); this.$refs.drawer.close(); this.form = null; await this.load(); app().toast('success', 'Borrador eliminado'); }
+        try { await api().remove(this.form.id); emitChange('proposal', 'proposals'); this.$refs.drawer.close(); this.form = null; await this.load(); app().toast('success', 'Borrador eliminado'); }
         catch (e) { this.fail('No se pudo eliminar el borrador', e); }
         this.busy = false;
       }, true);

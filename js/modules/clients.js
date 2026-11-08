@@ -2,7 +2,7 @@
 // checklist de onboarding, historial, proyectos con su consumo, rentabilidad y resumen de facturación.
 // Escribir exige clientes:manage (lo valida la base con RLS; la demo aplica las mismas reglas y mensajes).
 // Los cálculos (fee vigente, consumo, saldo, rentabilidad, CUIT) son los de js/data/agency.js.
-import { cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT } from '../core.js';
+import { emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT } from '../core.js';
 import { table, requirePerm, demoHas, demoSettings, delay, fail, demoMeId, nowIso, ONBOARDING_TEMPLATE } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { shareUrl, newToken } from '../data/share.js';
@@ -357,7 +357,6 @@ const STATUS_CLASS = { onboarding: 'accent', active: 'ok', paused: 'warn', churn
 const HEALTH_PACE = { good: 'pace-ok', watch: 'pace-warn', risk: 'pace-over' };
 const ACCESS_CLASS = { granted: 'ok', requested: 'warn', revoked: 'muted' };
 const INV_CLASS = { draft: 'muted', issued: '', partial: 'accent', overdue: 'bad', paid: 'ok', void: 'muted' };
-const notify = t => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: t, source: 'clients' } }));
 
 function clientsPage() {
   return {
@@ -568,12 +567,12 @@ function clientsPage() {
         if (this.mode === 'create') {
           const c = await api().create(tid, row);
           app().toast('success', 'Cliente creado', 'Se armó su checklist de onboarding. Ahora sumá contactos y accesos.');
-          notify('client'); await this.load(true); this.busy = false;
+          emitChange('client', 'clients'); await this.load(true); this.busy = false;
           return this.openClient(c.id);
         }
         await api().update(tid, this.cid, row);
         app().toast('success', 'Cambios guardados', row.name);
-        notify('client'); await this.load(true);
+        emitChange('client', 'clients'); await this.load(true);
         const c = this.clients.find(x => x.id === this.cid); if (c) { this.draft = draftOf(c); this.original = this.draftKey; this.tried = false; }
       } catch (e) { this.error = this.msg(e); app().toast('error', 'No se pudo guardar', this.error); }
       this.busy = false;
@@ -595,7 +594,7 @@ function clientsPage() {
       try {
         await api().remove(app().tenant.id, c.id);
         app().toast('success', 'Se eliminó «' + c.name + '»', '');
-        notify('client'); this.$refs.drawer.close?.(); await this.load(true);
+        emitChange('client', 'clients'); this.$refs.drawer.close?.(); await this.load(true);
       } catch (e) {
         this.error = e?.code === '23503' || /foreign key|23503|asociados/i.test(this.msg(e)) ? 'No se puede eliminar: tiene proyectos, facturas u horas. Archivalo en su lugar.' : this.msg(e);
         app().toast('error', 'No se pudo eliminar', this.error);
@@ -607,7 +606,7 @@ function clientsPage() {
       try {
         await api().setArchived(app().tenant.id, c.id, !c.archived_at);
         app().toast('success', c.archived_at ? 'Se restauró «' + c.name + '»' : 'Se archivó «' + c.name + '»', c.archived_at ? '' : 'Ya no aparece en la lista. Lo encontrás en «Archivados».');
-        notify('client'); await this.load(true);
+        emitChange('client', 'clients'); await this.load(true);
       } catch (e) { this.error = this.msg(e); app().toast('error', 'No se pudo completar', this.error); }
       this.busy = false;
     },
@@ -621,7 +620,7 @@ function clientsPage() {
     },
     async run(fn, { err = 'error', ok, okDetail = '', table: t, reload = true } = {}) {
       this.itemBusy = true; this[err] = '';
-      try { const r = await fn(); if (ok) app().toast('success', ok, okDetail); if (t) notify(t); if (reload) await this.loadDetail(); this.itemBusy = false; return r ?? true; }
+      try { const r = await fn(); if (ok) app().toast('success', ok, okDetail); if (t) emitChange(t, 'clients'); if (reload) await this.loadDetail(); this.itemBusy = false; return r ?? true; }
       catch (e) { this[err] = this.msg(e); this.itemBusy = false; return false; }
     },
     get contacts() { return (this.detail?.contacts || []).slice().sort((a, b) => (b.is_primary - a.is_primary) || a.name.localeCompare(b.name, 'es')); },
@@ -772,7 +771,7 @@ function clientsPage() {
     get portalMail() { return 'mailto:' + encodeURIComponent(this.primary?.email || '') + '?subject=' + encodeURIComponent('Tu portal con ' + (app().tenant?.name || 'la agencia')) + '&body=' + encodeURIComponent(this.portalMessage); },
     async portalRun(fn, ok, okDetail = '') {
       if (this.portalBusy) return; this.portalBusy = true; this.portalError = '';
-      try { await fn(); app().toast('success', ok, okDetail); notify('share_link'); await this.loadPortal(); }
+      try { await fn(); app().toast('success', ok, okDetail); emitChange('share_link', 'clients'); await this.loadPortal(); }
       catch (e) { this.portalError = this.missingFeature(e, 'de la Fase 2 (share_link)') || this.msg(e); }
       this.portalBusy = false;
     },

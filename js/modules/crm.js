@@ -5,7 +5,7 @@
 //  * crm:view → ve el pipeline, la actividad y las propuestas.
 //  * crm:manage → crea, edita, mueve (RPC move_deal), archiva y carga actividad. Crear el cliente al ganar pide además clientes:manage.
 // Los cálculos del pipeline son los de js/data/agency.js (STAGE_PROBABILITY, isOpenDeal, pipelineStats, convert).
-import { cfg, demo, db, check, store, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { emitChange, cfg, demo, db, check, store, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { table, requirePerm, demoHas, demoSettings, delay, fail, demoMeId, nowIso, demoToday } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { newClientFromDeal } from '../data/proposals.js';
@@ -298,7 +298,6 @@ const api = () => (demo ? demoApi : realApi);
 const localInput = (d = new Date()) => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 const ACT_ICON = { note: 'pencil', call: 'phone', meeting: 'users', email: 'mail', whatsapp: 'message' };
 const PROP_CLASS = { draft: 'muted', sent: '', viewed: 'accent', accepted: 'ok', rejected: 'bad', expired: 'warn' };
-const notify = t => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: t, source: 'crm' } }));
 const cents2input = c => { if (c == null) return ''; try { return new Intl.NumberFormat(cfg.LOCALE || 'es-AR', { maximumFractionDigits: 2 }).format((Number(c) || 0) / 100); } catch { return String((Number(c) || 0) / 100); } };
 const blankDraft = (extra = {}) => ({ title: '', client_id: '', company_name: '', contact_name: '', contact_email: '', contact_phone: '', source: 'referral', stage: 'lead',
   value: '', currency: cfg.REPORT_CURRENCY || cfg.CURRENCY || 'USD', value_kind: 'monthly', probability: A.STAGE_PROBABILITY.lead, expected_close_on: '',
@@ -573,7 +572,7 @@ function crmPage() {
         Object.assign(d, prev); app().toast('error', 'No se pudo mover la oportunidad', this.msg(e)); return false;
       }
     },
-    afterWrite() { this.updateCount(); notify('deal'); },
+    afterWrite() { this.updateCount(); emitChange('deal', 'crm'); },
     /** Si el panel muestra esta oportunidad, el formulario vuelve a lo guardado. */
     syncDraft(d) {
       if (!this.$refs.drawer?.open || this.did !== d.id) return;
@@ -612,7 +611,7 @@ function crmPage() {
       try {
         const r = await api().win(app().tenant.id, d.id, w.position, { createClient: w.createClient && !d.client_id });
         Object.assign(d, r.deal);
-        if (r.client) { this.clients.push({ id: r.client.id, name: r.client.name, currency: r.client.currency, archived_at: null }); notify('client'); }
+        if (r.client) { this.clients.push({ id: r.client.id, name: r.client.name, currency: r.client.currency, archived_at: null }); emitChange('client', 'crm'); }
         w.deal = { ...d }; w.client = r.client; w.step = 2;
         this.afterWrite();
         if (!this.$refs.winDlg.open) this.$refs.winDlg.showModal();
@@ -772,7 +771,7 @@ function crmPage() {
         const d = this.current;
         if (d) { try { Object.assign(d, await api().reload(app().tenant.id, d.id)); } catch (_) { if (!d.last_activity_at || row.happened_at > d.last_activity_at) d.last_activity_at = row.happened_at; } }
         this.act = { kind: a.kind, body: '', happened_at: localInput() };
-        notify('activity'); this.afterWrite();
+        emitChange('activity', 'crm'); this.afterWrite();
         app().toast('success', 'Se agregó a la actividad', this.lbl('activityKind', a.kind));
       } catch (e) { this.actError = this.msg(e); }
       this.actBusy = false;

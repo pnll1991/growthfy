@@ -6,7 +6,7 @@
 //  * ver con clientes:view o contenidos:view; editar con clientes:manage o contenidos:manage.
 //  * save_strategy guarda (y versiona: la versión anterior queda en strategy_revision); si estaba aprobada y cambia el contenido, vuelve a borrador.
 //  * set_strategy_status: borrador → enviada al cliente → aprobada (approved_by_name = quien la marca). restore_strategy vuelve a una versión.
-import { demo, db, check, helpers, register, instanceOf, LABELS, registerPageGuard } from '../core.js';
+import { emitChange, demo, db, check, helpers, register, instanceOf, LABELS, registerPageGuard } from '../core.js';
 import { table, delay, fail, deny, demoHas, demoMeId, nowIso, clone } from '../demo/db.js';
 import { newToken } from '../data/share.js';
 import { docAgency, pageFooterCss, preloadImage } from '../data/proposals.js';
@@ -179,7 +179,6 @@ export function docHtml(d, { internal = true, skipEmpty = false, fmtNum = n => S
 
 // ---------------------------------------------------------------- datos: Supabase real o demo en memoria (misma interfaz y mismos errores)
 const app = () => Alpine.store('app');
-const changed = () => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'client_strategy', source: 'strategy' } }));
 const MIGRATION = '20261106000100_strategy';
 
 const realApi = {
@@ -555,7 +554,7 @@ function strategyPage() {
         this.setBase(row); this.note = ''; this.revsFor = null;
         app().toast(reset ? 'info' : 'success', isNew ? 'Estrategia creada' : reset ? 'Volvió a borrador' : 'Estrategia guardada',
           reset ? 'Cambiaste una estrategia aprobada: hay que volver a aprobarla.' : 'Versión ' + row.version + ' · ' + this.clientName(cid));
-        changed();
+        emitChange('client_strategy', 'strategy');
         if (this.$refs.hist?.open) this.loadRevs(true);
         const next = this.after; this.after = null;
         if (next) await next();
@@ -595,7 +594,7 @@ function strategyPage() {
       const name = this.clientName(cid), can = app().has('clientes:manage');
       this.confirm(name + ' todavía no tiene portal', 'Sin un link de portal, el cliente no puede ver la estrategia ni aprobarla.' + (can ? ' Podés crear el link y enviarla ahora.' : ' Pedile a quien administra los clientes que cree el link (Clientes → Resumen → Portal del cliente).'),
         can ? 'Crear link y enviar' : 'Enviar igual', async () => {
-          if (can) { try { await api().createPortalLink(app().tenant.id, cid, 'Portal de ' + name); window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'share_link', source: 'strategy' } })); }
+          if (can) { try { await api().createPortalLink(app().tenant.id, cid, 'Portal de ' + name); emitChange('share_link', 'strategy'); }
             catch (e) { return app().toast('error', 'No se pudo crear el link del portal', this.missingFeature(e, MIGRATION) || this.msg(e)); } }
           return this.applyStatus('in_review', can ? 'portal' : 'noportal');
         });
@@ -609,7 +608,7 @@ function strategyPage() {
         const detail = to === 'in_review' ? (via === 'noportal' ? 'Ojo: el cliente no tiene link de portal, así que todavía no la puede ver.' : row.share_in_portal ? 'El cliente la ve y la aprueba desde su portal.' : 'Ojo: no se muestra en el portal. Activá «Mostrar en el portal» para que la vea.')
           : to === 'approved' ? 'Aprobada por ' + (row.approved_by_name || app().me?.name || '') : 'Podés seguir editándola.';
         app().toast(to === 'in_review' && (!row.share_in_portal || via === 'noportal') ? 'info' : 'success', STATUS_LABEL[to], detail);
-        changed();
+        emitChange('client_strategy', 'strategy');
       } catch (e) { app().toast('error', 'No se pudo cambiar el estado', this.missingFeature(e, MIGRATION) || this.msg(e)); }
       this.busy = false;
     },
@@ -650,7 +649,7 @@ function strategyPage() {
         const i = this.strategies.findIndex(s => s.client_id === cid); i < 0 ? this.strategies.push(row) : (this.strategies[i] = row);
         this.setBase(row); this.revView = null;
         app().toast('success', 'Versión ' + r.version + ' restaurada', 'Quedó guardada como versión ' + row.version + '.');
-        changed(); await this.loadRevs(true);
+        emitChange('client_strategy', 'strategy'); await this.loadRevs(true);
       } catch (e) { app().toast('error', 'No se pudo restaurar', this.missingFeature(e, MIGRATION) || this.msg(e)); }
       this.busy = false;
     },

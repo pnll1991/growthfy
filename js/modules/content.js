@@ -6,7 +6,7 @@
 //  * contenidos:view → ve el calendario.
 //  * contenidos:manage → crea, edita, mueve de fecha, cambia cualquier estado y comparte el link de aprobación.
 //  * Sin manage, la persona asignada puede pasar su pieza a «En producción» o «Revisión interna» (set_content_status).
-import { cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { emitChange, cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { table, delay, fail, deny, demoMeId, demoHas, nowIso, uid } from '../demo/db.js';
 import { shareUrl, newToken } from '../data/share.js';
 import * as A from '../data/agency.js';
@@ -145,7 +145,6 @@ const fmt = (opts, d) => {
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 const app = () => Alpine.store('app');
-const changed = (t = 'content_item') => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: t, source: 'content' } }));
 
 // ---------------------------------------------------------------------------
 // Datos: Supabase real o demo en memoria (misma interfaz y mismos errores)
@@ -498,7 +497,7 @@ function contentPage() {
       try {
         Object.assign(t, await api().save(app().tenant.id, t.id, { publish_on: date, ...(date ? {} : { publish_time: null }) }));
         app().toast('success', date ? 'Fecha cambiada' : 'Quedó sin fecha', t.title + (date ? ' · ' + this.fmtShort(date) : ''));
-        this.updateCount(); changed();
+        this.updateCount(); emitChange('content_item', 'content');
       } catch (e) { t.publish_on = prev; app().toast('error', 'No se pudo cambiar la fecha', this.msg(e)); }
     },
     /** Soltar una pieza en un carril del tablero (regla en LANES). */
@@ -537,7 +536,7 @@ function contentPage() {
         Object.assign(t, row);
         if (this.draft.id === t.id) { this.original = { ...this.original, ...this.toDraft(row), status: row.status }; Object.assign(this.draft, { status: row.status, published_url: row.published_url || '' }); this.loadComments(t.id); }
         app().toast('success', this.statusLabel(to), t.title);
-        this.updateCount(); changed(); return true;
+        this.updateCount(); emitChange('content_item', 'content'); return true;
       } catch (e) { Object.assign(t, prev); app().toast('error', 'No se pudo cambiar el estado', this.msg(e)); return false; }
     },
     openAsk(mode, ci) { this.ask = { mode, id: ci.id, title: ci.title, text: mode === 'publish' ? (ci.published_url || '') : '', error: '' }; this.$refs.ask.showModal(); this.$nextTick(() => this.$refs.askInput?.focus()); },
@@ -638,7 +637,7 @@ function contentPage() {
         const i = this.items.findIndex(x => x.id === row.id); i < 0 ? this.items.push(row) : (this.items[i] = row);
         app().toast(reset ? 'info' : 'success', isNew ? 'Contenido creado' : reset ? 'Volvió a revisión interna' : 'Cambios guardados',
           reset ? 'Cambiaste el texto o el material de una pieza aprobada: hay que volver a aprobarla.' : row.title);
-        this.updateCount(); changed();
+        this.updateCount(); emitChange('content_item', 'content');
         if (close) this.$refs.drawer.close(); else { this.original = this.toDraft(row); this.draft = this.toDraft(row); }
       } catch (e) { this.draftError = this.msg(e); app().toast('error', 'No se pudo guardar', this.msg(e)); }
       this.busy = false;
@@ -655,7 +654,7 @@ function contentPage() {
         await api().remove(app().tenant.id, this.original.id);
         this.items = this.items.filter(x => x.id !== this.original.id);
         this.$refs.confirm.close(); this.$refs.drawer.close();
-        app().toast('success', 'Contenido eliminado', this.original.title); this.updateCount(); changed();
+        app().toast('success', 'Contenido eliminado', this.original.title); this.updateCount(); emitChange('content_item', 'content');
       } catch (e) { this.$refs.confirm.close(); this.draftError = this.msg(e); }
       this.busy = false;
     },
@@ -701,7 +700,7 @@ function contentPage() {
       const body = this.commentText.trim(), id = this.draft.id;
       if (!body) return (this.commentsError = 'Escribí el comentario.');
       this.commentBusy = true; this.commentsError = '';
-      try { const c = await api().addComment(app().tenant.id, id, body); if (this.commentsFor === id) this.comments.push(c); this.commentText = ''; changed('content_comment'); }
+      try { const c = await api().addComment(app().tenant.id, id, body); if (this.commentsFor === id) this.comments.push(c); this.commentText = ''; emitChange('content_comment', 'content'); }
       catch (e) { this.commentsError = this.msg(e); }
       this.commentBusy = false;
     },
@@ -730,7 +729,7 @@ function contentPage() {
       try {
         const l = await api().createLink(app().tenant.id, cid, 'Aprobaciones de ' + this.clientName(cid));
         this.links = [l, ...this.links.filter(x => x.id !== l.id)];
-        app().toast('success', 'Link creado', 'Copialo y mandáselo a ' + this.clientName(cid) + '.'); changed('share_link');
+        app().toast('success', 'Link creado', 'Copialo y mandáselo a ' + this.clientName(cid) + '.'); emitChange('share_link', 'content');
       } catch (e) { this.share.error = this.missingFeature(e, 'fase2') || this.msg(e); }
       this.share.busy = false;
     },
@@ -740,7 +739,7 @@ function contentPage() {
       this.share.busy = true; this.share.error = '';
       try {
         await api().revokeLink(app().tenant.id, l.id);
-        this.links = this.links.filter(x => x.id !== l.id); this.$refs.revoke.close(); changed('share_link');
+        this.links = this.links.filter(x => x.id !== l.id); this.$refs.revoke.close(); emitChange('share_link', 'content');
         if (this.revokeMode === 'regenerate') { this.share.busy = false; await this.createLink(); }
         else app().toast('success', 'Link revocado', 'El link anterior ya no funciona.');
       } catch (e) { this.$refs.revoke.close(); this.share.error = this.msg(e); }

@@ -1,7 +1,7 @@
 // Módulo Gastos: freelancers, herramientas, pauta y otros gastos, por mes. Los gastos pagados por cuenta del cliente (`pass_through` en la base:
 // pauta u otro gasto que la agencia paga y le corresponde al cliente) no cuentan como costo ni ingreso de la agencia; los re-facturables aparecen en Facturación → «Por facturar».
 // Contrato: docs/DATA-MODEL.md → expense, fx_rate.
-import { cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { table, requirePerm, delay, fail, demoSettings } from '../demo/db.js';
 import * as A from '../data/agency.js';
 
@@ -10,7 +10,6 @@ const VIEW = 'gastos:view', MANAGE = 'gastos:manage';
 const NO_PERM = 'No tenés permiso para cargar gastos.';
 const LOCKED = 'Este gasto está en una factura: no se puede editar ni eliminar.';
 const base = () => cfg.CURRENCY || 'ARS';
-const changed = () => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'expense', source: 'expenses' } }));
 
 // ---------------------------------------------------------------- funciones puras (tests/billing.test.mjs)
 /** Validación de un gasto por campo (los mismos textos en la demo y en la pantalla): { kind, description, date, amount, currency, fx, project, client }. */
@@ -267,7 +266,7 @@ function expensesPage() {
       this.busy = true;
       try {
         await api().save(row);
-        this.snap = JSON.stringify(this.draft); this.$refs.drawer.close(); changed();
+        this.snap = JSON.stringify(this.draft); this.$refs.drawer.close(); emitChange('expense', 'expenses');
         app().toast('success', row.id ? 'Gasto actualizado' : 'Gasto cargado', `${row.description} · ${this.fmtCents(row.amount_cents, row.currency)}`);
         if (String(row.date).slice(0, 7) !== this.month && this.month) this.month = row.date.slice(0, 7);
         await this.load();
@@ -279,7 +278,7 @@ function expensesPage() {
       this.busy = true;
       try {
         await api().remove(this.toDelete.id);
-        this.$refs.confirm.close(); this.snap = JSON.stringify(this.draft); this.$refs.drawer.close(); changed(); app().toast('success', 'Gasto eliminado', this.toDelete.description); await this.load();
+        this.$refs.confirm.close(); this.snap = JSON.stringify(this.draft); this.$refs.drawer.close(); emitChange('expense', 'expenses'); app().toast('success', 'Gasto eliminado', this.toDelete.description); await this.load();
       } catch (e) { this.$refs.confirm.close(); this.error = this.explain(e); app().toast('error', 'No se pudo eliminar el gasto', this.error); }
       this.busy = false;
     },

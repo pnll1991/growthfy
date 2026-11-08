@@ -4,7 +4,7 @@
 //  * KPIs de performance (clientes:view; cargar con clientes:manage): kpi_snapshot por cliente, mes y canal (carga manual en Fase 2).
 //
 // Las funciones puras de arriba no tocan window ni Alpine: tests/reports.test.mjs las importa en Node.
-import { cfg, demo, db, check, helpers, register, instanceOf, modules, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { emitChange, cfg, demo, db, check, helpers, register, instanceOf, modules, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { demoDb, table, requirePerm, delay, clone, fail, demoToday } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import * as viz from '../charts.js';
@@ -864,7 +864,7 @@ function reportsPage() {
         this.snap = JSON.stringify(this.draft); this.$refs.kpiDrawer?.close();
         app().toast('success', this.draft?.id ? 'KPIs actualizados' : replacing ? 'KPIs reemplazados' : 'KPIs cargados',
           this.lbl('kpiChannel', p.row.channel) + ' · ' + this.mLong(p.row.period) + (replacing ? ': ya había datos de ese mes y canal, se actualizaron.' : ''));
-        window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'kpi_snapshot' } }));
+        emitChange('kpi_snapshot');
         await this.loadKpis(true);
       } catch (e) { this.formError = this.msg(e); app().toast('error', 'No se pudieron guardar los KPIs', this.formError); }
       this.busy = false;
@@ -877,7 +877,7 @@ function reportsPage() {
         await api().deleteKpi(k.id);
         this.$refs.kpiConfirm?.close(); this.snap = JSON.stringify(this.draft); this.$refs.kpiDrawer?.close();
         app().toast('success', 'KPIs eliminados', this.lbl('kpiChannel', k.channel) + ' · ' + this.mLong(k.period));
-        window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'kpi_snapshot' } }));
+        emitChange('kpi_snapshot');
         await this.loadKpis(true);
       } catch (e) { app().toast('error', 'No se pudo eliminar', this.msg(e)); }
       this.busy = false; this.toDelete = null;
