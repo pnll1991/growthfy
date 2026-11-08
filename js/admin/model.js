@@ -1,5 +1,6 @@
 // Backoffice: funciones puras (sin DOM ni Supabase) para clasificar agencias, filtrar, ordenar, armar gráficos y exportar a CSV.
 // Las usan main.js y tests/admin.test.mjs.
+import { esc } from '../data/text.js';
 
 const DAY = 864e5;
 
@@ -108,7 +109,6 @@ export function attentionItems(ov, agencies = [], now = Date.now()) {
   return out;
 }
 
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /**
  * Contenido SVG de un gráfico de barras (kind 'bars') o de línea con área (kind 'line') para poner con x-html en un <svg viewBox="0 0 300 80">.

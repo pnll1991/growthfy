@@ -9,6 +9,7 @@ import { demoDb, delay, clone, requirePerm, demoMeId, demoToday, fail } from '..
 import * as A from '../data/agency.js';
 import * as viz from '../charts.js';
 import { sampleInfo, loadSampleData, removeSampleData } from '../sample-data.js';
+import { esc } from '../data/text.js';
 
 // ================================================================ cálculos puros (sin DOM)
 /** Porcentaje con un decimal; null si no hay base (∞, NaN o null). */
@@ -295,7 +296,6 @@ const api = () => (demo ? demoApi : realApi);
 
 // ================================================================ vista
 const GUIDE_PREF = 'home.setup_hidden';
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const C = { mrr: 'var(--viz-c1)', pos: 'var(--viz-pos)', neg: 'var(--viz-neg)' };
 /** Escala del gráfico «Margen por cliente»: un −213 % no aplasta a los demás (js/charts.js → hbars `clip`). */
 const MARGIN_CLIP = [-100, 100];

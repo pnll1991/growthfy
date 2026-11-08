@@ -2,6 +2,7 @@
 // y los tests (tests/portal.test.mjs). La base (portal_get / portal_act, docs/DATA-MODEL.md → «Portal») aplica exactamente lo mismo.
 import * as A from '../data/agency.js';
 import { STRATEGY_TEXT_FIELDS, STRATEGY_LIST_FIELDS } from '../data/strategy.js';
+import { esc } from '../data/text.js';
 
 /** El único error para tokens desconocidos, revocados o vencidos (no revela cuál de los tres). */
 export const GENERIC_ERROR = 'Este link no existe o ya no está disponible.';
@@ -179,7 +180,6 @@ export function buildPortal(link, t, today) {
 // ---------------------------------------------------------------- vista
 /** Solo enlaces https (los assets son links a Drive / Canva / Figma). */
 export function safeUrl(u) { try { const x = new URL(String(u || '').trim()); return x.protocol === 'https:' ? x.href : ''; } catch { return ''; } }
-export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 /**
  * Markdown simple y seguro: párrafos (separados por una línea en blanco), listas con «- » y saltos de línea. Todo se escapa:
  * no pasa HTML, ni enlaces, ni imágenes.

@@ -9,6 +9,7 @@ import { demoDb, table, requirePerm, delay, fail, deny, demoMeId, demoHas, clone
 import * as A from '../data/agency.js';
 import { fmtClock, timerKey, parseTimer } from '../data/timer.js';
 import { weekLock, weekLockMessage, sheetState, SHEET_STATUS, suggestProject, proposeWeek, alertSnippet } from '../data/timesheets.js';
+import { esc } from '../data/text.js';
 
 const app = () => Alpine.store('app');
 const P = { OWN: 'horas:own', ALL: 'horas:view_all', MANAGE: 'horas:manage_all' };
@@ -328,7 +329,6 @@ const demoApi = {
   },
 };
 const api = () => (demo ? demoApi : realApi);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const TABS = ['week', 'list', 'team'];
 const RANGES = [['week', 'Esta semana'], ['month', 'Este mes'], ['last_month', 'Mes pasado'], ['custom', 'Personalizado…']];

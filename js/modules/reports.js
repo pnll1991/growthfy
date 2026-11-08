@@ -8,6 +8,7 @@ import { emitChange, cfg, demo, db, check, helpers, register, instanceOf, module
 import { demoDb, table, requirePerm, delay, clone, fail, demoToday } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import * as viz from '../charts.js';
+import { esc } from '../data/text.js';
 
 // ================================================================ cálculos puros (sin DOM)
 /** Porcentaje con un decimal; null si no hay base (∞, NaN o null). */
@@ -361,7 +362,6 @@ const demoApi = {
 const api = () => (demo ? demoApi : realApi);
 
 // ================================================================ vista
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmtMonth = (period, opts) => { try { return new Intl.DateTimeFormat(cfg.LOCALE || 'es-AR', { timeZone: 'UTC', ...opts }).format(A.dayNum(period) * 864e5).replace(/\./g, ''); } catch (_) { return period.slice(0, 7); } };
 const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const C = { mrr: 'var(--viz-c1)', new: 'var(--viz-c3)', exp: 'var(--viz-c1)', con: 'var(--viz-c4)', churn: 'var(--viz-c8)', rev: 'var(--viz-c1)', cost: 'var(--viz-c2)',

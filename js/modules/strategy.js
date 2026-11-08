@@ -17,6 +17,7 @@ import {
   SECTIONS, EXTRA_SECTIONS, SECTION_FIELDS, STRATEGY_TEXT_FIELDS, STRATEGY_LIST_FIELDS, LIMITS, emptyStrategy, strategyCompleteness, missingSections,
   strategyError, validHex, httpsUrl, lines, changedSections, contrastRatio, inkOn, wcagLevel, brandGuide,
 } from '../data/strategy.js';
+import { esc } from '../data/text.js';
 
 export { brandGuide };
 
@@ -45,7 +46,6 @@ export function textBlocks(text) {
   flush();
   return out;
 }
-export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const blocksHtml = t => textBlocks(t).map(b => (b.type === 'p' ? '<p>' + esc(b.text) + '</p>' : '<ul>' + b.items.map(i => '<li>' + esc(i) + '</li>').join('') + '</ul>')).join('');
 
 /** Elementos de las listas que no son objetos (la base: «Hay elementos inválidos en …»). */

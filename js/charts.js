@@ -4,9 +4,9 @@
 // Los colores son variables CSS (.viz en ui/app.css): claro y oscuro se resuelven ahí.
 
 import { countUp, play, reduced } from './motion.js';
+import { esc } from './data/text.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const CH = 6.3;   // ancho medio de un carácter a 11,5 px (para medir recuadros sin tocar el DOM)
 
