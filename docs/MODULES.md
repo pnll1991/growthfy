@@ -28,11 +28,10 @@ Mientras tanto, resolvelo dentro de tu módulo (por ejemplo, datos extra de demo
 ## Patrón
 
 ```js
-import { cfg, demo, db, check, helpers, register, instanceOf, PERM } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, PERM } from '../core.js';
 import { demoDb, table, requirePerm, delay, clone, fail, uid, demoMeId, demoToday } from '../demo/db.js';
 import * as A from '../data/agency.js';
 
-const app = () => Alpine.store('app');
 const realApi = { async list(tid) { return check(await db.from('client').select('*').eq('tenant_id', tid).order('name')); }, /* … */ };
 const demoApi = { async list() { await delay(); return table('client').list(); }, /* misma interfaz y mismos errores */ };
 const api = () => (demo ? demoApi : realApi);
@@ -59,11 +58,13 @@ register({ id: 'clients', path: 'clientes', label: 'Clientes', icon: 'building',
 
 - **Mantené el `id`, `path`, `label`, `icon`, `group`, `order` y `permission`** que ya tiene el stub de tu módulo (los usan el menú, las alertas y otros módulos).
 - Si el `id` es una palabra reservada de JS (p. ej. `import`), registrá también `dataName` (`importPage`): es el nombre del componente en `x-data` (`main.js`).
-- `realApi` habla con Supabase (tablas y RPC de `DATA-MODEL.md`; filtrá siempre por `tenant_id = app().tenant.id`). Las personas se leen de la vista
-  `member_public` (sin costos) salvo que `app().has('finanzas:view') || app().has('equipo:manage')`, en cuyo caso de `member`.
+- `realApi` habla con Supabase (tablas y RPC de `DATA-MODEL.md`; filtrá siempre por `tenant_id = app().tenant.id`). Las personas se leen de
+  `db.from(app().memberTable)`: la vista `member_public` (sin costos) o `member` si la persona ve tarifas (`app().canSeeRates`).
 - `demoApi` tiene **la misma interfaz** y aplica las **mismas reglas y mensajes** que la base (permisos con `requirePerm`, validaciones con `fail('…')`).
   Las operaciones de varios pasos (emitir factura, registrar cobro) se hacen enteras o no se hacen.
-- Después de escribir, avisá: `window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'client' } }))` (recalcula las alertas y refresca otros módulos).
+- Después de escribir, avisá: `emitChange('client', 'clients')` (tabla y id de tu módulo; emite `gf:data-changed`, recalcula las alertas y refresca otros módulos).
+- Utilidades compartidas, antes de escribir la tuya: dinero en campos `A.toCents` / `A.centsToInput` y fechas en `js/data/agency.js`; `esc`, `toCsv`,
+  `waLink` y `telHref` en `js/data/text.js`; «falta la migración» con `this.missingFeature(e, migración)` o `isMissing(e)` de `core.js`.
 - Respuestas viejas: si una carga puede pisarse con otra (cambiar de cliente rápido), usá un contador de generación y descartá las respuestas viejas.
 - Fechas de negocio con `app().today` (zona horaria de la agencia). Nunca `new Date().toISOString().slice(0,10)`.
 - Dinero: en la base y en memoria **centavos enteros** + moneda. Para mostrar: `fmtCents(c, cur)` / `fmtCentsShort(c, cur)`. Para leer un input: `A.toCents(v)`.
