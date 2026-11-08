@@ -64,7 +64,9 @@ register({ id: 'clients', path: 'clientes', label: 'Clientes', icon: 'building',
   Las operaciones de varios pasos (emitir factura, registrar cobro) se hacen enteras o no se hacen.
 - Después de escribir, avisá: `emitChange('client', 'clients')` (tabla y id de tu módulo; emite `gf:data-changed`, recalcula las alertas y refresca otros módulos).
 - Utilidades compartidas, antes de escribir la tuya: dinero en campos `A.toCents` / `A.centsToInput` y fechas en `js/data/agency.js`; `esc`, `toCsv`/`csvCell`
-  (neutraliza fórmulas), `waLink`, `telHref`, `cap` y `textOrNull` en `js/data/text.js`; `tid()`, `pick`, `pickCols` y el helper `when(ts)` en `core.js`;
+  (neutraliza fórmulas), `waLink`, `telHref`, `cap` y `textOrNull` en `js/data/text.js`; `tid()`, `pick`, `pickCols`, `isDenied`, `functionError` (Edge Functions),
+  `downloadFile`, `shortcutBlocked` (atajos de una tecla), `tabFromKey` y los helpers `time(ts)`/`when(ts)` en `core.js`; arrastre con `dragCard`/`trackPointer` (`js/drag.js`);
+  Alpine con `loadAlpine()` (`js/alpine.js`);
   `minutesAgo` y `vfail` para la demo en `js/demo/db.js`; «falta la migración» con `this.missingFeature(e, migración)` o `isMissing(e)` (`js/data/errors.js`).
 - Respuestas viejas: si una carga puede pisarse con otra (cambiar de cliente rápido), usá un contador de generación y descartá las respuestas viejas.
 - Fechas de negocio con `app().today` (zona horaria de la agencia). Nunca `new Date().toISOString().slice(0,10)`.
