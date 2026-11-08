@@ -49,6 +49,12 @@ export function downloadFile(name, content, type = 'text/csv;charset=utf-8') {
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+/** Pestañas con teclado (patrón ARIA de tablist): ← y → pasan a la anterior o la siguiente (dando la vuelta), Inicio y Fin a la primera y la última. Devuelve el id o null. */
+export function tabFromKey(key, ids, current) {
+  const i = ids.indexOf(current), n = ids.length;
+  const j = key === 'ArrowRight' ? (i + 1) % n : key === 'ArrowLeft' ? (i - 1 + n) % n : key === 'Home' ? 0 : key === 'End' ? n - 1 : -1;
+  return j >= 0 && n ? ids[j] : null;
+}
 /** Los atajos de una sola tecla («/», «c»…) no se aplican con Cmd/Ctrl/Alt, con un diálogo abierto ni mientras se escribe en un campo. */
 export const shortcutBlocked = e => e.metaKey || e.ctrlKey || e.altKey || !!document.querySelector('dialog[open]') || !!e.target?.closest?.('input, textarea, select, [contenteditable]');
 /** Avisa a las otras pantallas que cambiaron filas de `table` (evento `gf:data-changed`). `source` = id del módulo que escribió: su propio listener lo ignora. */

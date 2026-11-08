@@ -35,3 +35,12 @@ test('la versión de Alpine se fija en un solo lugar (js/alpine.js)', async () =
   const pinned = walk(root).filter(p => readFileSync(p, 'utf8').includes('alpinejs@')).map(p => p.slice(root.length + 1));
   assert.deepEqual(pinned, ['alpine.js']);
 });
+
+test('tabFromKey: flechas con vuelta, Inicio y Fin', () => {
+  const ids = ['a', 'b', 'c'];
+  assert.equal(C.tabFromKey('ArrowRight', ids, 'c'), 'a');
+  assert.equal(C.tabFromKey('ArrowLeft', ids, 'a'), 'c');
+  assert.equal(C.tabFromKey('Home', ids, 'b'), 'a');
+  assert.equal(C.tabFromKey('End', ids, 'a'), 'c');
+  assert.equal(C.tabFromKey('x', ids, 'a'), null);
+});

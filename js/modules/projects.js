@@ -7,7 +7,7 @@
 //    horas por persona del mes y rentabilidad (labor_cents, solo con finanzas:view).
 //  * Meses del retainer: RPC retainer_periods(p_project_id, p_from, p_to). La demo los calcula con computePeriods (las mismas reglas).
 //  * Ajustes: RPC apply_fee_adjustment. El primer project_fee de un retainer lo crea un trigger de la base (acá no se inserta).
-import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT, tid, shortcutBlocked } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT, tid, shortcutBlocked, tabFromKey } from '../core.js';
 import { table, requirePerm, delay, clone, fail, demoHas } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { adjustApplied } from '../data/alerts.js';
@@ -521,9 +521,8 @@ function projectsPage() {
     },
     setTab(k, focus = false) { this.tab = k; this.$nextTick(() => { const b = document.getElementById('pj-tab-' + k); b?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); if (focus) b?.focus(); }); },
     tabKey(e) {
-      const ids = this.tabs.map(t => t[0]), i = ids.indexOf(this.tab);
-      const j = e.key === 'ArrowRight' ? (i + 1) % ids.length : e.key === 'ArrowLeft' ? (i - 1 + ids.length) % ids.length : e.key === 'Home' ? 0 : e.key === 'End' ? ids.length - 1 : -1;
-      if (j >= 0) { e.preventDefault(); this.setTab(ids[j], true); }
+      const to = tabFromKey(e.key, this.tabs.map(t => t[0]), this.tab);
+      if (to) { e.preventDefault(); this.setTab(to, true); }
     },
     async openProject(id) {
       if (app().page !== 'projects' && !(await app().go('projects'))) return;

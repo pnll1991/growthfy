@@ -5,7 +5,7 @@
 //  * crm:view → ve el pipeline, la actividad y las propuestas.
 //  * crm:manage → crea, edita, mueve (RPC move_deal), archiva y carga actividad. Crear el cliente al ganar pide además clientes:manage.
 // Los cálculos del pipeline son los de js/data/agency.js (STAGE_PROBABILITY, isOpenDeal, pipelineStats, convert).
-import { app, emitChange, cfg, demo, db, check, store, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, shortcutBlocked } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, store, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, shortcutBlocked, tabFromKey } from '../core.js';
 import { table, requirePerm, demoHas, demoSettings, delay, fail, demoMeId, nowIso, demoToday, vfail } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { dragCard } from '../drag.js';
@@ -628,9 +628,8 @@ function crmPage() {
       this.$nextTick(() => { const b = document.getElementById('crm-tab-' + id); if (focus) b?.focus(); });
     },
     tabKey(e) {
-      const ids = this.tabs.map(t => t.id), i = ids.indexOf(this.tab);
-      const j = e.key === 'ArrowRight' ? (i + 1) % ids.length : e.key === 'ArrowLeft' ? (i - 1 + ids.length) % ids.length : e.key === 'Home' ? 0 : e.key === 'End' ? ids.length - 1 : -1;
-      if (j >= 0) { e.preventDefault(); this.setTab(ids[j], true); }
+      const to = tabFromKey(e.key, this.tabs.map(t => t.id), this.tab);
+      if (to) { e.preventDefault(); this.setTab(to, true); }
     },
     get draftKey() { const { probability, ...r } = normalizeDeal(this.draft); return JSON.stringify({ ...r, probability, stage: this.draft.stage }); },
     get dirty() { return this.dmode === 'create' ? !!this.draft.title.trim() : this.draftKey !== this.original; },

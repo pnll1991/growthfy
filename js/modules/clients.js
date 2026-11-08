@@ -2,7 +2,7 @@
 // checklist de onboarding, historial, proyectos con su consumo, rentabilidad y resumen de facturación.
 // Escribir exige clientes:manage (lo valida la base con RLS; la demo aplica las mismas reglas y mensajes).
 // Los cálculos (fee vigente, consumo, saldo, rentabilidad, CUIT) son los de js/data/agency.js.
-import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT, shortcutBlocked } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT, shortcutBlocked, tabFromKey } from '../core.js';
 import { table, requirePerm, demoHas, demoSettings, delay, fail, demoMeId, nowIso, ONBOARDING_TEMPLATE, vfail } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { waLink, telHref, textOrNull } from '../data/text.js';
@@ -489,9 +489,8 @@ function clientsPage() {
       this.$nextTick(() => { const b = document.getElementById('cl-tab-' + id); b?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); if (focus) b?.focus(); });
     },
     tabKey(e) {
-      const ids = this.tabs.map(t => t.id), i = ids.indexOf(this.tab);
-      const j = e.key === 'ArrowRight' ? (i + 1) % ids.length : e.key === 'ArrowLeft' ? (i - 1 + ids.length) % ids.length : e.key === 'Home' ? 0 : e.key === 'End' ? ids.length - 1 : -1;
-      if (j >= 0) { e.preventDefault(); this.setTab(ids[j], true); }
+      const to = tabFromKey(e.key, this.tabs.map(t => t.id), this.tab);
+      if (to) { e.preventDefault(); this.setTab(to, true); }
     },
     resetForms() {
       Object.assign(this, { error: '', tried: false, errField: '', ct: null, ctError: '', ctField: '', ctOrig: '', ac: null, acError: '', acField: '', acOrig: '', newItem: '', itemError: '', editItem: null,

@@ -4,7 +4,7 @@
 //  * KPIs de performance (clientes:view; cargar con clientes:manage): kpi_snapshot por cliente, mes y canal (carga manual en Fase 2).
 //
 // Las funciones puras de arriba no tocan window ni Alpine: tests/reports.test.mjs las importa en Node.
-import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, modules, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, tid, shortcutBlocked, downloadFile } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, modules, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, tid, shortcutBlocked, downloadFile, tabFromKey } from '../core.js';
 import { demoDb, table, requirePerm, delay, clone, fail, demoToday } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import * as viz from '../charts.js';
@@ -514,9 +514,9 @@ function reportsPage() {
       if (id === 'kpis' && !this.kpi.clients.length && !this.kpi.clientsLoading) this.loadKpiClients();
     },
     onTabKey(e, i) {
-      const t = this.tabs, k = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!k) return;
-      e.preventDefault(); const nx = t[(i + k + t.length) % t.length]; this.setTab(nx.id);
-      this.$nextTick(() => document.getElementById('rp-tab-' + nx.id)?.focus());
+      const ids = this.tabs.map(t => t.id), to = tabFromKey(e.key, ids, ids[i]); if (!to) return;
+      e.preventDefault(); this.setTab(to);
+      this.$nextTick(() => document.getElementById('rp-tab-' + to)?.focus());
     },
     get today() { return app().today; },
     get range() { return rangeFor(this.preset, this.today, this.custom); },
