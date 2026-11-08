@@ -97,9 +97,8 @@ export const hText = min => helpers.num((Math.round(Number(min) || 0)) / 60, 2);
 // ================================================================ datos
 const realApi = {
   async refs(tid) {
-    const memberTable = app().has('finanzas:view') || app().has('equipo:manage') ? 'member' : 'member_public';
     const [members, clients, projects] = await Promise.all([
-      db.from(memberTable).select('id, name, title, weekly_capacity_minutes, active, auth_user_id').eq('tenant_id', tid).order('name').then(check),
+      db.from(app().memberTable).select('id, name, title, weekly_capacity_minutes, active, auth_user_id').eq('tenant_id', tid).order('name').then(check),
       db.from('client').select('id, name, is_internal').eq('tenant_id', tid).order('name').then(check),
       db.from('project').select('id, client_id, name, kind, status, archived_at, hours_budget_minutes, start_on, end_on').eq('tenant_id', tid).order('name').then(check),
     ]);

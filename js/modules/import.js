@@ -39,12 +39,12 @@ async function fetchAll(build) {
 }
 const realApi = {
   async context(kind) {
-    const t = tid(), memberTable = app().has('finanzas:view') || app().has('equipo:manage') ? 'member' : 'member_public';
+    const t = tid();
     const opt = (cond, build) => (cond ? fetchAll(build) : Promise.resolve([]));
     const [clients, projects, members, invoices, rates] = await Promise.all([
       fetchAll(() => db.from('client').select('id, name, legal_name, currency, archived_at, is_internal').eq('tenant_id', t).order('id')),
       opt(kind !== 'clients', () => db.from('project').select('id, name, client_id, currency, archived_at').eq('tenant_id', t).order('id')),
-      db.from(memberTable).select('id, name, email, active').eq('tenant_id', t).then(check),
+      db.from(app().memberTable).select('id, name, email, active').eq('tenant_id', t).then(check),
       opt(kind === 'invoices', () => db.from('invoice').select('external_number').eq('tenant_id', t).not('external_number', 'is', null).order('id')),
       opt(kind === 'invoices', () => db.from('fx_rate').select('currency, on_date, rate').eq('tenant_id', t).order('on_date')),
     ]);

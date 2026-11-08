@@ -60,10 +60,9 @@ const realApi = {
   async board(tid, meId) {
     let tq = db.from('task').select('*').eq('tenant_id', tid).order('position');
     if (!app().has(VIEW)) tq = tq.eq('assigned_to', meId);
-    const people = app().has('finanzas:view') || app().has('equipo:manage') ? 'member' : 'member_public';
     const [tasks, members, projects, clients] = await Promise.all([
       tq,
-      db.from(people).select('id, name, title, active').eq('tenant_id', tid).order('name'),
+      db.from(app().memberTable).select('id, name, title, active').eq('tenant_id', tid).order('name'),
       db.from('project').select('id, name, client_id, status, archived_at').eq('tenant_id', tid).order('name'),
       db.from('client').select('id, name, is_internal, archived_at').eq('tenant_id', tid).order('name'),
     ]).then(r => r.map(check));

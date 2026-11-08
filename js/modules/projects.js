@@ -213,7 +213,6 @@ const monthName = per => new Intl.DateTimeFormat('es-AR', { month: 'long', year:
 
 // ================================================================ API real (Supabase)
 const tid = () => app().tenant.id;
-const memberTable = () => (app().has('finanzas:view') || app().has('equipo:manage') ? 'member' : 'member_public');
 /** PostgREST devuelve hasta 1000 filas por pedido: pide de a páginas. */
 async function fetchAll(build) {
   const out = []; for (let i = 0; ; i += 1000) { const rows = check(await build().range(i, i + 999)); out.push(...rows); if (rows.length < 1000) return out; }
@@ -230,7 +229,7 @@ const realApi = {
     const [projects, clients, members, fees, recent] = await Promise.all([
       db.from('project').select('*').eq('tenant_id', t).order('name').then(check),
       db.from('client').select('id, name, currency, is_internal, status, archived_at').eq('tenant_id', t).order('name').then(check),
-      db.from(memberTable()).select('id, name, active').eq('tenant_id', t).order('name').then(check),
+      db.from(app().memberTable).select('id, name, active').eq('tenant_id', t).order('name').then(check),
       fetchAll(() => db.from('project_fee').select('id, project_id, effective_on, fee_cents, reason').eq('tenant_id', t).order('effective_on')),
       usage(prev, A.periodEnd(A.periodOf(today))),
     ]);

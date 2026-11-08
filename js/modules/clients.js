@@ -171,11 +171,10 @@ export function projectBurn(p, entries, fees, today, { warnPct = 80, critPct = 1
 }
 
 // ---------------------------------------------------------------- API real (Supabase)
-const memberTable = () => (app().has('finanzas:view') || app().has('equipo:manage') ? 'member' : 'member_public');
 const PROJECT_COLS = 'id, client_id, name, kind, status, currency, fee_cents, pricing, hourly_rate_cents, hours_budget_minutes, rollover, rollover_cap_minutes, start_on, end_on, owner_id, archived_at';
 const realApi = {
   async list(tid) { return check(await db.from('client').select('*').eq('tenant_id', tid).eq('is_internal', false).order('name')); },
-  async members(tid) { return check(await db.from(memberTable()).select('id, name, email, title, active').eq('tenant_id', tid).order('name')); },
+  async members(tid) { return check(await db.from(app().memberTable).select('id, name, email, title, active').eq('tenant_id', tid).order('name')); },
   async projects(tid) { return check(await db.from('project').select(PROJECT_COLS).eq('tenant_id', tid)); },
   async fees(tid) { return check(await db.from('project_fee').select('project_id, effective_on, fee_cents').eq('tenant_id', tid)); },
   async invoices(tid) { return check(await db.from('invoice').select('id, client_id, number, status, issue_date, due_date, currency, total_cents, paid_cents, fiscal_type, created_at').eq('tenant_id', tid)); },

@@ -193,13 +193,12 @@ export const telHref = phone => { const t = String(phone || '').replace(/[^\d+]/
 export const clientFromDeal = d => newClientFromDeal(d, { currency: d.currency });
 
 // ---------------------------------------------------------------- API real (Supabase)
-const memberTable = () => (app().has('finanzas:view') || app().has('equipo:manage') ? 'member' : 'member_public');
 const PROPOSAL_COLS = 'id, deal_id, client_id, number, title, status, currency, valid_until, monthly_cents, one_off_cents, created_at';
 const realApi = {
   async board(tid) {
     const [deals, members, clients, proposals, rates] = await Promise.all([
       db.from('deal').select('*').eq('tenant_id', tid).order('position'),
-      db.from(memberTable()).select('id, name, title, active').eq('tenant_id', tid).order('name'),
+      db.from(app().memberTable).select('id, name, title, active').eq('tenant_id', tid).order('name'),
       app().has('clientes:view') ? db.from('client').select('id, name, currency, archived_at').eq('tenant_id', tid).eq('is_internal', false).order('name') : null,
       db.from('proposal').select(PROPOSAL_COLS).eq('tenant_id', tid).not('deal_id', 'is', null),
       db.from('fx_rate').select('currency, on_date, rate').eq('tenant_id', tid),

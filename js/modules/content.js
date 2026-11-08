@@ -151,13 +151,12 @@ const app = () => Alpine.store('app');
 // ---------------------------------------------------------------------------
 const realApi = {
   async load(tid) {
-    const people = app().has('finanzas:view') || app().has('equipo:manage') ? 'member' : 'member_public';
     const none = Promise.resolve({ data: [] });
     const [items, clients, projects, members, tasks, links] = await Promise.all([
       db.from('content_item').select('*').eq('tenant_id', tid).order('publish_on', { nullsFirst: false }),
       db.from('client').select('id, name, is_internal, archived_at, owner_id').eq('tenant_id', tid).order('name'),
       db.from('project').select('id, name, client_id, kind, status, archived_at').eq('tenant_id', tid).order('name'),
-      db.from(people).select('id, name, title, active').eq('tenant_id', tid).order('name'),
+      db.from(app().memberTable).select('id, name, title, active').eq('tenant_id', tid).order('name'),
       app().hasAny('tareas:view', 'tareas:manage') ? db.from('task').select('id, title, project_id, status').eq('tenant_id', tid).order('created_at', { ascending: false }).limit(1000) : none,
       app().has(MANAGE) ? db.from('share_link').select('*').eq('tenant_id', tid).eq('kind', 'content').is('revoked_at', null).order('created_at', { ascending: false }) : none,
     ]).then(r => r.map(check));

@@ -321,6 +321,10 @@ export function createShell() {
 
     // ---- permisos (solo para mostrar u ocultar: la base los vuelve a validar)
     has(perm) { return includes(this.me?.permissions, perm); },
+    /** Ve las tarifas de costo y venta de las personas (finanzas:view o equipo:manage). */
+    get canSeeRates() { return this.has('finanzas:view') || this.has('equipo:manage'); },
+    /** Tabla de personas que se puede leer: `member` (con tarifas) o la vista `member_public`. */
+    get memberTable() { return this.canSeeRates ? 'member' : 'member_public'; },
     hasAny(...perms) { return perms.some(p => this.has(p)); },
     get today() { return todayIn(cfg.TIMEZONE); },
 

@@ -133,9 +133,8 @@ const byDateDesc = (a, b) => b.date.localeCompare(a.date) || String(b.created_at
 
 const realApi = {
   async refs(tid) {
-    const memberTable = app().has('finanzas:view') || app().has('equipo:manage') ? 'member' : 'member_public';
     const [members, clients, projects, tasks] = await Promise.all([
-      db.from(memberTable).select('id, name, title, weekly_capacity_minutes, active, auth_user_id').eq('tenant_id', tid).order('name').then(check),
+      db.from(app().memberTable).select('id, name, title, weekly_capacity_minutes, active, auth_user_id').eq('tenant_id', tid).order('name').then(check),
       db.from('client').select('id, name, is_internal, archived_at').eq('tenant_id', tid).order('name').then(check),
       db.from('project').select('id, client_id, name, kind, status, archived_at').eq('tenant_id', tid).order('name').then(check),
       db.from('task').select('id, project_id, title, status, assigned_to').eq('tenant_id', tid).not('project_id', 'is', null).order('title').then(check),

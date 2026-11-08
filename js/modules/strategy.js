@@ -183,12 +183,11 @@ const MIGRATION = '20261106000100_strategy';
 
 const realApi = {
   async list(tid) {
-    const people = app().has('finanzas:view') || app().has('equipo:manage') ? 'member' : 'member_public';
     const none = Promise.resolve({ data: [] });
     const [clients, strategies, members, projects, items] = await Promise.all([
       db.from('client').select('id, name, status, owner_id, industry, archived_at, is_internal').eq('tenant_id', tid).eq('is_internal', false).order('name'),
       db.from('client_strategy').select('*').eq('tenant_id', tid),
-      db.from(people).select('id, name, active').eq('tenant_id', tid).order('name'),
+      db.from(app().memberTable).select('id, name, active').eq('tenant_id', tid).order('name'),
       app().has('proyectos:view') ? db.from('project').select('id, client_id, kind, status, archived_at').eq('tenant_id', tid).eq('kind', 'retainer') : none,
       app().has('contenidos:view') ? db.from('content_item').select('client_id').eq('tenant_id', tid).limit(5000) : none,
     ]).then(r => r.map(check));

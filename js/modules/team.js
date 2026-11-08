@@ -12,7 +12,7 @@ const MANAGE = 'equipo:manage';
 const LABEL = Object.fromEntries(CATALOG.map(c => [c.code, c.label]));
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DAYS = 30;   // utilización: últimos 30 días hasta hoy
-const canSeeCosts = () => app().has('finanzas:view') || app().has(MANAGE);
+const canSeeCosts = () => app().canSeeRates;
 
 // ---------------------------------------------------------------- reglas (funciones puras: las usa la demo, la vista y tests/team.test.mjs)
 const permsOf = (m, roles) => effective({ role: roles.find(r => r.id === m.role_id)?.perms || [], grants: m.grants || [], denies: m.denies || [] });
@@ -55,7 +55,7 @@ export function memberFieldsProblem(p) {
 
 // ---------------------------------------------------------------- datos
 const realApi = {
-  async members(tid) { return check(await db.from(canSeeCosts() ? 'member' : 'member_public').select('*').eq('tenant_id', tid).order('name')); },
+  async members(tid) { return check(await db.from(app().memberTable).select('*').eq('tenant_id', tid).order('name')); },
   async roles(tid) { return check(await db.from('role').select('*').eq('tenant_id', tid).order('name')); },
   async entries(tid, from, to) {
     return check(await db.from('time_entry').select('member_id, date, minutes, billable').eq('tenant_id', tid).gte('date', from).lte('date', to));
