@@ -378,8 +378,6 @@ function crmPage() {
     stageLabel(s) { return LABELS.dealStage[s] || s; },
     actIcon(k) { return ACT_ICON[k] || 'pencil'; },
     propClass(s) { return PROP_CLASS[s] || ''; },
-    time(ts) { try { return new Intl.DateTimeFormat(cfg.LOCALE || 'es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: cfg.TIMEZONE }).format(new Date(ts)); } catch { return ''; } },
-    when(ts) { return ts ? this.fmtShort(this.dayIn(ts)) + ' · ' + this.time(ts) : ''; },
     waLink, telHref,
     /** Vista de lectura: filas «etiqueta → valor» (solo las que tienen dato). */
     get docRows() {

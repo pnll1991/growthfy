@@ -455,8 +455,6 @@ function clientsPage() {
     accessClass(s) { return ACCESS_CLASS[s] || ''; },
     actIcon(k) { return ACT_ICON[k] || 'pencil'; },
     moneyText(list, short = true) { return list?.length ? list.map(m => short ? this.fmtCentsShort(m.cents, m.currency) : this.fmtCents(m.cents, m.currency)).join(' + ') : '—'; },
-    time(ts) { try { return new Intl.DateTimeFormat(cfg.LOCALE || 'es-AR', { hour: '2-digit', minute: '2-digit', timeZone: cfg.TIMEZONE }).format(new Date(ts)); } catch { return ''; } },
-    when(ts) { return ts ? this.fmtShort(this.dayIn(ts)) + ' · ' + this.time(ts) : ''; },
     countryName(c) { return COUNTRIES[c] || c; },
     get countryOptions() { const k = Object.keys(COUNTRIES); return this.draft.country && !k.includes(this.draft.country) ? [this.draft.country, ...k] : k; },
     get currencyOptions() { return this.draft.currency && !CURRENCIES.includes(this.draft.currency) ? [this.draft.currency, ...CURRENCIES] : CURRENCIES; },

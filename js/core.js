@@ -167,13 +167,14 @@ export const helpers = {
   /** `plural(1, 'abierta', 'abiertas')` → «1 abierta»; `plural(2, 'abierta', 'abiertas')` → «2 abiertas». */
   plural(n, one, other) { return this.num(n, 3) + ' ' + (Number(n) === 1 ? one : other); },
   dayIn(ts) { return dayIn(ts, cfg.TIMEZONE); },
-  /** Instante → «8 nov, 14:05» (fecha y hora en la zona horaria de la agencia). */
-  when(ts) {
+  /** Instante → «14:05» (24 h, zona horaria de la agencia). */
+  time(ts) {
     if (!ts) return '';
-    let t; try { t = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: cfg.TIMEZONE || 'America/Argentina/Buenos_Aires' }); }
-    catch (_) { t = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }); }
-    return `${this.fmtShort(this.dayIn(ts))}, ${t.format(new Date(ts))}`;
+    try { return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: cfg.TIMEZONE || 'America/Argentina/Buenos_Aires' }).format(new Date(ts)); }
+    catch (_) { return new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ts)); }
   },
+  /** Instante → «8 nov · 14:05» (fecha y hora en la zona horaria de la agencia). */
+  when(ts) { return ts ? this.fmtShort(this.dayIn(ts)) + ' · ' + this.time(ts) : ''; },
   pct(a, b) { return b ? Math.round((a / b) * 100) : 0; },
   relTime(ts) {
     if (!ts) return '';
