@@ -22,3 +22,8 @@ export function toCsv(header, rows) {
 export const waLink = phone => { const d = String(phone || '').replace(/\D/g, ''); return d.length >= 6 ? 'https://wa.me/' + d : ''; };
 /** href «tel:» de un teléfono (dígitos y «+»), o ''. */
 export const telHref = phone => { const t = String(phone || '').replace(/[^\d+]/g, ''); return t ? 'tel:' + t : ''; };
+
+/** JSON con sangría para mostrar; si no se puede serializar, el texto tal cual. */
+export const prettyJson = v => { try { return JSON.stringify(v, null, 2); } catch (_) { return String(v); } };
+/** Reporte de error como texto para el portapapeles (consola dev y backoffice). */
+export const reportText = r => `Reporte ${r.id}\n${r.reporter_name || ''} <${r.reporter_email || ''}> · ${r.tenant_name || 'sin empresa'}\n${new Date(r.created_at).toLocaleString()}\n\n${r.message}\n\nContexto:\n${prettyJson(r.context)}`;

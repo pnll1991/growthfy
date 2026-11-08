@@ -3,6 +3,7 @@
 // la RLS de bug_report y app_log solo deja leer a is_app_developer(), y los cambios pasan por funciones que lo verifican.
 import { app, demo, db, check, helpers, register, guardDialog, closeGuarded } from '../core.js';
 import { delay, clone } from '../demo/db.js';
+import { prettyJson, reportText } from '../data/text.js';
 
 const MIGRATION = '20261102000100_dev_console.sql';
 const LIMIT = 300;
@@ -114,9 +115,9 @@ function devPage() {
     async quickStatus(r, status) { this.cur = r; this.edit = { status, note: r.dev_note || '' }; await this.saveReport(); },
     errorsOf(r) { return Array.isArray(r?.context?.errors) ? r.context.errors : []; },
     contextRest(r) { const { errors, ...rest } = r?.context || {}; return rest; },
-    json(v) { try { return JSON.stringify(v, null, 2); } catch (_) { return String(v); } },
+    json: prettyJson,
     copyReport(r) {
-      const txt = `Reporte ${r.id}\n${r.reporter_name || ''} <${r.reporter_email || ''}> · ${r.tenant_name || 'sin empresa'}\n${new Date(r.created_at).toLocaleString()}\n\n${r.message}\n\nContexto:\n${this.json(r.context)}`;
+      const txt = reportText(r);
       navigator.clipboard?.writeText(txt).then(() => app().toast('success', 'Copiado', 'El reporte quedó en el portapapeles.'), () => app().toast('error', 'No se pudo copiar'));
     },
 

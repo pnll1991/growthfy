@@ -25,3 +25,10 @@ test('csvCell: neutraliza fórmulas en todos los CSV, pero no los números negat
   assert.equal(T.csvCell('a,b'), 'a,b');
   assert.ok(T.toCsv(['Nota'], [['=1+1']]).includes("'=1+1"));
 });
+
+test('reportText: el mismo texto para copiar en la consola dev y en el backoffice', () => {
+  const t = T.reportText({ id: 'r1', reporter_name: 'Ana', reporter_email: 'a@x.com', tenant_name: null, created_at: '2026-11-08T12:00:00Z', message: 'Se rompe', context: { a: 1 } });
+  assert.match(t, /^Reporte r1\nAna <a@x\.com> · sin empresa\n.+\n\nSe rompe\n\nContexto:\n\{\n  "a": 1\n\}$/);
+  const loop = {}; loop.self = loop;
+  assert.equal(T.prettyJson(loop), '[object Object]');
+});

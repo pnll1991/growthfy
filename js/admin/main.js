@@ -6,6 +6,7 @@ import { cfg, demo, db, configured, check, store, helpers } from '../core.js';
 import { demoApi } from './demo.js';
 import { AGENCY_STATUS, agencyStatus, statusLabel, statusTone, pctDelta, filterAgencies, filterUsers, sortRows, chartSvg, total, toCsv, attentionItems, ratio, daysSince } from './model.js';
 import { startMotion } from '../motion.js';
+import { prettyJson, reportText } from '../data/text.js';
 
 const { default: Alpine } = await import('https://cdn.jsdelivr.net/npm/alpinejs@3.17.5/dist/module.esm.min.js');
 window.Alpine = Alpine;
@@ -224,9 +225,9 @@ Alpine.data('admin', () => ({
     this.busy = false;
   },
   errorsOf(r) { return Array.isArray(r?.context?.errors) ? r.context.errors : []; },
-  json(v) { try { return JSON.stringify(v, null, 2); } catch (_) { return String(v); } },
+  json: prettyJson,
   async copyReport(r) {
-    const txt = `Reporte ${r.id}\n${r.reporter_name || ''} <${r.reporter_email || ''}> · ${r.tenant_name || 'sin empresa'}\n${new Date(r.created_at).toLocaleString()}\n\n${r.message}\n\nContexto:\n${this.json(r.context)}`;
+    const txt = reportText(r);
     try { await navigator.clipboard.writeText(txt); this.toast('Reporte copiado'); } catch (_) { this.toast('No se pudo copiar'); }
   },
 
