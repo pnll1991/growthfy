@@ -96,7 +96,6 @@ function explain(e) {
 }
 
 // ---------------------------------------------------------------- panel de la persona
-const timeFmt = () => new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: app().settings?.timezone || 'America/Argentina/Buenos_Aires' });
 
 function notificationsPanel() {
   return {
@@ -160,7 +159,6 @@ function notificationsPanel() {
       if (s.digest_enabled) parts.push('Resumen semanal: ' + N.slotsText([{ dow: s.digest_dow, time: s.digest_time }]));
       return parts.join(' · ');
     },
-    when(ts) { return ts ? `${this.fmtShort(this.dayIn(ts))}, ${timeFmt().format(new Date(ts))}` : ''; },
     statusTone(o) { return o.status === 'sent' ? 'ok' : o.status === 'failed' ? 'over' : o.status === 'skipped' ? 'warn' : ''; },
 
     async save() {

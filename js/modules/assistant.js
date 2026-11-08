@@ -103,7 +103,6 @@ const demoApi = {
 const api = () => (demo ? demoApi : realApi);
 
 // ---------------------------------------------------------------- componente
-const timeFmt = () => new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: cfg.TIMEZONE || 'America/Argentina/Buenos_Aires' });
 
 function assistantDialog() {
   return {
@@ -139,7 +138,6 @@ function assistantDialog() {
 
     // ---- lista
     status(t) { return tokenStatus(t); },
-    when(ts) { return ts ? `${this.fmtShort(this.dayIn(ts))}, ${timeFmt().format(new Date(ts))}` : ''; },
     lastUsed(t) { return t.last_used_at ? this.relTime(t.last_used_at) : 'Nunca'; },
     expiryText(t) {
       if (t.revoked_at) return this.fmtShort(this.dayIn(t.expires_at), true);
