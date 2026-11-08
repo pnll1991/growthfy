@@ -63,8 +63,9 @@ register({ id: 'clients', path: 'clientes', label: 'Clientes', icon: 'building',
 - `demoApi` tiene **la misma interfaz** y aplica las **mismas reglas y mensajes** que la base (permisos con `requirePerm`, validaciones con `fail('…')`).
   Las operaciones de varios pasos (emitir factura, registrar cobro) se hacen enteras o no se hacen.
 - Después de escribir, avisá: `emitChange('client', 'clients')` (tabla y id de tu módulo; emite `gf:data-changed`, recalcula las alertas y refresca otros módulos).
-- Utilidades compartidas, antes de escribir la tuya: dinero en campos `A.toCents` / `A.centsToInput` y fechas en `js/data/agency.js`; `esc`, `toCsv`,
-  `waLink` y `telHref` en `js/data/text.js`; «falta la migración» con `this.missingFeature(e, migración)` o `isMissing(e)` de `core.js`.
+- Utilidades compartidas, antes de escribir la tuya: dinero en campos `A.toCents` / `A.centsToInput` y fechas en `js/data/agency.js`; `esc`, `toCsv`/`csvCell`
+  (neutraliza fórmulas), `waLink`, `telHref`, `cap` y `textOrNull` en `js/data/text.js`; `tid()`, `pick`, `pickCols` y el helper `when(ts)` en `core.js`;
+  `minutesAgo` y `vfail` para la demo en `js/demo/db.js`; «falta la migración» con `this.missingFeature(e, migración)` o `isMissing(e)` (`js/data/errors.js`).
 - Respuestas viejas: si una carga puede pisarse con otra (cambiar de cliente rápido), usá un contador de generación y descartá las respuestas viejas.
 - Fechas de negocio con `app().today` (zona horaria de la agencia). Nunca `new Date().toISOString().slice(0,10)`.
 - Dinero: en la base y en memoria **centavos enteros** + moneda. Para mostrar: `fmtCents(c, cur)` / `fmtCentsShort(c, cur)`. Para leer un input: `A.toCents(v)`.
