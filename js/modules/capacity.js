@@ -2,7 +2,7 @@
 // con lo cargado de verdad (time_entry) para las semanas pasadas y la actual.
 // Reglas (las mismas que la base, docs/DATA-MODEL.md → allocation): week_start siempre lunes, minutes 0–10080,
 // único (member_id, project_id, week_start) → upsert. Ver con equipo:view (o la propia), editar con capacidad:manage.
-import { app, emitChange, demo, db, check, helpers, register, instanceOf, store, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, emitChange, demo, db, check, helpers, register, instanceOf, store, guardDialog, closeGuarded, focusFirstError, shortcutBlocked } from '../core.js';
 import { demoDb, table, requirePerm, delay, fail, demoMeId, demoHas } from '../demo/db.js';
 import * as A from '../data/agency.js';
 
@@ -471,7 +471,7 @@ function capacityPage() {
     // ---------------------------------------------------------------- atajos y paleta
     onKey(e) {
       if (app().page !== 'capacity' || !this.loaded) return;
-      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      if (shortcutBlocked(e)) return;
       if (e.key === '[') { e.preventDefault(); this.goWeek(-1); }
       else if (e.key === ']') { e.preventDefault(); this.goWeek(1); }
     },

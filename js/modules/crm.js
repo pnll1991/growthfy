@@ -5,7 +5,7 @@
 //  * crm:view → ve el pipeline, la actividad y las propuestas.
 //  * crm:manage → crea, edita, mueve (RPC move_deal), archiva y carga actividad. Crear el cliente al ganar pide además clientes:manage.
 // Los cálculos del pipeline son los de js/data/agency.js (STAGE_PROBABILITY, isOpenDeal, pipelineStats, convert).
-import { app, emitChange, cfg, demo, db, check, store, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, store, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, shortcutBlocked } from '../core.js';
 import { table, requirePerm, demoHas, demoSettings, delay, fail, demoMeId, nowIso, demoToday, vfail } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { dragCard } from '../drag.js';
@@ -765,7 +765,7 @@ function crmPage() {
     onKey(e) {
       if (app().page !== 'crm') return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && this.$refs.drawer?.open && this.tab === 'datos' && !this.readOnly) { e.preventDefault(); if (this.dirty) this.save(); return; }
-      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      if (shortcutBlocked(e)) return;
       if (e.key === '/') { e.preventDefault(); this.$refs.search?.focus(); }
       else if (e.key.toLowerCase() === 'c' && this.canManage) { e.preventDefault(); this.openCreate(); }
       else if (e.key.toLowerCase() === 'v') this.setMode(this.mode === 'board' ? 'list' : 'board');

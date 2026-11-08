@@ -1,7 +1,7 @@
 // Módulo Propuestas: presupuestos con ítems mensuales (retainer) y puntuales, envío por link privado, respuesta interna
 // (aceptada / rechazada) y conversión en cliente + proyectos. Contrato: docs/DATA-MODEL.md → Fase 2 (proposal, proposal_item,
 // share_link y las RPC send_proposal, accept_proposal, reject_proposal, duplicate_proposal, create_share_link, revoke_share_link).
-import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, tid, pickCols } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, tid, pickCols, shortcutBlocked } from '../core.js';
 import { table, requirePerm, delay, fail, demoToday, demoMeId, demoSettings, nowIso, ONBOARDING_TEMPLATE } from '../demo/db.js';
 import { shareUrl, newToken } from '../data/share.js';
 import * as A from '../data/agency.js';
@@ -752,7 +752,7 @@ function proposalsPage() {
     onKey(e) {
       if (app().page !== 'proposals' || !this.canView) return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && this.$refs.drawer.open && this.editable && !document.querySelector('dialog.alert-dialog[open], dialog.dialog[open]')) { e.preventDefault(); this.save(); return; }
-      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || e.target.closest('input, textarea, select, [contenteditable]')) return;
+      if (shortcutBlocked(e)) return;
       if (e.key === '/') { e.preventDefault(); this.$refs.search?.focus(); }
       else if (e.key.toLowerCase() === 'c' && this.canManage) { e.preventDefault(); this.openCreate(); }
     },

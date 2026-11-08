@@ -2,7 +2,7 @@
 // y roles con su matriz de permisos. La base protege lo importante (RLS + triggers): solo equipo:manage cambia personas y roles,
 // quien creó la agencia no se desactiva ni pierde el rol con «*», nadie se quita a sí mismo equipo:manage y siempre queda
 // alguien activo que administre el equipo. Acá se aplican las mismas reglas (teamProblem) para avisar antes de guardar.
-import { app, emitChange, demo, db, check, helpers, register, instanceOf, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, emitChange, demo, db, check, helpers, register, instanceOf, CURRENCIES, guardDialog, closeGuarded, focusFirstError, shortcutBlocked } from '../core.js';
 import { demoDb, table, requirePerm, demoHas, demoMeId, delay, clone, fail } from '../demo/db.js';
 import { CATALOG, GROUPS, PRESETS, CODES, effective, validPattern, sortPerms } from '../rbac.js';
 import * as A from '../data/agency.js';
@@ -178,7 +178,7 @@ function teamPage() {
     get tid() { return app().tenant?.id; },
     closeAll() { for (const r of ['invite', 'member', 'role', 'confirm']) this.$refs[r]?.open && this.$refs[r].close(); },
     onKey(e) {
-      if (app().page !== 'team' || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || e.target.closest('input, textarea, select, [contenteditable]')) return;
+      if (app().page !== 'team' || shortcutBlocked(e)) return;
       if (e.key === '/') { e.preventDefault(); this.tab = 'people'; this.$nextTick(() => this.$refs.search?.focus()); }
       else if (e.key === 'c' && this.canManage) { e.preventDefault(); this.tab === 'people' ? this.openInvite() : this.openRole(); }
     },

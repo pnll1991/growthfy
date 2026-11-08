@@ -3,7 +3,7 @@
 // expense, fx_rate y las RPC issue_invoice, void_invoice, invoice_from_period, record_payment, delete_payment).
 // Factura electrónica de ARCA (docs/ARCA.md): «Emitir en ARCA» pide el CAE con la Edge Function `arca`; la carga manual del CAE sigue
 // disponible como alternativa.
-import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, tid, pickCols } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, tid, pickCols, shortcutBlocked } from '../core.js';
 import { table, requirePerm, delay, fail, demoToday, demoSettings } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { docAgency, pageFooterCss, preloadImage } from '../data/proposals.js';
@@ -1165,7 +1165,7 @@ function invoicesPage() {
     onKey(e) {
       if (app().page !== 'invoices' || !this.canView) return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && this.$refs.drawer.open && this.editable && !document.querySelector('dialog.alert-dialog[open], #inv-pay[open]')) { e.preventDefault(); this.saveDraft(); return; }
-      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || e.target.closest('input, textarea, select, [contenteditable]')) return;
+      if (shortcutBlocked(e)) return;
       if (e.key === '/') { e.preventDefault(); this.$refs.search?.focus(); }
       else if (e.key.toLowerCase() === 'c' && this.canManage) { e.preventDefault(); this.openCreate(); }
     },

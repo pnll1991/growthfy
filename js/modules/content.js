@@ -6,7 +6,7 @@
 //  * contenidos:view → ve el calendario.
 //  * contenidos:manage → crea, edita, mueve de fecha, cambia cualquier estado y comparte el link de aprobación.
 //  * Sin manage, la persona asignada puede pasar su pieza a «En producción» o «Revisión interna» (set_content_status).
-import { app, emitChange, cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, pick } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, pick, shortcutBlocked } from '../core.js';
 import { table, delay, fail, deny, demoMeId, demoHas, nowIso, uid } from '../demo/db.js';
 import { shareUrl, newToken } from '../data/share.js';
 import * as A from '../data/agency.js';
@@ -738,7 +738,7 @@ function contentPage() {
     onKey(e) {
       if (app().page !== 'content') return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && this.$refs.drawer.open) { e.preventDefault(); if (this.dirty && this.canManage && !this.busy) this.saveDraft(); return; }
-      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      if (shortcutBlocked(e)) return;
       const k = e.key.toLowerCase();
       if (e.key === '/') { e.preventDefault(); this.$refs.search.focus(); }
       else if (k === 'c' && this.canManage) { e.preventDefault(); this.openCreate(); }

@@ -8,7 +8,7 @@
 // Comentarios (task_comment): los ve y escribe quien ve la tarea; edita quien lo escribió y borra quien lo escribió o tareas:manage.
 // Las @menciones generan un aviso en la campana (alerta task_mention). Al terminar una tarea sin horas de la persona asignada,
 // pregunta «¿Cuánto te llevó?» (tenant_settings.ask_hours_on_done) y carga la hora con Horas (instanceOf('time').quickLog).
-import { app, emitChange, cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, pick } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, pick, shortcutBlocked } from '../core.js';
 import { table, requirePerm, delay, fail, deny, demoMeId, demoHas, nowIso, demoDb } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { dragCard, trackPointer } from '../drag.js';
@@ -849,7 +849,7 @@ function tasksPage() {
         if (e.target.closest?.('[data-cm]')) return;   // en la caja de comentarios, Ctrl+Enter comenta
         e.preventDefault(); if (this.dirty && this.canSaveDraft && !this.busy) this.saveDraft(); return;
       }
-      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      if (shortcutBlocked(e)) return;
       if (e.key === '/') { e.preventDefault(); this.$refs.search.focus(); }
       else if (e.key.toLowerCase() === 'c' && this.canManage) { e.preventDefault(); this.openCreate(); }
       else if (e.key.toLowerCase() === 'v') this.setMode(MODES[(MODES.indexOf(this.mode) + 1) % MODES.length]);

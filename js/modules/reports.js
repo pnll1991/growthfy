@@ -4,7 +4,7 @@
 //  * KPIs de performance (clientes:view; cargar con clientes:manage): kpi_snapshot por cliente, mes y canal (carga manual en Fase 2).
 //
 // Las funciones puras de arriba no tocan window ni Alpine: tests/reports.test.mjs las importa en Node.
-import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, modules, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, tid } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, modules, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, tid, shortcutBlocked } from '../core.js';
 import { demoDb, table, requirePerm, delay, clone, fail, demoToday } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import * as viz from '../charts.js';
@@ -921,8 +921,7 @@ function reportsPage() {
 
     // ---- teclado y paleta
     onKey(e) {
-      if (app().page !== 'reports' || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.target?.closest?.('input, textarea, select, [contenteditable], dialog[open]')) return;
+      if (app().page !== 'reports' || shortcutBlocked(e)) return;
       if (e.key === 'c' && this.activeTab === 'kpis' && this.canKpiManage) { e.preventDefault(); this.openKpiCreate(); }
     },
     submitShortcut(e) { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); this.saveKpi(); } },

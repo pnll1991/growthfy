@@ -6,7 +6,7 @@
 //  * ver con clientes:view o contenidos:view; editar con clientes:manage o contenidos:manage.
 //  * save_strategy guarda (y versiona: la versión anterior queda en strategy_revision); si estaba aprobada y cambia el contenido, vuelve a borrador.
 //  * set_strategy_status: borrador → enviada al cliente → aprobada (approved_by_name = quien la marca). restore_strategy vuelve a una versión.
-import { app, emitChange, demo, db, check, helpers, register, instanceOf, LABELS, registerPageGuard } from '../core.js';
+import { app, emitChange, demo, db, check, helpers, register, instanceOf, LABELS, registerPageGuard, shortcutBlocked } from '../core.js';
 import { table, delay, fail, deny, demoHas, demoMeId, nowIso, clone } from '../demo/db.js';
 import { newToken } from '../data/share.js';
 import { docAgency, pageFooterCss, preloadImage } from '../data/proposals.js';
@@ -677,7 +677,7 @@ function strategyPage() {
     onKey(e) {
       if (app().page !== 'strategy') return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && this.cid && !this.$refs.ask.open) { e.preventDefault(); if (this.dirty && this.canEdit) this.save(); return; }
-      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      if (shortcutBlocked(e)) return;
       const k = e.key.toLowerCase();
       if (!this.cid && e.key === '/') { e.preventDefault(); this.$refs.search?.focus(); }
       else if (this.cid && k === 'h') { e.preventDefault(); this.openHistory(); }

@@ -4,7 +4,7 @@
 // Los snapshots de costo y tarifa los pone un trigger en la base; en la demo se copian de la persona. El cronómetro vive en localStorage.
 // Semanas (timesheet): «Enviar semana», aprobar / rechazar (horas:manage_all) y semanas bloqueadas (js/data/timesheets.js, los mismos textos
 // que la base). «Del calendario»: eventos de la dirección iCal de cada persona (Edge Function calendar-events). «Proponer mi semana».
-import { app, emitChange, demo, db, check, helpers, register, instanceOf, store, dayIn, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, emitChange, demo, db, check, helpers, register, instanceOf, store, dayIn, guardDialog, closeGuarded, focusFirstError, shortcutBlocked } from '../core.js';
 import { demoDb, table, requirePerm, delay, fail, deny, demoMeId, demoHas, clone, nowIso } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { fmtClock, timerKey, parseTimer } from '../data/timer.js';
@@ -1057,7 +1057,7 @@ function timePage() {
     // ---------------------------------------------------------------- atajos y paleta
     onKey(e) {
       if (app().page !== 'time' || !this.loaded) return;
-      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      if (shortcutBlocked(e)) return;
       const k = e.key.toLowerCase();
       if (k === 't' && this.canOwn) { e.preventDefault(); this.toggleTimer(); }
       else if (k === 'n' && this.canOwn) { e.preventDefault(); this.openLog({}); }
