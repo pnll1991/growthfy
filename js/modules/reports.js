@@ -474,7 +474,6 @@ function emptyDraft(clientId, currency, today) {
   return { id: null, client_id: clientId, month: A.addMonths(A.periodOf(today), -1).slice(0, 7), channel: 'meta', currency: currency || cfg.CURRENCY || 'ARS',
     spend: '', impressions: '', clicks: '', leads: '', conversions: '', revenue: '', notes: '' };
 }
-const centsInput = c => (c == null ? '' : (Number(c) / 100).toFixed(2).replace('.', ',').replace(/,00$/, ''));
 
 function reportsPage() {
   return {
@@ -830,8 +829,8 @@ function reportsPage() {
       this.$nextTick(() => requestAnimationFrame(() => document.getElementById('rp-k-month')?.focus()));
     },
     openKpiEdit(k) {
-      this.draft = { id: k.id, client_id: k.client_id, month: k.period.slice(0, 7), channel: k.channel, currency: k.currency, spend: centsInput(k.spend_cents),
-        impressions: k.impressions ?? '', clicks: k.clicks ?? '', leads: k.leads ?? '', conversions: k.conversions ?? '', revenue: centsInput(k.revenue_cents), notes: k.notes || '' };
+      this.draft = { id: k.id, client_id: k.client_id, month: k.period.slice(0, 7), channel: k.channel, currency: k.currency, spend: A.centsToInput(k.spend_cents),
+        impressions: k.impressions ?? '', clicks: k.clicks ?? '', leads: k.leads ?? '', conversions: k.conversions ?? '', revenue: A.centsToInput(k.revenue_cents), notes: k.notes || '' };
       this.openKpiDrawer();
     },
     openKpiDrawer() {

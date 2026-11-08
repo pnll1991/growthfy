@@ -7,6 +7,7 @@ globalThis.window ??= { APP_CONFIG: {} };
 globalThis.location ??= { search: '?demo', hash: '', pathname: '/' };
 const I = await import('../js/modules/invoices.js');
 const X = await import('../js/modules/expenses.js');
+const A = await import('../js/data/agency.js');
 
 test('comprobante y alícuota por defecto', () => {
   assert.deepEqual(I.defaultFiscal('EXTERIOR'), { fiscal_type: 'E', tax_pct: 0 });
@@ -22,17 +23,16 @@ test('comprobante y alícuota por defecto', () => {
 });
 
 test('importes y cantidades escritos a mano', () => {
-  assert.equal(I.parseMoney('9.000'), 900000);
-  assert.equal(I.parseMoney('1.234.567'), 123456700);
-  assert.equal(I.parseMoney('1.234,56'), 123456);
-  assert.equal(I.parseMoney('1234.5'), 123450);
-  assert.equal(I.parseMoney('$ 900,00'), 90000);
-  assert.equal(I.parseMoney(''), null);
-  assert.equal(X.readMoney('9.000'), 900000);
+  assert.equal(A.toCents('9.000'), 900000);
+  assert.equal(A.toCents('1.234.567'), 123456700);
+  assert.equal(A.toCents('1.234,56'), 123456);
+  assert.equal(A.toCents('1234.5'), 123450);
+  assert.equal(A.toCents('$ 900,00'), 90000);
+  assert.equal(A.toCents(''), null);
   assert.equal(I.parseQty('1,5'), 1.5);
   assert.equal(I.parseQty('x'), null);
-  assert.equal(I.centsInput(900000), '9.000,00');
-  assert.equal(I.parseMoney(I.centsInput(123456)), 123456);
+  assert.equal(A.centsToInput(900000, 2), '9.000,00');
+  assert.equal(A.toCents(A.centsToInput(123456, 2)), 123456);
 });
 
 const clients = [{ id: 'c1', name: 'Panadería', is_internal: false }, { id: 'c0', name: 'Interno', is_internal: true }, { id: 'c2', name: 'Clínica', is_internal: false }];

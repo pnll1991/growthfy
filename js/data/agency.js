@@ -44,6 +44,13 @@ export function toCents(v) {
   if (s.includes(',') || /^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
   const n = Number(s); return Number.isFinite(n) ? Math.round(n * 100) : null;
 }
+/** Centavos → texto para un campo editable, en el formato que lee toCents: «1.400.000», «1.500,5»; con minDecimals = 2, «9.000,00». */
+const inputFmts = new Map();
+export function centsToInput(c, minDecimals = 0) {
+  if (c == null || c === '') return '';
+  if (!inputFmts.has(minDecimals)) inputFmts.set(minDecimals, new Intl.NumberFormat('es-AR', { minimumFractionDigits: minDecimals, maximumFractionDigits: 2 }));
+  return inputFmts.get(minDecimals).format((Number(c) || 0) / 100);
+}
 export const fromCents = c => (Number(c) || 0) / 100;
 export const sum = (list, f = x => x) => list.reduce((a, x) => a + (Number(f(x)) || 0), 0);
 

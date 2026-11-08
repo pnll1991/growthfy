@@ -30,21 +30,12 @@ export function defaultFiscal(clientTax, agencyTax = 'RI') {
 /** Alícuota que corresponde al cambiar el tipo de comprobante (null = dejar la que está). */
 export const taxForType = (type, current) => (type === 'E' || type === 'C') ? 0 : (type === 'A' || type === 'B') ? (Number(current) ? Number(current) : 21) : null;
 
-/** Importe escrito por una persona → centavos. Como A.toCents, pero «9.000» (miles con punto, sin coma) se lee como nueve mil. */
-export function parseMoney(v) {
-  if (typeof v === 'number') return A.toCents(v);
-  const s = String(v ?? '').trim().replace(/[^\d,.-]/g, '');
-  if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) return A.toCents(s.replace(/\./g, ''));
-  return A.toCents(s);
-}
 /** Cantidad («1», «1,5», «2.25») → número o null. */
 export function parseQty(v) {
   const s = String(v ?? '').trim().replace(',', '.');
   if (!s) return null;
   const n = Number(s); return Number.isFinite(n) ? n : null;
 }
-/** Centavos → texto para un campo editable («9.000,00»). */
-export const centsInput = c => c == null ? '' : ((Number(c) || 0) / 100).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const monthFmt = new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 /** '2026-11-01' → «noviembre 2026». */
@@ -745,15 +736,15 @@ function invoicesPage() {
 
     // ---- formulario de factura
     toFormLine(l) {
-      return { key: lineKey(), id: l.id || null, description: prettyPeriods(l.description || ''), qty: String(l.quantity ?? 1).replace('.', ','), unit: centsInput(l.unit_cents),
+      return { key: lineKey(), id: l.id || null, description: prettyPeriods(l.description || ''), qty: String(l.quantity ?? 1).replace('.', ','), unit: A.centsToInput(l.unit_cents, 2),
         kind: l.kind || 'other', project_id: l.project_id || '', month: l.period ? l.period.slice(0, 7) : '', expense_id: l.expense_id || null };
     },
     fromFormLine(l) {
-      const quantity = parseQty(l.qty), unit_cents = parseMoney(l.unit);
+      const quantity = parseQty(l.qty), unit_cents = A.toCents(l.unit);
       return { description: l.description.trim(), quantity, unit_cents, amount_cents: quantity != null && unit_cents != null ? A.lineAmount(quantity, unit_cents) : 0,
         kind: l.kind, project_id: l.project_id || null, period: l.month ? l.month + '-01' : null, expense_id: l.expense_id || null };
     },
-    lineAmountOf(l) { const q = parseQty(l.qty), u = parseMoney(l.unit); return q != null && u != null ? A.lineAmount(q, u) : 0; },
+    lineAmountOf(l) { const q = parseQty(l.qty), u = A.toCents(l.unit); return q != null && u != null ? A.lineAmount(q, u) : 0; },
     get formLines() { return this.form ? this.form.lines.map(l => this.fromFormLine(l)) : []; },
     get totals() { return A.invoiceTotals(this.formLines, this.form?.tax_pct); },
     get current() { return this.form?.id ? this.rows.find(r => r.id === this.form.id) : null; },
@@ -827,7 +818,7 @@ function invoicesPage() {
         l.month ||= this.today.slice(0, 7);
         const period = l.month + '-01';
         if (!l.description.trim()) l.description = feeDescription(p, period);
-        if (!l.unit) l.unit = centsInput(A.feeFor(p, period, this.fees));
+        if (!l.unit) l.unit = A.centsToInput(A.feeFor(p, period, this.fees), 2);
       }
     },
 
@@ -964,7 +955,7 @@ function invoicesPage() {
     openPay() {
       const inv = this.current; if (!inv || !this.canManage) return;
       const date = this.today, rate = A.rateOn(this.rates, inv.currency, date, base());
-      this.pay = { invoice: inv, key: crypto.randomUUID(), amount: centsInput(inv.balance), date, method: 'transfer', reference: '', note: '',
+      this.pay = { invoice: inv, key: crypto.randomUUID(), amount: A.centsToInput(inv.balance, 2), date, method: 'transfer', reference: '', note: '',
         fx: rate == null ? '' : String(rate).replace('.', ','), fxTouched: false };
       this.paySnap = this.payKey; this.payTried = false; this.payError = '';
       guardDialog(this.$refs.payDialog, () => this.payDirty);
@@ -975,7 +966,7 @@ function invoicesPage() {
     get payDirty() { return !!this.pay && this.payKey !== this.paySnap; },
     async closePay() { return closeGuarded(this.$refs.payDialog); },
     onPayDate(d) { this.pay.date = d; if (!this.pay.fxTouched) { const r = A.rateOn(this.rates, this.pay.invoice.currency, d, base()); this.pay.fx = r == null ? '' : String(r).replace('.', ','); } },
-    get payAmount() { return this.pay ? parseMoney(this.pay.amount) : null; },
+    get payAmount() { return this.pay ? A.toCents(this.pay.amount) : null; },
     get payRate() { return this.pay ? parseQty(this.pay.fx) : null; },
     get payIsFx() { return !!this.pay && this.pay.invoice.currency !== base(); },
     get payOver() { const a = this.payAmount; return !!this.pay && a != null && a > this.pay.invoice.balance; },
@@ -992,7 +983,7 @@ function invoicesPage() {
     /** «+$ 17.424 (ganancia)» / «−$ 2.000 (pérdida)». */
     diffText(d) { return d == null ? '' : (d > 0 ? '+' : '−') + this.fmtCents(Math.abs(d), cfg.CURRENCY) + (d > 0 ? ' (ganancia)' : d < 0 ? ' (pérdida)' : ''); },
     focusPayError() { focusFirstError(this.$refs.payDialog); },
-    useBalance() { this.pay.amount = centsInput(this.pay.invoice.balance); },
+    useBalance() { this.pay.amount = A.centsToInput(this.pay.invoice.balance, 2); },
     async savePay() {
       if (this.busy) return;
       this.payTried = true; this.payError = '';

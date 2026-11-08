@@ -326,7 +326,6 @@ const ROLLOVER_SHORT = { none: 'Se pierden', next_month: 'Pasan al mes siguiente
 const ROLLOVERS = ['none', 'next_month', 'capped'], ADJUSTS = ['none', 'ipc', 'usd', 'fixed_pct'];
 let itemSeq = 0;
 const itemKey = () => 'pi' + (++itemSeq);
-const centsInput = c => (c == null ? '' : new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(Number(c) / 100));
 const hoursInput = m => (m == null ? '' : Number(m) % 60 ? A.fmtDuration(m) : String(Number(m) / 60));
 const parseQty = v => { const s = String(v ?? '').trim().replace(',', '.'); if (!s) return null; const n = Number(s); return Number.isFinite(n) ? n : NaN; };
 const parseInt0 = v => { const s = String(v ?? '').trim(); if (!s) return null; const n = Number(s); return Number.isFinite(n) ? n : NaN; };
@@ -474,7 +473,7 @@ function proposalsPage() {
         hours_minutes: hours, rollover: it.rollover, adjust_index: it.adjust_index, adjust_every_months: parseInt0(it.every), duration_months: parseInt0(it.duration) };
     },
     toFormItem(it) {
-      return blankItem(it.kind, { title: it.title || '', description: it.description || '', qty: String(it.quantity ?? 1).replace('.', ','), unit: centsInput(it.unit_cents),
+      return blankItem(it.kind, { title: it.title || '', description: it.description || '', qty: String(it.quantity ?? 1).replace('.', ','), unit: A.centsToInput(it.unit_cents),
         hours: hoursInput(it.hours_minutes), rollover: it.rollover || 'none', adjust_index: it.adjust_index || 'none', every: it.adjust_every_months ?? (it.adjust_index && it.adjust_index !== 'none' ? 3 : ''), duration: it.duration_months ?? '' });
     },
     lineAmountText(it, i) { return moneyText(this.amountOf(this.fromFormItem(it, i)), this.form.currency); },
@@ -506,7 +505,7 @@ function proposalsPage() {
       const last = [...this.proposals].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).find(p => p.terms);
       f.terms = last?.terms || '';
       if (d) { f.deal_id = d.id; f.title = d.title + (d.company_name || c ? ' para ' + (c?.name || d.company_name) : ''); f.currency = d.currency || f.currency;
-        f.items.push(blankItem(d.value_kind === 'one_off' ? 'one_off' : 'retainer', { title: d.title, unit: d.value_cents ? centsInput(d.value_cents) : '' })); }
+        f.items.push(blankItem(d.value_kind === 'one_off' ? 'one_off' : 'retainer', { title: d.title, unit: d.value_cents ? A.centsToInput(d.value_cents) : '' })); }
       else f.items.push(blankItem());
       if (c) { f.client_id = c.id; if (!d) f.currency = c.currency || f.currency; }
       this.form = f; this.snap = JSON.stringify(this.blankForm()); this.formError = ''; this.tried = false; this.trySend = false; this.result = null; this.preview = { intro: false, terms: false };

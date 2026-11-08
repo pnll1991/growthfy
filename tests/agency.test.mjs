@@ -21,6 +21,12 @@ test('dinero y conversión', () => {
   assert.equal(A.toCents('9.000'), 900000, 'punto de miles es-AR');
   assert.equal(A.toCents('1.250.000'), 125000000);
   assert.equal(A.toCents('1.5'), 150, 'un punto con 1 decimal sigue siendo decimal');
+  // un solo formato para los campos de dinero, y siempre vuelve a leerse igual
+  assert.equal(A.centsToInput(140000000), '1.400.000');
+  assert.equal(A.centsToInput(150050), '1.500,5');
+  assert.equal(A.centsToInput(900000, 2), '9.000,00');
+  assert.equal(A.centsToInput(null), '');
+  for (const c of [0, 5, 150050, 123456789, -4250]) for (const d of [0, 2]) assert.equal(A.toCents(A.centsToInput(c, d)), c);
   const rates = [{ currency: 'USD', on_date: '2026-10-01', rate: 1400 }, { currency: 'USD', on_date: '2026-11-01', rate: 1500 }];
   const ctx = { rates, base: 'ARS', date: '2026-11-10' };
   assert.equal(A.convert(10000, 'USD', 'ARS', ctx), 15000000);

@@ -45,11 +45,6 @@ export function nextAdjustAfter(p, effectiveOn) {
 }
 /** Minutos → texto para un input de horas: 1200 → «20», 1230 → «20:30». */
 export const minutesToInput = min => (min == null || min === '' ? '' : (Number(min) % 60 ? A.fmtDuration(min) : String(Number(min) / 60)));
-/** Centavos → texto para un input de dinero («1.400.000», «1.500,5»). */
-const inputNum = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
-export const centsToInput = c => (c == null || c === '' ? '' : inputNum.format(Number(c) / 100));
-/** Texto de un input de dinero → centavos. Acepta «1.400.000», «1400000», «1.500,50» y «1500.5». null si no es un número. */
-export const parseMoney = v => A.toCents(v);
 
 /** Reglas del proyecto (las mismas que la base). Recibe la fila con centavos y minutos. Devuelve '' o el texto del error. */
 export function validateProject(r, { skipContract = false, internal = false } = {}) {
@@ -112,7 +107,7 @@ export function normalizeProject(r) {
 export function draftFrom(p) {
   return {
     id: p.id || null, client_id: p.client_id || '', name: p.name || '', kind: p.kind || '', status: p.status || 'active', currency: p.currency || 'ARS',
-    fee: centsToInput(p.fee_cents || null), pricing: p.pricing || 'fixed', rate: centsToInput(p.hourly_rate_cents), hours: minutesToInput(p.hours_budget_minutes),
+    fee: A.centsToInput(p.fee_cents || null), pricing: p.pricing || 'fixed', rate: A.centsToInput(p.hourly_rate_cents), hours: minutesToInput(p.hours_budget_minutes),
     rollover: p.rollover || 'none', rollover_cap: minutesToInput(p.rollover_cap_minutes), adjust_index: p.adjust_index || 'none',
     adjust_every_months: p.adjust_every_months == null ? '' : String(p.adjust_every_months), adjust_pct: p.adjust_pct == null ? '' : String(p.adjust_pct).replace('.', ','),
     next_adjust_on: p.next_adjust_on || '', start_on: p.start_on || '', end_on: p.end_on || '', owner_id: p.owner_id || '',
@@ -121,7 +116,7 @@ export function draftFrom(p) {
 
 /** Borrador → fila. Devuelve { row } o { error, field } con un mensaje para mostrar. */
 export function rowFromDraft(d, { internal = false } = {}) {
-  const money = (v, field, what) => { if (String(v ?? '').trim() === '') return { v: null }; const c = parseMoney(v); return c == null || c < 0 ? { error: `Revisá ${what}: escribí un número, por ejemplo 1.400.000.`, field } : { v: c }; };
+  const money = (v, field, what) => { if (String(v ?? '').trim() === '') return { v: null }; const c = A.toCents(v); return c == null || c < 0 ? { error: `Revisá ${what}: escribí un número, por ejemplo 1.400.000.`, field } : { v: c }; };
   const dur = (v, field, what) => { if (String(v ?? '').trim() === '') return { v: null }; const m = A.parseDuration(v); return m == null ? { error: `Revisá ${what}: escribí horas como «20» o «20:30».`, field } : { v: m }; };
   const fee = money(d.fee, 'fee', d.kind === 'retainer' ? 'el fee' : 'el precio'), rate = money(d.rate, 'rate', 'la tarifa por hora');
   const hours = dur(d.hours, 'hours', 'las horas'), cap = dur(d.rollover_cap, 'rollover_cap', 'el tope de rollover');
@@ -377,7 +372,7 @@ const EMPTY_DET = () => ({ loading: false, error: '', periods: [], fees: [], mon
 
 function projectsPage() {
   return {
-    ...helpers, isMonthly: x => x?.kind === 'retainer', LABELS, CURRENCIES, cfg, pctChange, A_toCents: parseMoney, A_parse: A.parseDuration,
+    ...helpers, isMonthly: x => x?.kind === 'retainer', LABELS, CURRENCIES, cfg, pctChange, A_toCents: A.toCents, A_parse: A.parseDuration,
     loaded: false, loading: false, loadError: '',
     projects: [], clients: [], members: [], fees: [], entries: [],
     q: '', seg: 'retainer', fClient: '', fOwner: '', sort: 'risk', showInternal: false, showArchived: false,
@@ -769,15 +764,15 @@ function projectsPage() {
       const c = this.current; if (!c) return;
       const pct = c.adjust_index === 'fixed_pct' && c.adjust_pct ? String(c.adjust_pct).replace('.', ',') : '';
       const eff = suggestedEffective(c, fees, this.today), base = A.feeFor(c, eff, fees);
-      this.adj = { effective: eff.slice(0, 7), pct, fee: pct ? centsToInput(suggestFee(base, Number(String(pct).replace(',', '.')))) : '',
+      this.adj = { effective: eff.slice(0, 7), pct, fee: pct ? A.centsToInput(suggestFee(base, Number(String(pct).replace(',', '.')))) : '',
         reason: { ipc: 'ajuste IPC', usd: 'ajuste por dólar', fixed_pct: 'ajuste ' + (pct || '') + ' %', none: 'renegociación' }[c.adjust_index] || 'ajuste', error: '', busy: false };
     },
     get adjBase() { const c = this.current; return c ? A.feeFor(c, (this.adj.effective || this.cur.slice(0, 7)) + '-01', this.det.fees) : 0; },
-    adjFromPct() { const n = Number(String(this.adj.pct).replace(',', '.')); this.adj.fee = String(this.adj.pct).trim() && Number.isFinite(n) ? centsToInput(suggestFee(this.adjBase, n)) : ''; },
-    adjFromFee() { const c = parseMoney(this.adj.fee), p = c != null ? pctChange(this.adjBase, c) : null; this.adj.pct = p == null ? '' : String(Math.round(p * 100) / 100).replace('.', ','); },
+    adjFromPct() { const n = Number(String(this.adj.pct).replace(',', '.')); this.adj.fee = String(this.adj.pct).trim() && Number.isFinite(n) ? A.centsToInput(suggestFee(this.adjBase, n)) : ''; },
+    adjFromFee() { const c = A.toCents(this.adj.fee), p = c != null ? pctChange(this.adjBase, c) : null; this.adj.pct = p == null ? '' : String(Math.round(p * 100) / 100).replace('.', ','); },
     async applyAdj() {
       const c = this.current; if (!c) return;
-      const fee = parseMoney(this.adj.fee), eff = /^\d{4}-\d{2}$/.test(this.adj.effective) ? this.adj.effective + '-01' : '';
+      const fee = A.toCents(this.adj.fee), eff = /^\d{4}-\d{2}$/.test(this.adj.effective) ? this.adj.effective + '-01' : '';
       if (!eff) return (this.adj.error = 'Elegí desde qué mes vale el ajuste.');
       if (fee == null || fee <= 0) return (this.adj.error = 'Escribí el fee nuevo o el porcentaje de ajuste.');
       if (fee === this.adjBase) return (this.adj.error = 'El fee nuevo es igual al vigente.');

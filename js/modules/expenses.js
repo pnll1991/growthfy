@@ -13,13 +13,6 @@ const base = () => cfg.CURRENCY || 'ARS';
 const changed = () => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'expense', source: 'expenses' } }));
 
 // ---------------------------------------------------------------- funciones puras (tests/billing.test.mjs)
-/** Importe escrito por una persona → centavos («9.000» = nueve mil, «1.234,5», «1234.5»). null si no se entiende. */
-export function readMoney(v) {
-  if (typeof v === 'number') return A.toCents(v);
-  const s = String(v ?? '').trim().replace(/[^\d,.-]/g, '');
-  if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) return A.toCents(s.replace(/\./g, ''));
-  return A.toCents(s);
-}
 /** Validación de un gasto por campo (los mismos textos en la demo y en la pantalla): { kind, description, date, amount, currency, fx, project, client }. */
 export function expenseFieldErrors(x, { projects = [], baseCurrency = 'ARS' } = {}) {
   const e = {};
@@ -139,7 +132,7 @@ function expensesPage() {
       maybeLoad();
     },
 
-    readAmount: readMoney,
+    readAmount: A.toCents,
     /** Símbolo de la moneda para etiquetas («$», «US$»); nunca el código pelado. */
     curLabel(c) { return { ARS: '$', USD: 'US$', EUR: '€' }[c] || c; },
     get canView() { return app().has(VIEW); },
@@ -225,7 +218,7 @@ function expensesPage() {
     get draftIsFx() { return !!this.draft && this.draft.currency !== base(); },
     get draftConverted() {
       if (!this.draftIsFx) return null;
-      const c = readMoney(this.draft.amount), r = Number(String(this.draft.fx).replace(',', '.'));
+      const c = A.toCents(this.draft.amount), r = Number(String(this.draft.fx).replace(',', '.'));
       return c != null && r > 0 ? Math.round(c * r) : null;
     },
     async openCreate({ client_id = '', project_id = '' } = {}) {
@@ -257,7 +250,7 @@ function expensesPage() {
     onClient(id) { const d = this.draft; d.client_id = id; if (d.project_id && this.project(d.project_id)?.client_id !== id) d.project_id = ''; if (!id) { d.pass_through = false; d.rebillable = false; } },
     toRow() {
       const d = this.draft;
-      return { id: d.id, kind: d.kind, description: d.description.trim(), supplier: d.supplier.trim() || null, date: d.date, amount_cents: readMoney(d.amount), currency: d.currency,
+      return { id: d.id, kind: d.kind, description: d.description.trim(), supplier: d.supplier.trim() || null, date: d.date, amount_cents: A.toCents(d.amount), currency: d.currency,
         fx_rate: d.currency === base() ? 1 : Number(String(d.fx).replace(',', '.')), client_id: d.client_id || null, project_id: d.project_id || null,
         pass_through: d.pass_through, rebillable: d.rebillable };
     },

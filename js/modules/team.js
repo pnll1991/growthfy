@@ -151,7 +151,6 @@ const api = () => (demo ? demoApi : realApi);
 // ---------------------------------------------------------------- componente
 /** «Hay 2 cosas para revisar». */
 const plural1 = n => (n === 1 ? 'Hay 1 cosa para revisar' : `Hay ${n} cosas para revisar`);
-const centsInput = c => (c == null ? '' : String((Number(c) || 0) / 100).replace('.', ','));
 const hoursInput = min => String(Math.round(((Number(min) || 0) / 60) * 100) / 100).replace('.', ',');
 
 function teamPage() {
@@ -290,7 +289,7 @@ function teamPage() {
       for (const c of CATALOG) state[c.code] = (m.denies || []).includes(c.code) ? 'deny' : (m.grants || []).includes(c.code) ? 'grant' : '';
       const extra = [...(m.grants || []).filter(p => !(p in LABEL)).map(p => ({ p, effect: 'grant' })), ...(m.denies || []).filter(p => !(p in LABEL)).map(p => ({ p, effect: 'deny' }))];
       this.ed = { id: m.id, name: m.name, email: m.email, title: m.title || '', role_id: m.role_id, hours: hoursInput(m.weekly_capacity_minutes), active: m.active !== false,
-        cost: centsInput(m.cost_rate_cents), bill: centsInput(m.bill_rate_cents), cur: m.rate_currency || app().cfg.CURRENCY || 'ARS', state, extra, showPerms: !!(extra.length || (m.grants || []).length || (m.denies || []).length) };
+        cost: A.centsToInput(m.cost_rate_cents), bill: A.centsToInput(m.bill_rate_cents), cur: m.rate_currency || app().cfg.CURRENCY || 'ARS', state, extra, showPerms: !!(extra.length || (m.grants || []).length || (m.denies || []).length) };
       this.edOrig = this.edKey(); this.edError = ''; this.edTried = false; this.calc = { salary: '', charges: '30' };
       guardDialog(this.$refs.member, () => this.canManage && this.edDirty);
       this.$refs.member.showModal();
@@ -357,7 +356,7 @@ function teamPage() {
       const s = A.toCents(this.calc.salary), pct = Number(String(this.calc.charges).replace(',', '.')) || 0;
       return s && this.monthlyHours ? Math.round((s * (1 + pct / 100)) / this.monthlyHours) : null;
     },
-    applyCalc() { if (this.calcCost) this.ed.cost = centsInput(this.calcCost); },
+    applyCalc() { if (this.calcCost) this.ed.cost = A.centsToInput(this.calcCost); },
     get edMargin() {
       const c = A.toCents(this.ed?.cost || ''), b = A.toCents(this.ed?.bill || '');
       return c != null && b ? Math.round(((b - c) / b) * 100) : null;

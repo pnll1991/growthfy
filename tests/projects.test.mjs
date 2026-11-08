@@ -35,12 +35,12 @@ test('inputs de horas y dinero', () => {
   assert.equal(P.minutesToInput(1200), '20');
   assert.equal(P.minutesToInput(1230), '20:30');
   assert.equal(P.minutesToInput(null), '');
-  assert.equal(P.centsToInput(140000000), '1.400.000');
-  assert.equal(P.centsToInput(150050), '1.500,5');
-  for (const [v, c] of [['1.400.000', 140000000], ['1400000', 140000000], ['1.500,50', 150050], ['1500.5', 150050], ['$ 800', 80000]]) assert.equal(P.parseMoney(v), c, v);
-  assert.equal(P.parseMoney('abc'), null);
+  assert.equal(A.centsToInput(140000000), '1.400.000');
+  assert.equal(A.centsToInput(150050), '1.500,5');
+  for (const [v, c] of [['1.400.000', 140000000], ['1400000', 140000000], ['1.500,50', 150050], ['1500.5', 150050], ['$ 800', 80000]]) assert.equal(A.toCents(v), c, v);
+  assert.equal(A.toCents('abc'), null);
   // ida y vuelta
-  assert.equal(P.parseMoney(P.centsToInput(123456789)), 123456789);
+  assert.equal(A.toCents(A.centsToInput(123456789)), 123456789);
 });
 
 test('validación (mismas reglas que la base)', () => {
