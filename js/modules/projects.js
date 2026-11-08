@@ -7,7 +7,7 @@
 //    horas por persona del mes y rentabilidad (labor_cents, solo con finanzas:view).
 //  * Meses del retainer: RPC retainer_periods(p_project_id, p_from, p_to). La demo los calcula con computePeriods (las mismas reglas).
 //  * Ajustes: RPC apply_fee_adjustment. El primer project_fee de un retainer lo crea un trigger de la base (acá no se inserta).
-import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT, tid } from '../core.js';
 import { table, requirePerm, delay, clone, fail, demoHas } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { adjustApplied } from '../data/alerts.js';
@@ -211,7 +211,6 @@ export function suggestedEffective(p, fees, today) {
 const monthName = per => new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(A.dayNum(per) * 864e5);
 
 // ================================================================ API real (Supabase)
-const tid = () => app().tenant.id;
 /** PostgREST devuelve hasta 1000 filas por pedido: pide de a páginas. */
 async function fetchAll(build) {
   const out = []; for (let i = 0; ; i += 1000) { const rows = check(await build().range(i, i + 999)); out.push(...rows); if (rows.length < 1000) return out; }

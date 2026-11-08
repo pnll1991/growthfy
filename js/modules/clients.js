@@ -3,9 +3,9 @@
 // Escribir exige clientes:manage (lo valida la base con RLS; la demo aplica las mismas reglas y mensajes).
 // Los cálculos (fee vigente, consumo, saldo, rentabilidad, CUIT) son los de js/data/agency.js.
 import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT } from '../core.js';
-import { table, requirePerm, demoHas, demoSettings, delay, fail, demoMeId, nowIso, ONBOARDING_TEMPLATE } from '../demo/db.js';
+import { table, requirePerm, demoHas, demoSettings, delay, fail, demoMeId, nowIso, ONBOARDING_TEMPLATE, vfail } from '../demo/db.js';
 import * as A from '../data/agency.js';
-import { waLink, telHref } from '../data/text.js';
+import { waLink, telHref, textOrNull } from '../data/text.js';
 import { shareUrl, newToken } from '../data/share.js';
 import { saveDemoLinks, mergeDemoLinks } from '../portal/demo-links.js';
 import { strategyCompleteness, missingSections, brandGuide } from '../data/strategy.js';
@@ -21,7 +21,6 @@ export const COUNTRIES = { AR: 'Argentina', UY: 'Uruguay', CL: 'Chile', PY: 'Par
   EC: 'Ecuador', MX: 'México', US: 'Estados Unidos', ES: 'España', GB: 'Reino Unido', DE: 'Alemania', CA: 'Canadá' };
 
 // ---------------------------------------------------------------- funciones puras (tests/clients.test.mjs)
-const txt = v => (v == null ? '' : String(v)).trim() || null;
 /** El CUIT es obligatorio salvo para consumidor final y clientes del exterior. */
 export const cuitRequired = tax => !['EXTERIOR', 'CF'].includes(tax);
 /** La web solo con https (se muestra como enlace). Devuelve la URL normalizada o ''. */
@@ -34,9 +33,9 @@ export function safeHttps(u) { try { const x = new URL(String(u || '').trim()); 
 export function normalizeClient(d, today) {
   const status = d.status || 'onboarding';
   const row = {
-    name: txt(d.name), legal_name: txt(d.legal_name), cuit: String(d.cuit ?? '').replace(/\D/g, '') || null,
-    tax_condition: d.tax_condition || 'RI', country: (txt(d.country) || 'AR').toUpperCase(), currency: (txt(d.currency) || 'ARS').toUpperCase(),
-    status, health: d.health || 'good', owner_id: d.owner_id || null, industry: txt(d.industry), website: txt(d.website), notes: txt(d.notes),
+    name: textOrNull(d.name), legal_name: textOrNull(d.legal_name), cuit: String(d.cuit ?? '').replace(/\D/g, '') || null,
+    tax_condition: d.tax_condition || 'RI', country: (textOrNull(d.country) || 'AR').toUpperCase(), currency: (textOrNull(d.currency) || 'ARS').toUpperCase(),
+    status, health: d.health || 'good', owner_id: d.owner_id || null, industry: textOrNull(d.industry), website: textOrNull(d.website), notes: textOrNull(d.notes),
     started_on: d.started_on || null, churned_on: status === 'churned' ? d.churned_on || null : null,
   };
   if (status === 'active' && !row.started_on) row.started_on = today;
@@ -66,8 +65,8 @@ export function clientErrors(c) {
 export const validateClient = c => clientErrors(c)[0] || null;
 
 export function normalizeContact(ct) {
-  return { id: ct.id || undefined, client_id: ct.client_id, name: txt(ct.name), role: txt(ct.role), email: txt(ct.email)?.toLowerCase() || null,
-    phone: txt(ct.phone), whatsapp: !!ct.whatsapp && !!txt(ct.phone), is_primary: !!ct.is_primary, notes: txt(ct.notes) };
+  return { id: ct.id || undefined, client_id: ct.client_id, name: textOrNull(ct.name), role: textOrNull(ct.role), email: textOrNull(ct.email)?.toLowerCase() || null,
+    phone: textOrNull(ct.phone), whatsapp: !!ct.whatsapp && !!textOrNull(ct.phone), is_primary: !!ct.is_primary, notes: textOrNull(ct.notes) };
 }
 export function validateContact(ct) {
   const err = (field, message) => ({ field, message });
@@ -81,8 +80,8 @@ export function validateContact(ct) {
 
 export function normalizeAccess(a, today) {
   const status = a.status || 'requested';
-  return { id: a.id || undefined, client_id: a.client_id, platform: a.platform, account_ref: txt(a.account_ref), status,
-    granted_on: status === 'requested' ? null : (a.granted_on || (status === 'granted' ? today : null)), notes: txt(a.notes) };
+  return { id: a.id || undefined, client_id: a.client_id, platform: a.platform, account_ref: textOrNull(a.account_ref), status,
+    granted_on: status === 'requested' ? null : (a.granted_on || (status === 'granted' ? today : null)), notes: textOrNull(a.notes) };
 }
 export function validateAccess(a) {
   const err = (field, message) => ({ field, message });
@@ -239,7 +238,6 @@ const realApi = {
 // ---------------------------------------------------------------- API de la demo (mismas reglas y mensajes)
 const own = (t, id) => { const r = table(t).get(id); if (!r) fail('No existe o no tenés acceso.', 'P0002'); return r; };
 const editable = cid => { const c = own('client', cid); if (c.archived_at) fail('El cliente está archivado: restauralo para editarlo.'); return c; };
-const vfail = v => { if (v) fail(v.message || v); };
 /** Lo mismo que devuelve project_usage en la base: filas agregadas por (proyecto, tarea, persona, mes, moneda); labor_cents solo con finanzas:view. */
 function demoUsage(entries) {
   const fin = demoHas('finanzas:view'), m = new Map();

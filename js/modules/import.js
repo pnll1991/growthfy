@@ -6,7 +6,7 @@
 // (undo_import), así una importación entra completa o no entra.
 // Otros módulos lo abren con `instanceOf('import')?.openImport('clients' | 'projects' | 'time' | 'invoices')`, o con el evento
 // `gf:import` ({ detail: { kind } }) desde un botón de su vista.
-import { app, emitChange, demo, db, check, helpers, register, instanceOf } from '../core.js';
+import { app, emitChange, demo, db, check, helpers, register, instanceOf, tid } from '../core.js';
 import { table, delay, fail, deny, demoHas, demoMeId, demoDb, demoSettings, uid, nowIso, ONBOARDING_TEMPLATE } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import * as I from '../data/import.js';
@@ -31,7 +31,6 @@ export function payloadOf(kind, r, ids) {
 }
 
 // ================================================================ API real (Supabase)
-const tid = () => app().tenant.id;
 const parse = r => (typeof r === 'string' ? JSON.parse(r) : r);
 /** PostgREST devuelve hasta 1000 filas por pedido: pide de a páginas. */
 async function fetchAll(build) {

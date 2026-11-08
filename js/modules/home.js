@@ -4,7 +4,7 @@
 //  * Retainers del mes (proyectos:view), Mi día (todos) y Cobranzas (facturacion:view).
 //
 // Las funciones puras de arriba no tocan window ni Alpine: tests/home.test.mjs las importa en Node.
-import { app, cfg, demo, db, check, helpers, register, instanceOf, modules, store } from '../core.js';
+import { app, cfg, demo, db, check, helpers, register, instanceOf, modules, store, tid } from '../core.js';
 import { demoDb, delay, clone, requirePerm, demoMeId, demoToday, fail } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import * as viz from '../charts.js';
@@ -191,7 +191,6 @@ export function setupSteps(counts = {}, can = () => true, opts = {}) {
 }
 
 // ================================================================ datos
-const tid = () => app().tenant.id;
 const alertConfig = () => ({ ...(app().settings?.alert_config || {}) });
 
 const realApi = {

@@ -4,11 +4,11 @@
 //  * KPIs de performance (clientes:view; cargar con clientes:manage): kpi_snapshot por cliente, mes y canal (carga manual en Fase 2).
 //
 // Las funciones puras de arriba no tocan window ni Alpine: tests/reports.test.mjs las importa en Node.
-import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, modules, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, modules, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, tid } from '../core.js';
 import { demoDb, table, requirePerm, delay, clone, fail, demoToday } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import * as viz from '../charts.js';
-import { esc, toCsv } from '../data/text.js';
+import { esc, toCsv, cap } from '../data/text.js';
 
 // ================================================================ cálculos puros (sin DOM)
 /** Porcentaje con un decimal; null si no hay base (∞, NaN o null). */
@@ -300,7 +300,6 @@ export function sortBy(rows, key, dir = -1) {
 }
 
 // ================================================================ datos
-const tid = () => app().tenant.id;
 const reportCurrency = () => cfg.REPORT_CURRENCY || demoDb.settings.report_currency || 'USD';
 const KPI_COLS = 'id, client_id, period, channel, spend_cents, currency, impressions, clicks, leads, conversions, revenue_cents, notes, created_at';
 const dupMsg = 'Ya hay KPIs de ese canal para ese mes. Editá ese registro en lugar de crear otro.';
@@ -357,7 +356,6 @@ const api = () => (demo ? demoApi : realApi);
 
 // ================================================================ vista
 const fmtMonth = (period, opts) => { try { return new Intl.DateTimeFormat(cfg.LOCALE || 'es-AR', { timeZone: 'UTC', ...opts }).format(A.dayNum(period) * 864e5).replace(/\./g, ''); } catch (_) { return period.slice(0, 7); } };
-const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const C = { mrr: 'var(--viz-c1)', new: 'var(--viz-c3)', exp: 'var(--viz-c1)', con: 'var(--viz-c4)', churn: 'var(--viz-c8)', rev: 'var(--viz-c1)', cost: 'var(--viz-c2)',
   margin: 'var(--viz-ink)', pct: 'var(--viz-c3)', won: 'var(--viz-c3)', lost: 'var(--viz-c8)', leads: 'var(--viz-c7)', conv: 'var(--viz-c3)', spend: 'var(--viz-c1)', roas: 'var(--viz-c2)' };
 const TABS = [

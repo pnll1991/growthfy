@@ -3,12 +3,13 @@
 // expense, fx_rate y las RPC issue_invoice, void_invoice, invoice_from_period, record_payment, delete_payment).
 // Factura electrónica de ARCA (docs/ARCA.md): «Emitir en ARCA» pide el CAE con la Edge Function `arca`; la carga manual del CAE sigue
 // disponible como alternativa.
-import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, tid, pickCols } from '../core.js';
 import { table, requirePerm, delay, fail, demoToday, demoSettings } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { docAgency, pageFooterCss, preloadImage } from '../data/proposals.js';
 import { brandMark, contactLines, clientLineText } from '../data/brand.js';
 import * as ARCA from '../data/arca.js';
+import { textOrNull } from '../data/text.js';
 
 const VIEW = 'facturacion:view', MANAGE = 'facturacion:manage';
 const NO_PERM = 'No tenés permiso para facturar.';
@@ -235,7 +236,6 @@ async function qrSvgFor(url) {
 }
 
 // ---------------------------------------------------------------- acceso a datos
-const tid = () => app().tenant.id;
 /** Llamada a la Edge Function arca; los errores vuelven con el texto de la función. */
 async function arcaCall(action, body) {
   const { data, error } = await db.functions.invoke('arca', { body: { action, ...body } });
@@ -247,7 +247,6 @@ async function arcaCall(action, body) {
   return data;
 }
 const LINE_COLS = ['description', 'quantity', 'unit_cents', 'amount_cents', 'project_id', 'period', 'expense_id', 'kind'];
-const pickLine = l => Object.fromEntries(LINE_COLS.map(k => [k, l[k] ?? null]));
 const headOf = f => ({ client_id: f.client_id, billing_entity_id: f.billing_entity_id || null, currency: f.currency, fiscal_type: f.fiscal_type, tax_pct: Number(f.tax_pct) || 0, issue_date: f.issue_date || null,
   due_date: f.due_date || null, notes: f.notes?.trim() || null, fiscal_number: f.fiscal_number?.trim() || null, cae: f.cae?.trim() || null, ...A.invoiceTotals(f.lines, f.tax_pct) });
 
@@ -290,7 +289,7 @@ const realApi = {
     if (id) check(await db.from('invoice').update(head).eq('tenant_id', t).eq('id', id).eq('status', 'draft').select('id').single());
     else id = check(await db.from('invoice').insert({ ...head, tenant_id: t, status: 'draft', fx_rate: 1 }).select('id').single()).id;
     check(await db.from('invoice_line').delete().eq('tenant_id', t).eq('invoice_id', id));
-    if (f.lines.length) check(await db.from('invoice_line').insert(f.lines.map(l => ({ ...pickLine(l), tenant_id: t, invoice_id: id }))));
+    if (f.lines.length) check(await db.from('invoice_line').insert(f.lines.map(l => ({ ...pickCols(l, LINE_COLS), tenant_id: t, invoice_id: id }))));
     const now = f.lines.map(l => l.expense_id).filter(Boolean), freed = prevExpenseIds.filter(x => !now.includes(x));
     if (freed.length) check(await db.from('expense').update({ invoice_id: null }).eq('tenant_id', t).in('id', freed).eq('invoice_id', id));
     if (now.length) check(await db.from('expense').update({ invoice_id: id }).eq('tenant_id', t).in('id', now));
@@ -437,7 +436,7 @@ const demoApi = {
       : table('invoice').insert({ ...head, number: null, status: 'draft', fx_rate: 1, paid_cents: 0, paid_at: null });
     const lines = table('invoice_line').rows();
     for (let i = lines.length - 1; i >= 0; i--) if (lines[i].invoice_id === inv.id) lines.splice(i, 1);
-    for (const l of f.lines) table('invoice_line').insert({ ...pickLine(l), invoice_id: inv.id });
+    for (const l of f.lines) table('invoice_line').insert({ ...pickCols(l, LINE_COLS), invoice_id: inv.id });
     const now = new Set(f.lines.map(l => l.expense_id).filter(Boolean));
     for (const x of table('expense').rows()) { if (x.invoice_id === inv.id && !now.has(x.id)) x.invoice_id = null; if (now.has(x.id)) x.invoice_id = inv.id; }
     return inv.id;
@@ -1042,8 +1041,8 @@ function invoicesPage() {
     async saveEntity() {
       this.entTried = true;
       if (Object.keys(this.entErrs).length) { this.$nextTick(() => document.getElementById(this.entErrs.name ? 'ent-name' : 'ent-cuit')?.focus()); return; }
-      const f = this.entForm, txt = v => (v || '').trim() || null;
-      const row = { name: f.name.trim(), legal_name: txt(f.legal_name), cuit: f.cuit.replace(/\D/g, '') || null, tax_condition: f.tax_condition || null, address: txt(f.address), city: txt(f.city) };
+      const f = this.entForm;
+      const row = { name: f.name.trim(), legal_name: textOrNull(f.legal_name), cuit: f.cuit.replace(/\D/g, '') || null, tax_condition: f.tax_condition || null, address: textOrNull(f.address), city: textOrNull(f.city) };
       this.busy = true; this.entError = '';
       try {
         await api().saveEntity(f.id, row);

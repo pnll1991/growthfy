@@ -1,7 +1,7 @@
 // Módulo Gastos: freelancers, herramientas, pauta y otros gastos, por mes. Los gastos pagados por cuenta del cliente (`pass_through` en la base:
 // pauta u otro gasto que la agencia paga y le corresponde al cliente) no cuentan como costo ni ingreso de la agencia; los re-facturables aparecen en Facturación → «Por facturar».
 // Contrato: docs/DATA-MODEL.md → expense, fx_rate.
-import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, tid, pickCols } from '../core.js';
 import { table, requirePerm, delay, fail, demoSettings } from '../demo/db.js';
 import * as A from '../data/agency.js';
 
@@ -52,9 +52,7 @@ export function expenseTotals(list, to, { rates = [], base = 'ARS' } = {}) {
 }
 
 // ---------------------------------------------------------------- acceso a datos
-const tid = () => app().tenant.id;
 const COLS = ['client_id', 'project_id', 'kind', 'description', 'supplier', 'date', 'amount_cents', 'currency', 'fx_rate', 'pass_through', 'rebillable'];
-const pick = x => Object.fromEntries(COLS.map(k => [k, x[k] ?? null]));
 
 const realApi = {
   async load() {
@@ -69,7 +67,7 @@ const realApi = {
     return { expenses, clients, projects, rates, invoices };
   },
   async save(x) {
-    const t = tid(), v = pick(x);
+    const t = tid(), v = pickCols(x, COLS);
     if (x.id) return check(await db.from('expense').update(v).eq('tenant_id', t).eq('id', x.id).is('invoice_id', null).select().single());
     return check(await db.from('expense').insert({ ...v, tenant_id: t }).select().single());
   },
@@ -85,7 +83,7 @@ const demoApi = {
   async save(x) {
     await delay(); requirePerm(MANAGE, NO_PERM);
     const err = expenseError(x, { projects: table('project').rows(), baseCurrency: demoSettings().currency }); if (err) fail(err);
-    const v = { ...pick(x), description: x.description.trim(), supplier: x.supplier?.trim() || null, fx_rate: x.currency === demoSettings().currency ? 1 : Number(x.fx_rate) };
+    const v = { ...pickCols(x, COLS), description: x.description.trim(), supplier: x.supplier?.trim() || null, fx_rate: x.currency === demoSettings().currency ? 1 : Number(x.fx_rate) };
     if (x.id) {
       const cur = table('expense').get(x.id); if (!cur) fail('No existe o no tenés acceso.', 'P0002');
       if (cur.invoice_id) fail(LOCKED);

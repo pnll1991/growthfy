@@ -1,5 +1,10 @@
 // Texto: funciones puras sin DOM ni red, compartidas por la app, el portal y el backoffice (tests/text.test.mjs).
 
+/** Primera letra en mayúscula («noviembre» → «Noviembre»). */
+export const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : s);
+/** Texto recortado, o null si queda vacío (campos opcionales). */
+export const textOrNull = v => (v == null ? '' : String(v)).trim() || null;
+
 /** Escapa un texto para meterlo en HTML (contenido o atributo entre comillas). */
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 

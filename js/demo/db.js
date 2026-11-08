@@ -17,6 +17,10 @@ export const deny = msg => fail(msg, '42501');
 let n = 0;
 export const uid = (prefix = 'id') => `${prefix}-${Date.now().toString(36)}${(++n).toString(36)}`;
 export const nowIso = () => new Date().toISOString();
+/** Instante de hace `min` minutos (ISO), para datos de la demo. */
+export const minutesAgo = min => new Date(Date.now() - min * 60_000).toISOString();
+/** Lanza el error de una validación (texto u { message }) si hay uno: así la demo devuelve los mismos mensajes que la base. */
+export const vfail = v => { if (v) fail(v.message || v); };
 
 // «hoy» en Argentina (sin importar core.js, así este archivo también corre en Node para los tests)
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());

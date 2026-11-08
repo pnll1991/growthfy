@@ -24,6 +24,12 @@ export const check = ({ data, error }) => { if (error) throw error; return data;
 // ---- utilidades
 /** El store del shell (sesión, agencia, permisos, navegación): `app().has('clientes:view')`, `app().go('tareas')`. */
 export const app = () => window.Alpine.store('app');
+/** Id de la agencia con sesión (todas las consultas filtran por tenant_id). */
+export const tid = () => app().tenant.id;
+/** Copia de `o` solo con las claves que tiene de `keys` (para armar un patch). */
+export const pick = (o, keys) => Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]]));
+/** Fila con exactamente las columnas `cols` (las que faltan, en null): para insertar en una tabla. */
+export const pickCols = (o, cols) => Object.fromEntries(cols.map(k => [k, o[k] ?? null]));
 /** Avisa a las otras pantallas que cambiaron filas de `table` (evento `gf:data-changed`). `source` = id del módulo que escribió: su propio listener lo ignora. */
 export const emitChange = (table, source, extra = {}) => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table, source, ...extra } }));
 export const store = {

@@ -6,7 +6,7 @@
 // Contrato: docs/DATA-MODEL.md → «Notificaciones fuera de la app». Reglas puras: js/data/notify.js. Envío: supabase/functions/notify.
 // En la demo todo vive en memoria y no sale ningún mensaje.
 import { app, demo, db, check, helpers, register, instanceOf, guardDialog, closeGuarded, focusFirstError, pageGuards, registerPageGuard } from '../core.js';
-import { delay, fail, clone, demoMeId, demoDb, requirePerm, uid } from '../demo/db.js';
+import { delay, fail, clone, demoMeId, demoDb, requirePerm, uid, minutesAgo } from '../demo/db.js';
 import * as N from '../data/notify.js';
 
 const OUTBOX_COLS = 'id, kind, channel, status, attempts, last_error, sent_at, created_at';
@@ -42,16 +42,15 @@ const realApi = {
 };
 
 // ---------------------------------------------------------------- demo (en memoria; nunca sale un mensaje)
-const ago = min => new Date(Date.now() - min * 60_000).toISOString();
 let dm = null;
 const demoState = () => dm ||= {
   settings: { ...N.settingsWithDefaults(null), whatsapp_enabled: true },   // la demo muestra WhatsApp activado
-  prefs: { m2: { email_kinds: ['weekly_digest', 'client_reply', 'mention', 'timesheet'], whatsapp_kinds: ['client_reply'], whatsapp_number: '+5491155556666', whatsapp_opt_in: true, whatsapp_opt_in_at: ago(60 * 24 * 9) } },
+  prefs: { m2: { email_kinds: ['weekly_digest', 'client_reply', 'mention', 'timesheet'], whatsapp_kinds: ['client_reply'], whatsapp_number: '+5491155556666', whatsapp_opt_in: true, whatsapp_opt_in_at: minutesAgo(60 * 24 * 9) } },
   outbox: [
-    { id: 'no1', member_id: 'm1', kind: 'weekly_digest', channel: 'email', status: 'sent', attempts: 1, last_error: null, sent_at: ago(60 * 24 * 3 + 30), created_at: ago(60 * 24 * 3 + 31) },
-    { id: 'no2', member_id: 'm1', kind: 'client_reply', channel: 'email', status: 'sent', attempts: 1, last_error: null, sent_at: ago(60 * 26), created_at: ago(60 * 26) },
-    { id: 'no3', member_id: 'm2', kind: 'client_reply', channel: 'whatsapp', status: 'sent', attempts: 1, last_error: null, sent_at: ago(60 * 5), created_at: ago(60 * 5) },
-    { id: 'no4', member_id: 'm3', kind: 'timesheet_reminder', channel: 'email', status: 'sent', attempts: 1, last_error: null, sent_at: ago(60 * 24 * 6), created_at: ago(60 * 24 * 6) },
+    { id: 'no1', member_id: 'm1', kind: 'weekly_digest', channel: 'email', status: 'sent', attempts: 1, last_error: null, sent_at: minutesAgo(60 * 24 * 3 + 30), created_at: minutesAgo(60 * 24 * 3 + 31) },
+    { id: 'no2', member_id: 'm1', kind: 'client_reply', channel: 'email', status: 'sent', attempts: 1, last_error: null, sent_at: minutesAgo(60 * 26), created_at: minutesAgo(60 * 26) },
+    { id: 'no3', member_id: 'm2', kind: 'client_reply', channel: 'whatsapp', status: 'sent', attempts: 1, last_error: null, sent_at: minutesAgo(60 * 5), created_at: minutesAgo(60 * 5) },
+    { id: 'no4', member_id: 'm3', kind: 'timesheet_reminder', channel: 'email', status: 'sent', attempts: 1, last_error: null, sent_at: minutesAgo(60 * 24 * 6), created_at: minutesAgo(60 * 24 * 6) },
   ],
 };
 const demoApi = {

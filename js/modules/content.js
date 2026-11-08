@@ -6,11 +6,12 @@
 //  * contenidos:view → ve el calendario.
 //  * contenidos:manage → crea, edita, mueve de fecha, cambia cualquier estado y comparte el link de aprobación.
 //  * Sin manage, la persona asignada puede pasar su pieza a «En producción» o «Revisión interna» (set_content_status).
-import { app, emitChange, cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, pick } from '../core.js';
 import { table, delay, fail, deny, demoMeId, demoHas, nowIso, uid } from '../demo/db.js';
 import { shareUrl, newToken } from '../data/share.js';
 import * as A from '../data/agency.js';
 import { brandGuide } from '../data/strategy.js';
+import { cap } from '../data/text.js';
 
 const VIEW = 'contenidos:view', MANAGE = 'contenidos:manage';
 export const NO_EDIT = 'No tenés permiso para editar este contenido.';
@@ -130,7 +131,6 @@ export function itemErrors(ci) {
 export function validateItem(ci) { return Object.values(itemErrors(ci))[0] || ''; }
 
 const WRITABLE = ['client_id', 'project_id', 'title', 'channel', 'format', 'publish_on', 'publish_time', 'copy', 'asset_url', 'assigned_to', 'task_id', 'published_url'];
-const pick = (o, keys) => Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]]));
 const EMPTY = { id: null, client_id: '', project_id: '', title: '', channel: 'instagram', format: 'post', publish_on: '', publish_time: '', status: 'idea',
   copy: '', asset_url: '', assigned_to: '', task_id: '', published_url: '' };
 const EMPTY_FILTERS = () => ({ q: '', clients: [], channels: [], formats: [], statuses: [], assignees: [], quick: null, mine: false });
@@ -140,7 +140,6 @@ const fmt = (opts, d) => {
   if (!fmtCache.has(k)) { try { fmtCache.set(k, new Intl.DateTimeFormat(cfg.LOCALE || 'es-AR', { ...opts, timeZone: 'UTC' })); } catch (_) { fmtCache.set(k, new Intl.DateTimeFormat('es-AR', { ...opts, timeZone: 'UTC' })); } }
   return fmtCache.get(k).format(new Date(dayNum(d) * 864e5)).replace(/\./g, '').replace(/ de /g, ' ');
 };
-const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 
 // ---------------------------------------------------------------------------

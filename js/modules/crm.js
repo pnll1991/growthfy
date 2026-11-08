@@ -6,9 +6,9 @@
 //  * crm:manage → crea, edita, mueve (RPC move_deal), archiva y carga actividad. Crear el cliente al ganar pide además clientes:manage.
 // Los cálculos del pipeline son los de js/data/agency.js (STAGE_PROBABILITY, isOpenDeal, pipelineStats, convert).
 import { app, emitChange, cfg, demo, db, check, store, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
-import { table, requirePerm, demoHas, demoSettings, delay, fail, demoMeId, nowIso, demoToday } from '../demo/db.js';
+import { table, requirePerm, demoHas, demoSettings, delay, fail, demoMeId, nowIso, demoToday, vfail } from '../demo/db.js';
 import * as A from '../data/agency.js';
-import { waLink, telHref } from '../data/text.js';
+import { waLink, telHref, textOrNull } from '../data/text.js';
 import { newClientFromDeal } from '../data/proposals.js';
 import { insertClientFromDeal, linkDealActivities } from '../demo/convert.js';
 
@@ -24,7 +24,6 @@ const ACT_KINDS = Object.keys(LABELS.activityKind);
 export const STALE_DAYS = 14;
 
 // ---------------------------------------------------------------- funciones puras (tests/crm.test.mjs)
-const txt = v => (v == null ? '' : String(v)).trim() || null;
 /** Posición (double precision) para dejar una tarjeta entre `prev` y `next` (cualquiera puede faltar). */
 export function positionBetween(prev, next) {
   const a = prev?.position, b = next?.position;
@@ -73,10 +72,10 @@ export function normalizeDeal(d) {
   const value = typeof d.value_cents === 'number' ? d.value_cents : A.toCents(d.value);
   const prob = d.probability === '' || d.probability == null ? null : Number(d.probability);
   return {
-    title: txt(d.title), client_id: d.client_id || null, company_name: txt(d.company_name), contact_name: txt(d.contact_name),
-    contact_email: txt(d.contact_email)?.toLowerCase() || null, contact_phone: txt(d.contact_phone), source: d.source || 'other',
-    value_cents: value == null ? 0 : value, currency: (txt(d.currency) || 'USD').toUpperCase(), value_kind: d.value_kind || 'monthly',
-    probability: prob, expected_close_on: d.expected_close_on || null, owner_id: d.owner_id || null, notes: txt(d.notes),
+    title: textOrNull(d.title), client_id: d.client_id || null, company_name: textOrNull(d.company_name), contact_name: textOrNull(d.contact_name),
+    contact_email: textOrNull(d.contact_email)?.toLowerCase() || null, contact_phone: textOrNull(d.contact_phone), source: d.source || 'other',
+    value_cents: value == null ? 0 : value, currency: (textOrNull(d.currency) || 'USD').toUpperCase(), value_kind: d.value_kind || 'monthly',
+    probability: prob, expected_close_on: d.expected_close_on || null, owner_id: d.owner_id || null, notes: textOrNull(d.notes),
   };
 }
 /** Todos los problemas de una fila normalizada, en el orden de la pantalla: [{ field, message }]. */
@@ -226,7 +225,6 @@ const realApi = {
 
 // ---------------------------------------------------------------- API de la demo (mismas reglas y mensajes)
 const own = id => { const r = table('deal').get(id); if (!r) fail('No existe o no tenés acceso.', 'P0002'); return r; };
-const vfail = v => { if (v) fail(v.message || v); };
 const demoApi = {
   async board() {
     await delay(); requirePerm(VIEW, NO_VIEW);

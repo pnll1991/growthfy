@@ -1,7 +1,7 @@
 // Módulo Propuestas: presupuestos con ítems mensuales (retainer) y puntuales, envío por link privado, respuesta interna
 // (aceptada / rechazada) y conversión en cliente + proyectos. Contrato: docs/DATA-MODEL.md → Fase 2 (proposal, proposal_item,
 // share_link y las RPC send_proposal, accept_proposal, reject_proposal, duplicate_proposal, create_share_link, revoke_share_link).
-import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, tid, pickCols } from '../core.js';
 import { table, requirePerm, delay, fail, demoToday, demoMeId, demoSettings, nowIso, ONBOARDING_TEMPLATE } from '../demo/db.js';
 import { shareUrl, newToken } from '../data/share.js';
 import * as A from '../data/agency.js';
@@ -169,9 +169,7 @@ export function activeLink(links, proposalId, nowTs = new Date().toISOString()) 
 const linkExpiry = validUntil => (validUntil ? validUntil + 'T23:59:59.000Z' : null);
 
 // ---------------------------------------------------------------- acceso a datos
-const tid = () => app().tenant.id;
 const ITEM_COLS = ['position', 'kind', 'title', 'description', 'quantity', 'unit_cents', 'amount_cents', 'hours_minutes', 'rollover', 'adjust_index', 'adjust_every_months', 'duration_months'];
-const pickItem = it => Object.fromEntries(ITEM_COLS.map(k => [k, it[k] ?? null]));
 const headOf = f => ({ title: f.title.trim(), deal_id: f.deal_id || null, client_id: f.client_id || null, currency: f.currency, valid_until: f.valid_until || null,
   tax_pct: Number(f.tax_pct) || 0, intro: f.intro?.trim() || null, terms: f.terms?.trim() || null, ...A.proposalTotals(f.items) });
 
@@ -194,7 +192,7 @@ const realApi = {
     if (id) check(await db.from('proposal').update(head).eq('tenant_id', t).eq('id', id).eq('status', 'draft').select('id').single());
     else id = check(await db.from('proposal').insert({ ...head, tenant_id: t, status: 'draft' }).select('id').single()).id;   // number: lo asigna la base
     check(await db.from('proposal_item').delete().eq('tenant_id', t).eq('proposal_id', id));
-    if (f.items.length) check(await db.from('proposal_item').insert(f.items.map(it => ({ ...pickItem(it), tenant_id: t, proposal_id: id }))));
+    if (f.items.length) check(await db.from('proposal_item').insert(f.items.map(it => ({ ...pickCols(it, ITEM_COLS), tenant_id: t, proposal_id: id }))));
     return id;
   },
   async remove(id) { check(await db.from('proposal').delete().eq('tenant_id', tid()).eq('id', id).eq('status', 'draft').select('id').single()); },
@@ -232,7 +230,7 @@ const demoApi = {
       sent_at: null, viewed_at: null, accepted_at: null, rejected_at: null, accepted_by_name: null, accepted_by_email: null, reject_reason: null, reject_reason_code: null, converted_at: null });
     const rows = table('proposal_item').rows();
     for (let i = rows.length - 1; i >= 0; i--) if (rows[i].proposal_id === p.id) rows.splice(i, 1);
-    for (const it of f.items) table('proposal_item').insert({ ...pickItem(it), proposal_id: p.id });
+    for (const it of f.items) table('proposal_item').insert({ ...pickCols(it, ITEM_COLS), proposal_id: p.id });
     return p.id;
   },
   async remove(id) {

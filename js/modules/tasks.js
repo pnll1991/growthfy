@@ -8,10 +8,11 @@
 // Comentarios (task_comment): los ve y escribe quien ve la tarea; edita quien lo escribió y borra quien lo escribió o tareas:manage.
 // Las @menciones generan un aviso en la campana (alerta task_mention). Al terminar una tarea sin horas de la persona asignada,
 // pregunta «¿Cuánto te llevó?» (tenant_settings.ask_hours_on_done) y carga la hora con Horas (instanceOf('time').quickLog).
-import { app, emitChange, cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, pick } from '../core.js';
 import { table, requirePerm, delay, fail, deny, demoMeId, demoHas, nowIso, demoDb } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { mentionQuery, mentionMatches, insertMention, mentionsIn, splitMentions } from '../data/timesheets.js';
+import { cap } from '../data/text.js';
 
 const VIEW = 'tareas:view', MANAGE = 'tareas:manage';
 const NO_EDIT = 'No tenés permiso para editar esta tarea.';
@@ -32,7 +33,6 @@ const fmt = (opts, n) => {
   if (!fmtCache.has(k)) { try { fmtCache.set(k, new Intl.DateTimeFormat(cfg.LOCALE || 'es-AR', { ...opts, timeZone: 'UTC' })); } catch (_) { fmtCache.set(k, new Intl.DateTimeFormat('es-AR', { ...opts, timeZone: 'UTC' })); } }
   return fmtCache.get(k).format(utc(n)).replace(/\./g, '').replace(/ de /g, ' ');
 };
-const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const EMPTY_TASK = { id: null, title: '', description: '', status: 'pending', priority: 'normal', start_date: '', end_date: '', assigned_to: '', project_id: '',
   estimate_minutes: null, out_of_scope: false, position: 0 };
 const EMPTY_FILTERS = () => ({ q: '', clients: [], projects: [], assignees: [], priorities: [], statuses: [], oos: false, mine: false, quick: null });
@@ -49,7 +49,6 @@ export function positionBetween(prev, next) {
 /** done_at según el cambio de estado: se fija al pasar a «Terminada» y se limpia si sale de ahí. */
 export const doneAtFor = (status, prev) => status === 'done' ? (prev?.status === 'done' && prev.done_at ? prev.done_at : nowIso()) : null;
 const WRITABLE = ['title', 'description', 'status', 'priority', 'assigned_to', 'project_id', 'start_date', 'end_date', 'estimate_minutes', 'out_of_scope', 'position'];
-const pick = (o, keys) => Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]]));
 
 
 // ---------------------------------------------------------------------------

@@ -2,7 +2,7 @@
 // Solo aparece para las cuentas de app_developer (migración 20261102000100_dev_console.sql). La base lo vuelve a validar:
 // la RLS de bug_report y app_log solo deja leer a is_app_developer(), y los cambios pasan por funciones que lo verifican.
 import { app, demo, db, check, helpers, register, guardDialog, closeGuarded } from '../core.js';
-import { delay, clone } from '../demo/db.js';
+import { delay, clone, minutesAgo } from '../demo/db.js';
 import { prettyJson, reportText } from '../data/text.js';
 
 const MIGRATION = '20261102000100_dev_console.sql';
@@ -18,26 +18,25 @@ const realApi = {
 };
 
 // ---- demo en memoria
-const ago = m => new Date(Date.now() - m * 60_000).toISOString();
 let dm = null;
 const demoState = () => dm ||= {
   reports: [
-    { id: 'b1', created_at: ago(14), updated_at: ago(14), reporter_name: 'Martina Cosa', reporter_email: 'martina@impulso.digital', tenant_name: 'Impulso Digital', page: 'invoices', status: 'new', dev_note: null,
+    { id: 'b1', created_at: minutesAgo(14), updated_at: minutesAgo(14), reporter_name: 'Martina Cosa', reporter_email: 'martina@impulso.digital', tenant_name: 'Impulso Digital', page: 'invoices', status: 'new', dev_note: null,
       message: 'Quise registrar el cobro de la factura de TechNova y me salió «No se pudo guardar». Lo intenté dos veces.',
       context: { url: '/#/facturacion', module: 'Facturación', role: 'Administración y finanzas', ua: 'Mozilla/5.0 (Android 14) Chrome/141', viewport: '412×915', online: true,
-        errors: [{ at: ago(15), level: 'warn', source: 'toast', message: 'No se pudo guardar: el cobro supera el saldo de la factura', page: 'invoices' }] } },
-    { id: 'b2', created_at: ago(60 * 26), updated_at: ago(60 * 3), reporter_name: 'Valentina Ruiz', reporter_email: 'valentina@impulso.digital', tenant_name: 'Impulso Digital', page: 'proposals', status: 'in_progress',
+        errors: [{ at: minutesAgo(15), level: 'warn', source: 'toast', message: 'No se pudo guardar: el cobro supera el saldo de la factura', page: 'invoices' }] } },
+    { id: 'b2', created_at: minutesAgo(60 * 26), updated_at: minutesAgo(60 * 3), reporter_name: 'Valentina Ruiz', reporter_email: 'valentina@impulso.digital', tenant_name: 'Impulso Digital', page: 'proposals', status: 'in_progress',
       dev_note: 'Se reproduce con propuestas de más de 12 ítems.', message: 'El PDF de la propuesta de Paid acquisition sale cortado en la segunda página.', context: { url: '/#/propuestas', module: 'Propuestas', viewport: '1440×900', errors: [] } },
-    { id: 'b3', created_at: ago(60 * 24 * 5), updated_at: ago(60 * 24 * 4), reporter_name: 'Diego Sosa', reporter_email: 'diego@otra-agencia.com', tenant_name: 'Otra Agencia SRL', page: 'time', status: 'resolved',
+    { id: 'b3', created_at: minutesAgo(60 * 24 * 5), updated_at: minutesAgo(60 * 24 * 4), reporter_name: 'Diego Sosa', reporter_email: 'diego@otra-agencia.com', tenant_name: 'Otra Agencia SRL', page: 'time', status: 'resolved',
       dev_note: 'Arreglado: el filtro «Mis horas» no se limpiaba al cambiar de persona.', message: 'En Horas no me aparecen las mías.', context: { url: '/#/horas', errors: [] } },
   ],
   logs: [
-    { id: 5, created_at: ago(15), level: 'warn', source: 'toast', message: 'No se pudo guardar: el cobro supera el saldo de la factura', page: 'invoices', user_name: 'Martina Cosa', tenant_name: 'Impulso Digital', detail: { url: '/#/facturacion' } },
-    { id: 4, created_at: ago(42), level: 'error', source: 'js', message: "TypeError: Cannot read properties of undefined (reading 'name')", page: 'proposals', user_name: 'Valentina Ruiz', tenant_name: 'Impulso Digital',
+    { id: 5, created_at: minutesAgo(15), level: 'warn', source: 'toast', message: 'No se pudo guardar: el cobro supera el saldo de la factura', page: 'invoices', user_name: 'Martina Cosa', tenant_name: 'Impulso Digital', detail: { url: '/#/facturacion' } },
+    { id: 4, created_at: minutesAgo(42), level: 'error', source: 'js', message: "TypeError: Cannot read properties of undefined (reading 'name')", page: 'proposals', user_name: 'Valentina Ruiz', tenant_name: 'Impulso Digital',
       detail: { file: '/js/modules/proposals.js', line: 211, col: 34, stack: "TypeError: Cannot read properties of undefined (reading 'name')\n    at proposalPage.pdfRows (proposals.js:211:34)" } },
-    { id: 3, created_at: ago(60 * 3), level: 'error', source: 'promise', message: 'Failed to fetch', page: 'time', user_name: 'Diego Sosa', tenant_name: 'Otra Agencia SRL', detail: { code: null } },
-    { id: 2, created_at: ago(60 * 30), level: 'warn', source: 'resource', message: 'No cargó https://example.com/logo.png', page: 'agency', user_name: 'Sofía Ibarra', tenant_name: 'Impulso Digital', detail: {} },
-    { id: 1, created_at: ago(60 * 50), level: 'info', source: 'js', message: 'Sesión renovada', page: '', user_name: 'Sofía Ibarra', tenant_name: 'Impulso Digital', detail: {} },
+    { id: 3, created_at: minutesAgo(60 * 3), level: 'error', source: 'promise', message: 'Failed to fetch', page: 'time', user_name: 'Diego Sosa', tenant_name: 'Otra Agencia SRL', detail: { code: null } },
+    { id: 2, created_at: minutesAgo(60 * 30), level: 'warn', source: 'resource', message: 'No cargó https://example.com/logo.png', page: 'agency', user_name: 'Sofía Ibarra', tenant_name: 'Impulso Digital', detail: {} },
+    { id: 1, created_at: minutesAgo(60 * 50), level: 'info', source: 'js', message: 'Sesión renovada', page: '', user_name: 'Sofía Ibarra', tenant_name: 'Impulso Digital', detail: {} },
   ],
 };
 const demoApi = {
