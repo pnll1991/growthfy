@@ -8,6 +8,7 @@
 import { app, emitChange, cfg, demo, db, check, store, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { table, requirePerm, demoHas, demoSettings, delay, fail, demoMeId, nowIso, demoToday, vfail } from '../demo/db.js';
 import * as A from '../data/agency.js';
+import { dragCard } from '../drag.js';
 import { waLink, telHref, textOrNull } from '../data/text.js';
 import { newClientFromDeal } from '../data/proposals.js';
 import { insertClientFromDeal, linkDealActivities } from '../demo/convert.js';
@@ -487,8 +488,6 @@ function crmPage() {
     dragStart(e, d) {
       this.dragJustEnded = false;
       if (e.button !== 0 || e.pointerType === 'touch' || !this.canManage || d.archived_at) return;
-      const card = e.currentTarget, sx = e.clientX, sy = e.clientY;
-      let ghost = null, dx = 0, dy = 0;
       const at = (x, y) => {
         const col = document.elementFromPoint(x, y)?.closest('[data-module="crm"] [data-col]');
         if (!col) return { col: null, before: null };
@@ -496,34 +495,14 @@ function crmPage() {
         const next = cards.find(c => { const r = c.getBoundingClientRect(); return y < r.top + r.height / 2; });
         return { col: col.dataset.col, before: next?.dataset.id || null };
       };
-      const move = ev => {
-        if (!ghost) {
-          if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
-          const r = card.getBoundingClientRect(); dx = sx - r.left; dy = sy - r.top;
-          ghost = card.cloneNode(true); ghost.setAttribute('x-ignore', '');   // copia estática: Alpine no la inicializa fuera de su contexto
-          ghost.classList.add('card-ghost'); ghost.classList.remove('dragging');
-          ghost.removeAttribute('tabindex'); ghost.removeAttribute('data-id'); ghost.style.width = r.width + 'px';
-          document.body.append(ghost); document.body.classList.add('is-dragging');
-          this.dragId = d.id;
-        }
-        ev.preventDefault();
-        ghost.style.left = (ev.clientX - dx) + 'px'; ghost.style.top = (ev.clientY - dy) + 'px';
-        const p = at(ev.clientX, ev.clientY); this.dropCol = p.col; this.dropBefore = p.before;
-      };
-      const end = (ev, cancel) => {
-        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
-        window.removeEventListener('pointercancel', abort); window.removeEventListener('keydown', esc, true);
-        if (!ghost) return;
-        ghost.remove(); document.body.classList.remove('is-dragging');
-        this.dragJustEnded = true;
-        const p = cancel ? { col: null } : at(ev.clientX, ev.clientY);
-        const id = this.dragId; this.dragId = null; this.dropCol = null; this.dropBefore = null;
-        if (p.col) this.moveDeal(id, p.col, p.before);
-      };
-      const up = ev => end(ev, false), abort = ev => end(ev, true);
-      const esc = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); end(ev, true); } };
-      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
-      window.addEventListener('pointercancel', abort); window.addEventListener('keydown', esc, true);
+      dragCard(e, {
+        at, onStart: () => { this.dragId = d.id; }, onMove: p => { this.dropCol = p.col; this.dropBefore = p.before; },
+        onEnd: p => {
+          this.dragJustEnded = true;
+          const id = this.dragId; this.dragId = null; this.dropCol = null; this.dropBefore = null;
+          if (p?.col) this.moveDeal(id, p.col, p.before);
+        },
+      });
     },
     /** Teclado en una tarjeta: Alt + ← / → la pasa a la etapa anterior o siguiente. */
     cardKey(e, d) {

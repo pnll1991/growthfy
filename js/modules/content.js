@@ -10,6 +10,7 @@ import { app, emitChange, cfg, demo, db, check, store, dayNum, addDays, helpers,
 import { table, delay, fail, deny, demoMeId, demoHas, nowIso, uid } from '../demo/db.js';
 import { shareUrl, newToken } from '../data/share.js';
 import * as A from '../data/agency.js';
+import { dragCard } from '../drag.js';
 import { brandGuide } from '../data/strategy.js';
 import { cap } from '../data/text.js';
 
@@ -456,33 +457,15 @@ function contentPage() {
       if (e.button !== 0 || e.pointerType === 'touch') return;
       const byDate = this.mode !== 'board';
       if (byDate ? !this.canManage : !this.canMove(ci)) return;
-      const card = e.currentTarget, sx = e.clientX, sy = e.clientY, sel = byDate ? '[data-day]' : '[data-col]';
-      let ghost = null, dx = 0, dy = 0;
+      const sel = byDate ? '[data-day]' : '[data-col]';
       const at = (x, y) => { const el = document.elementFromPoint(x, y)?.closest(sel); return el ? (byDate ? el.dataset.day : el.dataset.col) : null; };
-      const move = ev => {
-        if (!ghost) {
-          if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
-          const r = card.getBoundingClientRect(); dx = sx - r.left; dy = sy - r.top;
-          ghost = card.cloneNode(true); ghost.classList.add('card-ghost'); ghost.removeAttribute('data-id'); ghost.removeAttribute('tabindex');
-          ghost.style.width = r.width + 'px'; document.body.append(ghost); document.body.classList.add('is-dragging'); this.dragId = ci.id;
-        }
-        ev.preventDefault();
-        ghost.style.left = (ev.clientX - dx) + 'px'; ghost.style.top = (ev.clientY - dy) + 'px';
-        this.dropKey = at(ev.clientX, ev.clientY);
-      };
-      const end = (ev, cancel) => {
-        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
-        window.removeEventListener('pointercancel', abort); window.removeEventListener('keydown', esc, true);
-        if (!ghost) return;
-        ghost.remove(); document.body.classList.remove('is-dragging'); this.dragJustEnded = true;
-        const k = cancel ? null : at(ev.clientX, ev.clientY);
-        this.dragId = null; this.dropKey = null;
-        if (k != null) byDate ? this.moveDate(ci, k === 'none' ? null : k) : this.dropOnLane(ci, k);
-      };
-      const up = ev => end(ev, false), abort = ev => end(ev, true);
-      const esc = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); end(ev, true); } };
-      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
-      window.addEventListener('pointercancel', abort); window.addEventListener('keydown', esc, true);
+      dragCard(e, {
+        at, onStart: () => { this.dragId = ci.id; }, onMove: k => { this.dropKey = k; },
+        onEnd: k => {
+          this.dragJustEnded = true; this.dragId = null; this.dropKey = null;
+          if (k != null) byDate ? this.moveDate(ci, k === 'none' ? null : k) : this.dropOnLane(ci, k);
+        },
+      });
     },
     itemClick(ci) { if (this.dragJustEnded) { this.dragJustEnded = false; return; } this.openItem(ci.id); },
     async moveDate(ci, date) {
