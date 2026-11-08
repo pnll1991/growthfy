@@ -57,10 +57,10 @@ button.bo-kpi:focus-visible { outline: 2px solid var(--brand); outline-offset: 2
 .bo-ok { display: flex; align-items: center; gap: 0.5rem; padding: 0.625rem 0.875rem; border-radius: var(--radius); font-size: 0.8125rem; color: var(--success);
   background: color-mix(in oklch, var(--success) 8%, var(--card)); border: 1px solid color-mix(in oklch, var(--success) 30%, var(--border)); }
 .bo-dot { width: 1.5rem; height: 1.5rem; border-radius: 50%; display: inline-grid; place-items: center; flex-shrink: 0; background: var(--muted); color: var(--muted-foreground); }
-.bo-dot.bad { background: color-mix(in oklch, var(--danger) 14%, transparent); color: var(--danger); }
-.bo-dot.warn { background: color-mix(in oklch, var(--warning) 16%, transparent); color: var(--warning); }
+.bo-dot.bad { background: var(--danger-soft); color: var(--danger); }
+.bo-dot.warn { background: var(--warning-soft); color: var(--warning); }
 .bo-dot.info { background: color-mix(in oklch, var(--brand) 14%, transparent); color: var(--brand); }
-.bo-dot.ok { background: color-mix(in oklch, var(--success) 14%, transparent); color: var(--success); }
+.bo-dot.ok { background: var(--success-soft); color: var(--success); }
 
 .bo-charts { display: grid; gap: 0.75rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .bo-charts.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }

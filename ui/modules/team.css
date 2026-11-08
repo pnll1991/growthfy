@@ -40,7 +40,7 @@
 .tm-cell.on { color: var(--status-done, var(--success)); }
 .tm-cell.via { color: var(--muted-foreground); }
 .tm-cell:disabled { cursor: default; }
-.tm-cell.chg { background: color-mix(in oklch, var(--warning) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--warning) 45%, transparent); }
+.tm-cell.chg { background: var(--warning-soft); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--warning) 45%, transparent); }
 .tm-matrix th.ctr .xs { font-weight: 400; }
 
 @media (max-width: 48rem) {

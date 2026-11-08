@@ -149,8 +149,8 @@
 .wk-actions .btn[aria-pressed="true"] { background: var(--accent); }
 .wk-badge { gap: 0.25rem; }
 .wk-badge[data-state="submitted"] { background: color-mix(in oklab, var(--transfer) 14%, transparent); color: var(--transfer); }
-.wk-badge[data-state="approved"] { background: color-mix(in oklab, var(--success) 14%, transparent); color: var(--success); }
-.wk-badge[data-state="rejected"] { background: color-mix(in oklab, var(--warning) 16%, transparent); color: var(--warning); }
+.wk-badge[data-state="approved"] { background: var(--success-soft); color: var(--success); }
+.wk-badge[data-state="rejected"] { background: var(--warning-soft); color: var(--warning); }
 .wk-badge[data-state="closed"] { background: var(--muted); color: var(--muted-foreground); }
 @media (max-width: 40rem) { .wk-actions { margin-left: 0; justify-content: flex-start; } }
 

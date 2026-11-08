@@ -20,6 +20,10 @@
   --danger: var(--destructive);          /* un solo rojo: el de Basecoat */
   --warning: oklch(0.55 0.15 65);        /* ≥ 4,5:1 sobre blanco y sobre --muted */
   --success: oklch(0.52 0.14 155);
+  /* Fondo suave de íconos, chips y badges de estado (con el color de texto del estado). Se calculan con el rojo / naranja / verde del tema vigente. */
+  --danger-soft: color-mix(in oklch, var(--danger) 14%, transparent);
+  --warning-soft: color-mix(in oklch, var(--warning) 16%, transparent);
+  --success-soft: color-mix(in oklch, var(--success) 14%, transparent);
   --muted-foreground: oklch(0.5 0 0);    /* 5,5:1 sobre blanco; 5,0:1 sobre --muted */
   --input: oklch(0.65 0 0);              /* borde de campos: ≥ 3:1 sobre blanco (WCAG 1.4.11) */
 
