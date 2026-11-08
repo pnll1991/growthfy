@@ -52,7 +52,7 @@ export function computeAlerts(data, who, { today, config = {} } = {}) {
     if (p.archived_at || internal(p) || p.status !== 'active') continue;
     if (p.kind === 'retainer' && A.retainerRunsIn(p, period) && projectAudience(p)) {
       const r = A.retainerPeriod(p, period, entries, { today, fees, warnPct: cfg.burn_warn_pct, critPct: cfg.burn_crit_pct });
-      const detail = `${cname(p)} · ${A.fmtDuration(r.used)} de ${A.fmtDuration(r.available)} h (${Math.round(r.burn_pct)} %) con el ${Math.round(r.elapsed_pct)} % del mes`;
+      const detail = `${cname(p)} · ${A.fmtDuration(r.used)}\u00a0de\u00a0${A.fmtDuration(r.available)}\u00a0h · ${Math.round(r.burn_pct)}\u00a0% · mes al\u00a0${Math.round(r.elapsed_pct)}\u00a0%`;   // espacios duros: la cifra no se separa de su unidad
       if (r.pace === 'over') push({ event_key: `burn_over:${p.id}:${period}`, rule: 'burn_over', severity: 'critical', title: `«${p.name}» superó las horas del mes`, detail, entity_type: 'project', entity_id: p.id });
       else if (r.pace === 'warn') push({ event_key: `burn_warn:${p.id}:${period}`, rule: 'burn_warn', severity: 'warning', title: `«${p.name}» consume horas más rápido de lo previsto`, detail, entity_type: 'project', entity_id: p.id });
     }
@@ -60,12 +60,12 @@ export function computeAlerts(data, who, { today, config = {} } = {}) {
       const b = A.oneOffBudget(p, entries, { warnPct: cfg.burn_warn_pct, critPct: cfg.burn_crit_pct });
       if (b.pace !== 'ok') push({ event_key: `budget_over:${p.id}`, rule: 'budget_over', severity: b.pace === 'over' ? 'critical' : 'warning',
         title: b.pace === 'over' ? `«${p.name}» pasó el presupuesto de horas` : `«${p.name}» está cerca del presupuesto de horas`,
-        detail: `${cname(p)} · ${A.fmtDuration(b.used)} de ${A.fmtDuration(b.budget)} h (${Math.round(b.burn_pct)} %)`, entity_type: 'project', entity_id: p.id });
+        detail: `${cname(p)} · ${A.fmtDuration(b.used)}\u00a0de\u00a0${A.fmtDuration(b.budget)}\u00a0h · ${Math.round(b.burn_pct)}\u00a0%`, entity_type: 'project', entity_id: p.id });
     }
     if (p.kind === 'retainer' && p.end_on && projectAudience(p)) {
       const days = A.dayNum(p.end_on) - A.dayNum(today);
       if (days >= 0 && days <= cfg.contract_notice_days) push({ event_key: `contract_ending:${p.id}`, rule: 'contract_ending', severity: 'warning',
-        title: `El contrato de «${p.name}» vence en ${days} ${days === 1 ? 'día' : 'días'}`, detail: `${cname(p)} · hay que renovarlo o cerrarlo`, entity_type: 'project', entity_id: p.id });
+        title: `«${p.name}» vence en\u00a0${days}\u00a0${days === 1 ? 'día' : 'días'}`, detail: `${cname(p)} · contrato: renovar\u00a0o\u00a0cerrar`, entity_type: 'project', entity_id: p.id });
     }
     if (p.kind === 'retainer' && p.adjust_index !== 'none' && p.next_adjust_on && projectAudience(p) && !adjustApplied(p, fees)) {
       const days = A.dayNum(p.next_adjust_on) - A.dayNum(today);
@@ -86,8 +86,8 @@ export function computeAlerts(data, who, { today, config = {} } = {}) {
     if (A.invoiceDisplayStatus(inv, today, cfg.invoice_overdue_grace_days) !== 'overdue') continue;
     const days = A.daysOverdue(inv, today), c = clientsById.get(inv.client_id);
     push({ event_key: `invoice_overdue:${inv.id}`, rule: 'invoice_overdue', severity: days > 30 ? 'critical' : 'warning',
-      title: `Factura ${inv.number ?? ''} de ${c?.name || ''} vencida hace ${days} ${days === 1 ? 'día' : 'días'}`.replace(/\s+/g, ' '),
-      detail: `Saldo ${A.fromCents(A.balanceOf(inv)).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${inv.currency}`, entity_type: 'invoice', entity_id: inv.id });
+      title: `Factura ${inv.number ?? ''} de ${c?.name || ''} vencida hace ${days}\u00a0${days === 1 ? 'día' : 'días'}`.replace(/ +/g, ' '),
+      detail: 'Saldo ' + saldoText(A.balanceOf(inv), inv.currency), entity_type: 'invoice', entity_id: inv.id });
   }
 
   for (const t of data.task || []) {
@@ -186,8 +186,8 @@ export function computeAlerts(data, who, { today, config = {} } = {}) {
       if (!(has('capacidad:manage') || memberId === me)) continue;
       const name = (data.members || []).find(m => m.id === memberId)?.name || '';
       for (const [w, c] of row) if (c.over) push({ event_key: `overallocated:${memberId}:${w}`, rule: 'overallocated', severity: 'warning',
-        title: memberId === me ? 'Tenés más horas planificadas que tu capacidad' : `${name} tiene más horas planificadas que su capacidad`,
-        detail: `Semana del ${w.split('-').reverse().slice(0, 2).join('/')}: ${A.fmtDuration(c.planned)} de ${A.fmtDuration(c.capacity)} h`, entity_type: 'capacity', entity_id: memberId });
+        title: memberId === me ? 'Tu plan supera tu capacidad' : `El plan de ${name} supera su capacidad`,
+        detail: `${A.fmtDuration(c.planned)}\u00a0de\u00a0${A.fmtDuration(c.capacity)}\u00a0h · semana\u00a0del\u00a0${w.split('-').reverse().slice(0, 2).join('/')}`, entity_type: 'capacity', entity_id: memberId });
     }
   }
 
@@ -219,3 +219,10 @@ export function computeAlerts(data, who, { today, config = {} } = {}) {
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 export const monthName = period => MONTHS[Number(period.slice(5, 7)) - 1];
+
+/** Saldo con el mismo formato que Inicio y Facturación: el código adelante («US$ 871,20»), no «871,20 USD». */
+function saldoText(cents, currency) {
+  const n = A.fromCents(cents);
+  try { return new Intl.NumberFormat('es-AR', { style: 'currency', currency: currency || 'ARS', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n); }
+  catch (_) { return n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + (currency || ''); }
+}

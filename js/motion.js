@@ -138,6 +138,7 @@ const hiddenStyle = v => /display:\s*none/.test(v || '');
 
 export function startMotion(root = document.body) {
   if (!root || typeof MutationObserver === 'undefined') return;
+  freezeOnThemeChange();
   for (const p of root.querySelectorAll('.page')) if (visible(p)) shownAt.set(p, performance.now());
   const mo = new MutationObserver(list => {
     const now = performance.now();
@@ -181,6 +182,25 @@ export function startMotion(root = document.body) {
   // disabled: botones ocupados · style (con su valor anterior): x-show · childList: x-for, x-if y x-text.
   mo.observe(root, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['disabled', 'style'], childList: true });
   return mo;
+}
+
+/**
+ * Al entrar o salir de .dark, apaga las transiciones de CSS durante dos cuadros (.theme-switching en <html>, ui/motion.css):
+ * si no, las tarjetas, las filas y el menú animan el color y se ven un instante con el fondo claro y el texto del tema oscuro.
+ * Lo observa en <html> para cubrir cualquier camino (menú, sistema, otra pestaña).
+ */
+let themeWatched = false;
+function freezeOnThemeChange() {
+  const html = typeof document !== 'undefined' && document.documentElement;
+  if (themeWatched || !html?.classList || typeof requestAnimationFrame !== 'function') return;
+  themeWatched = true;
+  let dark = html.classList.contains('dark');
+  new MutationObserver(() => {
+    if (html.classList.contains('dark') === dark) return;
+    dark = !dark;
+    html.classList.add('theme-switching');
+    requestAnimationFrame(() => requestAnimationFrame(() => html.classList.remove('theme-switching')));
+  }).observe(html, { attributes: true, attributeFilter: ['class'] });
 }
 
 /** Cambio de tema con fundido cruzado (View Transitions); sin soporte o con «reducir movimiento», directo. */

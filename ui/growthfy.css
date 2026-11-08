@@ -13,7 +13,7 @@
 .pace-dot { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--pace, var(--muted-foreground)); flex-shrink: 0; }
 .pace-text { color: var(--pace, inherit); font-weight: 500; }
 /* Barra de consumo con marca del % del mes transcurrido: <div class="burn pace-warn"><span style="width:62%"></span><i style="left:40%"></i></div> */
-.burn { position: relative; height: 0.5rem; border-radius: 999px; background: var(--muted); overflow: visible; }
+.burn { position: relative; height: 0.5rem; border-radius: 999px; background: var(--burn-track, var(--muted)); overflow: visible; }
 .burn > span { position: absolute; inset: 0 auto 0 0; max-width: 100%; border-radius: inherit; background: var(--pace, var(--brand)); }
 .burn > i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--foreground); opacity: 0.55; border-radius: 1px; }
 

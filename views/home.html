@@ -2,10 +2,9 @@
   <div class="page-head">
     <div>
       <h1 x-text="greeting">Inicio</h1>
-      <p class="muted small"><span x-text="todayLabel"></span><template x-if="$store.app.tenant?.name"><span> · <span x-text="$store.app.tenant.name"></span></span></template></p>
+      <p class="muted small" x-text="headSub"></p>
     </div>
     <div class="home-tools">
-    <template x-if="showMonth && inProgress"><span class="home-live" x-text="'Mes en curso · ' + daysText"></span></template>
     <template x-if="showMonth">
       <label class="home-month">
         <span class="sr-only">Mes de las métricas</span>
@@ -33,12 +32,13 @@
       <div class="home-week-hours">
         <span class="small"><b x-text="hoursText(day.logged)"></b> <span class="muted" x-text="'de ' + hoursText(day.capacity, 0) + ' esta semana'"></span></span>
         <div class="burn" :class="'pace-' + weekPace" x-progress="weekPct" aria-label="Horas cargadas esta semana sobre tu capacidad">
-          <span :style="'width:' + weekPct + '%'"></span><i :style="'left:' + weekExpectedPct + '%'" title="Lo esperado a hoy"></i></div>
+          <span :style="'width:' + weekPct + '%'"></span><i x-show="weekExpectedPct < 100" :style="'left:' + weekExpectedPct + '%'" title="Lo esperado a hoy"></i></div>
+        <span class="pace-text small" :class="'pace-' + weekPace" x-show="day.capacity"><span x-text="pctText(weekPct, 0)"></span><template x-if="weekPace !== 'ok'"><span class="pace-label"><i class="pace-dot"></i><span x-text="weekPace === 'over' ? 'muy atrasado' : 'atrasado'"></span></span></template></span>
         <span class="muted xs" x-text="day.loading ? 'Cargando…' : weekHint"></span>
       </div>
       <button type="button" class="link-btn home-link small" x-show="dayTasks.length" @click="scrollToDay()" x-text="dayTasksText"></button>
       <div class="day-actions" x-show="canLog">
-        <button type="button" class="btn" data-size="sm" @click="openIn('time', 'openLog', {})"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar horas</button>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openIn('time', 'openLog', {})"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar horas</button>
         <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="!$store.app.timer" @click="openIn('time', 'startTimer', {})"><svg class="i"><use href="/ui/icons.svg#play"/></svg>Iniciar cronómetro</button>
         <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="$store.app.timer" @click="$store.app.openTimer()"><svg class="i"><use href="/ui/icons.svg#timer"/></svg>Ver cronómetro</button>
       </div>
@@ -113,52 +113,52 @@
         <div class="home-kpis" :class="{ 'is-stale': fin.loading }" role="list" aria-label="Métricas del mes">
           <div class="kpi" role="listitem">
             <template x-if="canOpen('projects')"><button type="button" class="kpi-go" @click="openIn('projects')" aria-label="MRR: ver los proyectos mensuales en Proyectos"></button></template>
-            <span class="kpi-label">MRR
+            <span class="kpi-label"><span class="kpi-name">MRR</span>
               <span class="kpi-help" tabindex="0" role="button" aria-label="Qué es el MRR" aria-describedby="hint-mrr">?</span>
               <span class="kpi-tip" role="tooltip" id="hint-mrr" x-text="hints.mrr"></span></span>
             <span class="kpi-value money" x-text="money(d.mrr_cents)"></span>
-            <span class="kpi-foot"><span :class="{ pos: mrrDelta?.diff > 0, neg: mrrDelta?.diff < 0 }" x-text="mrrDeltaText"></span>
-              <span class="muted" x-text="' · ' + plural(d.active_retainers, 'proyecto mensual', 'proyectos mensuales')"></span></span>
+            <span class="kpi-foot"><span :class="{ pos: mrrDelta?.diff > 0, neg: mrrDelta?.diff < 0 }"><template x-if="mrrDelta?.diff"><svg class="i kpi-mark kpi-trend" aria-hidden="true"><use :href="'/ui/icons.svg#' + (mrrDelta.diff > 0 ? 'trending-up' : 'trending-down')"/></svg></template><span x-text="mrrDeltaText"></span></span>
+              <span class="muted kpi-foot-sec" x-text="' · ' + plural(d.active_retainers, 'proyecto mensual', 'proyectos mensuales')"></span></span>
           </div>
           <div class="kpi" role="listitem">
-            <span class="kpi-label">Ingresos del mes
+            <span class="kpi-label"><span class="kpi-name">Ingresos del mes</span>
               <span class="kpi-help" tabindex="0" role="button" aria-label="Qué son los ingresos del mes" aria-describedby="hint-rev">?</span>
               <span class="kpi-tip" role="tooltip" id="hint-rev" x-text="hints.revenue"></span></span>
             <span class="kpi-value money" x-text="money(d.revenue_cents)"></span>
-            <span class="kpi-foot" x-text="'Costo de entrega ' + money(d.cost_cents) + (inProgress ? ' · a la fecha' : '')"></span>
+            <span class="kpi-foot"><span><span class="kpi-foot-sec">Costo de entrega </span><span class="kpi-foot-m">Costo </span><span class="nowrap" x-text="money(d.cost_cents)"></span></span></span>
           </div>
           <div class="kpi" role="listitem">
-            <span class="kpi-label"><span x-text="inProgress ? 'Margen a la fecha' : 'Margen del mes'"></span>
+            <span class="kpi-label"><span class="kpi-name" x-text="inProgress ? 'Margen a la fecha' : 'Margen del mes'"></span>
               <span class="kpi-help" tabindex="0" role="button" aria-label="Cómo se calcula el margen" aria-describedby="hint-margin">?</span>
               <span class="kpi-tip" role="tooltip" id="hint-margin" x-text="hints.margin"></span></span>
             <span class="kpi-value money" :class="{ neg: marginValue < 0 }" x-text="marginValue < 0 ? signedMoney(marginValue) : money(marginValue)"></span>
-            <span class="kpi-foot"><span x-text="marginPctValue == null ? 'Sin ingresos este mes' : pctText(marginPctValue, 1) + ' del ingreso' + (inProgress ? ' a la fecha' : '')"></span>
-              <template x-if="lossClients"><span class="neg" x-text="' · ' + plural(lossClients, 'cliente con pérdida', 'clientes con pérdida')"></span></template></span>
+            <span class="kpi-foot"><span x-text="marginPctValue == null ? 'Sin ingresos este mes' : pctText(marginPctValue, 1) + ' del ingreso hoy'"></span>
+              <template x-if="lossClients"><span class="neg kpi-foot-line"><span><span x-text="plural(lossClients, 'cliente con pérdida', 'clientes con pérdida')"></span></span></span></template></span>
           </div>
           <div class="kpi" role="listitem">
             <template x-if="canOpen('invoices')"><button type="button" class="kpi-go" @click="openIn('invoices')" aria-label="Por cobrar: ver las facturas"></button></template>
-            <span class="kpi-label">Por cobrar <span class="muted kpi-asof" x-text="asOfLabel"></span>
+            <span class="kpi-label"><span class="kpi-name">Por cobrar</span><span class="muted kpi-asof" x-text="asOfLabel"></span>
               <span class="kpi-help" tabindex="0" role="button" aria-label="Qué es por cobrar y vencido" aria-describedby="hint-recv">?</span>
               <span class="kpi-tip" role="tooltip" id="hint-recv" x-text="hints.receivable"></span></span>
             <span class="kpi-value money" x-text="money(d.receivable_cents)"></span>
-            <span class="kpi-foot"><span :class="{ danger: d.overdue_cents > 0 }" x-text="d.overdue_cents > 0 ? 'Vencido ' + money(d.overdue_cents) : 'Nada vencido'"></span>
-              <span class="muted" x-text="' · cobrado ' + money(d.collected_cents)"></span></span>
+            <span class="kpi-foot"><span :class="{ danger: d.overdue_cents > 0 }"><template x-if="d.overdue_cents > 0"><svg class="i kpi-mark kpi-warn" aria-hidden="true"><use href="/ui/icons.svg#alert"/></svg></template><span x-text="d.overdue_cents > 0 ? 'Vencido ' + money(d.overdue_cents) : 'Nada vencido'"></span></span>
+              <span class="muted kpi-foot-sec" x-text="' · cobrado ' + money(d.collected_cents)"></span></span>
           </div>
           <div class="kpi" role="listitem">
             <template x-if="utilTarget"><button type="button" class="kpi-go" @click="openUtil()" :aria-label="'Utilización: ver ' + (utilTarget === 'time' ? 'Horas › Equipo' : 'el equipo')"></button></template>
-            <span class="kpi-label">Utilización facturable
+            <span class="kpi-label"><span class="kpi-name">Utilización facturable</span>
               <span class="kpi-help" tabindex="0" role="button" aria-label="Qué es la utilización" aria-describedby="hint-util">?</span>
               <span class="kpi-tip" role="tooltip" id="hint-util" x-text="hints.utilization"></span></span>
             <span class="kpi-value" x-text="pctOr(d.billable_pct)"></span>
-            <span class="kpi-foot" x-text="d.utilization_pct == null ? windowLabel : pctText(d.utilization_pct, 0) + ' cargado · ' + windowLabel.toLowerCase()"></span>
+            <span class="kpi-foot"><span x-text="d.utilization_pct == null ? windowLabel : pctText(d.utilization_pct, 0) + ' cargado'"></span><span class="kpi-foot-sec" x-show="d.utilization_pct != null" x-text="' · ' + windowLabel.toLowerCase()"></span><span class="kpi-foot-m" x-show="d.utilization_pct != null" x-text="' · ' + windowShort"></span></span>
           </div>
           <div class="kpi" role="listitem">
             <template x-if="canOpen('clients')"><button type="button" class="kpi-go" @click="openIn('clients')" aria-label="Churn: ver los clientes"></button></template>
-            <span class="kpi-label">Churn del mes
+            <span class="kpi-label"><span class="kpi-name">Churn del mes</span>
               <span class="kpi-help" tabindex="0" role="button" aria-label="Qué es el churn" aria-describedby="hint-churn">?</span>
               <span class="kpi-tip" role="tooltip" id="hint-churn" x-text="hints.churn"></span></span>
             <span class="kpi-value" :class="{ neg: d.churn_pct > 0 }" x-text="pctOr(d.churn_pct, 1)"></span>
-            <span class="kpi-foot" x-text="plural(d.active_clients, 'cliente activo', 'clientes activos') + ' · ' + (isCurrentMonth ? 'hoy' : 'estado actual')"></span>
+            <span class="kpi-foot"><span x-text="plural(d.active_clients, 'cliente activo', 'clientes activos')"></span><span class="kpi-foot-sec" x-text="' · ' + (isCurrentMonth ? 'hoy' : 'estado actual')"></span></span>
           </div>
         </div>
       </template>
@@ -210,20 +210,21 @@
   <!-- ============================================================ para hoy: mis tareas · alertas · cobranzas (tarjetas de lista, mismo alto) -->
   <div class="home-grid" :class="{ 'no-fin': !canFin }">
     <section class="viz-panel home-card home-day" aria-labelledby="h-day">
-      <header class="home-card-head"><h2 id="h-day">Mis tareas</h2><span class="home-n" x-show="dayTasks.length" x-text="dayTasks.length"></span>
+      <header class="home-card-head"><h2 id="h-day">Mis tareas</h2><span class="home-n" :class="{ 'is-zero': !dayTasks.length }" x-show="!day.loading || dayTasks.length" x-text="dayTasks.length"></span>
         <span class="grow"></span><span class="muted xs" x-show="day.groups.overdue.length" x-text="plural(day.groups.overdue.length, 'vencida', 'vencidas')"></span></header>
       <template x-if="day.error"><div class="alert" data-variant="destructive" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><span x-text="day.error"></span> <button type="button" class="btn" data-variant="outline" data-size="xs" @click="loadDay()">Reintentar</button></section></div></template>
-      <div class="day-hours">
+      <div class="day-hours" role="group" aria-labelledby="h-day-week">
+        <h3 class="day-hours-title" id="h-day-week">Mi semana</h3>
         <div class="day-hours-head">
           <span class="small"><b x-text="hoursText(day.logged)"></b> <span class="muted" x-text="'de ' + hoursText(day.capacity, 0) + ' esta semana'"></span></span>
-          <span class="pace-text small" :class="'pace-' + weekPace" x-text="pctText(weekPct, 0)" x-show="day.capacity"></span>
+          <span class="pace-text small" :class="'pace-' + weekPace" x-show="day.capacity"><span x-text="pctText(weekPct, 0)"></span><template x-if="weekPace !== 'ok'"><span class="pace-label"><i class="pace-dot"></i><span x-text="weekPace === 'over' ? 'muy atrasado' : 'atrasado'"></span></span></template></span>
         </div>
         <div class="burn" :class="'pace-' + weekPace" x-progress="weekPct" aria-label="Horas cargadas esta semana sobre tu capacidad">
-          <span :style="'width:' + weekPct + '%'"></span><i :style="'left:' + weekExpectedPct + '%'" title="Lo esperado a hoy"></i>
+          <span :style="'width:' + weekPct + '%'"></span><i x-show="weekExpectedPct < 100" :style="'left:' + weekExpectedPct + '%'" title="Lo esperado a hoy"></i>
         </div>
         <p class="muted xs" x-text="day.loading ? 'Cargando…' : weekHint"></p>
         <div class="day-actions" x-show="canLog">
-          <button type="button" class="btn" data-size="sm" @click="openIn('time', 'openLog', {})"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar horas</button>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openIn('time', 'openLog', {})"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar horas</button>
           <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openIn('time', 'startTimer', {})"><svg class="i"><use href="/ui/icons.svg#play"/></svg>Iniciar cronómetro</button>
         </div>
       </div>
@@ -231,7 +232,7 @@
       <div class="home-card-body">
         <template x-if="day.loading && !dayTasks.length"><div class="day-skel"><div class="skeleton row"></div><div class="skeleton row"></div><div class="skeleton row"></div></div></template>
         <template x-if="!day.loading && !dayTasks.length && !day.error">
-          <div class="empty-state compact"><div class="ic"><svg class="i"><use href="/ui/icons.svg#check"/></svg></div><strong>Nada urgente esta semana</strong><span>No tenés tareas vencidas ni que venzan en los próximos días.</span></div>
+          <div class="empty-state compact"><div class="ic"><svg class="i"><use href="/ui/icons.svg#check"/></svg></div><strong>Nada urgente en tus tareas</strong><span>No tenés tareas vencidas ni que venzan en los próximos días.</span></div>
         </template>
         <ul class="mini-list home-list" x-show="dayTasks.length">
           <template x-for="t in dayTasksShown" :key="t.id">
@@ -251,9 +252,9 @@
 
     <section class="viz-panel home-card home-alerts" aria-labelledby="h-alerts">
       <header class="home-card-head"><h2 id="h-alerts">Necesitan atención</h2><span class="home-n" x-show="$store.alerts.items.length" x-text="$store.alerts.items.length"></span>
-        <span class="grow"></span><span class="muted xs" x-show="$store.alerts.critical.length" x-text="plural($store.alerts.critical.length, 'crítica', 'críticas')"></span></header>
+        <span class="grow"></span><span class="home-crit xs" x-show="critSplit.shown"><b x-text="critSplit.shown"></b><span x-text="critSplit.shown === 1 ? ' crítica' : ' críticas'"></span></span></header>
       <div class="home-card-body">
-        <template x-if="!topGroups.length">
+        <template x-if="!$store.alerts.groups.length">
           <div class="empty-state compact"><div class="ic"><svg class="i"><use href="/ui/icons.svg#bell"/></svg></div><strong>Sin alertas</strong><span>Te avisamos acá y en la campana si un proyecto mensual se pasa de horas, vence una factura o una tarea.</span></div>
         </template>
         <!-- lo mismo que la campana: agrupadas por cliente, la más grave arriba -->
@@ -261,14 +262,19 @@
           <template x-for="g in topGroups" :key="g.key">
             <li><button type="button" class="home-item home-alert" :class="['sev-' + g.severity, { unread: g.unread }]" @click="$store.alerts.openGroup(g)">
               <span class="home-alert-ic" aria-hidden="true"><svg class="i sm"><use :href="'/ui/icons.svg#' + $store.alerts.icon(g.top)"/></svg></span>
-              <span class="grow"><span class="home-item-title" x-text="g.top.title"></span>
-                <span class="home-item-sub muted" x-text="g.items.length > 1 ? g.label + ' · y ' + plural(g.items.length - 1, 'alerta más', 'alertas más') : g.top.detail"></span></span>
-              <span class="home-sev" :class="'sev-' + g.severity" x-text="$store.alerts.sevLabel(g.severity)"></span>
+              <span class="grow"><span class="home-item-title" x-text="g.top.title" :title="g.top.title"></span>
+                <span class="home-item-sub muted"><template x-for="(s, k) in segs(g.top.detail || g.label)" :key="k"><span class="seg" x-text="s"></span></template><template x-if="g.items.length > 1"><span class="home-more" x-text="moreText(g)"></span></template></span></span>
+              <span class="home-sev" :class="'sev-' + g.severity"><template x-if="g.severity === 'critical'"><svg class="i kpi-mark kpi-warn" aria-hidden="true"><use href="/ui/icons.svg#alert"/></svg></template><span x-text="$store.alerts.sevLabel(g.severity)"></span></span>
             </button></li>
           </template>
         </ul>
-        <template x-if="$store.alerts.groups.length > topGroups.length">
-          <button type="button" class="home-card-more" @click="$store.alerts.openPanel()"><span x-text="'Ver las ' + $store.alerts.items.length + ' alertas en la campana'"></span><svg class="i sm"><use href="/ui/icons.svg#arrow-right"/></svg></button>
+        <template x-if="alertsNote || $store.alerts.groups.length > topGroups.length">
+          <div class="home-card-foot">
+            <template x-if="$store.alerts.groups.length > topGroups.length">
+              <button type="button" class="home-card-more" @click="$store.alerts.openPanel()"><span x-text="alertsMoreText"></span><svg class="i sm"><use href="/ui/icons.svg#arrow-right"/></svg></button>
+            </template>
+            <span class="home-more-note muted xs" x-show="alertsNote" x-text="alertsNote"></span>
+          </div>
         </template>
       </div>
     </section>
@@ -278,8 +284,6 @@
       <section class="viz-panel home-card" aria-labelledby="h-coll">
         <header class="home-card-head">
           <h2 id="h-coll">Cobranzas vencidas</h2><span class="home-n" x-show="coll.count" x-text="coll.count"></span>
-          <span class="grow"></span>
-          <template x-if="canOpen('invoices')"><button type="button" class="btn" data-variant="ghost" data-size="xs" @click="openIn('invoices')">Ver facturas<svg class="i sm"><use href="/ui/icons.svg#arrow-right"/></svg></button></template>
         </header>
         <div class="home-card-body">
         <template x-if="coll.error"><div class="alert" data-variant="destructive" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><span x-text="coll.error"></span> <button type="button" class="btn" data-variant="outline" data-size="xs" @click="loadCollections()">Reintentar</button></section></div></template>
@@ -290,13 +294,16 @@
         <ul class="mini-list home-list" x-show="coll.rows.length">
           <template x-for="i in coll.rows" :key="i.id">
             <li><button type="button" class="home-item" :disabled="!canOpen('invoices')" @click="openIn('invoices', 'openInvoice', i.id)">
-              <span class="home-alert-ic coll-ic" :class="{ crit: i.days > 30 }" aria-hidden="true"><svg class="i sm"><use href="/ui/icons.svg#receipt"/></svg></span>
               <span class="grow"><span class="home-item-title" x-text="i.client_name"></span>
-                <span class="home-item-sub muted" x-text="(i.number ? 'Factura N.º ' + i.number + ' · ' : '') + 'venció el ' + fmtShort(i.due_date)"></span></span>
-              <span class="coll-amt"><b class="money" x-text="fmtCentsShort(i.balance, i.currency)"></b><span class="due late" x-text="plural(i.days, 'día', 'días')"></span></span>
+                <span class="home-item-sub coll-sub muted"><template x-if="i.number"><span class="seg" x-text="'Factura N.º ' + i.number"></span></template><span class="seg" x-text="'venció el ' + shortDate(i.due_date)"></span></span></span>
+              <span class="coll-amt"><b class="money" x-text="fmtCentsShort(i.balance, i.currency)"></b><span class="coll-days"><template x-if="i.days > 30"><span class="coll-crit" title="Crítica: vencida hace más de 30 días"><svg class="i kpi-mark kpi-warn" aria-hidden="true"><use href="/ui/icons.svg#alert"/></svg>Crítica · </span></template><span x-text="'hace ' + plural(i.days, 'día', 'días')"></span></span></span>
             </button></li>
           </template>
         </ul>
+        <template x-if="collTotal"><div class="coll-total"><span>Total vencido</span><b class="money" x-text="collTotal"></b></div></template>
+        <template x-if="canOpen('invoices')">
+          <button type="button" class="home-card-more" @click="openIn('invoices')"><span>Ver facturas</span><svg class="i sm"><use href="/ui/icons.svg#arrow-right"/></svg></button>
+        </template>
         </div>
       </section>
     </template>
@@ -323,14 +330,14 @@
           <span x-text="seesAll ? 'Creá un proyecto mensual en Proyectos para seguir su consumo de horas acá.' : 'Cuando te asignen un proyecto mensual, vas a ver acá cómo viene su consumo.'"></span></div>
       </template>
       <div class="ret-wrap" x-show="ret.rows.length"><div class="ret-list" role="list" :class="{ 'no-fee': !canFin, 'is-stale': ret.loading }">
-        <div class="ret-head" aria-hidden="true"><span>Cliente y proyecto</span><span x-show="canFin">Fee</span><span>Consumo</span><span>Horas</span><span>Ritmo</span></div>
+        <div class="ret-head" aria-hidden="true"><span>Cliente y proyecto</span><span x-show="canFin">Fee</span><span>Consumo</span><span>Horas</span><span class="ret-pace">Ritmo</span></div>
         <template x-for="r in ret.rows" :key="r.project_id">
           <div role="listitem">
             <button type="button" class="ret-row" :class="'pace-' + r.pace" :title="retainerTitle(r)" :aria-label="retainerTitle(r) + '. ' + paceText(r)" @click="openIn('projects', 'openProject', r.project_id)">
               <span class="ret-name"><b x-text="r.client_name"></b><span class="muted" x-text="r.name"></span></span>
-              <span class="ret-fee money" x-show="canFin" x-text="fmtCentsShort(r.fee_cents, r.currency)"></span>
-              <span class="ret-burn"><span class="burn" :class="'pace-' + r.pace"><span :style="'width:' + burnWidth(r) + '%'"></span><i :style="'left:' + r.elapsed_pct + '%'"></i></span></span>
-              <span class="ret-hours money small"><span x-text="fmtHours(r.used)"></span><span class="muted" x-text="' / ' + fmtHours(r.available)"></span>
+              <span class="ret-fee money" x-show="canFin"><span class="cur" x-text="(r.currency || cur) === 'USD' ? 'US$' : (r.currency || cur)"></span><span x-text="num(r.fee_cents / 100, 0)"></span></span>
+              <span class="ret-burn"><span class="burn" :class="'pace-' + r.pace"><span :style="'width:' + burnWidth(r) + '%' + (r.burn_pct > 100 ? ';--inc:' + (10000 / r.burn_pct).toFixed(1) + '%' : '')"></span><i :style="'left:' + markLeft(r) + '%'"></i></span></span>
+              <span class="ret-hours money small"><span x-text="fmtHours(r.used)"></span><span class="muted" x-text="'/\u00a0' + fmtHours(r.available)"></span>
                 <template x-if="r.rollover_in"><span class="muted xs ret-roll" x-text="'+' + fmtHours(r.rollover_in) + ' del mes anterior'"></span></template></span>
               <span class="ret-pace small"><i class="pace-dot"></i><span class="pace-text" x-text="pctOr(r.burn_pct)"></span><span class="muted xs" x-text="paceText(r)"></span></span>
             </button>

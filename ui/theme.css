@@ -24,6 +24,16 @@
   --danger-soft: color-mix(in oklch, var(--danger) 14%, transparent);
   --warning-soft: color-mix(in oklch, var(--warning) 16%, transparent);
   --success-soft: color-mix(in oklch, var(--success) 14%, transparent);
+  /* Texto e íconos sobre esos fondos suaves: un tono más oscuro en claro para llegar a 4,5:1 (en oscuro alcanza el color del estado) */
+  --danger-on-soft: oklch(0.49 0.2 27);
+  --warning-on-soft: oklch(0.48 0.13 65);
+  --success-on-soft: var(--success);
+  --burn-track: color-mix(in oklch, var(--muted) 60%, var(--border));   /* riel vacío de las barras de consumo: visible contra la tarjeta blanca */
+  --danger-included: color-mix(in oklch, var(--danger) 40%, oklch(0.5 0 0));   /* barra de consumo superada: la parte dentro de lo incluido */
+  /* Etiquetas en versalitas (secciones del menú, cabeceras de tabla) */
+  --eyebrow-size: 0.6875rem;
+  --eyebrow-track: 0.06em;
+  --eyebrow-weight: 500;
   --muted-foreground: oklch(0.5 0 0);    /* 5,5:1 sobre blanco; 5,0:1 sobre --muted */
   --input: oklch(0.65 0 0);              /* borde de campos: ≥ 3:1 sobre blanco (WCAG 1.4.11) */
 
@@ -77,4 +87,12 @@
   --primary: oklch(0.56 0.2 259);
   --primary-foreground: oklch(0.99 0 0);
   --ring: oklch(0.68 0.15 259);
+  --danger-on-soft: var(--danger);
+  --warning-on-soft: var(--warning);
+  --success-on-soft: var(--success);
+  /* en oscuro el 14 % casi no se separa de la tarjeta */
+  --danger-soft: color-mix(in oklch, var(--danger) 20%, transparent);
+  --success-soft: color-mix(in oklch, var(--success) 22%, transparent);
+  --danger-included: color-mix(in oklch, var(--danger) 50%, var(--muted));
+  --burn-track: oklch(1 0 0 / 12%);      /* el --muted se perdía contra la tarjeta (1,2:1) */
 }

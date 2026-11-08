@@ -3,34 +3,53 @@
 .home-month { position: relative; display: inline-flex; align-items: center; }
 .home-month > .i { position: absolute; left: 0.625rem; color: var(--muted-foreground); pointer-events: none; }
 .home-month .select { padding-left: 2rem; min-width: 13rem; }
-.home-block { display: grid; gap: 1rem; margin-bottom: 1rem; min-width: 0; }
+.home { --home-gap: 1rem; }
+.home-block { display: grid; gap: var(--home-gap); margin-bottom: 1rem; min-width: 0; }
 .home-link { color: var(--brand); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
 .home-link:hover { text-decoration-thickness: 2px; }
 .home-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 2px; }
 .is-stale { opacity: 0.6; transition: opacity 0.15s; }
 
 /* ---------- KPIs: tarjetas (no .stats: el «?» necesita poder salir del recuadro) ---------- */
-.home-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.75rem; }
-.kpi { position: relative; display: grid; align-content: start; gap: 0.375rem; padding: 0.875rem 1rem 1rem; min-width: 0;
+.home-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--home-gap); }   /* cada fila mide lo que su contenido: sin aire de sobra abajo */
+.kpi { position: relative; display: flex; flex-direction: column; gap: 0.375rem; padding: 1rem 1.25rem; min-width: 0;
   border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); transition: border-color .12s, box-shadow .12s; }
 .kpi:has(> .kpi-go):hover { border-color: color-mix(in oklch, var(--foreground) 22%, transparent); box-shadow: var(--shadow-md); }
 .kpi-go { all: unset; position: absolute; inset: 0; border-radius: inherit; cursor: pointer; z-index: 1; }
 .kpi-go:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .kpi:has(> .kpi-go)::after { content: '→'; position: absolute; top: 0.75rem; right: 0.875rem; font-size: 0.8125rem; color: var(--muted-foreground); opacity: 0; transition: opacity .12s, translate .12s; }
 .kpi:has(> .kpi-go):hover::after, .kpi:has(> .kpi-go:focus-visible)::after { opacity: 1; translate: 2px 0; }
-.kpi-label { position: relative; display: flex; align-items: center; gap: 0.375rem; font-size: 0.8125rem; color: var(--muted-foreground); padding-right: 1rem; }
-.kpi-value { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; font-variant-numeric: tabular-nums;
+.kpi-label { position: relative; display: flex; align-items: baseline; gap: 0.375rem; font-size: 0.8125rem; color: var(--muted-foreground); padding-right: 1rem; }
+.kpi-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kpi-value { font-size: 1.5rem; margin-bottom: 0.25rem; font-weight: 600; letter-spacing: -0.035em; line-height: 1.15; font-variant-numeric: tabular-nums;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kpi-foot { font-size: 0.75rem; color: var(--muted-foreground); min-height: 1rem; line-height: 1.4; }
+.kpi-foot { font-size: 0.75rem; color: var(--muted-foreground); min-height: 1rem; line-height: 1.4; text-wrap: pretty; }
+.kpi-foot .nowrap { white-space: nowrap; }
+.kpi-foot-line { display: block; }
+.kpi > .kpi-foot { margin-top: 0; }   /* distancia fija desde la cifra: el pie arranca a la misma altura en toda la fila y el aire sobrante queda abajo */
 .kpi-foot .pos, .kpi-foot .neg, .kpi-foot .danger { font-weight: 500; }
+.home .kpi-foot :is(.danger, .kpi-foot-line.neg) { color: var(--foreground); font-weight: 500; }   /* mismo peso que la tendencia: los pies no le ganan a las cifras */   /* el estado lo dan el ícono y la palabra: el rojo queda para la cabecera de alertas y el proyecto superado */
+.kpi-foot-line > span, .kpi-foot .danger { white-space: nowrap; }
+/* marcadores de los pies (tendencia, alerta): un solo SVG de trazo, mismo tamaño y mismo apoyo; cambia solo el color */
+.kpi-mark { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: 0.25rem; vertical-align: -0.125rem; flex-shrink: 0; stroke-width: 2.25; }
+.kpi-mark.kpi-trend { vertical-align: -0.0625rem; }   /* la flecha diagonal no tiene base plana como el triángulo */
+.kpi-warn { color: var(--danger); }
 .kpi-value.neg { color: var(--expense); }
-.skeleton.h-kpi { height: 1.75rem; width: 70%; }
+.skeleton.h-kpi { height: 2rem; width: 70%; }
+/* rótulo, cifra y pie comparten pistas en toda la fila: las cifras quedan en la misma línea aunque un rótulo tenga dos renglones */
+@supports (grid-template-rows: subgrid) {
+  .home-kpis { row-gap: var(--home-gap); }
+  .kpi { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0.375rem; align-content: start; }
+  .kpi > .kpi-label { align-self: start; }   /* el rótulo arriba en todas: los «?» de una fila quedan a la misma altura */
+}
+.kpi-foot-m { display: none; }
 
 /* «?» con la explicación de cada KPI (hover y foco de teclado) */
-.kpi-help { position: relative; z-index: 2; display: inline-grid; place-items: center; width: 1rem; height: 1rem; border-radius: 50%; flex-shrink: 0;
-  border: 1px solid var(--border); font-size: 0.625rem; font-weight: 600; line-height: 1; color: var(--muted-foreground); cursor: help; background: var(--card); }
-.kpi-help:hover, .kpi-help:focus-visible { color: var(--foreground); border-color: var(--input); outline: none; }
+.kpi-help { position: relative; z-index: 2; align-self: center; display: inline-grid; place-items: center; width: 1rem; height: 1rem; border-radius: 50%; flex-shrink: 0;
+  border: 1px solid color-mix(in oklch, var(--muted-foreground) 70%, transparent); font-size: 0.625rem; font-weight: 600; line-height: 1; color: var(--muted-foreground); cursor: help; background: transparent; transition: color .12s, border-color .12s; }
+.kpi-help:hover, .kpi-help:focus-visible { color: var(--foreground); border-color: var(--foreground); outline: none; }
 .kpi-help:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
+@media (hover: hover) and (pointer: fine) { .kpi-help { opacity: 0; transition: opacity .12s, color .12s, border-color .12s; } .kpi:hover .kpi-help, .kpi:focus-within .kpi-help { opacity: 1; } }
 .kpi-tip { position: absolute; z-index: 20; top: calc(100% + 0.375rem); left: -0.25rem; width: min(17rem, 80vw); padding: 0.5rem 0.625rem;
   font-size: 0.75rem; line-height: 1.45; color: var(--popover-foreground, var(--foreground)); background: var(--popover); border: 1px solid var(--border);
   border-radius: var(--radius); box-shadow: var(--shadow-lg); opacity: 0; visibility: hidden; transition: opacity .12s; pointer-events: none; }
@@ -38,7 +57,7 @@
 .kpi:nth-child(6n) .kpi-tip, .kpi:nth-child(6n-1) .kpi-tip { left: auto; right: -0.25rem; }
 
 /* ---------- gráficos ---------- */
-.home-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: stretch; }
+.home-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--home-gap); align-items: stretch; }
 .home-charts .viz-panel { align-content: start; }
 .home-charts .home-wide { grid-column: 1 / -1; }
 .home-legend { justify-content: flex-end; font-weight: 500; font-size: 0.75rem; }
@@ -65,40 +84,63 @@
 /* Orden en escritorio: KPIs → para hoy (tareas · alertas · cobranzas) → proyectos mensuales → gráficos.
    .home-block se disuelve para que sus KPIs y gráficos tomen su lugar en la grilla de la página. */
 .page.home > .home-block { display: contents; }
-.page.home > .home-block > .home-charts { order: 3; }
-.page.home > .home-grid { order: 1; }
-.page.home > .home-ret { order: 2; }
+.page.home > .home-block > .home-charts { order: 4; }
+.page.home > .home-week { order: 1; }   /* después de los KPIs: el negocio primero, mis horas después */
+.page.home > .home-grid { order: 2; }
+.page.home > .home-ret { order: 3; }
 /* «Necesitan atención» a la izquierda a todo el alto; «Mis tareas» y «Cobranzas» apiladas a la derecha: las dos columnas terminan juntas */
-.home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: auto; gap: 1rem; align-items: stretch; }
+.home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; gap: var(--home-gap); align-items: start; }   /* cada tarjeta mide lo que tiene (sin huecos muertos antes del pie); el sobrante de la fila queda debajo de Cobranzas */
 .home-grid > .home-alerts { grid-column: 1; grid-row: 1 / span 2; }
 .home-grid > .home-day { grid-column: 2; grid-row: 1; }
-.home-grid > [aria-labelledby="h-coll"] { grid-column: 2; grid-row: 2; }
+.home-grid > [aria-labelledby="h-coll"] { grid-column: 2; grid-row: 2; align-self: stretch; }   /* las dos columnas terminan juntas */
+.home-grid > [aria-labelledby="h-coll"] .home-card-more { margin-top: auto; }
+.home-grid > [aria-labelledby="h-coll"] .coll-total + .home-card-more { margin-top: 0; }   /* con total, el total va al fondo y el pie lo sigue */   /* pie al fondo: comparte línea con «Ver las N alertas» de la tarjeta vecina */
 .home-grid:not(:has(> [aria-labelledby="h-coll"])) > .home-alerts { grid-row: 1; }
 .home-day { align-content: start; }
 
 /* Tarjetas de lista (Mis tareas, Necesitan atención, Cobranzas): cabecera en mayúsculas con contador, filas de borde a borde */
 .viz-panel.home-card { display: flex; flex-direction: column; padding: 0; gap: 0; overflow: hidden; }
 .home-card-body { flex: 1; }
-.home-card-more { margin-top: auto; }
-.home-card-head { display: flex; align-items: center; gap: 0.5rem; min-height: 3rem; padding: 0.5rem 1rem 0.5rem 1.25rem; border-bottom: 1px solid var(--border); }
-.home-card-head h2 { margin: 0; white-space: nowrap; font-size: 0.75rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: color-mix(in oklab, var(--foreground) 72%, var(--card)); }
-.home-n { min-width: 1.25rem; padding: 0 0.375rem; text-align: center; border-radius: 999px; font-size: 0.6875rem; line-height: 1.25rem; font-weight: 500; font-variant-numeric: tabular-nums;
+.home-card-head { display: flex; align-items: center; gap: 0.5rem; min-height: 3rem; padding: 0.5rem 1.25rem; border-bottom: 1px solid var(--border); }
+.home-card-head h2 { margin: 0; white-space: nowrap; font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.012em; color: var(--foreground); }   /* mismo título que .viz-head h2 (Proyectos mensuales) */
+.home-card-head .btn[data-size="xs"] { margin-right: -0.5rem; }   /* el texto de la acción cierra en el mismo eje que los montos */
+.home-n { align-self: center; min-width: 1.25rem; padding: 0 0.375rem; text-align: center; border-radius: 999px; font-size: 0.6875rem; line-height: 1.25rem; font-weight: 500; font-variant-numeric: tabular-nums;
   color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); }
-.home-card-body { display: grid; align-content: start; }
+.home-card-body { display: flex; flex-direction: column; }   /* columna: «Ver …» (margin-top: auto) cierra abajo cuando la tarjeta se estira */
 .home-card .mini-list { border: 0; border-radius: 0; box-shadow: none; }
 .home-card .home-item { padding: 0.75rem 1.25rem; }
 .home-card .home-list > li { border-color: color-mix(in oklab, var(--border) 80%, transparent); }
 .home-card .empty-state.compact { border: 0; margin: 0; padding: 2rem 1.25rem; }
+.home-day .empty-state.compact { grid-template-columns: auto minmax(0, 1fr); justify-items: start; align-items: center; column-gap: 0.75rem; row-gap: 0.0625rem; text-align: left; padding-block: 1rem; }
+.home-day .empty-state.compact .ic { grid-row: span 2; }
+.home-day .empty-state.compact .ic { width: 1.5rem; height: 1.5rem; border: 0; border-radius: 0; background: transparent; color: var(--success-on-soft); }
+/* el check apoya en la primera línea y su borde toca el eje del padding, como el título de la tarjeta */
+.home-day .empty-state.compact { align-items: start; }
+.home-day .empty-state.compact .ic { width: auto; height: auto; margin-top: 0.125rem; justify-self: start; }
+.home-day .empty-state.compact .ic .i { width: 1.125rem; height: 1.125rem; }   /* confirmación, no alerta: sin el contenedor de los íconos de alerta */
+.home-n.is-zero { opacity: 1; color: var(--muted-foreground); background: transparent; }   /* sin opacidad: el texto chico necesita sus 4,5:1 */
 .home-card .day-skel { padding: 1rem 1.25rem; }
 .home-card > .alert, .home-card-body > .alert { margin: 0.75rem 1rem 0; }
 .home-card > .day-hours { margin: 1rem 1.25rem 0.25rem; }
-.home-card-more { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 0.375rem; padding: 0.75rem 1.25rem; border-top: 1px solid var(--border);
+.home-card-more { all: unset; box-sizing: border-box; margin-top: auto; display: flex; align-items: center; gap: 0.375rem; padding: 0.75rem 1.25rem; border-top: 1px solid var(--border);
   font-size: 0.8125rem; font-weight: 500; color: var(--brand); cursor: pointer; }
+.home-card-more > span { text-wrap: balance; }
 .home-card-more:hover { background: color-mix(in oklch, var(--foreground) 2.5%, transparent); }
 .home-card-more:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.home-ret .ret-list { --cols: minmax(0, 1.5fr) 7rem minmax(8rem, 2fr) 9.5rem 9rem; border-radius: 0.75rem; }
-.home-ret .ret-list.no-fee { --cols: minmax(0, 1.5fr) minmax(8rem, 2fr) 9.5rem 9rem; }
-.home-ret .ret-head { white-space: nowrap; font-size: 0.6875rem; letter-spacing: 0.07em; text-transform: uppercase; background: transparent; }
+.home-ret .ret-list { --cols: minmax(0, 1.4fr) 7rem minmax(10rem, 2.2fr) 8rem 8.5rem; }
+.home-ret .ret-list.no-fee { --cols: minmax(0, 1.4fr) minmax(10rem, 2.2fr) 8rem 8.5rem; }
+/* la tabla va de borde a borde de la tarjeta: «FitBox Gimnasios» arranca en el mismo eje que el título */
+.home-ret { overflow: hidden; }
+.home-ret .ret-wrap { margin-inline: -1.25rem; margin-bottom: -1.25rem; }
+.home-ret .ret-list { border: 0; border-top: 1px solid var(--border); border-radius: 0; }
+.home-ret :is(.ret-head, .ret-row) { padding-inline: 1.25rem; column-gap: 1.25rem; }
+.home-ret .ret-head { white-space: nowrap; font-size: var(--eyebrow-size); font-weight: var(--eyebrow-weight); letter-spacing: var(--eyebrow-track); text-transform: uppercase; background: transparent; }
+.home-ret .ret-pace { padding-left: 0.5rem; }
+/* jerarquía de la fila: cliente y horas en 500, el % de ritmo en 600; el fee y el arrastre son contexto */
+.home-ret .ret-fee { font-weight: 400; color: var(--muted-foreground); }
+.home-ret .ret-pace .pace-text { font-weight: 600; }
+.home-ret .ret-roll { font-size: 0.75rem; color: var(--muted-foreground); }   /* microtexto en 0.75rem como los pies de KPI; el contraste lo da el token, sin opacidad */
+.ret-fee, .ret-hours, .coll-amt b { font-variant-numeric: tabular-nums; }
 .home-ret .ret-head > span:nth-child(2), .home-ret .ret-head > span:nth-child(4) { text-align: right; }
 @container (min-width: 44.0625rem) {
   .home-ret .ret-row { padding-block: 0.75rem; }
@@ -112,8 +154,10 @@
 .day-skel { display: grid; gap: 0.375rem; }
 .day-hours { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: color-mix(in oklch, var(--muted) 30%, var(--card)); }
 .day-hours p { margin: 0; }
+.day-hours p.xs, .home-week-hours .xs { text-wrap: balance; }
+.day-hours-title { margin: 0; font-size: var(--eyebrow-size); font-weight: var(--eyebrow-weight); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--muted-foreground); }
 .day-hours-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
-.day-hours-head b { font-size: 1.125rem; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.day-hours-head b { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .day-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 
 .home-list { list-style: none; margin: 0; padding: 0; }
@@ -128,15 +172,47 @@
 .home-item-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; }
 .home-alert-ic { width: 1.75rem; height: 1.75rem; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--radius); color: var(--muted-foreground);
   background: color-mix(in oklch, var(--muted) 70%, transparent); }
-.home-alert.sev-warning .home-alert-ic, .coll-ic { color: var(--warning); background: var(--warning-soft); }
-.home-alert.sev-critical .home-alert-ic, .coll-ic.crit { color: var(--danger); background: var(--danger-soft); }
-.home-alert:not(.unread) .home-item-title { font-weight: 400; }
+.home-alert.sev-warning .home-alert-ic { color: var(--warning-on-soft); background: var(--warning-soft); }
+.home-alert.sev-critical .home-alert-ic { color: var(--danger-on-soft); background: var(--danger-soft); }
+/* sin leer: un punto sobre el ícono (forma, no solo color); el título pesa igual en todas */
+.home-alert .home-alert-ic { position: relative; }
+.home-alert.unread .home-alert-ic::after { content: ""; position: absolute; top: -2px; right: -2px; width: 6px; height: 6px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 2px var(--card); }
+.home-alert .home-item-sub { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; text-wrap: pretty; }   /* el dato que explica la alerta no se corta */
 .home-sev { flex-shrink: 0; align-self: center; font-size: 0.6875rem; font-weight: 600; padding: 0.0625rem 0.4375rem; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); }
-.home-sev.sev-critical { background: var(--danger-soft); color: var(--danger); }
-.home-sev.sev-warning { background: var(--warning-soft); color: var(--warning); }
-.home-item-title { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
+.home-sev.sev-critical { background: var(--danger-soft); color: var(--danger-on-soft); }
+.home-sev.sev-warning { background: var(--warning-soft); color: var(--warning-on-soft); }
+.home-alert .home-sev { background: transparent; padding-inline: 0; font-size: 0.75rem; font-weight: 500; letter-spacing: 0; }   /* el ícono ya da el color; el texto queda por accesibilidad */
+.home .home-alert .home-sev { color: var(--muted-foreground); }   /* «Aviso» atenuado: nunca más saliente que «Crítica» */
+.home .home-alert .home-sev.sev-critical { color: var(--foreground); font-weight: 500; }   /* el rojo queda en el ícono: el texto no compite con el título */
+.home-crit { white-space: nowrap; color: var(--muted-foreground); font-weight: 500; }
+.home-crit b { color: var(--danger-on-soft); font-weight: 600; font-variant-numeric: tabular-nums; }
+.home-more { white-space: nowrap; }
+.home-ret .ret-fee .cur { font-size: 0.6875rem; letter-spacing: 0.02em; margin-right: 0.25rem; font-weight: 500; color: var(--muted-foreground); }   /* el contraste lo da el token, sin opacidad */
+.home-item-title { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; text-wrap: pretty; }   /* sin viudas («84 días» solo en la segunda línea) */
 .coll-amt { display: grid; justify-items: end; gap: 0.0625rem; }
+.home-card .home-list .home-item { align-items: flex-start; }
+.home-card .home-alert-ic { margin-top: 0.0625rem; }
+.home-card .home-item .home-sev { align-self: flex-start; margin-top: 0.125rem; }
+/* severidad en columna fija: «Crítica» y «Aviso» alineadas y separadas del título */
+.home-card .home-alert .home-sev { min-width: 2.75rem; text-align: left; margin-left: 0.25rem; }
+.home-card .home-list .home-alert { gap: 0.875rem; }
+@media (min-width: 48.0625rem) { .home-card .home-list .home-alert { padding-block: 0.625rem; } }
+/* detalle en segmentos: el « · » va pegado al dato que sigue, así el corte de línea nunca lo deja colgado */
+.home-item-sub .seg + .seg::before, .home-alert .home-more::before { content: "\00a0· "; white-space: normal; }   /* el punto queda pegado al dato anterior: la línea corta después del «·», nunca empieza con él */
+.coll-sub .seg { white-space: nowrap; }
+.home-alert .home-more { font-variant-numeric: tabular-nums; }
+/* un solo pie en «Necesitan atención»: el enlace a la izquierda, la nota a la derecha */
+.home-card-foot { margin-top: auto; display: flex; align-items: center; flex-wrap: wrap; column-gap: 0.75rem; border-top: 1px solid var(--border); }
+.home-card-foot > .home-card-more { margin-top: 0; border-top: 0; }
+.home-more-note { margin-left: auto; padding: 0.75rem 1.25rem; font-weight: 400; color: var(--muted-foreground); text-align: right; }
+@media (min-width: 40.0625rem) { .home-card-foot > .home-card-more + .home-more-note { padding-left: 0; } }
+.home-card .home-item .i.sm[class*="pr-"] { margin-top: 0.125rem; }
 .coll-amt b { font-weight: 600; }
+.home .coll-days { font-size: 0.75rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; white-space: nowrap; }   /* todas igual: la crítica la marcan el ícono y la palabra, no el color del texto */
+.coll-crit { color: var(--foreground); font-weight: 500; }
+/* el gauge apoya su arco en la mitad de abajo: un poco más grande para pesar como el reloj */
+.home-alert-ic use[href$="#gauge"] { transform: scale(1.06); transform-origin: 12px 12px; }
+@media (min-width: 40.0625rem) { .home-alert .home-item-title { text-wrap: balance; } }
 
 /* Retainers: tabla en escritorio, tarjetas en el teléfono */
 .ret-summary { display: flex; flex-wrap: wrap; gap: 0.25rem 0.875rem; color: var(--muted-foreground); }
@@ -149,9 +225,7 @@
 .ret-list > [role="listitem"] { border-bottom: 1px solid var(--border); }
 .ret-list > [role="listitem"]:last-child { border-bottom: 0; }
 .ret-row { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: var(--cols); gap: 0.75rem; align-items: center; padding: 0.5625rem 0.75rem;
-  font-size: 0.8125rem; cursor: pointer; box-shadow: inset 3px 0 0 transparent; }
-.ret-row.pace-over { box-shadow: inset 3px 0 0 var(--pace-over); }
-.ret-row.pace-warn { box-shadow: inset 3px 0 0 var(--pace-warn); }
+  font-size: 0.8125rem; cursor: pointer; }   /* el estado ya va en la barra, el punto y el texto: sin franja lateral */
 .ret-row:hover { background: color-mix(in oklch, var(--muted) 50%, transparent); }
 .ret-row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .ret-name { display: grid; min-width: 0; }
@@ -168,29 +242,81 @@
 .ret-pace .muted { flex-basis: 100%; padding-left: 0.875rem; margin-top: -0.125rem; }
 
 /* ---------- Mi semana: franja compacta arriba para quien ve las finanzas (horas de la semana + Cargar horas + cronómetro, sin bajar hasta «Mi día») ---------- */
-.home-week { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem 1.25rem; padding: 0.625rem 0.875rem; border: 1px solid var(--border); border-radius: var(--radius);
-  background: color-mix(in oklch, var(--muted) 30%, var(--card)); }
-.home-week-hours { display: grid; grid-template-columns: auto minmax(6rem, 14rem); align-items: center; gap: 0.25rem 0.75rem; flex: 1 1 24rem; min-width: 0; }
-.home-week-hours b { font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.home-week-hours .xs { grid-column: 1; }
-.home-week-hours .burn { grid-column: 2; grid-row: 1 / span 2; align-self: center; }   /* la barra a la altura del bloque entero (horas + aviso), no solo de la primera línea */
-.home-week .day-actions { margin-left: auto; }
-@media (min-width: 40.0625rem) { .home-grid:not(.no-fin) .home-day .day-hours { display: none; } }   /* ya están en la franja de arriba */
+.home-week { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem 1.25rem; padding: 0.875rem 1.25rem; border: 1px solid var(--border); border-radius: var(--radius);
+  background: transparent; }   /* franja secundaria: sin fondo ni sombra, no compite con los KPIs */
+.home-week .burn.pace-ok { --pace: var(--muted-foreground); }   /* en ritmo, neutra; el color queda para cuando va atrasado */
+:is(.home-week-hours, .day-hours-head) .pace-text { white-space: nowrap; }
+:is(.home-week-hours, .day-hours-head) .pace-label { color: var(--warning-on-soft); }
+:is(.home-week-hours, .day-hours-head) .pace-over .pace-label { color: var(--danger-on-soft); }
+.home-week-hours { display: grid; grid-template-columns: auto minmax(8rem, 1fr) auto; align-items: center; gap: 0.25rem 0.75rem; flex: 1 1 32rem; max-width: 40rem; min-width: 0; }   /* la barra llena el hueco hasta el %; el % queda junto a su acción */
+.home-week-hours > .small:first-child { white-space: nowrap; }
+.home-week-hours b { font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.home-week-hours .pace-text { grid-column: 3; grid-row: 1; align-self: center; font-variant-numeric: tabular-nums; }
+/* el % en el color del texto: el ritmo ya lo muestra la barra (el naranja queda para los avisos) */
+:is(.home-week-hours, .day-hours-head) .pace-text { color: var(--foreground); font-weight: 600; }
+.home-week .btn { font-size: 0.8125rem; font-weight: 500; }
+.home-week-hours .xs { grid-column: 1 / -1; }   /* el aviso usa todo el ancho, debajo de horas · barra · % */
+.home-week-hours .burn { grid-column: 2; grid-row: 1; align-self: center; }
+.home-week .day-actions { margin-left: auto; align-self: center; margin-top: 0; }   /* centradas en el alto de la franja, no pegadas al techo */
+/* en dos columnas, horas · barra · % cierran en el borde de la columna izquierda: las acciones quedan sobre «Mis tareas» */
+@media (min-width: 48.0625rem) { .home-week-hours { flex: 0 1 calc(50% - var(--home-gap) / 2 - 1.25rem); max-width: none; } }   /* centrado en la línea de horas · barra · %, no en el alto con el aviso */
+.home-grid:not(.no-fin) .home-day .day-hours { display: none; }   /* ya están en la franja propia (también en el teléfono) */
 
 /* ---------- responsive ---------- */
 @media (max-width: 90rem) { .home-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .kpi:nth-child(6n-1) .kpi-tip { left: -0.25rem; right: auto; } .kpi:nth-child(3n) .kpi-tip { left: auto; right: -0.25rem; } }
+@media (min-width: 72.0625rem) { .kpi-foot-line { display: inline; } .kpi-foot-line::before { content: ' · '; color: var(--muted-foreground); font-weight: 400; } }
 @media (max-width: 72rem) { .home-charts { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 48rem) { .home-grid { grid-template-columns: minmax(0, 1fr); } .home-grid > * { grid-column: 1 !important; grid-row: auto !important; } }
 @media (max-width: 40rem) {
   /* En el teléfono «Mi día» (cronómetro, cargar horas, mis tareas) va primero, antes de los KPIs y los gráficos */
-  .home-week { display: none; }
+  /* teléfono: KPIs primero, después la franja de horas (bloque propio, no dentro de «Mis tareas») y las tarjetas */
   .home-grid { display: contents; }
-  .page.home > .page-head { order: -2; }
-  .home-day { order: -1; }
+  .page.home > .page-head { order: -3; }
+  .page.home > :is(.home-sample, .setup-card), .page.home > .home-block > :not(.home-charts) { order: -2; }
+  .page.home > .home-week { order: -1; flex-direction: column; align-items: stretch; gap: 0.75rem; padding: 0.875rem 1rem; }
+  .home-week-hours { flex: none; max-width: none; grid-template-columns: auto minmax(0, 1fr) auto; }
+  .home-week-hours .burn { grid-column: 1 / -1; grid-row: 2; }
+  .home-week-hours .pace-text { grid-column: 3; grid-row: 1; justify-self: end; }
+  .home-week .day-actions { margin: 0; align-self: stretch; }
+  .home-week > .home-link { display: none; }
   .home-month, .home-month .select { width: 100%; }
-  .home-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
-  .kpi { padding: 0.75rem; }
-  .kpi-value { font-size: 1.25rem; }
+  .page.home > .page-head > :last-child { flex: 1 1 100%; margin-left: 0; }   /* el mes a todo el ancho, en el eje del título */
+  .home-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; }
+  .kpi { padding: 0.875rem 1rem; }
+  .kpi-foot-sec { display: none; }   /* en columnas de ~150px el pie queda en su dato principal */
+  .home-card-head, .home-card .home-item, .home-card-more { padding-inline: 1rem; }
+  .home-card .empty-state.compact { padding-inline: 1rem; }
+  .kpi-value { font-size: 1.375rem; }
+  .kpi-label { padding-right: 1.25rem; align-items: baseline; }
+  /* el rótulo pasa a dos líneas antes que cortarse («Utilización facturable»); el «?» va siempre arriba a la derecha */
+  .kpi-label .kpi-name, .kpi-label .kpi-asof { line-height: 1.25; }
+  .kpi-label .kpi-name { white-space: normal; overflow: visible; text-overflow: clip; text-wrap: balance; }
+  .kpi-help { position: absolute; top: 0.0625rem; right: 0; }
+  .kpi-foot-m { display: inline; }
+  /* la severidad junto al título, como en escritorio; el detalle usa todo el ancho */
+  .home-card .home-list .home-alert { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "ic t v" "ic s s"; column-gap: 0.625rem; row-gap: 0.125rem; }
+  .home-alert > .grow { display: contents; }
+  .home-alert > .home-alert-ic { grid-area: ic; align-self: start; }
+  .home-alert .home-item-title { grid-area: t; text-wrap: balance; }
+  .home-alert .home-item-sub { grid-area: s; }   /* sin balance: el dato entero en la primera línea, «+N alertas más» (nowrap) baja solo */
+  .home-card .home-alert .home-sev { grid-area: v; align-self: start; margin: 0.125rem 0 0; min-width: 0; }
+  .home-alert .home-more { display: block; }
+  .home-alert .home-more::before { content: none; }
+  .home-card-foot .home-more-note { flex-basis: 100%; margin-left: 0; padding: 0 1rem 0.75rem; text-align: left; }
+  .home-card-foot > .home-more-note:only-child { padding-top: 0.75rem; }
+  .home-card-foot > .home-card-more { padding-bottom: 0.375rem; }
+  /* Proyectos mensuales con el mismo inset de 1rem que las otras tarjetas del teléfono */
+  .page.home .home-ret { padding: 1rem; }
+  .home-ret .ret-wrap { margin-inline: -1rem; margin-bottom: -1rem; }
+  .home-ret :is(.ret-head, .ret-row) { padding-inline: 1rem; }
+  .home-day .empty-state.compact { padding-block: 0.875rem 1rem; }
+  .coll-sub { white-space: normal; text-wrap: pretty; }   /* con «Crítica · hace N días» a la derecha, la fecha baja de línea en vez de cortarse */
+  .coll-sub .seg { display: block; }   /* factura y vencimiento en dos líneas limpias, sin separador */
+  .home-item-sub.coll-sub .seg + .seg::before { content: none; }
+  /* la franja de horas va de borde a borde dentro de «Mis tareas», con su propio título y los dos botones del mismo ancho */
+  .home-card > .day-hours { margin: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 1rem; }
+  .day-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .day-actions .btn { justify-content: center; font-size: 0.8125rem; font-weight: 500; }
   .kpi:nth-child(n) .kpi-tip { left: -0.25rem; right: auto; }
   .kpi:nth-child(2n) .kpi-tip { left: auto; right: -0.25rem; }
   .util-row { grid-template-columns: minmax(0, 1fr) 5.5rem; gap: 0.25rem 0.5rem; }
@@ -202,15 +328,15 @@
   .ret-row, .ret-list.no-fee .ret-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name fee" "burn burn" "hours pace"; gap: 0.375rem 0.75rem; padding: 0.75rem; }
   .ret-name { grid-area: name; } .ret-fee { grid-area: fee; align-self: start; } .ret-burn { grid-area: burn; } .ret-hours { grid-area: hours; text-align: left; } .ret-pace { grid-area: pace; justify-self: end; }
   .ret-list.no-fee .ret-row { grid-template-areas: "name pace" "burn burn" "hours hours"; }
-  .ret-hours { display: flex; flex-wrap: wrap; gap: 0 0.375rem; align-items: baseline; }
+  .ret-hours { display: flex; flex-wrap: wrap; gap: 0 0.25rem; align-items: baseline; }
   .ret-pace { flex-wrap: nowrap; }
   .ret-pace .muted { flex-basis: auto; padding-left: 0; margin-top: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .kpi, .kpi-tip, .kpi::after, .is-stale { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .kpi, .kpi-tip, .kpi-help, .kpi::after, .is-stale { transition: none; } }
 .home-mrr .viz-legend { display: none; }   /* una sola serie: el título ya dice qué es */
 
 /* ---------- mes en curso ---------- */
-.kpi-asof { font-size: 0.6875rem; font-weight: 500; padding: 0 0.375rem; border-radius: 999px; background: var(--muted); }
+.kpi-asof { font-size: inherit; margin-left: -0.125rem; }   /* contexto del rótulo, en su misma línea base */
 .kpi-live { display: flex; align-items: flex-start; gap: 0.375rem; color: var(--warning); }
 .kpi-live > i { flex-shrink: 0; width: 0.5rem; height: 0.5rem; margin-top: 0.3125rem; border-radius: 50%; background: repeating-linear-gradient(45deg, currentColor 0 2px, transparent 2px 4px); outline: 1px solid currentColor; }
 .home-legend i.hatch { background: repeating-linear-gradient(45deg, var(--viz-c1) 0 2px, color-mix(in oklab, var(--viz-c1) 25%, transparent) 2px 4px); outline: 1px dashed var(--viz-c1); }
@@ -240,9 +366,60 @@
 
 /* cabecera: mes + chip del mes en curso */
 .home-tools { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
-.home-live { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; font-weight: 500; color: var(--warning); padding: 0.1875rem 0.5rem; border-radius: 999px; background: var(--warning-soft); }
-.home-live::before { content: ""; width: 0.4375rem; height: 0.4375rem; border-radius: 50%; background: currentColor; }
 /* paneles de gráficos más livianos */
 .home-charts .viz-panel { padding: 0.875rem 1rem 1rem; gap: 0.5rem; }
 .home-charts .viz-head h2 { font-size: 0.9375rem; }
 .home-charts .viz-head p { font-size: 0.75rem; }
+
+/* el título de la página le gana a las cifras de los KPI */
+.home .page-head { align-items: center; }
+.home .page-head h1 { font-size: 1.75rem; font-weight: 650; letter-spacing: -0.025em; line-height: 1.2; }
+.home .kpi-value { font-weight: 560; }   /* un paso menos que el saludo: el h1 es el primer punto de lectura */
+
+/* cabecera de «Necesitan atención»: las críticas como texto, no como chip (las filas ya las marcan) */
+.home-card-head .home-sev.sev-critical { background: transparent; padding-inline: 0; font-size: 0.75rem; font-weight: 500; }
+/* rojo chico: el tono «sobre suave» (≥ 6:1 en claro; en oscuro es el mismo --danger) */
+.home .kpi-foot .neg:not(.kpi-foot-line), .home .home-sev.sev-critical { color: var(--danger-on-soft); }
+.home-more { color: var(--muted-foreground); }
+/* el % de ritmo en el mismo rojo/naranja de texto que el resto de Inicio (el punto y la barra siguen en --pace) */
+.home-ret .pace-over .pace-text { color: var(--danger-on-soft); }
+.home-ret .pace-warn .pace-text { color: var(--warning-on-soft); }
+/* proyecto superado: lo incluido en un rojo apagado, el exceso en rojo pleno (el 114 % y «Superado» ya lo marcan) */
+.home-ret .burn.pace-over > span[style*="--inc"] { background: linear-gradient(to right, var(--danger-included) var(--inc), var(--pace-over) var(--inc)); }
+
+/* Escritorio: la severidad va solo junto al título; el detalle usa todo el ancho (igual que en el teléfono) */
+@media (min-width: 40.0625rem) {
+  .home-card .home-list .home-alert { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "ic t v" "ic s s"; column-gap: 0.875rem; row-gap: 0.125rem; }
+  .home-alert > .grow { display: contents; }
+  .home-alert > .home-alert-ic { grid-area: ic; align-self: start; }
+  .home-alert .home-item-title { grid-area: t; text-wrap: pretty; }
+  .home-alert .home-item-sub { grid-area: s; }
+  .home-card .home-list .home-alert { grid-template-columns: auto minmax(0, 1fr) 3.75rem; }   /* columna de severidad fija: «Crítica» y «Aviso» terminan en el mismo borde que «N críticas» */
+  .home-card .home-alert .home-sev { grid-area: v; align-self: start; justify-self: end; min-width: 0; margin: 0.125rem 0 0; }
+}
+.home .home-alert .home-sev.sev-critical { display: inline-flex; align-items: center; }
+/* Franja semanal: la barra toma el espacio libre en vez de dejar un hueco antes de las acciones */
+@media (min-width: 48.0625rem) { .home-week-hours { flex: 1 1 auto; max-width: 46rem; } }
+/* Teléfono y tableta: lo urgente primero; «Mis tareas» vacía después */
+@media (max-width: 48rem) { .home-grid > .home-alerts { order: -1; } }
+@media (max-width: 40rem) { .home-grid > .home-alerts { order: 0; } .home-grid > .home-day, .home-grid > [aria-labelledby="h-coll"] { order: 1; } }
+/* Cobranzas: total vencido antes del pie */
+.coll-total { margin-top: auto; display: flex; justify-content: space-between; align-items: baseline; padding: 0.625rem 1.25rem; border-top: 1px solid var(--border); font-size: 0.8125rem; color: var(--muted-foreground); }
+.coll-total b { color: var(--foreground); font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 40rem) { .coll-total { padding-inline: 1rem; } }
+/* Ritmo: el % con ancho fijo para que «Superado», «En riesgo» y «En ritmo» arranquen en la misma x */
+.home-ret .ret-pace .pace-text { display: inline-block; min-width: 3.25rem; font-variant-numeric: tabular-nums; }
+/* Franja semanal: las acciones en la fila de horas · barra · %, no en el centro del bloque */
+@media (min-width: 48.0625rem) { .home-week { align-items: flex-start; } .home-week .day-actions { align-self: flex-start; margin-top: -0.3125rem; } }
+/* Franja: «61 %» en negro y «● atrasado» en gris, igual que la columna Ritmo; el color queda en la barra y el punto */
+:is(.home-week-hours, .day-hours-head) .pace-label, :is(.home-week-hours, .day-hours-head) .pace-over .pace-label { color: var(--muted-foreground); font-weight: 500; margin-left: 0.5rem; display: inline-flex; align-items: center; gap: 0.3125rem; }
+:is(.home-week-hours, .day-hours-head) .pace-label .pace-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--warning); }
+:is(.home-week-hours, .day-hours-head) .pace-over .pace-label .pace-dot { background: var(--danger); }
+/* Proyectos mensuales: el arrastre no saca a las horas del eje de la fila */
+@media (min-width: 40.0625rem) { .home-ret .ret-hours { position: relative; } .home-ret .ret-roll { position: absolute; right: 0; top: calc(100% - 0.125rem); } }
+/* Mis tareas vacía: el check en el mismo contenedor que los íconos de alerta (el texto queda en el mismo eje) */
+.home-day .empty-state.compact .ic { width: 1.75rem; height: 1.75rem; margin-top: 0; border-radius: var(--radius); background: var(--success-soft); color: var(--success-on-soft); display: grid; place-items: center; justify-self: start; }
+.home-day .empty-state.compact .ic .i { width: 0.875rem; height: 0.875rem; }
+.home-day .empty-state.compact { column-gap: 0.875rem; }
+/* Riel vacío de las barras: se lee contra la tarjeta en los dos temas */
+.home-ret .burn, .home-week .burn { --burn-track: color-mix(in oklch, var(--foreground) 12%, var(--card)); }

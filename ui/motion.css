@@ -199,3 +199,5 @@ details[open] > summary svg.i:last-child:has(use[href$="#chevron-right"]) { rota
   .btn[aria-busy="true"]::before { border-right-color: currentColor; opacity: 0.4; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+/* Cambio de tema: sin transiciones durante el cambio de clase (js/motion.js → freezeOnThemeChange) */
+.theme-switching *, .theme-switching *::before, .theme-switching *::after { transition: none !important; }

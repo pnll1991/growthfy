@@ -514,17 +514,18 @@ function homePage() {
     get mrrDeltaText() {
       const x = this.mrrDelta; if (!x) return '';
       if (!x.diff) return 'Igual que en ' + this.prevMonthShort;
-      return (x.diff > 0 ? '▲ ' : '▼ ') + (x.pct == null ? this.signedMoney(x.diff) : this.pctText(Math.abs(x.pct), 1)) + ' vs. ' + this.prevMonthShort;
+      return (x.pct == null ? this.signedMoney(x.diff) : this.pctText(Math.abs(x.pct), 1)) + ' vs. ' + this.prevMonthShort;
     },
     /** Una sola escala de severidad (la misma de la campana): Crítica / Aviso / Info. */
     sevText(sev) { return Alpine.store('alerts').sevLabel(sev); },
     get inProgress() { return !!this.d?.in_progress; },
-    /** «4 de 30 días» del mes en curso. */
+    /** «día 4 de 30» del mes en curso (va en el subtítulo, junto a la fecha de hoy). */
     get daysText() {
       const m = this.d?.month || this.month, today = app().today; if (!m) return '';
       const total = A.dayNum(A.periodEnd(m)) - A.dayNum(m) + 1, done = Math.min(total, Math.max(0, A.dayNum(today) - A.dayNum(m) + 1));
-      return done + ' de ' + total + ' días';
+      return 'día ' + done + ' de ' + total;
     },
+    get headSub() { return this.todayLabel + (this.showMonth && this.inProgress && this.daysText ? ' · ' + this.daysText : ''); },
     /** Margen que se muestra: «a la fecha» en el mes en curso, el del mes completo en uno cerrado. */
     get marginValue() { return this.inProgress ? this.d.margin_to_date_cents : this.d.margin_cents; },
     get marginPctValue() { return this.inProgress ? this.d.margin_to_date_pct : this.d.margin_pct; },
@@ -537,6 +538,7 @@ function homePage() {
       return 'a fin de ' + fmtMonth(this.d.month, { month: 'long' });
     },
     get windowLabel() { return this.isCurrentMonth ? 'Últimos 30 días' : 'Todo ' + this.monthName; },
+    get windowShort() { return this.isCurrentMonth ? '30 días' : this.monthName; },
     get lossClients() { return (this.d?.clients || []).filter(c => this.clientMarginCents(c) < 0).length; },
 
     // ---- gráficos (js/charts.js; los colores son variables CSS, así claro y oscuro se resuelven solos)
@@ -600,13 +602,60 @@ function homePage() {
     get weekExpectedPct() { return this.day.capacity ? Math.min(100, (this.day.expected / this.day.capacity) * 100) : 0; },
     get weekPace() { const d = this.day; return !d.expected ? 'ok' : d.logged >= d.expected * 0.9 ? 'ok' : d.logged >= d.expected * 0.5 ? 'warn' : 'over'; },
     get weekHint() {
-      const d = this.day; if (!d.capacity) return 'No tenés una capacidad semanal cargada.';
+      // fragmentos de una línea, como los pies de KPI: sin punto final
+      const d = this.day; if (!d.capacity) return 'No tenés una capacidad semanal cargada';
       const gap = d.expected - d.logged;
-      return gap > 30 ? 'A esta altura de la semana tocaría tener ' + this.hoursText(d.expected) + ': te faltan ' + this.hoursText(gap) + '.' : 'Vas al día con la carga de horas.';
+      if (gap > 30 && d.expected >= d.capacity) return 'Te faltan\u00a0' + this.hoursText(gap) + ' para completar la semana';
+      return gap > 30 ? 'A esta altura de la semana tocaría tener ' + this.hoursText(d.expected) + ': te faltan\u00a0' + this.hoursText(gap) : 'Vas al día con la carga de horas';
     },
     get canLog() { return this.can('horas:own') && this.canOpen('time'); },
     /** Las mismas alertas que la campana, agrupadas igual (por cliente, la más grave arriba). */
-    get topGroups() { return (Alpine.store('alerts').groups || []).slice(0, 5); },
+    /** Las facturas vencidas no se repiten acá si la tarjeta «Cobranzas vencidas» ya las lista: un grupo solo de facturas sale
+     *  (lo cubre «Ver las N alertas»); uno mixto muestra arriba su otra alerta más grave y sigue contando todas en «+N alertas más». */
+    /** Suma de lo vencido por moneda, solo si la tarjeta lista todas las facturas («US$ 2.323» o «US$ 2.323 + $ 90.000»). */
+    get collTotal() {
+      const rows = this.coll.rows; if (rows.length < 2 || this.coll.count !== rows.length) return '';
+      const by = {}; for (const i of rows) by[i.currency] = (by[i.currency] || 0) + i.balance;
+      return Object.entries(by).map(([c, v]) => this.fmtCentsShort(v, c)).join(' + ');
+    },
+    /** Marca del mes en la barra de consumo: si el proyecto se pasó, la barra se reescala (100 % = lo consumido) y la marca también. */
+    markLeft(r) { return r.burn_pct > 100 ? +(r.elapsed_pct * 100 / r.burn_pct).toFixed(1) : r.elapsed_pct; },
+    get collShown() { return this.canColl && this.coll.rows.length > 0; },
+    get alertGroups() {
+      const gs = Alpine.store('alerts').groups || []; if (!this.collShown) return gs;
+      const isInv = a => a.rule === 'invoice_overdue';
+      const rank = { critical: 0, warning: 1, info: 2 }, out = gs.filter(g => !g.items.every(isInv))
+        .map(g => { if (!isInv(g.top)) return g; const top = g.items.find(a => !isInv(a)); return { ...g, top, severity: top.severity }; });
+      return out.sort((a, b) => rank[a.severity] - rank[b.severity]);   // estable: dentro de cada severidad sigue el orden de la campana
+    },
+    get topGroups() { return this.alertGroups.slice(0, 5); },
+    get alertsHidden() { return (Alpine.store('alerts').groups || []).length - this.alertGroups.length; },
+    /** Las críticas que se ven en las filas y las facturas vencidas críticas que ya lista Cobranzas (van en la nota de abajo: «2 críticas más en Cobranzas vencidas»). */
+    get critSplit() {
+      const st = Alpine.store('alerts'), crit = st.critical || [], hide = this.collShown;
+      const inColl = hide ? crit.filter(a => a.rule === 'invoice_overdue').length : 0;
+      const shown = crit.length - inColl, groups = this.alertGroups.filter(x => x.items.some(a => crit.includes(a) && !(hide && a.rule === 'invoice_overdue'))).length;
+      return { shown, inColl, groups };
+    },
+    /** Un solo número en la cabecera: todas las críticas sin leer (las que ya lista Cobranzas se aclaran en la nota de abajo). */
+    get critTotal() { return (Alpine.store('alerts').critical || []).length; },
+    get alertsNote() {
+      const n = this.critSplit.inColl;
+      return n ? this.plural(n, 'crítica más', 'críticas más') + ' en Cobranzas vencidas' : this.alertsHidden ? 'Las facturas vencidas, en Cobranzas vencidas' : '';
+    },
+    /** Detalle de una alerta en segmentos: el « · » lo pone el CSS delante de cada uno, así el corte de línea nunca lo deja colgado.
+     *  Los segmentos cortos no se parten por dentro (espacios duros). */
+    segs(text) { return String(text || '').split(' · ').map(t => t.length <= 32 ? t.replace(/ /g, '\u00a0') : t); },
+    /** «+N» de un grupo: a qué se suman (el grupo es el cliente; si no hay cliente, la entidad). */
+    moreText(g) {
+      const n = g.items.length - 1;
+      return '+' + n + (g.kind === 'client' || g.kind === 'company' ? ' del mismo cliente' : n === 1 ? ' alerta más' : ' alertas más');
+    },
+    get alertsMoreText() {
+      return 'Ver las ' + Alpine.store('alerts').items.length + ' alertas';   // las críticas ya van en la cabecera
+    },
+    /** Fecha corta con el mes siempre en tres letras («16 sep», no «16 sept»): las filas se leen como columna. */
+    shortDate(d) { return this.fmtShort(d).replace(/\bsept\b/, 'sep'); },
     get alertsCountText() {
       const st = Alpine.store('alerts'), crit = st.critical.length;
       return '(' + (crit ? this.plural(crit, 'crítica', 'críticas') + ' · ' : '') + st.items.length + ' en total)';

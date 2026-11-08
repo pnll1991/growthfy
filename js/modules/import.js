@@ -474,7 +474,7 @@ function importPage() {
 }
 
 register({
-  id: 'import', dataName: 'importPage', path: 'importar', label: 'Importar datos', icon: 'arrow-in', group: 'Agencia', order: 92,
+  id: 'import', dataName: 'importPage', path: 'importar', label: 'Importar datos', icon: 'import', group: 'Agencia', order: 92,
   permission: ['clientes:manage', 'proyectos:manage', 'horas:own', 'horas:manage_all', 'facturacion:manage'],
   template: '/views/import.html', component: importPage,
   commands: () => instanceOf('import')?.commands() || [],
