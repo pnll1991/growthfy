@@ -91,10 +91,7 @@ const api = () => (demo ? demoApi : realApi);
 
 /** Error para mostrar: falta la migración, sin permiso o el mensaje de la base. */
 function explain(e) {
-  if (['PGRST205', '42P01', 'PGRST202', '42883'].includes(e?.code)) {
-    console.warn('Falta aplicar la migración 20261116000100_notifications.sql en Supabase.');
-    return 'Las notificaciones todavía no están habilitadas en el servidor. Avisá a quien administra el sistema.';
-  }
+  const missing = helpers.missingFeature(e, '20261116000100_notifications.sql'); if (missing) return missing;
   if (/row-level security|permission denied/i.test(e?.message || '')) return 'No tenés permiso para hacer este cambio.';
   return e?.message || String(e);
 }

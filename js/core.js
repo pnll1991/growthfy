@@ -16,6 +16,9 @@ export const db = demo || !cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY
   ? null : window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
 export const configured = demo || !!db;
 
+/** Códigos de PostgREST/Postgres cuando falta una función (PGRST202, 42883) o una tabla (PGRST205, 42P01): la migración no está aplicada. */
+export const MISSING_CODES = ['PGRST202', '42883', 'PGRST205', '42P01'];
+export const isMissing = e => MISSING_CODES.includes(e?.code);
 /** Devuelve `data` o lanza el error de Supabase, para encadenar con await. */
 export const check = ({ data, error }) => { if (error) throw error; return data; };
 
@@ -143,9 +146,9 @@ export const helpers = {
     return rtf.format(Math.round(v), u);
   },
   msg(e) { return e?.message || String(e); },
-  /** Si el error es una función de la base que no existe, devuelve un texto para el usuario y deja el nombre de la migración en la consola; si no, null. */
+  /** Si el error es una función o tabla de la base que no existe, devuelve un texto para el usuario y deja el nombre de la migración en la consola; si no, null. */
   missingFeature(e, migration) {
-    if (!['PGRST202', '42883'].includes(e?.code)) return null;
+    if (!isMissing(e)) return null;
     console.warn('Falta aplicar la migración ' + migration + ' en Supabase.');
     return 'Esta función todavía no está habilitada en el servidor. Avisá a quien administra el sistema.';
   },

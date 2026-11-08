@@ -304,7 +304,6 @@ const NEW_ROW = {
 const STATUS_CLASS = { none: 'muted', draft: '', in_review: 'warn', approved: 'ok' };
 const STATUS_ICON = { none: 'minus', draft: 'pencil', in_review: 'send', approved: 'check' };
 const EMPTY_FILTERS = () => ({ q: '', status: '', owner: '', content: false, churned: false });
-const missingMsg = e => (['PGRST202', '42883', 'PGRST205', '42P01'].includes(e?.code) ? helpers.missingFeature({ code: 'PGRST202' }, MIGRATION) : null);
 
 // ---------------------------------------------------------------- componente
 function strategyPage() {
@@ -365,7 +364,7 @@ function strategyPage() {
           if (!this.cid) this.openFromHash();
         } catch (e) {
           if (gen !== this.gen) return;
-          this.error = missingMsg(e) || (/fetch|network/i.test(this.msg(e)) ? 'No hay conexión con el servidor. Revisá internet y volvé a intentar.' : this.msg(e));
+          this.error = this.missingFeature(e, MIGRATION) || (/fetch|network/i.test(this.msg(e)) ? 'No hay conexión con el servidor. Revisá internet y volvé a intentar.' : this.msg(e));
         }
         if (gen === this.gen) this.loading = false;
       })();
@@ -560,7 +559,7 @@ function strategyPage() {
         if (this.$refs.hist?.open) this.loadRevs(true);
         const next = this.after; this.after = null;
         if (next) await next();
-      } catch (e) { this.saveError = missingMsg(e) || this.msg(e); this.after = null; }
+      } catch (e) { this.saveError = this.missingFeature(e, MIGRATION) || this.msg(e); this.after = null; }
       this.busy = false;
     },
     discard() { this.setBase(this.base); this.note = ''; },
@@ -597,7 +596,7 @@ function strategyPage() {
       this.confirm(name + ' todavía no tiene portal', 'Sin un link de portal, el cliente no puede ver la estrategia ni aprobarla.' + (can ? ' Podés crear el link y enviarla ahora.' : ' Pedile a quien administra los clientes que cree el link (Clientes → Resumen → Portal del cliente).'),
         can ? 'Crear link y enviar' : 'Enviar igual', async () => {
           if (can) { try { await api().createPortalLink(app().tenant.id, cid, 'Portal de ' + name); window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table: 'share_link', source: 'strategy' } })); }
-            catch (e) { return app().toast('error', 'No se pudo crear el link del portal', missingMsg(e) || this.msg(e)); } }
+            catch (e) { return app().toast('error', 'No se pudo crear el link del portal', this.missingFeature(e, MIGRATION) || this.msg(e)); } }
           return this.applyStatus('in_review', can ? 'portal' : 'noportal');
         });
     },
@@ -611,7 +610,7 @@ function strategyPage() {
           : to === 'approved' ? 'Aprobada por ' + (row.approved_by_name || app().me?.name || '') : 'Podés seguir editándola.';
         app().toast(to === 'in_review' && (!row.share_in_portal || via === 'noportal') ? 'info' : 'success', STATUS_LABEL[to], detail);
         changed();
-      } catch (e) { app().toast('error', 'No se pudo cambiar el estado', missingMsg(e) || this.msg(e)); }
+      } catch (e) { app().toast('error', 'No se pudo cambiar el estado', this.missingFeature(e, MIGRATION) || this.msg(e)); }
       this.busy = false;
     },
 
@@ -624,7 +623,7 @@ function strategyPage() {
       const cid = this.cid; if (!cid || (!force && this.revsFor === cid)) return;
       this.revsLoading = true; this.revsError = '';
       try { const r = await api().revisions(app().tenant.id, cid); if (cid === this.cid) { this.revs = r; this.revsFor = cid; } }
-      catch (e) { if (cid === this.cid) this.revsError = missingMsg(e) || this.msg(e); }
+      catch (e) { if (cid === this.cid) this.revsError = this.missingFeature(e, MIGRATION) || this.msg(e); }
       this.revsLoading = false;
     },
     revDiff(r) { return changedSections(r.snapshot, this.base); },
@@ -652,7 +651,7 @@ function strategyPage() {
         this.setBase(row); this.revView = null;
         app().toast('success', 'Versión ' + r.version + ' restaurada', 'Quedó guardada como versión ' + row.version + '.');
         changed(); await this.loadRevs(true);
-      } catch (e) { app().toast('error', 'No se pudo restaurar', missingMsg(e) || this.msg(e)); }
+      } catch (e) { app().toast('error', 'No se pudo restaurar', this.missingFeature(e, MIGRATION) || this.msg(e)); }
       this.busy = false;
     },
 
