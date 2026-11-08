@@ -23,8 +23,6 @@ const MSG = {
 };
 
 // ================================================================ funciones puras (tests/time.test.mjs)
-/** Lunes de la semana de una fecha. */
-export function weekStart(d) { const w = new Date(A.dayNum(d) * 864e5).getUTCDay(); return A.addDays(d, -((w + 6) % 7)); }
 /** Las 7 fechas (lunes a domingo) de la semana que empieza en `monday`. */
 export const weekDays = monday => Array.from({ length: 7 }, (_, i) => A.addDays(monday, i));
 export const rowKey = (project_id, task_id) => project_id + '|' + (task_id || '');
@@ -71,7 +69,7 @@ export { fmtClock, timerKey, parseTimer };
 
 /** Rango de fechas de un período con nombre. week/month/last_month: calendario; *_todate: hasta hoy (para utilización). */
 export function rangeFor(key, today) {
-  const mon = weekStart(today), per = A.periodOf(today);
+  const mon = A.weekStart(today), per = A.periodOf(today);
   switch (key) {
     case 'week': return { from: mon, to: A.addDays(mon, 6) };
     case 'week_todate': return { from: mon, to: today };
@@ -200,7 +198,7 @@ const demoCanWrite = memberId => { requirePerm(P.OWN, MSG.noPerm); if (memberId 
 /** Semana bloqueada (disparador c_time_entry_week_lock): sin horas:manage_all no se toca una semana enviada, aprobada o cerrada. */
 const demoLock = (memberId, date) => {
   if (demoHas(P.MANAGE) || !memberId || !date) return;
-  const week = weekStart(date), sheet = demoDb.timesheet.find(s => s.member_id === memberId && s.week_start === week);
+  const week = A.weekStart(date), sheet = demoDb.timesheet.find(s => s.member_id === memberId && s.week_start === week);
   const reason = weekLock({ status: sheet?.status, week, today: app().today, lockDays: demoDb.settings.timesheet_lock_days ?? null });
   if (reason) fail(weekLockMessage(reason, week));
 };
@@ -280,8 +278,8 @@ const demoApi = {
   async submitWeek(week) {
     await delay();
     requirePerm(P.OWN, MSG.noPerm);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(week || '') || weekStart(week) !== week) fail('La semana tiene que empezar un lunes.', '22023');
-    if (week > weekStart(app().today)) fail('No se puede enviar una semana que todavía no empezó.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(week || '') || A.weekStart(week) !== week) fail('La semana tiene que empezar un lunes.', '22023');
+    if (week > A.weekStart(app().today)) fail('No se puede enviar una semana que todavía no empezó.');
     const me = demoMeId(), cur = table('timesheet').find(s => s.member_id === me && s.week_start === week);
     if (cur?.status === 'submitted') fail('Esta semana ya está enviada.');
     if (cur?.status === 'approved') fail('Esta semana ya está aprobada.');
@@ -358,7 +356,7 @@ function timePage() {
     prop: { items: [], loading: false, busy: false, notes: [] },
 
     init() {
-      this.week = weekStart(app().today); this.mDay = this.todayIdx;
+      this.week = A.weekStart(app().today); this.mDay = this.todayIdx;
       const maybeLoad = () => { if (app().view === 'app' && app().page === 'time' && !this.loaded) this.load(); };
       this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
       window.addEventListener('gf:context', () => {
@@ -400,7 +398,7 @@ function timePage() {
     get lockDays() { return this.tsCfg.timesheet_lock_days ?? null; },
     sheetOf(memberId, week) { return this.sheets.find(x => x.member_id === memberId && x.week_start === week) || null; },
     /** Por qué no se pueden tocar las horas de esa persona en esa fecha ('approved' | 'submitted' | 'closed' | null). */
-    lockFor(memberId, date) { const w = weekStart(date); return weekLock({ status: this.sheetOf(memberId, w)?.status, week: w, today: app().today, lockDays: this.lockDays }); },
+    lockFor(memberId, date) { const w = A.weekStart(date); return weekLock({ status: this.sheetOf(memberId, w)?.status, week: w, today: app().today, lockDays: this.lockDays }); },
     putSheet(row) { this.sheets = [...this.sheets.filter(x => x.id !== row.id && !(x.member_id === row.member_id && x.week_start === row.week_start)), row]; },
     dropSheet(memberId, week) { this.sheets = this.sheets.filter(x => !(x.member_id === memberId && x.week_start === week)); },
     async loadSheets(q) {
@@ -642,7 +640,7 @@ function timePage() {
     async load() {
       this.loaded = true; this.loading = true; this.loadError = '';
       if (!this.canViewAll && this.tab === 'team') this.tab = 'week';
-      this.week ||= weekStart(app().today); this.weekMember ||= this.meId;
+      this.week ||= A.weekStart(app().today); this.weekMember ||= this.meId;
       try {
         Object.assign(this, await api().refs(app().tenant.id));
         await this.loadTab();
@@ -673,7 +671,7 @@ function timePage() {
       if (r.from > r.to) { this.listEntries = []; this.listLoading = false; this.listError = 'La fecha «Desde» no puede ser posterior a «Hasta».'; return; }
       try {
         const member_id = !this.canViewAll || this.f.member === 'me' ? this.meId : this.f.member || null;
-        const [rows] = await Promise.all([api().entries(app().tenant.id, { from: r.from, to: r.to, member_id }), this.loadSheets({ from: weekStart(r.from), to: r.to, member_id: member_id || undefined })]);
+        const [rows] = await Promise.all([api().entries(app().tenant.id, { from: r.from, to: r.to, member_id }), this.loadSheets({ from: A.weekStart(r.from), to: r.to, member_id: member_id || undefined })]);
         if (g !== this.gen.list) return;
         this.listEntries = rows;
       } catch (e) { if (g === this.gen.list) this.listError = 'No se pudieron cargar las horas: ' + this.msg(e); }
@@ -820,7 +818,7 @@ function timePage() {
     /** Por qué es de solo lectura (aviso neutro, no un error). */
     get logWhy() {
       const o = this.log.orig, lock = o && !this.canManageAll ? this.lockFor(o.member_id, o.date) : null;
-      return o?.invoice_id ? MSG.invoiced + ' Para corregirla, anulá o ajustá la factura.' : lock ? weekLockMessage(lock, weekStart(o.date)) : MSG.own;
+      return o?.invoice_id ? MSG.invoiced + ' Para corregirla, anulá o ajustá la factura.' : lock ? weekLockMessage(lock, A.weekStart(o.date)) : MSG.own;
     },
     /** Errores por campo, en el orden de la pantalla (solo después de intentar guardar). */
     get logErrs() {
@@ -900,7 +898,7 @@ function timePage() {
 
     // ---------------------------------------------------------------- semana
     get grid() {
-      const g = buildWeekGrid(this.weekEntries, this.week || weekStart(app().today), this.extraRows);
+      const g = buildWeekGrid(this.weekEntries, this.week || A.weekStart(app().today), this.extraRows);
       const name = r => [this.clientOf(this.projectById(r.project_id))?.is_internal ? '~' : '', this.clientLabel(r.project_id), this.projectName(r.project_id), this.taskTitle(r.task_id)].join('\u0001');
       g.rows.sort((a, b) => name(a).localeCompare(name(b), 'es'));
       return g;
@@ -909,11 +907,11 @@ function timePage() {
       const a = this.week, b = A.addDays(a, 6), sameMonth = a.slice(0, 7) === b.slice(0, 7);
       return (sameMonth ? Number(a.slice(8)) : this.fmtShort(a)) + ' – ' + this.fmtShort(b, a.slice(0, 4) !== app().today.slice(0, 4));
     },
-    get isThisWeek() { return this.week === weekStart(app().today); },
-    get canNextWeek() { return this.week < weekStart(app().today); },
+    get isThisWeek() { return this.week === A.weekStart(app().today); },
+    get canNextWeek() { return this.week < A.weekStart(app().today); },
     goWeek(n) {
-      const w = n === 0 ? weekStart(app().today) : A.addDays(this.week, 7 * n);
-      if (w > weekStart(app().today)) return;
+      const w = n === 0 ? A.weekStart(app().today) : A.addDays(this.week, 7 * n);
+      if (w > A.weekStart(app().today)) return;
       this.week = w; this.mDay = this.isThisWeek ? this.todayIdx : 0; this.cal.events = []; this.loadWeek();
     },
     get todayIdx() { return Math.max(0, Math.min(6, A.dayNum(app().today) - A.dayNum(this.week))); },
@@ -1056,7 +1054,7 @@ function timePage() {
     /** Horas → Equipo con un período ('week_todate' | 'month_todate' | 'last30'). Lo usan Inicio, Capacidad y Reportes (app().openUtilization). */
     openTeam(range = 'last30') { if (!this.canViewAll) return; if (TEAM_RANGES.some(([k]) => k === range)) this.teamRange = range; this.tab = 'team'; },
         teamPace(x) { return x.state === 'over' ? 'pace-over' : x.state === 'low' ? 'pace-warn' : 'pace-ok'; },
-    openPerson(id) { this.weekMember = id; this.week = weekStart(app().today); this.extraRows = []; this.tab = 'week'; },
+    openPerson(id) { this.weekMember = id; this.week = A.weekStart(app().today); this.extraRows = []; this.tab = 'week'; },
     // ---------------------------------------------------------------- atajos y paleta
     onKey(e) {
       if (app().page !== 'time' || !this.loaded) return;

@@ -1,6 +1,7 @@
 // Notificaciones fuera de la app (email y WhatsApp): catálogo y reglas puras que usan la pantalla y la demo.
 // Contrato: docs/DATA-MODEL.md → «Notificaciones fuera de la app». La base hace lo mismo en notify_enqueue_due / enqueue_notification
 // (migración 20261116000100) y el armado de los mensajes vive en supabase/functions/notify/notify.js.
+import { addDays, workdays } from './agency.js';
 
 /** Tipos de aviso que cada persona elige por canal (mismo orden que private.notify_kinds()). `soon`: lo encolan módulos que todavía no existen. */
 export const KINDS = [
@@ -67,7 +68,6 @@ export function settingsErrors(s) {
 const mins = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
 /** ISO: 1 = lunes … 7 = domingo, de una fecha AAAA-MM-DD. */
 export const isoDow = d => { const w = new Date(d + 'T00:00:00Z').getUTCDay(); return w === 0 ? 7 : w; };
-const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 /** Hora local de la agencia de un instante: { date: 'AAAA-MM-DD', time: 'HH:MM', dow }. */
 export function localParts(now, tz = 'America/Argentina/Buenos_Aires') {
   let p;
@@ -109,7 +109,6 @@ export function reminderWeek(day) {
   if (dow === 1) return { from: addDays(day, -7), to: addDays(day, -1), closing: true };
   return { from: addDays(day, -(dow - 1)), to: day, closing: false };
 }
-const workdays = (from, to) => { let n = 0; for (let d = from; d <= to; d = addDays(d, 1)) if (isoDow(d) < 6) n++; return n; };
 /** Minutos que faltan cargar (0 si va al día) para una capacidad semanal y lo cargado en la semana del recordatorio. Misma regla que `expectedByToday` de Inicio. */
 export function timesheetGap(weeklyCapacity, logged, day) {
   const w = reminderWeek(day), expected = Math.round(Math.min(5, workdays(w.from, w.to)) * (Number(weeklyCapacity) || 0) / 5);

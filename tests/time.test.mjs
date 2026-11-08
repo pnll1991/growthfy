@@ -7,14 +7,15 @@ globalThis.window ??= globalThis;
 globalThis.location ??= { search: '?demo', hash: '', pathname: '/' };
 const T = await import('../js/modules/time.js');
 const X = await import('../js/data/text.js');
+const A = await import('../js/data/agency.js');
 
 const E = (id, date, minutes, extra = {}) => ({ id, member_id: 'm1', project_id: 'p1', task_id: null, date, minutes, billable: true, ...extra });
 
 test('weekStart: lunes de la semana (domingo cuenta en la semana que termina)', () => {
-  assert.equal(T.weekStart('2026-11-03'), '2026-11-02');   // martes
-  assert.equal(T.weekStart('2026-11-02'), '2026-11-02');   // lunes
-  assert.equal(T.weekStart('2026-11-08'), '2026-11-02');   // domingo
-  assert.equal(T.weekStart('2026-01-01'), '2025-12-29');   // cruza el año
+  assert.equal(A.weekStart('2026-11-03'), '2026-11-02');   // martes
+  assert.equal(A.weekStart('2026-11-02'), '2026-11-02');   // lunes
+  assert.equal(A.weekStart('2026-11-08'), '2026-11-02');   // domingo
+  assert.equal(A.weekStart('2026-01-01'), '2025-12-29');   // cruza el año
   assert.deepEqual(T.weekDays('2026-11-02'), ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-08']);
 });
 

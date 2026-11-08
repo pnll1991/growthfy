@@ -88,13 +88,11 @@ export const allowedTargets = (item, who) => (TRANSITIONS[item?.status] || []).f
 /** ¿Pide acción de la persona asignada? Cambios pedidos, o se publica en ≤ 2 días y no está aprobada. */
 export const needsAction = (ci, today) => ci.status === 'changes_requested'
   || (!!ci.publish_on && !DONE.includes(ci.status) && dayNum(ci.publish_on) - dayNum(today) <= 2);
-/** Lunes de la semana de `d`. */
-export const weekStart = d => A.weekStart(d);
-export const weekDays = d => { const m = weekStart(d); return Array.from({ length: 7 }, (_, i) => addDays(m, i)); };
+export const weekDays = d => { const m = A.weekStart(d); return Array.from({ length: 7 }, (_, i) => addDays(m, i)); };
 /** Cuadrícula del mes (lunes a domingo): semanas completas que cubren el mes, con los días de los meses vecinos marcados. */
 export function monthGrid(month, today) {
   const first = A.periodOf(month), last = A.periodEnd(first), weeks = [];
-  for (let w = weekStart(first); w <= last; w = addDays(w, 7)) {
+  for (let w = A.weekStart(first); w <= last; w = addDays(w, 7)) {
     weeks.push(Array.from({ length: 7 }, (_, i) => {
       const date = addDays(w, i);
       return { date, day: Number(date.slice(8)), inMonth: date.slice(0, 7) === first.slice(0, 7), isToday: date === today, weekend: i >= 5, past: date < today };
@@ -319,7 +317,7 @@ function contentPage() {
     canMove(ci) { return allowedTargets(ci, this.who).length > 0; },
 
     // ---- carga
-    async load() { this.loaded = true; this.month ||= A.periodOf(this.today); this.week ||= weekStart(this.today); await this.refresh(); },
+    async load() { this.loaded = true; this.month ||= A.periodOf(this.today); this.week ||= A.weekStart(this.today); await this.refresh(); },
     async refresh(quiet = false) {
       if (!app().tenant || !this.me || !app().has(VIEW)) return;
       const gen = ++this.gen;
@@ -360,7 +358,7 @@ function contentPage() {
 
     // ---- filtros y métricas
     get activeFilters() { const f = this.filters; return !!(f.q || f.clients.length || f.channels.length || f.formats.length || f.statuses.length || f.assignees.length || f.quick || f.mine); },
-    get weekEnd() { return addDays(weekStart(this.today), 6); },
+    get weekEnd() { return addDays(A.weekStart(this.today), 6); },
     quickMatch(ci, k) {
       if (k === 'waiting') return ci.status === 'client_review';
       if (k === 'changes') return ci.status === 'changes_requested';
@@ -421,11 +419,11 @@ function contentPage() {
     dayTitle(d) { return cap(fmt({ weekday: 'long', day: 'numeric', month: 'long' }, d)); },
     dayShort(d) { return cap(fmt({ weekday: 'short' }, d)); },
     shiftPeriod(dir) {
-      if (this.mode === 'week') this.week = addDays(this.week || weekStart(this.today), dir * 7);
+      if (this.mode === 'week') this.week = addDays(this.week || A.weekStart(this.today), dir * 7);
       else this.month = A.addMonths(this.month || A.periodOf(this.today), dir);
     },
-    goToday() { this.month = A.periodOf(this.today); this.week = weekStart(this.today); },
-    showWeekOf(date) { this.week = weekStart(date); this.setMode('week'); },
+    goToday() { this.month = A.periodOf(this.today); this.week = A.weekStart(this.today); },
+    showWeekOf(date) { this.week = A.weekStart(date); this.setMode('week'); },
     dayClick(e, date) {
       if (this.dragJustEnded) { this.dragJustEnded = false; return; }
       if (e.target.closest('.cc-chip, .cc-card, button, a')) return;
