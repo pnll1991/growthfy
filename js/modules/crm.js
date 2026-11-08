@@ -8,6 +8,7 @@
 import { emitChange, cfg, demo, db, check, store, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { table, requirePerm, demoHas, demoSettings, delay, fail, demoMeId, nowIso, demoToday } from '../demo/db.js';
 import * as A from '../data/agency.js';
+import { waLink, telHref } from '../data/text.js';
 import { newClientFromDeal } from '../data/proposals.js';
 import { insertClientFromDeal, linkDealActivities } from '../demo/convert.js';
 
@@ -185,9 +186,6 @@ export function foreignTotals(list, currency) {
   }
   return [...m.values()];
 }
-/** Enlace de WhatsApp (https://wa.me/<dígitos>), o '' si no hay número. */
-export const waLink = phone => { const d = String(phone || '').replace(/\D/g, ''); return d.length >= 6 ? 'https://wa.me/' + d : ''; };
-export const telHref = phone => { const t = String(phone || '').replace(/[^\d+]/g, ''); return t ? 'tel:' + t : ''; };
 /** Cliente a crear al ganar una oportunidad sin cliente (como accept_proposal). */
 // Cliente nuevo desde una oportunidad: la misma regla que la base (win_deal / accept_proposal) y que Propuestas.
 export const clientFromDeal = d => newClientFromDeal(d, { currency: d.currency });

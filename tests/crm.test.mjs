@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 globalThis.window ??= {};
 globalThis.location ??= { search: '?demo', hash: '' };
 const C = await import('../js/modules/crm.js');
+const X = await import('../js/data/text.js');
 
 const TODAY = '2026-11-03';
 const deal = x => ({ id: 'd', title: 'Retainer', stage: 'lead', probability: 10, value_cents: 100000, currency: 'USD', value_kind: 'monthly', position: 0,
@@ -117,9 +118,9 @@ test('KPIs y columnas en moneda de reporte, con faltantes de cotización', () =>
 test('clientFromDeal y enlaces de contacto', () => {
   const c = C.clientFromDeal(deal({ company_name: ' Sushi Club ', currency: 'ARS', owner_id: 'm2' }));
   assert.deepEqual([c.name, c.status, c.currency, c.owner_id], ['Sushi Club', 'onboarding', 'ARS', 'm2']);
-  assert.equal(C.waLink('+54 9 11 6666-1010'), 'https://wa.me/5491166661010');
-  assert.equal(C.waLink('12'), '');
-  assert.equal(C.telHref('+54 9 11 6666-1010'), 'tel:+5491166661010');
+  assert.equal(X.waLink('+54 9 11 6666-1010'), 'https://wa.me/5491166661010');
+  assert.equal(X.waLink('12'), '');
+  assert.equal(X.telHref('+54 9 11 6666-1010'), 'tel:+5491166661010');
 });
 
 test('win rate: las ganadas y perdidas archivadas cuentan (la misma regla que Reportes) y la ventana es de 90 días', () => {

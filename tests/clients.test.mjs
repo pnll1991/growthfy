@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 globalThis.window ??= {};
 globalThis.location ??= { search: '?demo', hash: '' };
 const C = await import('../js/modules/clients.js');
+const X = await import('../js/data/text.js');
 
 const base = { name: 'Panadería López', tax_condition: 'RI', cuit: '30712345671', country: 'AR', currency: 'ARS', status: 'active', health: 'good' };
 const norm = d => C.normalizeClient(d, '2026-11-03');
@@ -41,9 +42,9 @@ test('contactos: email, teléfono y enlaces', () => {
   assert.equal(C.validateContact(C.normalizeContact({ name: 'Ana', email: 'mal' })).field, 'email');
   assert.equal(C.validateContact(C.normalizeContact({ name: '' })).field, 'name');
   assert.equal(C.normalizeContact({ name: 'Ana', whatsapp: true, phone: '' }).whatsapp, false);
-  assert.equal(C.waLink('+54 9 11 5555-1234'), 'https://wa.me/5491155551234');
-  assert.equal(C.waLink(''), '');
-  assert.equal(C.telHref('+54 9 11 5555-1234'), 'tel:+5491155551234');
+  assert.equal(X.waLink('+54 9 11 5555-1234'), 'https://wa.me/5491155551234');
+  assert.equal(X.waLink(''), '');
+  assert.equal(X.telHref('+54 9 11 5555-1234'), 'tel:+5491155551234');
 });
 
 test('accesos: nunca contraseñas; otorgado completa la fecha', () => {

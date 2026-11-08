@@ -5,6 +5,7 @@
 import { emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT } from '../core.js';
 import { table, requirePerm, demoHas, demoSettings, delay, fail, demoMeId, nowIso, ONBOARDING_TEMPLATE } from '../demo/db.js';
 import * as A from '../data/agency.js';
+import { waLink, telHref } from '../data/text.js';
 import { shareUrl, newToken } from '../data/share.js';
 import { saveDemoLinks, mergeDemoLinks } from '../portal/demo-links.js';
 import { strategyCompleteness, missingSections, brandGuide } from '../data/strategy.js';
@@ -78,9 +79,6 @@ export function validateContact(ct) {
   if (ct.notes && ct.notes.length > 1000) return err('notes', 'Las notas pueden tener hasta 1000 caracteres.');
   return null;
 }
-/** Enlace de WhatsApp (https://wa.me/<dígitos>), o '' si no hay número. */
-export const waLink = phone => { const d = String(phone || '').replace(/\D/g, ''); return d.length >= 6 ? 'https://wa.me/' + d : ''; };
-export const telHref = phone => { const t = String(phone || '').replace(/[^\d+]/g, ''); return t ? 'tel:' + t : ''; };
 
 export function normalizeAccess(a, today) {
   const status = a.status || 'requested';

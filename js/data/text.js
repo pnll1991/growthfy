@@ -8,3 +8,8 @@ export function toCsv(header, rows) {
 }
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/** Link de WhatsApp de un teléfono (solo dígitos, con código de país), o '' si no parece un número. */
+export const waLink = phone => { const d = String(phone || '').replace(/\D/g, ''); return d.length >= 6 ? 'https://wa.me/' + d : ''; };
+/** href «tel:» de un teléfono (dígitos y «+»), o ''. */
+export const telHref = phone => { const t = String(phone || '').replace(/[^\d+]/g, ''); return t ? 'tel:' + t : ''; };
