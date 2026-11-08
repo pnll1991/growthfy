@@ -263,15 +263,8 @@ export function invoiceDisplayStatus(inv, today, graceDays = 0) {
 export const daysOverdue = (inv, today) => (inv.due_date && inv.due_date < today ? dayNum(today) - dayNum(inv.due_date) : 0);
 
 // ---------------------------------------------------------------- clientes
-/** CUIT argentino: 11 dígitos con dígito verificador válido. Acepta guiones y espacios. */
-export function validCuit(v) {
-  const s = String(v ?? '').replace(/\D/g, '');
-  if (s.length !== 11) return false;
-  const w = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
-  const r = 11 - (w.reduce((a, x, i) => a + x * Number(s[i]), 0) % 11);
-  const dv = r === 11 ? 0 : r === 10 ? 9 : r;
-  return dv === Number(s[10]);
-}
+/** CUIT argentino (11 dígitos con verificador válido; acepta guiones y espacios): la regla vive en arca.js, que comparte la Edge Function. */
+export { validCuit } from './arca.js';
 export const fmtCuit = v => { const s = String(v ?? '').replace(/\D/g, ''); return s.length === 11 ? `${s.slice(0, 2)}-${s.slice(2, 10)}-${s[10]}` : String(v ?? ''); };
 
 /** Churn del mes: clientes que pasaron a churned en el período ÷ clientes activos al inicio. */
