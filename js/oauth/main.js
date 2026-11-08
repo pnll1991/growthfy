@@ -4,6 +4,7 @@
 // Reglas: js/oauth/model.js. Contrato: docs/DATA-MODEL.md → «OAuth para clientes MCP interactivos».
 import { brandMark } from '../data/brand.js';
 import { parseRequest, checkClient, buildRedirect, redirectHost, loginErrors, authMessage, approveMessage } from './model.js';
+import { loadAlpine } from '../alpine.js';
 
 const cfg = window.APP_CONFIG || {};
 const query = new URLSearchParams(location.search);
@@ -126,7 +127,6 @@ function consentPage() {
   };
 }
 
-const { default: Alpine } = await import('https://cdn.jsdelivr.net/npm/alpinejs@3.17.5/dist/module.esm.min.js');
-window.Alpine = Alpine;
+const Alpine = await loadAlpine();
 Alpine.data('consent', consentPage);
 Alpine.start();

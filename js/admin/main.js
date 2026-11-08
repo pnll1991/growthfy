@@ -7,9 +7,9 @@ import { demoApi } from './demo.js';
 import { AGENCY_STATUS, agencyStatus, statusLabel, statusTone, pctDelta, filterAgencies, filterUsers, sortRows, chartSvg, total, toCsv, attentionItems, ratio, daysSince } from './model.js';
 import { startMotion } from '../motion.js';
 import { prettyJson, reportText } from '../data/text.js';
+import { loadAlpine } from '../alpine.js';
 
-const { default: Alpine } = await import('https://cdn.jsdelivr.net/npm/alpinejs@3.17.5/dist/module.esm.min.js');
-window.Alpine = Alpine;
+const Alpine = await loadAlpine();
 
 const MIGRATION = '20261113000100_backoffice.sql';
 const LIMIT = 300;

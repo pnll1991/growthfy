@@ -27,3 +27,11 @@ test('pick y pickCols', () => {
   assert.deepEqual(C.pick({ a: 1, b: 2 }, ['a', 'c']), { a: 1 });
   assert.deepEqual(C.pickCols({ a: 1 }, ['a', 'c']), { a: 1, c: null });
 });
+
+test('la versión de Alpine se fija en un solo lugar (js/alpine.js)', async () => {
+  const { readdirSync, readFileSync, statSync } = await import('node:fs');
+  const walk = d => readdirSync(d).flatMap(f => { const p = d + '/' + f; return statSync(p).isDirectory() ? walk(p) : p.endsWith('.js') ? [p] : []; });
+  const root = new URL('../js', import.meta.url).pathname;
+  const pinned = walk(root).filter(p => readFileSync(p, 'utf8').includes('alpinejs@')).map(p => p.slice(root.length + 1));
+  assert.deepEqual(pinned, ['alpine.js']);
+});

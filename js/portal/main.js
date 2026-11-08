@@ -7,6 +7,7 @@ import { brandMark, whatsappUrl, clientLineText } from '../data/brand.js';
 import { serviceDetails, taxBreakdown } from '../data/proposals.js';
 import { simpleMarkdown, groupContent, kpiByChannel, nameKey, safeUrl, GENERIC_ERROR, MAX_NAME, MAX_COMMENT } from './model.js';
 import { startMotion } from '../motion.js';
+import { loadAlpine } from '../alpine.js';
 
 const cfg = window.APP_CONFIG || {};
 const demo = new URLSearchParams(location.search).has('demo');
@@ -451,8 +452,7 @@ function contentCard() {
   };
 }
 
-const { default: Alpine } = await import('https://cdn.jsdelivr.net/npm/alpinejs@3.17.5/dist/module.esm.min.js');
-window.Alpine = Alpine;
+const Alpine = await loadAlpine();
 Alpine.data('portal', portalPage);
 Alpine.data('contentCard', contentCard);
 Alpine.start();

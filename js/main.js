@@ -24,9 +24,9 @@ import './modules/assistant.js';
 import './modules/notifications.js';
 import './modules/import.js';
 import './modules/dev.js';
+import { loadAlpine } from './alpine.js';
 
-const { default: Alpine } = await import('https://cdn.jsdelivr.net/npm/alpinejs@3.17.5/dist/module.esm.min.js');
-window.Alpine = Alpine;
+const Alpine = await loadAlpine();
 
 // x-progress="valor": convierte una barra en un indicador accesible (rol y valor actual para lectores de pantalla). Usar siempre con aria-label.
 Alpine.directive('progress', (el, { expression }, { evaluateLater, effect }) => {
