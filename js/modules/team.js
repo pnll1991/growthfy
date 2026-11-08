@@ -2,12 +2,11 @@
 // y roles con su matriz de permisos. La base protege lo importante (RLS + triggers): solo equipo:manage cambia personas y roles,
 // quien creó la agencia no se desactiva ni pierde el rol con «*», nadie se quita a sí mismo equipo:manage y siempre queda
 // alguien activo que administre el equipo. Acá se aplican las mismas reglas (teamProblem) para avisar antes de guardar.
-import { emitChange, demo, db, check, helpers, register, instanceOf, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, emitChange, demo, db, check, helpers, register, instanceOf, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { demoDb, table, requirePerm, demoHas, demoMeId, delay, clone, fail } from '../demo/db.js';
 import { CATALOG, GROUPS, PRESETS, CODES, effective, validPattern, sortPerms } from '../rbac.js';
 import * as A from '../data/agency.js';
 
-const app = () => Alpine.store('app');
 const MANAGE = 'equipo:manage';
 const LABEL = Object.fromEntries(CATALOG.map(c => [c.code, c.label]));
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

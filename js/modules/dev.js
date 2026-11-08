@@ -1,10 +1,9 @@
 // Consola de desarrollo: reportes de error de los usuarios y logs de la app, de TODAS las empresas.
 // Solo aparece para las cuentas de app_developer (migración 20261102000100_dev_console.sql). La base lo vuelve a validar:
 // la RLS de bug_report y app_log solo deja leer a is_app_developer(), y los cambios pasan por funciones que lo verifican.
-import { demo, db, check, helpers, register, guardDialog, closeGuarded } from '../core.js';
+import { app, demo, db, check, helpers, register, guardDialog, closeGuarded } from '../core.js';
 import { delay, clone } from '../demo/db.js';
 
-const app = () => Alpine.store('app');
 const MIGRATION = '20261102000100_dev_console.sql';
 const LIMIT = 300;
 export const STATUSES = [['new', 'Nuevo'], ['in_progress', 'En curso'], ['resolved', 'Resuelto'], ['discarded', 'Descartado']];

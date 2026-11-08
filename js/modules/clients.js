@@ -2,7 +2,7 @@
 // checklist de onboarding, historial, proyectos con su consumo, rentabilidad y resumen de facturación.
 // Escribir exige clientes:manage (lo valida la base con RLS; la demo aplica las mismas reglas y mensajes).
 // Los cálculos (fee vigente, consumo, saldo, rentabilidad, CUIT) son los de js/data/agency.js.
-import { emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT } from '../core.js';
 import { table, requirePerm, demoHas, demoSettings, delay, fail, demoMeId, nowIso, ONBOARDING_TEMPLATE } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { waLink, telHref } from '../data/text.js';
@@ -11,7 +11,6 @@ import { saveDemoLinks, mergeDemoLinks } from '../portal/demo-links.js';
 import { strategyCompleteness, missingSections, brandGuide } from '../data/strategy.js';
 import { sampleInfo } from '../sample-data.js';
 
-const app = () => Alpine.store('app');
 const MANAGE = 'clientes:manage';
 const NO_EDIT = 'No tenés permiso para editar clientes.';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

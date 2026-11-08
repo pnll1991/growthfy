@@ -5,11 +5,10 @@
 //    horas de los recordatorios y del resumen semanal. Escribe agencia:manage.
 // Contrato: docs/DATA-MODEL.md → «Notificaciones fuera de la app». Reglas puras: js/data/notify.js. Envío: supabase/functions/notify.
 // En la demo todo vive en memoria y no sale ningún mensaje.
-import { demo, db, check, helpers, register, instanceOf, guardDialog, closeGuarded, focusFirstError, pageGuards, registerPageGuard } from '../core.js';
+import { app, demo, db, check, helpers, register, instanceOf, guardDialog, closeGuarded, focusFirstError, pageGuards, registerPageGuard } from '../core.js';
 import { delay, fail, clone, demoMeId, demoDb, requirePerm, uid } from '../demo/db.js';
 import * as N from '../data/notify.js';
 
-const app = () => Alpine.store('app');
 const OUTBOX_COLS = 'id, kind, channel, status, attempts, last_error, sent_at, created_at';
 const SETTINGS_KEYS = ['email_enabled', 'whatsapp_enabled', 'reminders_enabled', 'reminder_slots', 'digest_enabled', 'digest_dow', 'digest_time'];
 const NO_CHANNEL = 'No tenés ningún canal activo: la agencia tiene que activar el email o WhatsApp, y para WhatsApp hace falta tu número con el consentimiento.';

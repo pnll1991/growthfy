@@ -8,7 +8,7 @@
 // Comentarios (task_comment): los ve y escribe quien ve la tarea; edita quien lo escribió y borra quien lo escribió o tareas:manage.
 // Las @menciones generan un aviso en la campana (alerta task_mention). Al terminar una tarea sin horas de la persona asignada,
 // pregunta «¿Cuánto te llevó?» (tenant_settings.ask_hours_on_done) y carga la hora con Horas (instanceOf('time').quickLog).
-import { emitChange, cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { table, requirePerm, delay, fail, deny, demoMeId, demoHas, nowIso, demoDb } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { mentionQuery, mentionMatches, insertMention, mentionsIn, splitMentions } from '../data/timesheets.js';
@@ -51,7 +51,6 @@ export const doneAtFor = (status, prev) => status === 'done' ? (prev?.status ===
 const WRITABLE = ['title', 'description', 'status', 'priority', 'assigned_to', 'project_id', 'start_date', 'end_date', 'estimate_minutes', 'out_of_scope', 'position'];
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]]));
 
-const app = () => Alpine.store('app');
 
 // ---------------------------------------------------------------------------
 // Datos: Supabase real o demo en memoria (misma interfaz y mismos errores)

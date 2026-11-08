@@ -2,14 +2,13 @@
 // de Growthfy (Edge Function `mcp`, solo lectura). Acá se crean y revocan los tokens y se ve qué hizo el asistente (ai_audit).
 // El token en claro se muestra UNA vez, en el cuadro de «copialo ahora»: vive solo en el estado del componente y se borra al cerrar.
 // Contrato de la base: docs/DATA-MODEL.md → «Asistente con IA». Funciones puras: js/data/assistant.js.
-import { cfg, demo, db, check, helpers, register, instanceOf, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, cfg, demo, db, check, helpers, register, instanceOf, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { delay, fail, clone, table, demoMeId, demoHas, requirePerm, uid } from '../demo/db.js';
 import {
   EXPIRY_OPTIONS, DEFAULT_EXPIRY_DAYS, EXAMPLES, MAX_ACTIVE_TOKENS, LABEL_MAX, TOOL_LABELS, STATUS_TEXT, STATUS_TONE,
   toolLabel, errorLabel, maskToken, scopeText, canWrite, grokBotSteps, activeGrants, tokenStatus, activeCount, tokenErrors, daysLeft, mcpUrl, grokCurl, connectorFields, inspectorCommand, listToolsCurl,
 } from '../data/assistant.js';
 
-const app = () => Alpine.store('app');
 const MIGRATION = '(migración del asistente con IA: tablas assistant_token y ai_audit)';
 const TOKEN_COLS = 'id, member_id, kind, label, token_prefix, scopes, expires_at, revoked_at, last_used_at, use_count, created_at';
 const AUDIT_COLS = 'id, member_id, token_id, tool, ok, error_code, duration_ms, rows, created_at';
@@ -58,22 +57,21 @@ const demoState = () => dm ||= {
     ['m1', 'at2', 'list_alerts', false, 'invalid_token', 12, null, 60 * 24 * 11],
   ].map(([member_id, token_id, tool, ok, error_code, duration_ms, rows, min], i) => ({ id: 'au' + i, member_id, token_id, tool, ok, error_code, duration_ms, rows, created_at: ago(min) })),
 };
-const demoMe = () => demoMeId();
 const demoAll = () => demoHas('equipo:manage');
 const rand = n => Array.from({ length: n }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 55)]).join('');
 
 const demoApi = {
   async tokens(meId, all) {
-    await delay(); const mine = demoMe();
+    await delay(); const mine = demoMeId();
     return clone(demoState().tokens.filter(t => (all && demoAll()) || t.member_id === mine).sort((a, b) => b.created_at.localeCompare(a.created_at)));
   },
   async audit(meId, all) {
-    await delay(); const mine = demoMe();
+    await delay(); const mine = demoMeId();
     return clone(demoState().audit.filter(a => (all && demoAll()) || a.member_id === mine).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, AUDIT_LIMIT));
   },
   async people() { await delay(60); return table('member').list().map(m => ({ id: m.id, name: m.name })); },
   async create(label, days, write = false) {
-    await delay(); const mine = demoMe(), s = demoState();
+    await delay(); const mine = demoMeId(), s = demoState();
     const m = table('member').get(mine);
     if (!m || m.auth_user_id === null || m.active === false) fail('Tu invitación todavía está pendiente: aceptala para crear tokens.');
     const l = String(label || '').trim();
@@ -88,17 +86,17 @@ const demoApi = {
   async revoke(id) {
     await delay(); const s = demoState(), t = s.tokens.find(x => x.id === id);
     if (!t) fail('No existe o no tenés acceso.', 'P0002');
-    if (t.member_id !== demoMe()) requirePerm('equipo:manage', 'Solo podés revocar tus propios tokens.');
+    if (t.member_id !== demoMeId()) requirePerm('equipo:manage', 'Solo podés revocar tus propios tokens.');
     if (!t.revoked_at) t.revoked_at = new Date().toISOString();
   },
   async grants() {
-    await delay(); const mine = demoMe();
+    await delay(); const mine = demoMeId();
     return clone(demoState().grants.filter(g => !g.revoked_at && (demoAll() || g.member_id === mine)));
   },
   async revokeGrant(id) {
     await delay(); const g = demoState().grants.find(x => x.id === id);
     if (!g) fail('No existe o no tenés acceso.', 'P0002');
-    if (g.member_id !== demoMe()) requirePerm('equipo:manage', 'Solo podés desconectar tus propias apps.');
+    if (g.member_id !== demoMeId()) requirePerm('equipo:manage', 'Solo podés desconectar tus propias apps.');
     if (!g.revoked_at) g.revoked_at = new Date().toISOString();
   },
 };

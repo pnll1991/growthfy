@@ -5,14 +5,13 @@
 //  * crm:view → ve el pipeline, la actividad y las propuestas.
 //  * crm:manage → crea, edita, mueve (RPC move_deal), archiva y carga actividad. Crear el cliente al ganar pide además clientes:manage.
 // Los cálculos del pipeline son los de js/data/agency.js (STAGE_PROBABILITY, isOpenDeal, pipelineStats, convert).
-import { emitChange, cfg, demo, db, check, store, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, store, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { table, requirePerm, demoHas, demoSettings, delay, fail, demoMeId, nowIso, demoToday } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { waLink, telHref } from '../data/text.js';
 import { newClientFromDeal } from '../data/proposals.js';
 import { insertClientFromDeal, linkDealActivities } from '../demo/convert.js';
 
-const app = () => Alpine.store('app');
 const VIEW = 'crm:view', MANAGE = 'crm:manage';
 const NO_VIEW = 'No tenés permiso para ver oportunidades.';
 const NO_EDIT = 'No tenés permiso para editar oportunidades.';

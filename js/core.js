@@ -23,6 +23,8 @@ export const isMissing = e => MISSING_CODES.includes(e?.code);
 export const check = ({ data, error }) => { if (error) throw error; return data; };
 
 // ---- utilidades
+/** El store del shell (sesión, agencia, permisos, navegación): `app().has('clientes:view')`, `app().go('tareas')`. */
+export const app = () => window.Alpine.store('app');
 /** Avisa a las otras pantallas que cambiaron filas de `table` (evento `gf:data-changed`). `source` = id del módulo que escribió: su propio listener lo ignora. */
 export const emitChange = (table, source, extra = {}) => window.dispatchEvent(new CustomEvent('gf:data-changed', { detail: { table, source, ...extra } }));
 export const store = {
@@ -181,7 +183,7 @@ export const registerPageGuard = (moduleId, isDirty) => pageGuards.set(moduleId,
 /** Cierra el diálogo; si tiene cambios sin guardar, pregunta antes. Devuelve true si se cerró. */
 export async function closeGuarded(dialog, opts) {
   if (!dialog?.open) return true;
-  if (dialog._gfDirty?.() && !(await window.Alpine.store('app').confirmDiscard(opts))) return false;
+  if (dialog._gfDirty?.() && !(await app().confirmDiscard(opts))) return false;
   dialog._gfDirty = null; dialog.close(); return true;
 }
 /**

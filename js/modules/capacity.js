@@ -2,11 +2,10 @@
 // con lo cargado de verdad (time_entry) para las semanas pasadas y la actual.
 // Reglas (las mismas que la base, docs/DATA-MODEL.md → allocation): week_start siempre lunes, minutes 0–10080,
 // único (member_id, project_id, week_start) → upsert. Ver con equipo:view (o la propia), editar con capacidad:manage.
-import { emitChange, demo, db, check, helpers, register, instanceOf, store, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, emitChange, demo, db, check, helpers, register, instanceOf, store, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { demoDb, table, requirePerm, delay, fail, demoMeId, demoHas } from '../demo/db.js';
 import * as A from '../data/agency.js';
 
-const app = () => Alpine.store('app');
 const P = { VIEW: 'equipo:view', MANAGE: 'capacidad:manage', H_ALL: 'horas:view_all', H_OWN: 'horas:own' };
 export const MAX_WEEK_MIN = 10080;
 const COLS = 'id, member_id, project_id, week_start, minutes, note';

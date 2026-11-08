@@ -6,7 +6,7 @@
 //  * ver con clientes:view o contenidos:view; editar con clientes:manage o contenidos:manage.
 //  * save_strategy guarda (y versiona: la versión anterior queda en strategy_revision); si estaba aprobada y cambia el contenido, vuelve a borrador.
 //  * set_strategy_status: borrador → enviada al cliente → aprobada (approved_by_name = quien la marca). restore_strategy vuelve a una versión.
-import { emitChange, demo, db, check, helpers, register, instanceOf, LABELS, registerPageGuard } from '../core.js';
+import { app, emitChange, demo, db, check, helpers, register, instanceOf, LABELS, registerPageGuard } from '../core.js';
 import { table, delay, fail, deny, demoHas, demoMeId, nowIso, clone } from '../demo/db.js';
 import { newToken } from '../data/share.js';
 import { docAgency, pageFooterCss, preloadImage } from '../data/proposals.js';
@@ -178,7 +178,6 @@ export function docHtml(d, { internal = true, skipEmpty = false, fmtNum = n => S
 }
 
 // ---------------------------------------------------------------- datos: Supabase real o demo en memoria (misma interfaz y mismos errores)
-const app = () => Alpine.store('app');
 const MIGRATION = '20261106000100_strategy';
 
 const realApi = {

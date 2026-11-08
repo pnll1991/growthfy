@@ -7,7 +7,7 @@
 //    horas por persona del mes y rentabilidad (labor_cents, solo con finanzas:view).
 //  * Meses del retainer: RPC retainer_periods(p_project_id, p_from, p_to). La demo los calcula con computePeriods (las mismas reglas).
 //  * Ajustes: RPC apply_fee_adjustment. El primer project_fee de un retainer lo crea un trigger de la base (acá no se inserta).
-import { emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT } from '../core.js';
 import { table, requirePerm, delay, clone, fail, demoHas } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { adjustApplied } from '../data/alerts.js';
@@ -15,7 +15,6 @@ import { adjustApplied } from '../data/alerts.js';
 export { adjustApplied };
 
 const VIEW = 'proyectos:view', MANAGE = 'proyectos:manage';
-const app = () => Alpine.store('app');
 const KINDS = ['retainer', 'one_off'], STATUSES = ['active', 'paused', 'done', 'cancelled'], PRICINGS = ['fixed', 'hourly', 'capped'];
 const ROLLOVERS = ['none', 'next_month', 'capped'], ADJUSTS = ['none', 'ipc', 'usd', 'fixed_pct'];
 const NAME_MIN = 2, NAME_MAX = 120;

@@ -1,11 +1,10 @@
 // Módulo Gastos: freelancers, herramientas, pauta y otros gastos, por mes. Los gastos pagados por cuenta del cliente (`pass_through` en la base:
 // pauta u otro gasto que la agencia paga y le corresponde al cliente) no cuentan como costo ni ingreso de la agencia; los re-facturables aparecen en Facturación → «Por facturar».
 // Contrato: docs/DATA-MODEL.md → expense, fx_rate.
-import { emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { table, requirePerm, delay, fail, demoSettings } from '../demo/db.js';
 import * as A from '../data/agency.js';
 
-const app = () => Alpine.store('app');
 const VIEW = 'gastos:view', MANAGE = 'gastos:manage';
 const NO_PERM = 'No tenés permiso para cargar gastos.';
 const LOCKED = 'Este gasto está en una factura: no se puede editar ni eliminar.';

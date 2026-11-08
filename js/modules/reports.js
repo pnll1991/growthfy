@@ -4,7 +4,7 @@
 //  * KPIs de performance (clientes:view; cargar con clientes:manage): kpi_snapshot por cliente, mes y canal (carga manual en Fase 2).
 //
 // Las funciones puras de arriba no tocan window ni Alpine: tests/reports.test.mjs las importa en Node.
-import { emitChange, cfg, demo, db, check, helpers, register, instanceOf, modules, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, modules, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { demoDb, table, requirePerm, delay, clone, fail, demoToday } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import * as viz from '../charts.js';
@@ -300,7 +300,6 @@ export function sortBy(rows, key, dir = -1) {
 }
 
 // ================================================================ datos
-const app = () => Alpine.store('app');
 const tid = () => app().tenant.id;
 const reportCurrency = () => cfg.REPORT_CURRENCY || demoDb.settings.report_currency || 'USD';
 const KPI_COLS = 'id, client_id, period, channel, spend_cents, currency, impressions, clicks, leads, conversions, revenue_cents, notes, created_at';

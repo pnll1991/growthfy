@@ -1,14 +1,13 @@
 // Módulo Configuración: datos de la agencia (tenant + tenant_settings), monedas y zona horaria, tipos de cambio (fx_rate),
 // umbrales de las alertas, plantilla de onboarding de clientes y módulos activos. Escribir exige agencia:manage (la base lo valida
 // con RLS). Al guardar se aplica en el momento: idioma, monedas, zona horaria y módulos (Alpine.store('app').applySettings).
-import { emitChange, demo, db, check, helpers, register, modules, instanceOf, CURRENCIES, guardDialog, closeGuarded, focusFirstError, registerPageGuard } from '../core.js';
+import { app, emitChange, demo, db, check, helpers, register, modules, instanceOf, CURRENCIES, guardDialog, closeGuarded, focusFirstError, registerPageGuard } from '../core.js';
 import { demoDb, table, requirePerm, delay, clone, fail, ONBOARDING_TEMPLATE } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { contactErrors, brandChecklist, brandMark, contactLines, whatsappUrl } from '../data/brand.js';
 import { SERVICES, TEAM_SIZES, MODULE_INFO, normalizeProfile, recommendedModules, modulesForProfile } from '../data/onboarding.js';
 import { sampleInfo, loadSampleData } from '../sample-data.js';
 
-const app = () => Alpine.store('app');
 const MANAGE = 'agencia:manage';
 const ALWAYS_ON = ['home', 'team', 'agency'];   // los mismos que js/shell.js: nunca se apagan
 const TAX = ['RI', 'MONO', 'EXENTO'];

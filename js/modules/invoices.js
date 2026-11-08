@@ -3,14 +3,13 @@
 // expense, fx_rate y las RPC issue_invoice, void_invoice, invoice_from_period, record_payment, delete_payment).
 // Factura electrónica de ARCA (docs/ARCA.md): «Emitir en ARCA» pide el CAE con la Edge Function `arca`; la carga manual del CAE sigue
 // disponible como alternativa.
-import { emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError } from '../core.js';
 import { table, requirePerm, delay, fail, demoToday, demoSettings } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { docAgency, pageFooterCss, preloadImage } from '../data/proposals.js';
 import { brandMark, contactLines, clientLineText } from '../data/brand.js';
 import * as ARCA from '../data/arca.js';
 
-const app = () => Alpine.store('app');
 const VIEW = 'facturacion:view', MANAGE = 'facturacion:manage';
 const NO_PERM = 'No tenés permiso para facturar.';
 const base = () => cfg.CURRENCY || 'ARS';
@@ -210,8 +209,6 @@ export function arcaConfigErrors(f) {
   if (!['homologacion', 'produccion'].includes(f.environment)) e.environment = 'Elegí el ambiente.';
   return e;
 }
-/** El JSON del QR de un comprobante autorizado (para mostrar los datos al lado del código). */
-export const qrData = url => ARCA.qrDecode(url);
 /** SVG de un código QR a partir de su matriz (`{ getModuleCount(), isDark(r, c) }`), con 4 módulos de margen. */
 export function qrSvg(qr) {
   const n = qr.getModuleCount(), q = 4; let d = '';

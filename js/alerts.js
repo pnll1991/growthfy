@@ -2,12 +2,11 @@
 // y el estado por persona (leída / pospuesta) se guarda en alert_state. Se recalculan al entrar, cada minuto y cuando un
 // módulo avisa que cambiaron datos (evento `gf:data-changed`).
 // La campana las muestra agrupadas por cliente (js/data/alert-groups.js) y el número rojo cuenta solo las críticas sin leer.
-import { demo, db, check, helpers, instanceOf } from './core.js';
+import { app, demo, db, check, helpers, instanceOf } from './core.js';
 import { computeAlerts, CATEGORIES, categoryOf } from './data/alerts.js';
 import { groupAlerts, missingRefs, emptyIndex, REF_TABLES } from './data/alert-groups.js';
 import { demoDb, demoMeId, demoPerms, demoToday } from './demo/db.js';
 
-const app = () => Alpine.store('app');
 const demoState = new Map();   // event_key → { read_at, snoozed_until }
 const MUTE_KEY = 'gf:alerts-muted';
 // Índice para saber de qué cliente es cada alerta (fuera del store: Alpine no necesita observarlo; `refsVersion` avisa cuándo cambió).

@@ -6,13 +6,12 @@
 // (undo_import), así una importación entra completa o no entra.
 // Otros módulos lo abren con `instanceOf('import')?.openImport('clients' | 'projects' | 'time' | 'invoices')`, o con el evento
 // `gf:import` ({ detail: { kind } }) desde un botón de su vista.
-import { emitChange, demo, db, check, helpers, register, instanceOf } from '../core.js';
+import { app, emitChange, demo, db, check, helpers, register, instanceOf } from '../core.js';
 import { table, delay, fail, deny, demoHas, demoMeId, demoDb, demoSettings, uid, nowIso, ONBOARDING_TEMPLATE } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import * as I from '../data/import.js';
 import { toCsv } from '../data/text.js';
 
-const app = () => Alpine.store('app');
 const KIND_NOUN = { clients: 'clientes', projects: 'proyectos', time: 'horas', invoices: 'facturas' };
 const ENTITY_LABEL = { client: ['cliente', 'clientes'], contact: ['contacto', 'contactos'], project: ['proyecto', 'proyectos'], time_entry: ['hora cargada', 'horas cargadas'],
   invoice: ['factura', 'facturas'], payment: ['cobro', 'cobros'] };
