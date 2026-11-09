@@ -3,7 +3,7 @@
   <div class="page-head">
     <div>
       <h1>Importar datos</h1>
-      <p class="muted small">Traé tus clientes, proyectos, horas y facturas desde planillas, Harvest o ClickUp. Revisás todo antes de importar y lo podés deshacer.</p>
+      <p class="muted small">Traé tus clientes, proyectos, horas y facturas desde planillas, Harvest o ClickUp. Revisás todo antes de importar.</p>
     </div>
     <div class="page-actions" x-show="step !== 'file' && !busy">
       <button type="button" class="btn" data-variant="outline" data-size="sm" @click="reset()">Empezar de nuevo</button>
@@ -21,19 +21,24 @@
     <ol class="imp-steps" aria-label="Pasos de la importación">
       <template x-for="([id, label], i) in STEPS" :key="id">
         <li :class="{ on: step === id, done: stepIndex > i }" :aria-current="step === id ? 'step' : null">
-          <span class="imp-dot" x-text="stepIndex > i ? '✓' : i + 1"></span><span x-text="label"></span></li>
+          <span class="imp-dot"><svg class="i xs" x-show="stepIndex > i" aria-hidden="true"><use href="/ui/icons.svg#check"/></svg><span x-show="stepIndex <= i" x-text="i + 1"></span></span><span x-text="label"></span></li>
       </template>
     </ol>
 
     <!-- 1. Archivo -->
     <div class="imp-card" x-show="step === 'file'">
-      <h2 class="imp-h">¿Qué vas a importar?</h2>
-      <div class="imp-kinds" role="radiogroup" aria-label="Tipo de datos">
+      <div class="imp-q">
+        <h2 class="imp-h" id="imp-kind-title">¿Qué vas a importar?</h2>
+        <p class="small muted" x-show="!kind">Elegí uno para seguir; después subís el CSV o pegás las celdas.</p>
+      </div>
+      <div class="imp-kinds" role="radiogroup" aria-labelledby="imp-kind-title">
         <template x-for="k in kinds" :key="k.id">
           <button type="button" class="imp-kind" role="radio" :aria-checked="kind === k.id" :disabled="!k.ok" @click="pickKind(k.id)">
+            <svg class="i imp-kind-ic" aria-hidden="true"><use :href="'/ui/icons.svg#' + k.icon"/></svg>
             <strong x-text="k.label"></strong>
             <span class="small muted" x-text="k.ok ? k.hint : k.denied"></span>
-            <svg class="i sm imp-lock" x-show="!k.ok"><use href="/ui/icons.svg#lock"/></svg>
+            <svg class="i sm imp-lock" x-show="!k.ok" aria-hidden="true"><use href="/ui/icons.svg#lock"/></svg>
+            <span class="imp-radio" x-show="k.ok" aria-hidden="true"><svg class="i xs"><use href="/ui/icons.svg#check"/></svg></span>
           </button>
         </template>
       </div>
@@ -41,7 +46,7 @@
       <div x-show="kind" class="imp-source">
         <div class="imp-drop" id="imp-file-zone" tabindex="0" :class="{ over: dragging }" @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="onDrop($event)"
              @click="$refs.file.click()" @keydown.enter.prevent="$refs.file.click()" @keydown.space.prevent="$refs.file.click()" role="button" aria-label="Elegir un archivo CSV">
-          <svg class="i"><use href="/ui/icons.svg#arrow-in"/></svg>
+          <svg class="i"><use href="/ui/icons.svg#import"/></svg>
           <strong>Arrastrá un CSV o hacé clic para elegirlo</strong>
           <span class="small muted">Separado por comas, punto y coma o tabulaciones. Excel: «Guardar como → CSV UTF-8».</span>
           <input type="file" x-ref="file" class="sr-only" accept=".csv,.tsv,.txt,text/csv,text/plain" @change="onFile($event.target.files[0]); $event.target.value = ''">
@@ -141,7 +146,7 @@
           <tbody>
             <template x-for="r in shownRows" :key="r.line">
               <tr :class="'st-' + r.status">
-                <td class="num mono" x-text="r.line"></td>
+                <td class="num tnum" x-text="r.line"></td>
                 <td><span class="badge" :data-variant="r.status === 'error' ? 'destructive' : r.status === 'skip' ? 'outline' : 'secondary'"
                           x-text="r.status === 'error' ? 'Con error' : r.status === 'skip' ? 'Se saltea' : r.creates.length ? 'Crea nuevo' : 'Lista'"></span></td>
                 <td class="imp-label" x-text="r.label || '—'"></td>
@@ -209,7 +214,11 @@
     <!-- Historial -->
     <div class="imp-history">
       <h2 class="imp-h">Importaciones anteriores</h2>
-      <p class="small muted" x-show="!historyLoading && !history.length">Todavía no importaste nada. Lo que importes queda acá y lo podés deshacer mientras no se haya usado.</p>
+      <div class="empty-state compact bare" data-kind="never" x-show="!historyLoading && !history.length">
+        <span class="ic"><svg class="i"><use href="/ui/icons.svg#import"/></svg></span>
+        <strong>Todavía no importaste nada</strong>
+        <span class="small">Lo que importes queda acá y lo podés deshacer mientras no se haya usado.</span>
+      </div>
       <ul class="imp-hist-list" x-show="history.length">
         <template x-for="b in history" :key="b.id">
           <li :class="{ undone: b.undone_at }">

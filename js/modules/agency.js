@@ -262,7 +262,7 @@ function agencyPage() {
     get logoBroken() { return this.mark.kind === 'logo' && this.logoFailed === this.mark.url; },
     get previewContact() { return contactLines(this.live); },
     get previewWa() { return whatsappUrl(this.live.contact_whatsapp); },
-    get checklist() { return brandChecklist({ ...this.settingsRow, ...this.tenantRow }).map(c => ({ ...c, ok: c.ok && !(c.key === 'logo' && this.logoBroken), tab: c.key === 'logo' ? 'agency' : 'contact', field: { email: 'ag-email', whatsapp: 'ag-wa', payment: 'ag-pay', logo: 'ag-logo' }[c.key] })); },
+    get checklist() { return brandChecklist({ ...this.settingsRow, ...this.tenantRow }).map(c => ({ ...c, ok: c.ok && !(c.key === 'logo' && this.logoBroken), tab: c.key === 'logo' ? 'agency' : 'contact', field: { email: 'ag-email', whatsapp: 'ag-wa', payment: 'ag-pay', logo: 'ag-logo' }[c.key] })).sort((a, b) => a.ok - b.ok); },   // lo que falta primero
     get checklistMissing() { return this.checklist.filter(c => !c.ok).length; },
     jump(c) { this.tab = c.tab; this.$nextTick(() => { const el = this.$root.querySelector('#' + c.field); el?.scrollIntoView({ block: 'center', behavior: 'smooth' }); el?.focus({ preventScroll: true }); }); },
     get baseChanged() { return this.saved && this.f.currency !== (this.saved.currency || 'ARS'); },

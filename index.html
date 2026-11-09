@@ -59,18 +59,20 @@
       <div class="auth-head">
         <img class="logo-img" src="/assets/logo-black.svg" alt="" width="48" height="48">
         <div>
-          <h1 x-text="authTab === 'signup' ? 'Creá tu agencia en ' + cfg.APP_NAME : 'Ingresar a ' + cfg.APP_NAME"></h1>
-          <p class="muted small" style="margin-inline: auto" x-text="authTab === 'signup' ? 'Clientes, proyectos mensuales, horas, facturación y rentabilidad en un solo lugar.' : 'Usá el email y la contraseña de tu agencia.'"></p>
+          <h1 x-text="noBackend ? 'Explorar ' + cfg.APP_NAME : (authTab === 'signup' ? 'Creá tu agencia en ' + cfg.APP_NAME : 'Ingresar a ' + cfg.APP_NAME)"></h1>
+          <p class="muted small" style="margin-inline: auto" x-text="noBackend ? 'Probá la demo con datos de ejemplo, sin cuenta.' : (authTab === 'signup' ? 'Clientes, proyectos mensuales, horas, facturación y rentabilidad en un solo lugar.' : 'Usá el email y la contraseña de tu agencia.')"></p>
         </div>
       </div>
       <div class="auth-panel">
         <!-- Sin base de datos conectada: se explica arriba y la demo es la acción principal; los dos formularios quedan deshabilitados. -->
-        <div class="alert" role="status" x-show="noBackend" id="auth-nobackend">
-          <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-          <section><strong>Este entorno no tiene base de datos conectada.</strong> Podés explorar la demo: no hace falta cuenta.
-            <a class="btn w-full" href="?demo" style="margin-top: 0.75rem"><svg class="i"><use href="/ui/icons.svg#eye"/></svg> Explorar la demo</a></section>
+        <div class="auth-demo" x-show="noBackend">
+          <div class="alert" role="status" id="auth-nobackend">
+            <svg class="i"><use href="/ui/icons.svg#info"/></svg>
+            <section><p><strong>Sin base de datos conectada.</strong></p><p>Lo que cargues se borra al recargar.</p></section>
+          </div>
+          <a class="btn w-full" href="?demo"><svg class="i"><use href="/ui/icons.svg#compass"/></svg> Explorar la demo</a>
         </div>
-        <div class="segmented auth-tabs" role="group" aria-label="Ingresar o crear una agencia">
+        <div class="segmented auth-tabs" :class="noBackend && 'is-off'" role="group" aria-label="Ingresar o crear una agencia">
           <button type="button" :aria-pressed="authTab === 'login'" @click="authTab = 'login'">Ingresar</button>
           <button type="button" :aria-pressed="authTab === 'signup'" @click="authTab = 'signup'">Crear agencia</button>
         </div>
@@ -85,8 +87,8 @@
             <span class="pw-field"><input class="input" id="password" :type="pwShow ? 'text' : 'password'" autocomplete="current-password" required x-model="login.password"><button type="button" class="btn pw-toggle" data-variant="ghost" data-size="icon-xs" :aria-label="pwShow ? 'Ocultar la contraseña' : 'Mostrar la contraseña'" :aria-pressed="pwShow" @click="pwShow = !pwShow"><svg class="i sm"><use href="/ui/icons.svg#eye"/></svg></button></span>
           </div>
           <div class="alert" data-variant="destructive" x-show="login.error" role="alert">
-            <svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="login.error"></section></div>
-          <div class="alert" x-show="login.info" role="status"><svg class="i"><use href="/ui/icons.svg#mail"/></svg><section x-text="login.info"></section></div>
+            <svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="login.error"></p></section></div>
+          <div class="alert" x-show="login.info" role="status"><svg class="i"><use href="/ui/icons.svg#mail"/></svg><section><p x-text="login.info"></p></section></div>
           <div class="auth-form-actions">
             <button class="btn w-full" type="submit" :disabled="busy">
               <span x-text="busy ? 'Ingresando…' : 'Continuar'"></span>
@@ -128,17 +130,17 @@
             <span class="muted xs">Con esto prendemos los módulos que te sirven. Lo cambiás cuando quieras en Configuración.</span>
           </fieldset>
           <div class="alert" data-variant="destructive" x-show="signup.error" role="alert">
-            <svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="signup.error"></section></div>
-          <div class="alert" x-show="signup.info" role="status"><svg class="i"><use href="/ui/icons.svg#mail"/></svg><section x-text="signup.info"></section></div>
+            <svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="signup.error"></p></section></div>
+          <div class="alert" x-show="signup.info" role="status"><svg class="i"><use href="/ui/icons.svg#mail"/></svg><section><p x-text="signup.info"></p></section></div>
           <button class="btn w-full" type="submit" :disabled="busy"><span x-text="busy ? 'Creando…' : 'Crear agencia'"></span></button>
           </fieldset>
         </form>
         <div class="divider" x-show="!noBackend">o</div>
         <a class="btn w-full" data-variant="outline" href="?demo" x-show="!noBackend">
-          <svg class="i"><use href="/ui/icons.svg#eye"/></svg> Explorar la demo
+          <svg class="i"><use href="/ui/icons.svg#compass"/></svg> Explorar la demo
         </a>
       </div>
-      <p class="auth-foot"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg> Cada agencia ve solo sus datos: lo valida la base de datos.</p>
+      <p class="auth-foot" x-show="!noBackend"><svg class="i xs"><use href="/ui/icons.svg#lock"/></svg>Cada agencia ve solo sus datos: lo valida la base de datos.</p>
     </div>
   </div>
 
@@ -169,7 +171,7 @@
             <span class="muted xs">Con esto prendemos los módulos que te sirven. Lo cambiás cuando quieras en Configuración.</span>
           </fieldset>
           <div class="alert" data-variant="destructive" x-show="signup.error" role="alert">
-            <svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="signup.error"></section></div>
+            <svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="signup.error"></p></section></div>
           <button class="btn w-full" type="submit" :disabled="busy"><span x-text="busy ? 'Creando…' : 'Crear agencia'"></span></button>
           <button class="auth-link" type="button" @click="signOut()">Usar otra cuenta</button>
         </form>
@@ -199,7 +201,7 @@
             <input class="input" id="pw-b" type="password" autocomplete="new-password" minlength="8" required x-model="pw.b">
           </div>
           <div class="alert" data-variant="destructive" x-show="pw.error" role="alert">
-            <svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="pw.error"></section></div>
+            <svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="pw.error"></p></section></div>
           <button class="btn w-full" type="submit" :disabled="busy"><span x-text="busy ? 'Guardando…' : 'Guardar y entrar'"></span></button>
         </form>
       </div>
@@ -283,10 +285,12 @@
     <header class="topbar">
       <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Mostrar u ocultar navegación" aria-controls="sidebar" :aria-expanded="sidebarOpen"
         @click="document.getElementById('sidebar')?.toggle(); sidebarOpen = !sidebarOpen"><svg class="i"><use href="/ui/icons.svg#panel"/></svg></button>
-      <nav class="crumbs" aria-label="Ubicación">
+      <nav class="crumbs" aria-label="Ubicación" :class="{ 'has-detail': crumbDetail }">
         <span class="muted hide-sm" x-text="tenant?.name"></span>
         <span class="sep hide-sm">/</span>
-        <strong x-text="pageLabel"></strong>
+        <template x-if="pageParent"><a class="crumb-link" :href="'#/' + pageParent.path" @click.prevent="go(pageParent.id)" x-text="pageParent.label"></a></template>
+        <template x-if="pageParent"><span class="sep crumb-current-sep">/</span></template>
+        <strong class="crumb-current" x-text="pageLabel"></strong>
         <template x-if="crumbDetail"><span class="sep">/</span></template><span x-show="crumbDetail" x-text="crumbDetail"></span>
       </nav>
       <span class="grow"></span>
@@ -298,7 +302,7 @@
       <div class="timer-pill" x-show="timer" x-cloak role="group" aria-label="Cronómetro en marcha">
         <button type="button" class="tp-main" @click="openTimer()" :title="'Cronómetro en marcha: ' + timerName + '. Tocá para cambiar proyecto o nota.'">
           <span class="tp-dot" aria-hidden="true"></span>
-          <span class="tp-clock mono" role="timer" :aria-label="timerAria" x-text="timerClock"></span>
+          <span class="tp-clock tnum" role="timer" :aria-label="timerAria" x-text="timerClock"></span>
           <span class="tp-name" x-text="timerName"></span>
         </button>
         <button type="button" class="btn tp-stop" data-variant="destructive" data-size="icon-sm" @click="stopTimerGlobal()" aria-label="Parar cronómetro" title="Parar cronómetro y guardar las horas">
@@ -377,6 +381,12 @@
 
     </header>
 
+    <div class="route-notice" x-show="routeNotice" x-cloak>
+      <div class="alert" role="status"><svg class="i"><use href="/ui/icons.svg#info"/></svg>
+        <section><p><strong x-text="routeNotice?.title"></strong></p><p x-text="routeNotice?.text"></p></section>
+        <button type="button" class="btn alert-close" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar aviso" title="Cerrar" @click="routeNotice = null"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+    </div>
     <div id="views"></div>
   </main>
 
@@ -426,7 +436,7 @@
           <span class="muted xs">Va con tu nombre y se adjuntan solos la pantalla en la que estás, el navegador y los últimos errores técnicos.</span>
         </div>
         <div class="alert" data-variant="destructive" x-show="report.error" role="alert">
-          <svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="report.error"></section></div>
+          <svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="report.error"></p></section></div>
       </section>
       <footer><button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
         <button type="submit" class="btn" :disabled="report.busy" x-text="report.busy ? 'Enviando…' : 'Enviar reporte'"></button></footer>

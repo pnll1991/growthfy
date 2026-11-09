@@ -182,6 +182,8 @@ function expensesPage() {
       }).sort((a, b) => b.date.localeCompare(a.date) || String(b.created_at).localeCompare(String(a.created_at)));
     },
     get totals() { return expenseTotals(this.shown, this.reportCur, { rates: this.rates, base: base() }); },
+    /** KPI «Por moneda»: la moneda de reporte primero; las demás van debajo, un escalón más chicas (.money-pair). */
+    get curLines() { const r = this.reportCur; return [...this.totals.byCurrency].sort((a, b) => (b.currency === r) - (a.currency === r)); },
     get filterCount() { return [this.fKind, this.fClient, this.fProject, this.fPass].filter(Boolean).length; },
     get kindChoices() { return [{ id: '', label: 'Todos los tipos' }, ...Object.entries(LABELS.expenseKind).map(([id, label]) => ({ id, label }))]; },
     get clientChoices() { return [{ id: '', label: 'Todos los clientes' }, ...this.clientOptions.map(c => ({ id: c.id, label: c.name }))]; },

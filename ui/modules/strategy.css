@@ -26,9 +26,21 @@
 .st-swatches { display: flex; }
 .st-swatches span { width: 1.25rem; height: 1.25rem; border-radius: 999px; box-shadow: 0 0 0 2px var(--card), inset 0 0 0 1px color-mix(in oklch, var(--foreground) 30%, transparent); }
 .st-swatches span + span { margin-left: -0.3rem; }
+.dark .st-swatches span { box-shadow: 0 0 0 2px var(--card), inset 0 0 0 1px color-mix(in oklch, var(--foreground) 45%, transparent); }
+/* La cifra ocupa siempre el mismo ancho: los rieles terminan parejos aunque diga 100 % */
+.st-pct > .st-pct-n { flex: none; min-width: 2.75rem; text-align: right; }
+/* KPIs: los cuatro rótulos arrancan con la misma marca de 8 px, centrada en el primer renglón ((1,25 × 13 − 8) / 2 ≈ 4 px) */
+.st-stats .stat-label > .st-dot { margin-top: 0.25rem; }
+.st-dot.st-avg { background: var(--muted-foreground); }
+/* Rótulo largo en escritorio, corto en el 2 × 2 del teléfono */
+.st-stats .st-short { display: none; }
+/* Toolbar en una fila a 1280: el buscador no necesita 22rem para «Cliente, tono, color…» */
+.st-list .toolbar > .search-field { flex: 0 1 11.5rem; min-width: 9rem; }
 @media (max-width: 40rem) {
-  .st-owner, .st-owner .select { width: 100%; max-width: none; }
   .st-stats .stat { padding: 0.75rem 0.875rem; }
+  .st-stats .st-long { display: none; }
+  .st-stats .st-short { display: inline; }
+  .st-list .toolbar > .search-field { flex: 1 1 100%; max-width: none; }
   .tbl.st-tbl, .tbl.st-tbl tbody { display: block; }
   .tbl.st-tbl thead { display: none; }
   .tbl.st-tbl tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main status" "pct pct"; gap: 0.5rem 0.75rem;
@@ -64,8 +76,8 @@
 .st-toc-n { flex: none; width: 1.25rem; height: 1.25rem; border-radius: 999px; display: grid; place-items: center; font-size: 0.6875rem; font-variant-numeric: tabular-nums;
   box-shadow: inset 0 0 0 1px var(--border); }
 .st-toc-n .i { width: 0.75rem; height: 0.75rem; }
-.st-toc button.done .st-toc-n { background: var(--success-soft); color: var(--success); box-shadow: none; }
-.st-toc button.bad .st-toc-n { background: var(--danger-soft); color: var(--danger); box-shadow: none; }
+.st-toc button.done .st-toc-n { background: var(--success-soft); color: var(--success-on-soft); box-shadow: none; }
+.st-toc button.bad .st-toc-n { background: var(--danger-soft); color: var(--danger-on-soft); box-shadow: none; }
 .st-toc button.bad { color: var(--danger); }
 .st-toc li.st-toc-sep { margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--border); }
 .st-toc-l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -159,8 +171,8 @@
 .st-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.375rem; font-size: 0.875rem; }
 .st-checks li { position: relative; padding-left: 1.5rem; line-height: 1.45; }
 .st-checks li::before { position: absolute; left: 0; top: 0.0625rem; width: 1.125rem; height: 1.125rem; border-radius: 999px; display: grid; place-items: center; font-size: 0.6875rem; font-weight: 700; }
-.st-checks.ok li::before { content: "✓"; color: var(--success); background: var(--success-soft); }
-.st-checks.no li::before { content: "✕"; color: var(--danger); background: var(--danger-soft); }
+.st-checks.ok li::before { content: "✓"; color: var(--success-on-soft); background: var(--success-soft); }
+.st-checks.no li::before { content: "✕"; color: var(--danger-on-soft); background: var(--danger-soft); }
 .st-tags { margin: 0; overflow-wrap: anywhere; }
 
 /* Barra de guardado */
@@ -213,7 +225,7 @@ button.st-rev:focus-visible { outline: 2px solid var(--brand); outline-offset: 2
 /* ---------- Documento de solo lectura (versión del historial y PDF) ---------- */
 .st-ro { display: grid; gap: 0.25rem; }
 .sd-sec { padding: 0.75rem 0; border-top: 1px solid var(--border); font-size: 0.875rem; line-height: 1.55; overflow-wrap: anywhere; }
-.sd-sec h3 { margin: 0 0 0.375rem; font-size: 0.8125rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-foreground); }
+.sd-sec h3 { margin: 0 0 0.375rem; font-size: var(--eyebrow-size); font-weight: 600; text-transform: uppercase; letter-spacing: var(--eyebrow-track); color: var(--muted-foreground); }
 .sd-sec h4 { margin: 0.5rem 0 0.25rem; font-size: 0.8125rem; font-weight: 600; }
 .sd-sec p { margin: 0 0 0.375rem; } .sd-sec ul { margin: 0; padding-left: 1.25rem; }
 .sd-empty { color: var(--muted-foreground); font-style: italic; }
@@ -284,4 +296,3 @@ button.st-rev:focus-visible { outline: 2px solid var(--brand); outline-offset: 2
 .st-color-fields .row { align-items: flex-end; }
 .st-owner { display: inline-block; }
 .st-owner [role="menuitemradio"][aria-checked="true"] { font-weight: 600; }
-.st-list .toolbar .search-field { flex: 1 1 9rem; max-width: 12rem; min-width: 8rem; }

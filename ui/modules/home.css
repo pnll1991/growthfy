@@ -21,11 +21,12 @@
 .kpi:has(> .kpi-go):hover::after, .kpi:has(> .kpi-go:focus-visible)::after { opacity: 1; translate: 2px 0; }
 .kpi-label { position: relative; display: flex; align-items: baseline; gap: 0.375rem; font-size: 0.8125rem; color: var(--muted-foreground); padding-right: 1rem; }
 .kpi-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kpi-value { font-size: 1.5rem; margin-bottom: 0.25rem; font-weight: 600; letter-spacing: -0.035em; line-height: 1.15; font-variant-numeric: tabular-nums;
+.kpi-value { font-size: var(--kpi-size); margin-bottom: 0.25rem; font-weight: var(--kpi-weight); letter-spacing: -0.035em; line-height: 1.15; font-variant-numeric: tabular-nums;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kpi-foot { font-size: 0.75rem; color: var(--muted-foreground); min-height: 1rem; line-height: 1.4; text-wrap: pretty; }
 .kpi-foot .nowrap { white-space: nowrap; }
-.kpi-foot-line { display: block; }
+.kpi-foot-line { display: inline; }
+.kpi-foot-line::before { content: "\00a0· "; color: var(--muted-foreground); font-weight: 400; }   /* el «·» pegado al dato anterior; en el HTML no hay espacio entre los dos (V18) */
 .kpi > .kpi-foot { margin-top: 0; }   /* distancia fija desde la cifra: el pie arranca a la misma altura en toda la fila y el aire sobrante queda abajo */
 .kpi-foot .pos, .kpi-foot .neg, .kpi-foot .danger { font-weight: 500; }
 .home .kpi-foot :is(.danger, .kpi-foot-line.neg) { color: var(--foreground); font-weight: 500; }   /* mismo peso que la tendencia: los pies no le ganan a las cifras */   /* el estado lo dan el ícono y la palabra: el rojo queda para la cabecera de alertas y el proyecto superado */
@@ -98,11 +99,11 @@
 .home-grid:not(:has(> [aria-labelledby="h-coll"])) > .home-alerts { grid-row: 1; }
 .home-day { align-content: start; }
 
-/* Tarjetas de lista (Mis tareas, Necesitan atención, Cobranzas): cabecera en mayúsculas con contador, filas de borde a borde */
+/* Tarjetas de lista (Mis tareas, Necesitan atención, Cobranzas): título de tarjeta con contador, filas de borde a borde */
 .viz-panel.home-card { display: flex; flex-direction: column; padding: 0; gap: 0; overflow: hidden; }
 .home-card-body { flex: 1; }
 .home-card-head { display: flex; align-items: center; gap: 0.5rem; min-height: 3rem; padding: 0.5rem 1.25rem; border-bottom: 1px solid var(--border); }
-.home-card-head h2 { margin: 0; white-space: nowrap; font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.012em; color: var(--foreground); }   /* mismo título que .viz-head h2 (Proyectos mensuales) */
+.home-card-head h2 { margin: 0; white-space: nowrap; font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); color: var(--foreground); }   /* mismo título que .viz-head h2 (Proyectos mensuales) */
 .home-card-head .btn[data-size="xs"] { margin-right: -0.5rem; }   /* el texto de la acción cierra en el mismo eje que los montos */
 .home-n { align-self: center; min-width: 1.25rem; padding: 0 0.375rem; text-align: center; border-radius: 999px; font-size: 0.6875rem; line-height: 1.25rem; font-weight: 500; font-variant-numeric: tabular-nums;
   color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); }
@@ -118,7 +119,6 @@
 .home-day .empty-state.compact { align-items: start; }
 .home-day .empty-state.compact .ic { width: auto; height: auto; margin-top: 0.125rem; justify-self: start; }
 .home-day .empty-state.compact .ic .i { width: 1.125rem; height: 1.125rem; }   /* confirmación, no alerta: sin el contenedor de los íconos de alerta */
-.home-n.is-zero { opacity: 1; color: var(--muted-foreground); background: transparent; }   /* sin opacidad: el texto chico necesita sus 4,5:1 */
 .home-card .day-skel { padding: 1rem 1.25rem; }
 .home-card > .alert, .home-card-body > .alert { margin: 0.75rem 1rem 0; }
 .home-card > .day-hours { margin: 1rem 1.25rem 0.25rem; }
@@ -144,6 +144,7 @@
 .home-ret .ret-head > span:nth-child(2), .home-ret .ret-head > span:nth-child(4) { text-align: right; }
 @container (min-width: 44.0625rem) {
   .home-ret .ret-row { padding-block: 0.75rem; }
+  .home-ret .ret-burn, .home-ret .ret-head > span:nth-child(3) { padding-left: 1rem; }   /* aire parejo a cada lado de la barra */
   .home-ret .ret-hours { display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 0.25rem; white-space: nowrap; }
   .home-ret .ret-roll { flex-basis: 100%; text-align: right; }
   .home-ret .ret-pace { flex-wrap: nowrap; white-space: nowrap; }
@@ -158,6 +159,8 @@
 .day-hours-title { margin: 0; font-size: var(--eyebrow-size); font-weight: var(--eyebrow-weight); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--muted-foreground); }
 .day-hours-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
 .day-hours-head b { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+/* la unidad de las horas, como en los KPIs: más chica y en gris */
+.home-hours-fig .unit { font-size: 0.75em; font-weight: 500; letter-spacing: 0; color: var(--muted-foreground); }
 .day-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 
 .home-list { list-style: none; margin: 0; padding: 0; }
@@ -172,6 +175,7 @@
 .home-item-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; }
 .home-alert-ic { width: 1.75rem; height: 1.75rem; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--radius); color: var(--muted-foreground);
   background: color-mix(in oklch, var(--muted) 70%, transparent); }
+.home-alert-ic .i { width: 1rem; height: 1rem; }   /* ícono de 16 px en el recuadro de 28 px */
 .home-alert.sev-warning .home-alert-ic { color: var(--warning-on-soft); background: var(--warning-soft); }
 .home-alert.sev-critical .home-alert-ic { color: var(--danger-on-soft); background: var(--danger-soft); }
 /* sin leer: un punto sobre el ícono (forma, no solo color); el título pesa igual en todas */
@@ -208,6 +212,9 @@
 @media (min-width: 40.0625rem) { .home-card-foot > .home-card-more + .home-more-note { padding-left: 0; } }
 .home-card .home-item .i.sm[class*="pr-"] { margin-top: 0.125rem; }
 .coll-amt b { font-weight: 600; }
+/* la moneda de los montos, como el fee de Proyectos mensuales: chica y en gris */
+:is(.coll-amt, .coll-total) .cur { font-size: 0.6875rem; font-weight: 500; letter-spacing: 0.02em; margin: 0 0.25rem 0 0; color: var(--muted-foreground); }
+.coll-plus { font-weight: 400; color: var(--muted-foreground); }
 .home .coll-days { font-size: 0.75rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; white-space: nowrap; }   /* todas igual: la crítica la marcan el ícono y la palabra, no el color del texto */
 .coll-crit { color: var(--foreground); font-weight: 500; }
 /* el gauge apoya su arco en la mitad de abajo: un poco más grande para pesar como el reloj */
@@ -264,7 +271,6 @@
 
 /* ---------- responsive ---------- */
 @media (max-width: 90rem) { .home-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .kpi:nth-child(6n-1) .kpi-tip { left: -0.25rem; right: auto; } .kpi:nth-child(3n) .kpi-tip { left: auto; right: -0.25rem; } }
-@media (min-width: 72.0625rem) { .kpi-foot-line { display: inline; } .kpi-foot-line::before { content: ' · '; color: var(--muted-foreground); font-weight: 400; } }
 @media (max-width: 72rem) { .home-charts { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 48rem) { .home-grid { grid-template-columns: minmax(0, 1fr); } .home-grid > * { grid-column: 1 !important; grid-row: auto !important; } }
 @media (max-width: 40rem) {
@@ -286,13 +292,12 @@
   .kpi-foot-sec { display: none; }   /* en columnas de ~150px el pie queda en su dato principal */
   .home-card-head, .home-card .home-item, .home-card-more { padding-inline: 1rem; }
   .home-card .empty-state.compact { padding-inline: 1rem; }
-  .kpi-value { font-size: 1.375rem; }
-  .kpi-label { padding-right: 1.25rem; align-items: baseline; }
-  /* el rótulo pasa a dos líneas antes que cortarse («Utilización facturable»); el «?» va siempre arriba a la derecha */
+  .kpi-label { padding-right: 0; align-items: baseline; gap: 0.25rem; }   /* sin la flecha de hover (táctil): el rótulo usa todo el ancho */
+  /* el rótulo pasa a dos líneas antes que cortarse («Utilización facturable»); el «?» sigue al rótulo, igual que en escritorio */
   .kpi-label .kpi-name, .kpi-label .kpi-asof { line-height: 1.25; }
   .kpi-label .kpi-name { white-space: normal; overflow: visible; text-overflow: clip; text-wrap: balance; }
-  .kpi-help { position: absolute; top: 0.0625rem; right: 0; }
   .kpi-foot-m { display: inline; }
+  .kpi-foot-sec ~ .kpi-foot-line::before { content: none; }   /* el pie queda en su dato de riesgo, sin separador */
   /* la severidad junto al título, como en escritorio; el detalle usa todo el ancho */
   .home-card .home-list .home-alert { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "ic t v" "ic s s"; column-gap: 0.625rem; row-gap: 0.125rem; }
   .home-alert > .grow { display: contents; }
@@ -356,7 +361,7 @@
 .setup-step.next { background: color-mix(in oklab, var(--primary) 7%, transparent); }
 .setup-mark { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); }
 .setup-step.next .setup-mark { background: var(--primary); color: var(--primary-foreground); }
-.setup-step.done .setup-mark { background: color-mix(in oklab, var(--success, #16a34a) 18%, transparent); color: var(--success, #16a34a); }
+.setup-step.done .setup-mark { background: var(--success-soft); color: var(--success-on-soft); }
 .setup-text { flex: 1; min-width: 0; display: grid; gap: 0.125rem; }
 .setup-step.done .setup-text strong { text-decoration: line-through; color: var(--muted-foreground); font-weight: 500; }
 .setup-foot { display: flex; justify-content: flex-end; }
@@ -368,13 +373,11 @@
 .home-tools { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 /* paneles de gráficos más livianos */
 .home-charts .viz-panel { padding: 0.875rem 1rem 1rem; gap: 0.5rem; }
-.home-charts .viz-head h2 { font-size: 0.9375rem; }
+.home-charts .viz-head h2 { font-size: var(--title-card-size); }
 .home-charts .viz-head p { font-size: 0.75rem; }
 
-/* el título de la página le gana a las cifras de los KPI */
+/* el selector de mes centrado con el título (la altura de 36 / 40 px la pone app.css para todo control del page-head) */
 .home .page-head { align-items: center; }
-.home .page-head h1 { font-size: 1.75rem; font-weight: 650; letter-spacing: -0.025em; line-height: 1.2; }
-.home .kpi-value { font-weight: 560; }   /* un paso menos que el saludo: el h1 es el primer punto de lectura */
 
 /* cabecera de «Necesitan atención»: las críticas como texto, no como chip (las filas ya las marcan) */
 .home-card-head .home-sev.sev-critical { background: transparent; padding-inline: 0; font-size: 0.75rem; font-weight: 500; }
@@ -385,7 +388,7 @@
 .home-ret .pace-over .pace-text { color: var(--danger-on-soft); }
 .home-ret .pace-warn .pace-text { color: var(--warning-on-soft); }
 /* proyecto superado: lo incluido en un rojo apagado, el exceso en rojo pleno (el 114 % y «Superado» ya lo marcan) */
-.home-ret .burn.pace-over > span[style*="--inc"] { background: linear-gradient(to right, var(--danger-included) var(--inc), var(--pace-over) var(--inc)); }
+.home-ret .burn.pace-over > span[style*="--inc"] { background: linear-gradient(to right, var(--danger-included) calc(var(--inc) - 1px), var(--card) calc(var(--inc) - 1px) calc(var(--inc) + 1px), var(--pace-over) calc(var(--inc) + 1px)); }   /* un corte de 2 px separa lo incluido del exceso */
 
 /* Escritorio: la severidad va solo junto al título; el detalle usa todo el ancho (igual que en el teléfono) */
 @media (min-width: 40.0625rem) {
@@ -405,12 +408,13 @@
 @media (max-width: 40rem) { .home-grid > .home-alerts { order: 0; } .home-grid > .home-day, .home-grid > [aria-labelledby="h-coll"] { order: 1; } }
 /* Cobranzas: total vencido antes del pie */
 .coll-total { margin-top: auto; display: flex; justify-content: space-between; align-items: baseline; padding: 0.625rem 1.25rem; border-top: 1px solid var(--border); font-size: 0.8125rem; color: var(--muted-foreground); }
-.coll-total b { color: var(--foreground); font-weight: 600; font-variant-numeric: tabular-nums; }
+.coll-total b { color: var(--foreground); font-weight: 600; font-size: 0.875rem; font-variant-numeric: tabular-nums; }   /* .agg: el total pesa más que cada partida */
 @media (max-width: 40rem) { .coll-total { padding-inline: 1rem; } }
 /* Ritmo: el % con ancho fijo para que «Superado», «En riesgo» y «En ritmo» arranquen en la misma x */
 .home-ret .ret-pace .pace-text { display: inline-block; min-width: 3.25rem; font-variant-numeric: tabular-nums; }
 /* Franja semanal: las acciones en la fila de horas · barra · %, no en el centro del bloque */
-@media (min-width: 48.0625rem) { .home-week { align-items: flex-start; } .home-week .day-actions { align-self: flex-start; margin-top: -0.3125rem; } }
+.home-week .day-actions .btn { min-height: 2rem; }   /* objetivo de 32 px en escritorio */
+@media (min-width: 48.0625rem) { .home-week { align-items: flex-start; } .home-week .day-actions { align-self: flex-start; margin-top: -0.375rem; } }
 /* Franja: «61 %» en negro y «● atrasado» en gris, igual que la columna Ritmo; el color queda en la barra y el punto */
 :is(.home-week-hours, .day-hours-head) .pace-label, :is(.home-week-hours, .day-hours-head) .pace-over .pace-label { color: var(--muted-foreground); font-weight: 500; margin-left: 0.5rem; display: inline-flex; align-items: center; gap: 0.3125rem; }
 :is(.home-week-hours, .day-hours-head) .pace-label .pace-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--warning); }

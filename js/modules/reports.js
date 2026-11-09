@@ -356,11 +356,11 @@ const api = () => (demo ? demoApi : realApi);
 
 // ================================================================ vista
 const fmtMonth = (period, opts) => { try { return new Intl.DateTimeFormat(cfg.LOCALE || 'es-AR', { timeZone: 'UTC', ...opts }).format(A.dayNum(period) * 864e5).replace(/\./g, ''); } catch (_) { return period.slice(0, 7); } };
-const C = { mrr: 'var(--viz-c1)', new: 'var(--viz-c3)', exp: 'var(--viz-c1)', con: 'var(--viz-c4)', churn: 'var(--viz-c8)', rev: 'var(--viz-c1)', cost: 'var(--viz-c2)',
+const C = { mrr: 'var(--viz-c1)', new: 'var(--viz-c3)', exp: 'var(--viz-c1)', con: 'var(--viz-c5)', churn: 'var(--viz-c8)', rev: 'var(--viz-c1)', cost: 'var(--viz-c2)',
   margin: 'var(--viz-ink)', pct: 'var(--viz-c3)', won: 'var(--viz-c3)', lost: 'var(--viz-c8)', leads: 'var(--viz-c7)', conv: 'var(--viz-c3)', spend: 'var(--viz-c1)', roas: 'var(--viz-c2)' };
 const TABS = [
   { id: 'revenue', label: 'Ingresos y MRR', icon: 'trending-up' }, { id: 'clients', label: 'Clientes', icon: 'building' },
-  { id: 'team', label: 'Equipo', icon: 'users' }, { id: 'sales', label: 'Comercial', icon: 'handshake' }, { id: 'kpis', label: 'KPIs de performance', icon: 'target' },
+  { id: 'team', label: 'Equipo', icon: 'users' }, { id: 'sales', label: 'Comercial', icon: 'funnel' }, { id: 'kpis', label: 'KPIs de performance', icon: 'target' },
 ];
 const PRESETS = [{ id: '6m', label: '6 meses' }, { id: '12m', label: '12 meses' }, { id: 'ytd', label: 'Este año' }, { id: 'custom', label: 'Personalizado' }];
 const HINTS = {
@@ -379,7 +379,7 @@ function stackColumns(el, spec) {
   if (viz.dataChanged(el, spec)) viz.enterChart(el);   // entrada como en js/charts.js: solo con datos nuevos
 }
 function drawStackCols(el, spec) {
-  const NS = 'http://www.w3.org/2000/svg', W = el._w, H = spec.height || 260, compact = W < 560, m = { t: 10, r: compact ? 8 : 16, b: 30, l: compact ? 56 : 72 };
+  const NS = 'http://www.w3.org/2000/svg', W = el._w, H = spec.height || 260, compact = W < 560, m = { t: 16, r: compact ? 8 : 16, b: 30, l: compact ? 56 : 72 };   // mismo margen que viz.columns: el par «MRR por mes» queda con la grilla a la misma altura
   const node = (tag, attrs, parent) => { const x = document.createElementNS(NS, tag); for (const k in attrs) if (attrs[k] != null) x.setAttribute(k, (k === 'width' || k === 'height') && typeof attrs[k] === 'number' ? Math.max(0, attrs[k]) : attrs[k]); parent?.appendChild(x); return x; };
   el.replaceChildren(); el.style.position = 'relative';
   const n = spec.cats.length; if (!n) { el.innerHTML = '<p class="viz-empty">Sin datos para graficar.</p>'; return; }
@@ -387,8 +387,8 @@ function drawStackCols(el, spec) {
   const lv = (spec.line?.values || []).filter(Number.isFinite);
   const yt = viz.niceTicks(Math.min(0, ...down.map(v => -v), ...lv), Math.max(0, ...up, ...lv), 5), t0 = yt[0], t1 = yt[yt.length - 1];
   const Y = v => m.t + ((t1 - v) / (t1 - t0 || 1)) * (H - m.t - m.b), band = (W - m.l - m.r) / n, bw = Math.max(2, Math.min(44, band * 0.62));
-  const legend = [...spec.pos, ...spec.neg, ...(spec.line ? [spec.line] : [])];
-  el.insertAdjacentHTML('beforeend', `<div class="viz-legend">${legend.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>`);
+  const legend = [...spec.pos, ...spec.neg, ...(spec.line ? [{ ...spec.line, line: true }] : [])];
+  el.insertAdjacentHTML('beforeend', viz.legendHtml(legend));
   const s = node('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': spec.title }); el.appendChild(s);
   const hl = node('rect', { y: m.t, height: H - m.t - m.b, width: band, class: 'viz-col-hl', visibility: 'hidden' }, s);
   for (const v of yt) {
@@ -403,7 +403,7 @@ function drawStackCols(el, spec) {
       for (const sr of series) {
         const v = Math.max(0, sr.values[i] || 0); if (!v) continue;
         const a = Y(sign * acc), b = Y(sign * (acc + v)); acc += v;
-        const y = Math.min(a, b), h = Math.abs(b - a) - 1; if (h < 0.5) continue;
+        const y = Math.min(a, b), h = Math.max(2, Math.abs(b - a) - 1);   // alto mínimo 2 px: un movimiento chico no desaparece
         viz.bar(node('rect', { x, y: sign > 0 ? y : y + 1, width: bw, height: h, rx: Math.min(2, h / 2), style: `fill:${sr.color}` }, s), i, 'y', 0, Y(0));
       }
     };
@@ -413,7 +413,7 @@ function drawStackCols(el, spec) {
   if (spec.line) {
     const pts = spec.line.values.map((v, i) => [m.l + i * band + band / 2, Y(v || 0)]);
     node('path', { d: 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L'), class: 'viz-line', style: `stroke:${spec.line.color};stroke-width:1.5px` }, s);
-    pts.forEach(p => node('circle', { cx: p[0], cy: p[1], r: 3, class: 'viz-pt', style: `fill:${spec.line.color}` }, s));
+    pts.forEach(p => node('circle', { cx: p[0], cy: p[1], r: 3, class: 'viz-pt' }, s));   // relleno y trazo: ui/modules/reports.css (.rp .viz-pt)
   }
   let tip = el.querySelector(':scope > .viz-tip');
   if (!tip) { tip = document.createElement('div'); tip.className = 'viz-tip'; tip.setAttribute('role', 'status'); el.appendChild(tip); }
@@ -446,16 +446,16 @@ function applyHatch(el) {
   const NS = 'http://www.w3.org/2000/svg', W = el._w || el.clientWidth, compact = W < 560, ml = compact ? 56 : 72, mr = compact ? 8 : 16, band = (W - ml - mr) / h.n;
   const defs = document.createElementNS(NS, 'defs'); s.prepend(defs);
   const made = new Map(), uid = Math.random().toString(36).slice(2, 7);
-  for (const p of s.querySelectorAll('path')) {
+  for (const p of s.querySelectorAll('path, rect[style]')) {   // path: viz.columns · rect: stackColumns
     if (p.classList.contains('viz-line')) continue;
-    const x = parseFloat(String(p.getAttribute('d')).slice(1)), i = Math.floor((x - ml) / band);
+    const x = p.tagName === 'rect' ? parseFloat(p.getAttribute('x')) : parseFloat(String(p.getAttribute('d')).slice(1)), i = Math.floor((x - ml) / band);
     if (!h.idxs.includes(i)) continue;
     const color = p.style.fill; if (!color) continue;
     if (!made.has(color)) {
       const id = `rp-hatch-${uid}-${made.size}`; made.set(color, id);
       const pat = document.createElementNS(NS, 'pattern'); pat.setAttribute('id', id); pat.setAttribute('width', 6); pat.setAttribute('height', 6);
       pat.setAttribute('patternUnits', 'userSpaceOnUse'); pat.setAttribute('patternTransform', 'rotate(45)');
-      pat.innerHTML = `<rect width="6" height="6" style="fill:${color};fill-opacity:.14"/><rect width="2.4" height="6" style="fill:${color};fill-opacity:.75"/>`;
+      pat.innerHTML = `<rect class="rp-hatch-bg" width="6" height="6" fill-opacity=".14" style="fill:${color}"/><rect width="2.4" height="6" fill-opacity=".75" style="fill:${color}"/>`;   // fondo más denso en oscuro: ui/modules/reports.css
       defs.appendChild(pat);
     }
     p.style.fill = `url(#${made.get(color)})`; p.style.stroke = color; p.style.strokeWidth = '1px'; p.style.strokeDasharray = '3 2';
@@ -588,6 +588,8 @@ function reportsPage() {
     get months() { return this.d?.months || []; },
     money(c, cur = this.cur) { return c == null ? '—' : this.fmtCentsShort(c, cur); },
     signed(c, cur = this.cur) { return c == null ? '—' : (c > 0 ? '+' : c < 0 ? '−' : '') + this.fmtCentsShort(Math.abs(c), cur); },
+    /** Signo de una variación, aparte de la cifra (figParts lo deja junto a la moneda, en .cur): «+», «−» o nada. */
+    sign(c) { return c > 0 ? '+' : c < 0 ? '−' : ''; },
     signed0(c) { return c != null && c < 0 ? this.signed(c) : this.money(c); },
     /** Realización fuera de lo razonable (< 20 % o > 200 %): casi siempre pocas horas facturables o tarifa de referencia desactualizada. Se muestra «revisar». */
     realOut(v) { return v != null && (v > 200 || v < 20); },
@@ -608,8 +610,19 @@ function reportsPage() {
     /** «noviembre 2026» en minúscula, para frases. */
     mName(p) { return fmtMonth(p, { month: 'long', year: 'numeric' }).replace(' de ', ' '); },
     mLong(p) { return cap(fmtMonth(p, { month: 'long', year: 'numeric' })); },
+    /** «mayo» / «Mayo»: el mes solo, para pies cortos. */
+    mMonth(p) { return fmtMonth(p, { month: 'long' }); },
+    mMonthCap(p) { return cap(this.mMonth(p)); },
+    /** «Nov 2026»: la columna Mes de la tabla, para que las 10 columnas entren a 1280. */
+    mMed(p) { return cap(fmtMonth(p, { month: 'short', year: 'numeric' })); },
     cats(list, year = true) { return list.map((x, i) => fmtMonth(x.period, { month: 'short' }) + (year && x.period.endsWith('-01-01') && i > 0 ? ' ' + x.period.slice(2, 4) : '')); },
-    compact(v, cur = this.cur) { try { return new Intl.NumberFormat(cfg.LOCALE || 'es-AR', { style: 'currency', currency: cur, notation: 'compact', maximumFractionDigits: 1 }).format(v / 100).replace(/\s*k\b/i, '\u00a0K'); } catch (_) { return this.fmtCentsShort(v, cur); } },   // «US$ 8 K» en todos los ejes
+    /** Monto de eje: «US$ 8k», «US$ 0», «−US$ 1,2k» (la «k» pegada: la etiqueta no le gana en ancho a los meses). La moneda sale de fmtCentsShort (mismo espacio que en KPIs y tablas) y el signo es «−» pegado. */
+    compact(v, cur = this.cur) {
+      const [pre, , post] = this.figParts(this.fmtCentsShort(Math.abs(v), cur));
+      let n; try { n = new Intl.NumberFormat(cfg.LOCALE || 'es-AR', { notation: 'compact', maximumFractionDigits: 1 }).format(Math.abs(v) / 100).replace(/\s*k$/i, 'k').replace(/\s+(\D+)$/, '\u00a0$1'); }
+      catch (_) { return this.signed0(v); }
+      return (v < 0 ? '−' : '') + pre + n + post;
+    },
     tipRow(color, label, value) { return `<div><i style="background:${color}"></i>${esc(label)} <b>${esc(value)}</b></div>`; },
     curveX() { return { type: 'date', fmtMonth: (y, mo) => fmtMonth(`${y}-${String(mo + 1).padStart(2, '0')}-01`, { month: 'short' }) }; },
 
@@ -633,7 +646,7 @@ function reportsPage() {
     drawMrr(el) {
       const s = this.months, cur = this.cur;
       viz.columns(el, {
-        title: 'MRR por mes', height: 230, labelWidth: 40, cats: this.catsLive(s),
+        title: 'MRR por mes', height: 240, labelWidth: 40, legend: false, cats: this.catsLive(s),
         series: [{ name: 'MRR', color: C.mrr, values: s.map(x => x.mrr_cents) }], y: { fmt: v => this.compact(v, cur) },
         tip: i => { const x = s[i]; return `<strong>${esc(this.mLong(x.period))}${x.in_progress ? ' · en curso' : ''}</strong>${this.tipRow(C.mrr, 'MRR', this.money(x.mrr_cents))}`; },
       });
@@ -642,7 +655,7 @@ function reportsPage() {
     drawMovements(el) {
       const s = this.months;
       stackColumns(el, {
-        title: 'Movimientos de MRR por mes', height: 240, cats: this.cats(s), fmt: v => this.compact(v),
+        title: 'Movimientos de MRR por mes', height: 240, labelWidth: 30, cats: this.catsLive(s), fmt: v => this.compact(v),
         pos: [{ name: 'Nuevo', color: C.new, values: s.map(x => x.mrr_new_cents) }, { name: 'Expansión', color: C.exp, values: s.map(x => x.mrr_expansion_cents) }],
         neg: [{ name: 'Contracción', color: C.con, values: s.map(x => x.mrr_contraction_cents) }, { name: 'Churned', color: C.churn, values: s.map(x => x.mrr_churned_cents) }],
         line: { name: 'Neto', color: C.margin, values: s.map(x => x.mrr_new_cents + x.mrr_expansion_cents - x.mrr_contraction_cents - x.mrr_churned_cents) },
@@ -652,6 +665,7 @@ function reportsPage() {
             + `${this.tipRow(C.con, 'Contracción', this.signed(-x.mrr_contraction_cents))}${this.tipRow(C.churn, 'Churned', this.signed(-x.mrr_churned_cents))}<div class="sep">Neto <b>${esc(this.signed(net))}</b></div>`;
         },
       });
+      hatchMonths(el, s.map((x, i) => (x.in_progress ? i : -1)).filter(i => i >= 0), s.length);
     },
     drawRevenue(el) {
       const s = this.months, cur = this.cur, rev = x => (x.in_progress ? x.revenue_to_date_cents : x.revenue_cents), mar = x => (x.in_progress ? x.margin_to_date_cents : x.margin_cents);
@@ -671,10 +685,11 @@ function reportsPage() {
     /** Margen % de los meses cerrados. El en curso no se grafica junto a ellos (no es comparable): se informa aparte, «a la fecha». */
     drawMarginPct(el) {
       const s = this.months.filter(x => x.margin_pct != null && !x.in_progress);
-      viz.curve(el, {
-        title: 'Margen % por mes (meses cerrados)', height: 240, x: this.curveX(), y: { fmt: v => this.num(v, 0) + ' %' }, legend: false,
-        series: [{ name: 'Margen %', color: C.pct, points: s.map(x => [A.dayNum(x.period), x.margin_pct]) }],
-        tip: xv => { const x = s.find(m => A.dayNum(m.period) === xv); return x ? `<strong>${esc(this.mLong(x.period))}</strong>${this.tipRow(C.pct, 'Margen', this.pctOr(x.margin_pct))}` : ''; },
+      // viz.columns con solo la línea: cada punto al centro de su mes y con marcador, y los mismos márgenes que «Ingresos, costo y margen» (ejes X a la misma altura)
+      viz.columns(el, {
+        title: 'Margen % por mes (meses cerrados)', height: 240, labelWidth: 40, legend: false, cats: this.cats(s), series: [], y: { fmt: v => this.num(v, 0) + '\u00a0%' },
+        line: { name: 'Margen %', color: C.pct, values: s.map(x => x.margin_pct) },
+        tip: i => { const x = s[i]; return `<strong>${esc(this.mLong(x.period))}</strong>${this.tipRow(C.pct, 'Margen', this.pctOr(x.margin_pct))}`; },
       });
     },
 

@@ -526,8 +526,8 @@ const api = () => (demo ? demoApi : realApi);
 
 // ---------------------------------------------------------------- componente
 const SEGMENTS = [
-  { key: 'open', label: 'Por cobrar' }, { key: 'overdue', label: 'Vencidas', tone: 'danger' }, { key: 'draft', label: 'Borradores' },
-  { key: 'paid', label: 'Cobradas', tone: 'income' }, { key: 'void', label: 'Anuladas' }, { key: 'all', label: 'Todas' },
+  { key: 'open', label: 'Por cobrar' }, { key: 'overdue', label: 'Vencidas' }, { key: 'draft', label: 'Borradores' },
+  { key: 'paid', label: 'Cobradas' }, { key: 'void', label: 'Anuladas' }, { key: 'all', label: 'Todas' },
 ];
 const STATUS_CLS = { draft: 'muted', issued: '', partial: 'accent', overdue: 'bad', paid: 'ok', void: 'muted' };
 let lineSeq = 0;
@@ -700,10 +700,19 @@ function invoicesPage() {
     },
     /** ¿Conviene mostrar el total convertido? Con más de una moneda, o con una que no es la de reporte. */
     showTotal(groups, t) { return groups.length > 1 || (groups.length === 1 && groups[0].currency !== t.currency); },
-    totalFoot(t) {
+    /** Total convertido para un pie: el «≈» va pegado a la cifra (espacio duro) para que nunca quede colgado al final del renglón.
+     *  `short` (pies de KPI): sin «en total», así entra en un renglón también en el 2×2 del teléfono. */
+    totalFoot(t, short = false) {
       if (t.missing.length) return 'Falta el tipo de cambio de ' + t.missing.join(', ');
-      return '≈ ' + this.fmtCentsShort(t.cents, t.currency) + ' en total';
+      return '≈\u00a0' + this.fmtCentsShort(t.cents, t.currency).replace(/ /g, '\u00a0') + (short ? '' : ' en total');
     },
+    /** Teléfono: la cifra principal de la tarjeta. Si la factura está por cobrar, el saldo (lo que responde a «Por cobrar»); si no, el total. */
+    phoneMain(r) { return this.isOpenRow(r) ? r.balance : r.total_cents; },
+    /** Teléfono: el total como contexto, solo cuando hubo cobros parciales y el saldo ya no es el total. */
+    phoneSub(r) { return this.isOpenRow(r) && r.balance !== r.total_cents ? 'de ' + this.fmtCents(r.total_cents, r.currency) : ''; },
+    isOpenRow(r) { return ['issued', 'partial', 'overdue'].includes(r.st); },
+    /** Pie de la lista en el teléfono: en Por cobrar y Vencidas manda el saldo; en el resto, el total. */
+    get footBalance() { return ['open', 'overdue'].includes(this.seg); },
 
     // ---- por facturar
     get todo() { return unbilledPeriods({ projects: this.projects, clients: this.clients, invoices: this.invoices, lines: this.lines, fees: this.fees, today: this.today }); },

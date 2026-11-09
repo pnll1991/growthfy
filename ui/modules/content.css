@@ -2,50 +2,75 @@
    chips por canal, panel de la pieza (comentarios) y el link de aprobación. Lo común (tablero, tarjetas, lista, panel) viene de ui/app.css. */
 
 /* ---- Color por estado (--cs) */
-[data-module="content"] { --cs-idea: oklch(0.62 0 0); --cs-in_progress: var(--status-in_progress); --cs-internal_review: var(--status-review);
+[data-module="content"] { --cs-idea: oklch(0.55 0 0); --cs-in_progress: var(--status-in_progress); --cs-internal_review: var(--status-review);
   --cs-client_review: var(--transfer); --cs-changes_requested: var(--priority-urgent); --cs-approved: var(--success);
   --cs-scheduled: oklch(0.55 0.13 212); --cs-published: oklch(0.5 0.03 165); }
-.dark [data-module="content"] { --cs-scheduled: oklch(0.78 0.12 205); --cs-published: oklch(0.7 0.03 165); --cs-client_review: oklch(0.7 0.15 262); }
+.dark [data-module="content"] { --cs-idea: oklch(0.7 0 0); --cs-scheduled: oklch(0.78 0.12 205); --cs-published: oklch(0.7 0.03 165); --cs-client_review: oklch(0.7 0.15 262); }
 .cs-idea { --cs: var(--cs-idea); } .cs-in_progress { --cs: var(--cs-in_progress); } .cs-internal_review { --cs: var(--cs-internal_review); }
 .cs-client_review { --cs: var(--cs-client_review); } .cs-changes_requested { --cs: var(--cs-changes_requested); } .cs-approved { --cs: var(--cs-approved); }
 .cs-scheduled { --cs: var(--cs-scheduled); } .cs-published { --cs: var(--cs-published); }
+/* Fondo suave y texto de estado: el par --X-soft / --X-on-soft del tema (V20). Idea, Programado y Publicado no tienen par:
+   van en neutro y el color del estado queda solo en el ícono y la franja. */
+.cs-idea, .cs-scheduled, .cs-published { --cs-soft: var(--muted); --cs-on: var(--muted-foreground); --cs-si: var(--cs); }
+.cs-in_progress { --cs-soft: var(--info-soft); --cs-on: var(--info-on-soft); }   /* mismo azul que --status-in_progress: punto, franja y píldora coinciden */
+.cs-internal_review { --cs-soft: var(--accent-2-soft); --cs-on: var(--accent-2-on-soft); }
+.cs-client_review { --cs-soft: var(--info-soft); --cs-on: var(--info-on-soft); }
+.cs-changes_requested { --cs-soft: var(--danger-soft); --cs-on: var(--danger-on-soft); }
+.cs-approved { --cs-soft: var(--success-soft); --cs-on: var(--success-on-soft); }
 .cs-dot { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--cs, var(--muted-foreground)); flex-shrink: 0; }
 .cs-pill { display: inline-flex; align-items: center; height: 1.25rem; padding: 0 0.5rem; border-radius: 999px; font-size: 0.6875rem; font-weight: 500; white-space: nowrap;
-  color: color-mix(in oklab, var(--cs) 80%, var(--foreground)); background: color-mix(in oklab, var(--cs) 14%, transparent); }
+  color: var(--cs-on, var(--muted-foreground)); background: var(--cs-soft, var(--muted)); }
 
 /* Ícono de estado: el estado nunca se distingue solo por color */
-.cc-si { width: 0.75rem; height: 0.75rem; color: var(--cs); stroke-width: 2.25; }
-.cs-pill .cc-si { color: inherit; margin-right: 0.25rem; }
+.cc-si { width: 0.75rem; height: 0.75rem; color: var(--cs); }
+.cc-day .cc-chip .cc-si { color: var(--cs-si, var(--cs-on, var(--cs))); }   /* sobre el fondo suave del estado: el tono -on-soft (V20) */
+.cs-pill .cc-si { color: var(--cs-si, inherit); margin-right: 0.25rem; }
 .cs-pill { display: inline-flex; }
 .cc-legend > span.cs-idea, .cc-legend > span[class*="cs-"] { color: var(--muted-foreground); }
 .cc-lane-sub { display: inline-flex; gap: 0.5rem; margin-left: auto; font-size: 0.6875rem; font-weight: 500; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .cc-lane-sub > span { display: inline-flex; align-items: center; gap: 0.1875rem; }
 
 /* Cliente: siglas con un matiz estable por cliente (el mismo hue() de los avatares) */
-.cc-cl { --h: 260; display: inline-grid; place-items: center; min-width: 1.25rem; height: 1rem; padding: 0 0.25rem; border-radius: 999px; flex-shrink: 0;
-  font-size: 0.5625rem; font-weight: 700; line-height: 1; letter-spacing: 0.01em; background: oklch(0.88 0.09 var(--h)); color: oklch(0.34 0.12 var(--h)); }
-.dark .cc-cl { background: oklch(0.42 0.1 var(--h)); color: oklch(0.95 0.04 var(--h)); }
+.cc-cl { --h: 260; display: inline-grid; place-items: center; min-width: 1.375rem; height: 1.125rem; padding: 0 0.3125rem; border-radius: 999px; flex-shrink: 0;
+  font-size: var(--eyebrow-size); font-weight: var(--eyebrow-weight); line-height: 1; letter-spacing: var(--eyebrow-track); background: oklch(0.93 0.05 var(--h)); color: oklch(0.36 0.1 var(--h)); }
+.dark .cc-cl { background: oklch(0.32 0.05 var(--h)); color: oklch(0.92 0.04 var(--h)); }
 .cc-cname { display: flex; align-items: center; gap: 0.375rem; min-width: 0; }
 
 /* ---- Encabezado de página: acciones siempre a la derecha */
-.cc-pagehead > :first-child { flex: 1 1 20rem; min-width: 0; }
+/* El subtítulo se parte en dos líneas antes de que las acciones bajen a otra fila (§4: una sola fila de acciones desde 1024 px) */
+.cc-pagehead > :first-child { flex: 1 1 18rem; min-width: 0; }
+@media (min-width: 40.0625rem) { .cc-modes button .i { display: none; } }
 .cc-head-actions { flex: 0 0 auto; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
-@media (min-width: 64.0625rem) { .cc-head-actions { flex-wrap: nowrap; } }
 
 /* ---- Sigla del canal */
-.cc-ch { --chh: 0; display: inline-grid; place-items: center; min-width: 1.25rem; height: 1rem; padding: 0 0.1875rem; border-radius: 3px; flex-shrink: 0;
-  font-size: 0.5625rem; font-weight: 700; letter-spacing: 0.02em; line-height: 1; font-family: var(--font-mono);
-  background: oklch(0.92 0.05 var(--chh)); color: oklch(0.38 0.12 var(--chh)); }
-.dark .cc-ch { background: oklch(0.34 0.07 var(--chh)); color: oklch(0.92 0.05 var(--chh)); }
+.cc-ch { --chh: 0; display: inline-grid; place-items: center; min-width: 1.375rem; height: 1.125rem; padding: 0 0.25rem; border-radius: 3px; flex-shrink: 0;
+  font-size: var(--eyebrow-size); font-weight: var(--eyebrow-weight); letter-spacing: var(--eyebrow-track); line-height: 1;
+  background: oklch(0.93 0.04 var(--chh)); color: oklch(0.38 0.12 var(--chh)); }
+.dark .cc-ch { background: oklch(0.30 0.04 var(--chh)); color: oklch(0.92 0.05 var(--chh)); }
 .cc-ch[data-ch="instagram"] { --chh: 350; } .cc-ch[data-ch="facebook"] { --chh: 255; } .cc-ch[data-ch="tiktok"] { --chh: 195; }
 .cc-ch[data-ch="linkedin"] { --chh: 235; } .cc-ch[data-ch="x"] { --chh: 0; filter: grayscale(1); } .cc-ch[data-ch="youtube"] { --chh: 25; }
 .cc-ch[data-ch="blog"] { --chh: 85; } .cc-ch[data-ch="email"] { --chh: 145; } .cc-ch[data-ch="ads"] { --chh: 300; } .cc-ch[data-ch="other"] { --chh: 0; filter: grayscale(1); }
 
 /* ---- Barra del período */
 .cc-periodbar { display: flex; align-items: center; gap: 0.375rem; flex-wrap: wrap; }
-.cc-period { margin: 0 0 0 0.375rem; font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; }
-.cc-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; font-size: 0.6875rem; color: var(--muted-foreground); }
+/* Misma altura que la barra de filtros de arriba (V10) */
+.cc-periodbar .btn[data-size="sm"], .cc-periodbar .btn[data-size^="icon"] { height: var(--control-h); }
+.cc-periodbar .btn[data-size^="icon"] { width: var(--control-h); }
+.cc-period { margin: 0 0 0 0.375rem; font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); }
+.cc-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.75rem; color: var(--muted-foreground); }
 .cc-legend > span { display: inline-flex; align-items: center; gap: 0.3125rem; }
+/* Escritorio ancho: la leyenda va a la derecha del mes, en una sola línea y en el mismo eje.
+   Más angosto no entra: pasa a su propio renglón, a la izquierda, sin dejar un estado huérfano. */
+@media (min-width: 64rem) {
+  .cc-periodbar > :not(.cc-legend) { flex: none; white-space: nowrap; }
+  .cc-legend { flex: 1 1 100%; flex-wrap: nowrap; gap: 0 1rem; justify-content: flex-start; white-space: nowrap; margin-top: 0.25rem; }
+  /* La leyenda explica la grilla: se acerca a ella en vez de quedar suelta entre la barra y el mes */
+  .cc-periodbar:has(~ div > .cc-month) { margin-bottom: -0.5rem; }
+}
+@media (min-width: 90rem) {
+  .cc-periodbar { flex-wrap: nowrap; }
+  .cc-legend { flex: 0 1 auto; justify-content: flex-end; align-self: center; margin-top: 0; }
+}
 .cc-hint { margin: 0; }
 .cc-hint .kbd { margin-inline: 1px; }
 .cc-pad { padding: 0.5rem 0.75rem; }
@@ -58,7 +83,8 @@
 /* ---- Mes */
 .cc-month { border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); overflow: hidden; }
 .cc-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.cc-head > div { padding: 0.5rem 0.625rem; font-size: 0.75rem; font-weight: 500; color: var(--muted-foreground); border-bottom: 1px solid var(--border);
+.cc-head > div { padding: 0.5rem 0.625rem; font-size: var(--eyebrow-size); font-weight: var(--eyebrow-weight); letter-spacing: var(--eyebrow-track); text-transform: uppercase;
+  color: var(--muted-foreground); border-bottom: 1px solid var(--border);
   background: color-mix(in oklch, var(--muted) 35%, transparent); }
 .cc-day { position: relative; display: flex; flex-direction: column; gap: 0.1875rem; min-height: 7.25rem; min-width: 0; padding: 0.3125rem;
   border-left: 1px solid var(--border); border-top: 1px solid var(--border); transition: background .12s; }
@@ -66,12 +92,16 @@
 .cc-row:nth-child(2) > .cc-day { border-top: 0; }
 .cc-day.weekend { background: color-mix(in oklch, var(--muted) 22%, transparent); }
 .cc-day.out { background: color-mix(in oklch, var(--muted) 45%, transparent); }
-.cc-day.out .cc-num { color: color-mix(in oklch, var(--muted-foreground) 70%, transparent); }
+.dark .cc-day.out { background: color-mix(in oklch, var(--muted) 70%, transparent); }
+/* Días de otro mes: se atenúa la celda, no el número (que sigue en 4,5:1) */
+.cc-day.out .cc-num { color: var(--muted-foreground); font-weight: 400; }
+/* Semanas de borde sin piezas (casi todas de otro mes): más bajas, para no empujar el mes con celdas vacías */
+.cc-row:has(> .cc-day.out):not(:has(.cc-chip)) > .cc-day { min-height: 3.5rem; }
 .cc-day.creatable { cursor: cell; }
 .cc-day.creatable:hover { background: color-mix(in oklch, var(--brand) 4%, transparent); }
 .cc-day.drop { background: color-mix(in oklch, var(--brand) 10%, transparent); box-shadow: inset 0 0 0 2px var(--brand); }
 .cc-dayhead { display: flex; align-items: center; justify-content: space-between; min-height: 1.5rem; }
-.cc-num { display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 0.25rem; border-radius: 999px; font-size: 0.75rem; font-weight: 500;
+.cc-num { display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 0.25rem; border-radius: 999px; font-size: 0.8125rem; font-weight: 500;
   font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
 .cc-day.today .cc-num { background: var(--brand-solid); color: var(--primary-foreground); font-weight: 600; }
 .cc-add { opacity: 0; transition: opacity .12s; }
@@ -83,20 +113,33 @@
 
 /* Chip de una pieza */
 .cc-chip { display: flex; align-items: center; gap: 0.3125rem; min-width: 0; height: 1.5rem; padding: 0 0.375rem 0 0.25rem; cursor: pointer;
-  border-radius: 4px; font-size: 0.75rem; line-height: 1; border-left: 3px solid var(--cs); background: color-mix(in oklab, var(--cs) 12%, var(--card));
+  border-radius: 4px; font-size: 0.75rem; line-height: 1; border-left: 3px solid var(--cs);
+  background: linear-gradient(var(--cs-soft, var(--muted)), var(--cs-soft, var(--muted))) var(--card);
   transition: background .12s, box-shadow .12s; }
 /* En el mes: dos líneas (canal y hora arriba, título abajo) para que el título se lea en celdas angostas */
 .cc-day .cc-chip { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; height: auto; row-gap: 0.1875rem; column-gap: 0.3125rem;
   padding: 0.25rem 0.375rem 0.3125rem 0.3125rem; }
-.cc-day .cc-chip .cc-title { grid-column: 1 / -1; line-height: 1.2; }
-.cc-chip:hover { background: color-mix(in oklab, var(--cs) 20%, var(--card)); }
+/* El título es el dato: entero, sin «…» (V13). La fila del mes crece con el contenido; mismo tamaño que en la vista Semana */
+.cc-day .cc-chip .cc-title { grid-column: 1 / -1; font-size: 0.8125rem; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; text-overflow: clip;
+  overflow: visible; font-weight: 500; color: var(--foreground); }
+/* Las siglas son contexto: el canal va como sigla sin fondo y el cliente es la única pastilla, con menos croma que el título */
+.cc-day .cc-chip .cc-ch { min-width: 0; height: 1rem; padding: 0; background: none; color: var(--cs-on, var(--muted-foreground)); filter: none; }
+.cc-day .cc-chip .cc-cl { height: 1rem; background: oklch(0.92 0.05 var(--h)); color: oklch(0.4 0.08 var(--h)); }
+.dark .cc-day .cc-chip .cc-cl { background: color-mix(in oklch, var(--muted) 70%, transparent); color: var(--muted-foreground); }
+.cc-day .cc-chip .cc-t { justify-self: end; color: var(--muted-foreground); }   /* el color de estado queda en el ícono y la franja */
+/* El ícono de estado es el marcador de la pieza: algo más de trazo y aire antes del canal */
+.cc-day .cc-chip .cc-si { margin-right: 0.125rem; }   /* mismo trazo que en la leyenda (.i.xs) */
+.cc-chip.cs-published .cc-cl { background: var(--card); color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); }
+.cc-day .cc-chip.cs-published .cc-title { color: var(--foreground); }   /* como en la agenda: «publicado» lo dicen la franja gris y el globo */
+.cc-chip:hover { background-color: var(--muted); }
 .cc-chip:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .cc-chip.can-drag { cursor: grab; user-select: none; -webkit-user-select: none; }
 .cc-chip.dragging, .cc-card.dragging { opacity: 0.4; }
-.cc-chip .cc-t { font-family: var(--font-mono); font-size: 0.6875rem; color: var(--muted-foreground); flex-shrink: 0; }
+.cc-chip .cc-t { font-variant-numeric: tabular-nums; font-size: 0.6875rem; color: var(--muted-foreground); flex-shrink: 0; }
 .cc-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cc-chip.cs-published, .cc-card.cs-published, .cc-bcard.cs-published { background: color-mix(in oklab, var(--cs) 5%, var(--card)); }
-.cs-published .cc-title, .cs-published .cc-card-title, .cs-published .card-title { color: var(--muted-foreground); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted-foreground) 55%, transparent); }
+.cc-card.cs-published, .cc-bcard.cs-published { background: color-mix(in oklab, var(--cs) 5%, var(--card)); }
+/* Publicada: atenuada, sin tachar (el estado ya lo dicen la columna, el ícono y la pastilla) */
+.cs-published .cc-title, .cs-published .cc-card-title, .cs-published .card-title { color: var(--muted-foreground); }
 .cc-chip.cs-scheduled, .cc-card.cs-scheduled { border-left-style: double; }
 .card-ghost.cc-chip, .card-ghost.cc-card { position: fixed; }
 
@@ -109,17 +152,29 @@
 .cc-agenda { display: none; gap: 0.75rem; }
 .cc-aday { display: grid; gap: 0.375rem; }
 .cc-aday > header { min-height: 1.75rem; }
-.cc-aday.today > header strong { color: var(--brand); }
-.cc-aday.past .cc-arow { opacity: 0.85; }
+/* Cabecera del día más baja que la pieza, para que la pieza sea lo primero que se lee */
+.cc-adate { font-size: var(--eyebrow-size); font-weight: var(--eyebrow-weight); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--muted-foreground); }
+/* Lo pasado se marca con el fondo, no con opacidad (el texto conserva su contraste) */
+.cc-aday.past .cc-arow { background: color-mix(in oklch, var(--muted) 30%, var(--card)); }
 .cc-arow { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 0.625rem; padding: 0.625rem 0.75rem; cursor: pointer; min-width: 0;
   border: 1px solid var(--border); border-left: 3px solid var(--cs); border-radius: var(--radius); background: var(--card); }
 .cc-arow:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-.cc-arow .cc-ch { align-self: center; }
-.cc-arow-main { display: grid; min-width: 0; flex: 1; gap: 0.125rem; font-size: 0.875rem; font-weight: 500; }
+.cc-arow-main { display: grid; min-width: 0; flex: 1; gap: 0.25rem; font-size: 0.875rem; font-weight: 500; }
+/* El título usa todo el ancho (hasta dos renglones); la pastilla de estado va en la línea de contexto */
+.cc-arow-main .cc-title { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; text-overflow: clip;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.cc-arow-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-width: 0; font-weight: 400; }
+.cc-arow .cc-ch { align-self: flex-start; margin-top: 0.0625rem; min-width: 1.5rem; padding: 0; background: none; color: var(--muted-foreground); filter: none; justify-content: start; place-items: center start; }
+/* El estado publicado ya lo dicen la franja, el ícono y la pastilla: el título no se apaga */
+.cc-arow.cs-published .cc-title { color: var(--foreground); }
+/* La pastilla de estado siempre en su propio renglón: todas las filas miden lo mismo */
+.cc-arow-meta { flex-direction: column; align-items: flex-start; }
 @media (max-width: 40rem) {
   .cc-month { display: none; }
   .cc-agenda { display: grid; }
   .cc-undated .cc-chip { max-width: 100%; }
+  /* Un «+» por día es ruido: queda en hoy y en los días vacíos («Nuevo contenido» ya está arriba) */
+  .cc-aday:not(.today):has(.cc-arow) > header .btn { display: none; }
 }
 
 /* ---- Semana */
@@ -221,7 +276,7 @@
 .cc-brand-sw i + i { margin-left: -0.2rem; }
 .cc-brand[open] .cc-brand-sw { display: none; }
 .cc-brand-body { padding: 0 0.75rem 0.75rem; }
-.cc-brand-k { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-foreground); margin-bottom: 0.25rem; }
+.cc-brand-k { font-size: var(--eyebrow-size); font-weight: 600; text-transform: uppercase; letter-spacing: var(--eyebrow-track); color: var(--muted-foreground); margin-bottom: 0.25rem; }
 .cc-brand-tone { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .cc-brand-colors { display: flex; flex-wrap: wrap; gap: 0.375rem; }
 .cc-brand-color { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.25rem 0.5rem 0.25rem 0.25rem; border: 1px solid var(--border);
@@ -244,3 +299,12 @@
 
 /* Casilla sin marcar: transparente (Basecoat la pinta de negro) */
 [data-module="content"] .option .tick:not(.on), .option .tick:not(.on) { background: transparent; }
+
+/* Rótulos de KPI: llenan el primer renglón y solo evitan una palabra sola en el segundo */
+[data-module="content"] .stat-label, [data-module="content"] .stat-foot { text-wrap: pretty; }
+/* Avatar de «Mías» al tamaño de los íconos de los otros filtros */
+[data-module="content"] .chip-btn .av.xs { width: 1rem; height: 1rem; font-size: 0.5rem; }
+/* Sin teclado físico la pista «/» solo le quita ancho al placeholder */
+@media (pointer: coarse) { [data-module="content"] .search-field .kbd { display: none; } }
+/* KPI «Esta semana sin aprobar»: un plazo por vencer es atención (ámbar), no vencido; marcador del mismo tipo que los otros tres */
+.cs-dot.cs-due { --cs: var(--warning); }

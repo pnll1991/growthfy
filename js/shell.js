@@ -45,6 +45,23 @@ const CMD_RECENT_KEY = 'gf:cmd-recent';
 export const REFRESH_AWAY_MS = 60_000, REFRESH_EVERY_MS = 180_000, REFRESH_TICK_MS = 15_000;
 const readRecent = () => { try { return JSON.parse(localStorage.getItem(CMD_RECENT_KEY) || '[]'); } catch (_) { return []; } };
 
+/** Teléfono: el nombre de la pantalla ya está en el h1 del page-head; mientras se ve, la miga de la barra superior no lo repite.
+ *  Pone `.h1-visible` en la barra (ui/app.css, «Barra superior»). Todas las vistas se montan al arrancar (js/main.js);
+ *  un h1 oculto (pantalla inactiva, display: none) no cuenta como visible. */
+export function watchPageTitle(root = document.getElementById('views')) {
+  const bar = document.querySelector('.app-main > .topbar');
+  if (!bar || !root || typeof IntersectionObserver === 'undefined') return;
+  const seen = new Set(), watched = new WeakSet();
+  const io = new IntersectionObserver(entries => {
+    for (const e of entries) e.isIntersecting ? seen.add(e.target) : seen.delete(e.target);
+    bar.classList.toggle('h1-visible', seen.size > 0);
+  }, { rootMargin: `-${Math.round(bar.offsetHeight || 56)}px 0px 0px 0px` });   // debajo de la barra fija: el h1 tapado por ella ya no se ve
+  let queued = false;
+  const scan = () => { queued = false; for (const h of root.querySelectorAll('.page-head h1')) if (!watched.has(h)) { watched.add(h); io.observe(h); } };
+  scan();
+  new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(scan); } }).observe(root, { subtree: true, childList: true });
+}
+
 export function createShell() {
   return {
     ...helpers,
@@ -56,7 +73,7 @@ export function createShell() {
     signup: { agency: '', name: '', email: '', password: '', error: '', info: '', services: [], team: '' }, SIGNUP_SERVICES: SERVICES, SIGNUP_TEAMS: TEAM_SIZES, authTab: 'login', authId: null,
     discard: { title: '', text: '', confirm: '', cancel: '' }, crumbDetail: '',
     pwShow: false, sidebarOpen: innerWidth >= 1024,
-    me: null, tenant: null, settings: null, cmdQ: '', timer: null, timerNow: Date.now(), isDev: false, noBackend: false,
+    me: null, tenant: null, settings: null, cmdQ: '', timer: null, timerNow: Date.now(), isDev: false, noBackend: false, routeNotice: null,
     report: { text: '', error: '', busy: false, done: false },
     demoPersonas: demo ? DEMO_PERSONAS : [],
 
@@ -89,8 +106,9 @@ export function createShell() {
       if (want && this.view === 'app' && next !== want.id && !this.canOpen(want)) {
         const to = modules.find(m => m.id === next);
         if (to) history.replaceState(null, '', '#/' + to.path);
-        this.toast('info', 'No tenés acceso a ' + want.label, 'Te llevamos a ' + (to?.label || 'Inicio') + '. Si lo necesitás, pedile permiso a quien administra la agencia.');
-      }
+        // En línea arriba del page-head (no como toast): en el teléfono el toast tapaba la cabecera y se iba antes de leerlo.
+        this.routeNotice = { title: 'No tenés acceso a ' + want.label, text: 'Te llevamos a ' + (to?.label || 'Inicio') + '. Si lo necesitás, pedile permiso a quien administra la agencia.' };
+      } else if (next !== this.page) this.routeNotice = null;   // al cambiar de pantalla, el aviso ya no aplica
       this.page = next;
     },
 
@@ -348,6 +366,7 @@ export function createShell() {
       const m = modules.find(x => x.id === id); if (!this.canOpen(m)) return false;
       if (id !== this.page && pageGuards.get(this.page)?.() && !(await this.confirmDiscard())) return false;
       if (!(await this.leaveOpenDialogs())) return false;
+      if (id !== this.page) this.routeNotice = null;
       location.hash = '#/' + m.path; this.page = id; return true;
     },
     /** Cierra los paneles abiertos; si alguno tiene cambios sin guardar (`guardDialog`), pregunta. Devuelve false si se decide quedarse. */
@@ -374,6 +393,8 @@ export function createShell() {
     },
     /** Qué ítem del menú se marca: el del módulo, o el de su `parent` si no está en el menú (Estrategia → Clientes). */
     get navActive() { const m = modules.find(x => x.id === this.page); return (m?.menu === false && m.parent) || this.page; },
+    /** Miga del padre de una subvista fuera del menú (Estrategia → «Clientes»), para que la miga diga lo mismo que el menú. */
+    get pageParent() { const m = modules.find(x => x.id === this.page), p = m?.menu === false && m.parent && modules.find(x => x.id === m.parent); return p ? { id: p.id, path: p.path, label: this.modLabel(p) } : null; },
     get pageLabel() { const m = modules.find(x => x.id === this.page); return m ? this.modLabel(m) : ''; },
     modLabel(m) { return m.label; },
 

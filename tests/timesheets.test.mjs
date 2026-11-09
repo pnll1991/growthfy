@@ -142,7 +142,7 @@ test('alertas nuevas (mismas claves, textos y orden que current_alerts: 32_times
   };
   const owner = computeAlerts(data, { id: 'a1', permissions: ['horas:manage_all', 'horas:view_all', 'horas:own', 'tareas:view'] }, { today });
   assert.deepEqual(owner.map(a => [a.event_key, a.severity, a.title, a.detail, a.entity_type, a.entity_id]), [
-    ['timesheet_review:ts1:' + Date.parse('2026-11-12T13:00:00Z') / 1000, 'info', 'Caro Especialista envió sus horas de la semana del 02/11', '3:00 h para aprobar', 'timesheet', 'ts1'],
+    ['timesheet_review:ts1:' + Date.parse('2026-11-12T13:00:00Z') / 1000, 'info', 'Caro Especialista envió sus horas de la semana del 02/11', '3\u00a0h para aprobar', 'timesheet', 'ts1'],
     ['task_mention:c1', 'info', 'Caro Especialista te mencionó en «Piezas de noviembre»', '@Ana Dueña ¿lo vemos mañana?', 'task', 'tk1'],
   ]);
   const caro = computeAlerts(data, { id: 'a3', permissions: ['horas:own', 'tareas:view'] }, { today });

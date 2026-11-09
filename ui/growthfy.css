@@ -11,11 +11,11 @@
 .pace-warn { --pace: var(--pace-warn); }
 .pace-over { --pace: var(--pace-over); }
 .pace-dot { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--pace, var(--muted-foreground)); flex-shrink: 0; }
-.pace-text { color: var(--pace, inherit); font-weight: 500; }
+.pace-text { color: var(--foreground); font-weight: 500; }   /* el color del estado va en .pace-dot y en la barra */
 /* Barra de consumo con marca del % del mes transcurrido: <div class="burn pace-warn"><span style="width:62%"></span><i style="left:40%"></i></div> */
 .burn { position: relative; height: 0.5rem; border-radius: 999px; background: var(--burn-track, var(--muted)); overflow: visible; }
 .burn > span { position: absolute; inset: 0 auto 0 0; max-width: 100%; border-radius: inherit; background: var(--pace, var(--brand)); }
-.burn > i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--foreground); opacity: 0.55; border-radius: 1px; }
+.burn > i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--foreground); opacity: 0.8; border-radius: 1px; }
 
 /* Montos */
 .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -25,7 +25,7 @@
 
 /* Etiqueta de «interno» y «fuera de alcance» */
 .tag-internal { color: var(--muted-foreground); }
-.tag-oos { --badge-bg: color-mix(in oklab, var(--warning) 15%, transparent); color: var(--warning); border-color: color-mix(in oklab, var(--warning) 40%, transparent) !important; }
+.tag-oos { --badge-bg: var(--warning-soft); background: var(--warning-soft); color: var(--warning-on-soft); border-color: transparent !important; }
 
 /* ---------- Formularios: error en el campo y resumen en la barra de guardado (patrón único, docs/MODULES.md) ----------
    <div class="field" :data-invalid="errors.name ? 'true' : null"> … <input :aria-invalid="errors.name ? 'true' : null" aria-describedby="x-err">

@@ -110,7 +110,8 @@ export function attentionItems(ov, agencies = [], now = Date.now()) {
  */
 export function chartSvg(series, { kind = 'bars', w = 300, h = 80, fmtDay = d => d, unit = '' } = {}) {
   const g = chartGeom(series, { w, h });
-  const grid = [0.25, 0.5, 0.75].map(f => `<line class="gridline" x1="0" x2="${w}" y1="${(h * f).toFixed(1)}" y2="${(h * f).toFixed(1)}"/>`).join('');
+  // Una sola guía, a la altura del máximo (el «máx.» del título): las intermedias sugerían una escala que no se podía leer.
+  const grid = `<line class="gridline" x1="0" x2="${w}" y1="4" y2="4"/>`;
   if (kind === 'line') {
     const dots = g.pts.map((p, i) => `<circle class="hit" cx="${p[0]}" cy="${p[1]}" r="${Math.max(2, w / series.length / 2)}"><title>${esc(fmtDay(series[i].d))}: ${series[i].n}${esc(unit)}</title></circle>`).join('');
     return `${grid}<path class="area" d="${g.area}"/><path class="line" d="${g.line}"/>${dots}`;

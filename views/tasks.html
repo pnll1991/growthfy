@@ -3,7 +3,7 @@
       <div class="page-head">
         <div>
           <h1>Tareas</h1>
-          <p class="muted small" x-text="canViewAll ? 'El trabajo de todos los clientes en un lugar. Arrastrá las tarjetas para cambiar su estado o su orden.' : (tasks.some(x => canChangeStatus(x)) ? 'Tus tareas asignadas. Podés mover las tuyas; las demás son de solo lectura.' : 'Tus tareas asignadas.')"></p>
+          <p class="muted small" x-text="canViewAll ? 'Todo el trabajo de los clientes. Arrastrá las tarjetas para cambiar estado u orden.' : (tasks.some(x => canChangeStatus(x)) ? 'Tus tareas asignadas. Podés mover las tuyas; las demás son de solo lectura.' : 'Tus tareas asignadas.')"></p>
         </div>
         <div class="row">
           <div class="segmented" role="group" aria-label="Vista" x-show="!noTasks">
@@ -20,7 +20,7 @@
       <!-- Métricas (también filtran) -->
       <div class="stats" x-show="!noTasks">
         <button type="button" class="stat" data-tone="neutral" :aria-pressed="filters.quick === 'open'" @click="toggleQuick('open')">
-          <span class="stat-label"><svg class="i sm st-pending"><use href="/ui/icons.svg#st-pending"/></svg>Abiertas</span>
+          <span class="stat-label"><svg class="i sm muted"><use href="/ui/icons.svg#list"/></svg>Abiertas</span>
           <span class="stat-value" x-text="stats.open"></span>
           <span class="stat-foot" x-text="stats.unassigned ? stats.unassigned + ' sin asignar' : 'Todas están asignadas'"></span>
         </button>
@@ -32,12 +32,12 @@
         <button type="button" class="stat" data-tone="danger" :aria-pressed="filters.quick === 'overdue'" @click="toggleQuick('overdue')">
           <span class="stat-label"><svg class="i sm" :class="stats.overdue ? 'danger' : 'muted'"><use href="/ui/icons.svg#alert"/></svg>Vencidas</span>
           <span class="stat-value" :class="{ danger: stats.overdue }" x-text="stats.overdue"></span>
-          <span class="stat-foot" x-text="stats.oldestLate ? 'La más antigua, hace ' + plural(stats.oldestLate, 'día', 'días') : 'Todo al día'"></span>
+          <span class="stat-foot" x-text="stats.oldestLate ? 'La más vieja: ' + plural(stats.oldestLate, 'día', 'días') : 'Todo al día'"></span>
         </button>
         <button type="button" class="stat" data-tone="warning" :aria-pressed="filters.oos" @click="filters.oos = !filters.oos">
-          <span class="stat-label"><svg class="i sm" :class="stats.oos ? 'warn' : 'muted'"><use href="/ui/icons.svg#target"/></svg>Fuera de alcance</span>
-          <span class="stat-value" x-text="stats.oos"></span>
-          <span class="stat-foot" x-text="stats.oos ? plural(stats.oosOpen, 'abierta', 'abiertas') + ' · sobreservicio' : 'Sin pedidos extra'"></span>
+          <span class="stat-label"><svg class="i sm" :class="stats.oos ? 'warn' : 'muted'"><use href="/ui/icons.svg#target"/></svg><span>Fuera de alcance</span></span>
+          <span class="stat-value" :class="{ warn: stats.oos }" x-text="stats.oos"></span>
+          <span class="stat-foot" x-text="stats.oos ? plural(stats.oosOpen, 'sigue abierta', 'siguen abiertas') : 'Sin pedidos extra'"></span>
         </button>
       </div>
 
@@ -145,10 +145,6 @@
           </div>
         </div>
 
-        <button type="button" class="chip-btn" :class="{ on: filters.oos }" @click="filters.oos = !filters.oos" :aria-pressed="filters.oos"
-          title="Pedidos fuera del alcance acordado">
-          <svg class="i sm"><use href="/ui/icons.svg#target"/></svg>Fuera de alcance
-        </button>
         <button type="button" class="chip-btn" :class="{ on: filters.mine }" @click="filters.mine = !filters.mine" :aria-pressed="filters.mine" x-show="canViewAll">
           <span class="av xs" :style="{ '--h': hue(me?.id) }" x-text="initials(me?.name)"></span>Mis tareas
         </button>
@@ -157,7 +153,7 @@
         </button>
 
         <span class="grow"></span>
-        <span class="muted xs hide-md" x-show="activeFilters" x-text="filtered.length + ' de ' + tasks.length + ' tareas'"></span>
+        <span class="muted xs tnum" x-text="activeFilters ? filtered.length + ' de ' + plural(tasks.length, 'tarea', 'tareas') : plural(tasks.length, 'tarea', 'tareas')"></span>
       </div>
 
       <!-- Esqueleto de carga y tablero: .board-box es el contenedor que decide 1, 2 o 4 columnas según el ancho útil -->
@@ -193,15 +189,15 @@
                   @pointerdown="dragStart($event, t)" @click="dragJustEnded ? (dragJustEnded = false) : openTask(t)"
                   @keydown.enter.prevent="openTask(t)" @keydown.space.prevent="openTask(t)">
                   <span class="card-top" x-show="taskWhere(t)">
-                    <svg class="i sm"><use href="/ui/icons.svg#folder"/></svg>
-                    <span class="card-where"><b x-text="clientName(clientOf(t))"></b><template x-if="clientOf(t) && t.project_id"><i> · </i></template><span x-text="projectName(t.project_id)"></span></span>
+                    <span class="card-where"><b x-text="clientName(clientOf(t))"></b><template x-if="clientOf(t) && t.project_id"><i> · </i></template><span class="cw-proj" x-text="projectName(t.project_id).replace(/([+&·]) /g, '$1\u00a0')"></span></span>
                   </span>
                   <span class="card-title" x-text="t.title"></span>
                   <span class="card-tags" x-show="t.out_of_scope"><span class="badge tag-oos sm" data-variant="outline" title="Pedido fuera del alcance acordado">Fuera de alcance</span></span>
                   <span class="card-foot">
-                    <svg class="i" :class="'pr-' + t.priority" :aria-label="'Prioridad ' + priorityLabel(t.priority)"><use :href="'/ui/icons.svg#pr-' + t.priority"/></svg><span class="pr-text" x-show="t.priority === 'urgent' && t.status !== 'done'">Urgente</span>
-                    <span class="due" :class="due(t).cls" x-show="t.end_date"><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg><span x-text="due(t).text"></span></span>
-                    <span class="grow"></span>
+                    <span class="foot-l">
+                      <span class="due tnum" :class="due(t).cls" x-show="t.end_date || t.done_at" :title="due(t).text"><svg class="i sm"><use :href="t.status === 'done' ? '/ui/icons.svg#check' : '/ui/icons.svg#calendar'"/></svg><span x-text="due(t).short || due(t).text"></span></span>
+                      <span class="pr" x-show="t.status !== 'done' && t.priority !== 'normal'"><svg class="i" :class="'pr-' + t.priority" role="img" :aria-label="'Prioridad ' + priorityLabel(t.priority)"><title x-text="'Prioridad ' + priorityLabel(t.priority)"></title><use :href="'/ui/icons.svg#pr-' + t.priority"/></svg><span class="pr-text" :class="'pr-' + t.priority" x-show="t.priority === 'urgent' || t.priority === 'high'" x-text="priorityLabel(t.priority)"></span></span>
+                    </span>
                     <span class="card-cm" x-show="counts[t.id]" :title="plural(counts[t.id] || 0, 'comentario', 'comentarios')" :aria-label="plural(counts[t.id] || 0, 'comentario', 'comentarios')">
                       <svg class="i sm"><use href="/ui/icons.svg#message"/></svg><span x-text="counts[t.id]"></span></span>
                     <span class="av" :class="{ none: !t.assigned_to }" :style="'--h:' + hue(t.assigned_to)" :title="userName(t.assigned_to)"
@@ -244,13 +240,13 @@
                       <span class="badge tag-oos sm" data-variant="outline" x-show="t.out_of_scope">Fuera de alcance</span>
                       <span class="card-cm" x-show="counts[t.id]" :aria-label="plural(counts[t.id] || 0, 'comentario', 'comentarios')"><svg class="i sm"><use href="/ui/icons.svg#message"/></svg><span x-text="counts[t.id]"></span></span></div>
                     <div class="t-sub show-md" x-text="taskWhere(t) || 'Sin proyecto'"></div>
-                    <div class="show-sm" x-show="t.end_date"><span class="due" :class="due(t).cls" x-text="due(t).text"></span></div>
+                    <div class="show-sm" x-show="t.end_date"><span class="due tnum" :class="due(t).cls" x-text="due(t).text"></span></div>
                   </td>
                   <td class="hide-md"><span class="t-sub" x-text="taskWhere(t) || 'Sin proyecto'"></span></td>
                   <td class="hide-sm"><span class="row"><span class="av" :class="{ none: !t.assigned_to }" :style="'--h:' + hue(t.assigned_to)"
                     x-text="t.assigned_to ? initials(userName(t.assigned_to)) : ''"></span><span x-text="userName(t.assigned_to)"></span></span></td>
                   <td><span class="row"><svg class="i" :class="'pr-' + t.priority"><use :href="'/ui/icons.svg#pr-' + t.priority"/></svg><span class="hide-sm" x-text="priorityLabel(t.priority)"></span></span></td>
-                  <td class="hide-sm"><span class="due" :class="due(t).cls" x-text="due(t).text"></span></td>
+                  <td class="hide-sm"><span class="due tnum" :class="due(t).cls" x-text="due(t).text"></span></td>
                 </tr>
               </template>
             </tbody>
@@ -424,7 +420,7 @@
         <button type="button" class="chip-btn" x-show="!doneAsk.otherOpen" @click="openDoneOther()" :disabled="doneAsk.busy">Otro…</button>
       </div>
       <form class="done-ask-other" x-show="doneAsk.otherOpen" @submit.prevent="logDone(doneOtherMinutes)">
-        <input class="input mono" x-ref="doneOther" type="text" inputmode="text" autocomplete="off" placeholder="1:30, 1,5 o 90m" x-model="doneAsk.other" aria-label="Duración">
+        <input class="input tnum" x-ref="doneOther" type="text" inputmode="text" autocomplete="off" placeholder="1:30, 1,5 o 90m" x-model="doneAsk.other" aria-label="Duración">
         <button type="submit" class="btn" data-size="sm" :disabled="doneAsk.busy || !doneAsk.other.trim()">Guardar</button>
       </form>
       <p class="xs danger" x-show="doneAsk.error" x-text="doneAsk.error" role="alert"></p>

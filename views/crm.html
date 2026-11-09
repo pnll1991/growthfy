@@ -15,38 +15,37 @@
 
   <!-- KPIs del pipeline (en moneda de reporte, con los filtros aplicados). Lo mensual y lo puntual nunca se suman: dos cifras. -->
   <div class="stats crm-stats" x-show="!loadError">
-    <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#funnel"/></svg>Pipeline abierto</span>
-      <span class="stat-value md money-pair" x-show="ready"><template x-for="t in parts(kpis.open_monthly_cents, kpis.open_one_off_cents)" :key="t"><span class="money" x-text="t"></span></template></span>
-      <span class="stat-value md" x-show="!ready">…</span>
-      <span class="stat-foot" x-text="plural(kpis.open_count, 'oportunidad abierta', 'oportunidades abiertas') + (activeFilters ? ' · filtrado' : '')"></span>
-      <span class="stat-foot crm-conv" x-show="convNote(OPEN_STAGES)" :title="'Los montos en otra moneda se convirtieron a ' + currency + ' con la cotización del día'" x-text="convNote(OPEN_STAGES)"></span></div>
+    <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#trending-up"/></svg>Pipeline abierto</span>
+      <span class="stat-value money-pair" x-show="ready"><template x-for="t in approxParts(kpis.open_monthly_cents, kpis.open_one_off_cents, kpis.open_approx)" :key="t"><span class="money"><span class="crm-apx" x-show="apxFig(t)[0]" aria-hidden="true">≈</span><span class="sr-only" x-show="apxFig(t)[0]">aproximadamente </span><span class="cur" x-text="apxFig(t)[1]"></span><span x-text="apxFig(t)[2]"></span><span class="unit" x-text="apxFig(t)[3]"></span></span></template></span>
+      <span class="stat-value" x-show="!ready">…</span>
+      <span class="stat-foot"><span x-text="plural(kpis.open_count, 'abierta', 'abiertas') + (activeFilters ? ' · filtrado' : '')"></span>
+        <span class="crm-conv" role="img" x-show="convNote(OPEN_STAGES)" :title="convNote(OPEN_STAGES) + '. Los montos en otra moneda se convirtieron a ' + currency + ' con la cotización del día'" :aria-label="convNote(OPEN_STAGES)"><svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#info"/></svg></span></span></div>
     <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#percent"/></svg>Ponderado</span>
-      <span class="stat-value md money-pair" x-show="ready"><template x-for="t in parts(kpis.weighted_monthly_cents, kpis.weighted_one_off_cents)" :key="t"><span class="money" x-text="t"></span></template></span>
-      <span class="stat-value md" x-show="!ready">…</span>
-      <span class="stat-foot">Valor × probabilidad de cada una</span></div>
-    <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#handshake"/></svg>Ganado este mes</span>
-      <span class="stat-value md money-pair" :class="{ pos: kpis.won_month_monthly_cents || kpis.won_month_one_off_cents }" x-show="ready"><template x-for="t in parts(kpis.won_month_monthly_cents, kpis.won_month_one_off_cents)" :key="t"><span class="money" x-text="t"></span></template></span>
-      <span class="stat-value md" x-show="!ready">…</span>
+      <span class="stat-value money-pair" x-show="ready"><template x-for="t in approxParts(kpis.weighted_monthly_cents, kpis.weighted_one_off_cents, kpis.open_approx)" :key="t"><span class="money"><span class="crm-apx" x-show="apxFig(t)[0]" aria-hidden="true">≈</span><span class="sr-only" x-show="apxFig(t)[0]">aproximadamente </span><span class="cur" x-text="apxFig(t)[1]"></span><span x-text="apxFig(t)[2]"></span><span class="unit" x-text="apxFig(t)[3]"></span></span></template></span>
+      <span class="stat-value" x-show="!ready">…</span>
+      <span class="stat-foot">Valor × probabilidad</span></div>
+    <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#circle-check"/></svg>Ganado este mes</span>
+      <span class="stat-value money-pair" :class="(kpis.won_month_monthly_cents || kpis.won_month_one_off_cents) ? 'pos' : 'crm-nil'" x-show="ready"><template x-for="t in approxParts(kpis.won_month_monthly_cents, kpis.won_month_one_off_cents, kpis.won_month_approx)" :key="t"><span class="money"><span class="crm-apx" x-show="apxFig(t)[0]" aria-hidden="true">≈</span><span class="sr-only" x-show="apxFig(t)[0]">aproximadamente </span><span class="cur" x-text="apxFig(t)[1]"></span><span x-text="apxFig(t)[2]"></span><span class="unit" x-text="apxFig(t)[3]"></span></span></template></span>
+      <span class="stat-value" x-show="!ready">…</span>
       <span class="stat-foot" x-text="(kpis.won_month_count ? plural(kpis.won_month_count, 'oportunidad ganada', 'oportunidades ganadas') : 'Todavía nada este mes') + (activeFilters ? ' · filtrado' : '')"></span></div>
-    <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#target"/></svg>Win rate</span>
-      <span class="stat-value md" x-text="!ready ? '…' : kpis.win_rate_pct == null ? '—' : pctText(kpis.win_rate_pct, 0)"></span>
+    <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#target"/></svg><button type="button" class="link-btn crm-label-link" @click="seeInReports()" title="Ver en Reportes" aria-label="Win rate: ver en Reportes">Win rate<svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#arrow-right"/></svg></button></span>
+      <span class="stat-value"><span x-text="!ready ? '…' : kpis.win_rate_pct == null ? '—' : num(kpis.win_rate_pct, 0)"></span><span class="unit" x-show="ready && kpis.win_rate_pct != null">&nbsp;%</span></span>
       <span class="stat-foot" :title="'Cerradas entre el ' + fmtShort(kpis.window_from, true) + ' y hoy, incluidas las archivadas'"
-        x-text="'Últimos ' + kpis.window_days + ' días: ' + (kpis.closed_90 ? plural(kpis.won_90, 'ganada', 'ganadas') + ' de ' + kpis.closed_90 : 'sin cierres') + (activeFilters ? ' · filtrado' : '')"></span>
-      <button type="button" class="link-btn xs crm-seereports" @click="seeInReports()">Ver en Reportes</button></div>
+        x-text="(kpis.closed_90 ? num(kpis.won_90, 0) + ' de ' + plural(kpis.closed_90, 'ganada', 'ganadas') + ' en ' + kpis.window_days + ' días' : 'Sin cierres en ' + kpis.window_days + ' días') + (activeFilters ? ' · filtrado' : '')"></span></div>
     <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#clock"/></svg>Días para cerrar</span>
-      <span class="stat-value md" x-text="!ready ? '…' : kpis.avg_days_to_close == null ? '—' : plural(kpis.avg_days_to_close, 'día', 'días')"></span>
+      <span class="stat-value"><span x-text="!ready ? '…' : kpis.avg_days_to_close == null ? '—' : num(kpis.avg_days_to_close, 0)"></span><span class="unit" x-show="ready && kpis.avg_days_to_close != null" x-text="kpis.avg_days_to_close === 1 ? ' día' : ' días'"></span></span>
       <span class="stat-foot" x-text="'Promedio, últimos ' + kpis.window_days + ' días'"></span></div>
   </div>
 
   <div class="alert" data-variant="warning" role="status" x-show="ready && missing.length">
     <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-    <section><span x-text="'Falta el tipo de cambio de ' + missing.join(', ') + ' a ' + currency + ': esas oportunidades no suman en los totales.'"></span>
-      <span class="muted"> Cargalo en Configuración → Tipos de cambio.</span></section>
+    <section><p><span x-text="'Falta el tipo de cambio de ' + missing.join(', ') + ' a ' + currency + ': esas oportunidades no suman en los totales.'"></span>
+      <span class="muted"> Cargalo en Configuración → Tipos de cambio.</span></p></section>
   </div>
 
   <div class="alert" data-variant="destructive" role="alert" x-show="loadError">
     <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-    <section><strong>No se pudo cargar el pipeline.</strong> <span x-text="loadError"></span>
+    <section><p><strong>No se pudo cargar el pipeline.</strong> <span x-text="loadError"></span></p>
       <div class="mt-xs"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="load()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg>Reintentar</button></div></section>
   </div>
 
@@ -69,7 +68,7 @@
         </div></div></div>
     <div class="popover">
       <button type="button" class="chip-btn" :class="{ on: filters.source }" aria-expanded="false" aria-controls="pop-crm-source">
-        <svg class="i sm"><use href="/ui/icons.svg#funnel"/></svg><span x-text="filters.source ? lbl('dealSource', filters.source) : 'Origen'"></span>
+        <svg class="i sm"><use href="/ui/icons.svg#globe"/></svg><span x-text="filters.source ? lbl('dealSource', filters.source) : 'Origen'"></span>
         <span class="n" x-show="filters.source">1</span></button>
       <div class="flush" id="pop-crm-source" data-popover aria-hidden="true" data-align="start">
         <div class="options" role="listbox" aria-label="Origen">
@@ -89,7 +88,7 @@
     <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="activeFilters" @click="clearFilters()">Limpiar <svg class="i sm"><use href="/ui/icons.svg#x"/></svg></button>
     <span class="grow"></span>
     <span class="muted xs crm-count hide-sm" x-show="ready && activeFilters" x-text="filtered.length + ' de ' + plural(deals.filter(d => filters.archived || !d.archived_at).length, 'oportunidad', 'oportunidades')"></span>
-    <div class="segmented" role="group" aria-label="Vista">
+    <div class="segmented crm-view" role="group" aria-label="Vista">
       <button type="button" :aria-pressed="mode === 'board'" @click="setMode('board')"><svg class="i sm"><use href="/ui/icons.svg#board"/></svg>Tablero</button>
       <button type="button" :aria-pressed="mode === 'list'" @click="setMode('list')"><svg class="i sm"><use href="/ui/icons.svg#list"/></svg>Lista</button>
     </div>
@@ -115,7 +114,7 @@
     <!-- En pantallas angostas se ve una etapa por vez -->
     <div class="segmented crm-mseg" role="group" aria-label="Etapa">
       <template x-for="s in OPEN_STAGES" :key="s">
-        <button type="button" :aria-pressed="mstage === s" @click="mstage = s"><span x-text="lbl('dealStage', s)"></span><span class="muted mono" x-text="byStage(s).length"></span></button>
+        <button type="button" :aria-pressed="mstage === s" @click="mstage = s"><span x-text="lbl('dealStage', s)"></span><span class="muted tnum" x-text="byStage(s).length"></span></button>
       </template>
     </div>
     <div class="board crm-board">
@@ -123,13 +122,14 @@
         <section class="column crm-col" :class="{ drop: dropCol === s, 'drop-end': dropCol === s && !dropBefore, 'is-m': mstage === s }" :data-col="s" :data-stage="s" :aria-label="lbl('dealStage', s)">
           <header class="column-head crm-col-head">
             <div class="crm-col-title">
-              <span class="crm-dot" aria-hidden="true"></span><span x-text="lbl('dealStage', s)"></span><span class="count" x-text="byStage(s).length"></span>
+              <span class="crm-col-name" x-text="lbl('dealStage', s)"></span><span class="count" x-text="byStage(s).length"></span>
               <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage" @click="openCreate({ stage: s })" :aria-label="'Nueva oportunidad en ' + lbl('dealStage', s)"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg></button>
             </div>
             <div class="crm-col-sum">
-              <span class="money" :title="colText(s).title" x-text="colText(s).total"></span>
+              <span class="crm-col-lbl">Total</span>
+              <span class="money agg crm-sum" :title="colText(s).title + (convNote([s]) ? '. ' + convNote([s]) : '')"><template x-for="(t, i) in colText(s).parts" :key="i"><span><span class="crm-plus" x-show="i">+ </span><span class="crm-apx" x-show="apxFig(t)[0]" aria-hidden="true">≈</span><span class="sr-only" x-show="apxFig(t)[0]">aproximadamente </span><span class="cur" x-text="apxFig(t)[1]"></span><span x-text="apxFig(t)[2]"></span><span class="unit" x-text="apxFig(t)[3]"></span></span></template></span>
               <svg class="i xs warning" x-show="colStats(s).missing_fx" aria-label="Falta un tipo de cambio" role="img"><use href="/ui/icons.svg#alert"/></svg>
-              <span class="muted crm-col-w" :title="'Ponderado por probabilidad, en ' + currency" x-text="'pond. ' + colText(s).weighted"></span>
+              <span class="muted crm-col-w" :title="'Ponderado por probabilidad, en ' + currency" x-text="'Ponderado ' + colText(s).weighted"></span>
             </div>
           </header>
           <div class="column-body">
@@ -139,17 +139,16 @@
                 :aria-label="cardLabel(d)" :aria-description="canManage ? 'Alt + flechas para cambiar de etapa' : null"
                 @pointerdown="dragStart($event, d)" @click="dragJustEnded ? (dragJustEnded = false) : openDeal(d.id)"
                 @keydown.enter.prevent="openDeal(d.id)" @keydown.space.prevent="openDeal(d.id)" @keydown="cardKey($event, d)">
-                <span class="card-top"><svg class="i sm"><use :href="d.client_id ? '/ui/icons.svg#building' : '/ui/icons.svg#briefcase'"/></svg><span x-text="who(d) || 'Sin empresa'"></span>
-                  <span class="badge sm" data-variant="outline" x-show="d.archived_at">Archivada</span></span>
+                <span class="card-top"><svg class="i sm" x-show="!d.client_id" aria-hidden="true"><use href="/ui/icons.svg#briefcase"/></svg><span x-text="who(d) || 'Sin empresa'"></span>
+                  <span class="grow"></span><span class="badge sm" data-variant="outline" x-show="d.archived_at">Archivada</span>
+                  <span class="av xs" :class="{ none: !d.owner_id }" :style="'--h:' + hue(d.owner_id)" :title="memberName(d.owner_id) || 'Sin asignar'" role="img" :aria-label="'Responsable: ' + (memberName(d.owner_id) || 'sin asignar')" x-text="d.owner_id ? initials(memberName(d.owner_id)) : ''"></span></span>
                 <span class="card-title" x-text="d.title"></span>
-                <span class="crm-value"><b class="money" x-text="valueText(d)"></b><span class="muted xs" x-text="kindSuffix(d)"></span>
-                  <span class="grow"></span><span class="crm-prob" :title="'Probabilidad ' + d.probability + ' %'" x-text="d.probability + ' %'"></span></span>
-                <span class="crm-stale xs" x-show="stale(d)"><svg class="i xs"><use href="/ui/icons.svg#clock"/></svg><span x-text="'Sin actividad hace ' + idle(d) + ' días'"></span></span>
-                <span class="crm-diff xs" x-show="valueDiff(d)" :title="'La propuesta vigente es ' + diffText(d) + ': distinta del valor estimado'"><svg class="i xs"><use href="/ui/icons.svg#file-text"/></svg>La propuesta tiene otro valor</span>
-                <span class="card-foot">
-                  <span class="due" :class="{ late: overdue(d) }" x-show="d.expected_close_on"><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg><span x-text="closeText(d)"></span></span>
-                  <span class="grow"></span>
-                  <span class="av" :class="{ none: !d.owner_id }" :style="'--h:' + hue(d.owner_id)" :title="memberName(d.owner_id) || 'Sin asignar'" x-text="d.owner_id ? initials(memberName(d.owner_id)) : ''"></span>
+                <span class="crm-value"><b class="money"><span class="cur" x-text="cardFig(d)[0]"></span><span x-text="cardFig(d)[1]"></span><span class="unit" x-text="cardFig(d)[2]"></span></b>
+                  <span class="grow"></span><span class="crm-prob" :title="'Probabilidad de cierre: ' + d.probability + ' %'" :aria-label="'Probabilidad de cierre: ' + d.probability + ' %'" x-text="d.probability + ' %'"></span></span>
+                <span class="crm-stale xs" x-show="stale(d)"><svg class="i sm"><use href="/ui/icons.svg#clock"/></svg><span x-text="'Sin actividad hace ' + idle(d) + ' días'"></span></span>
+                <span class="crm-diff xs" x-show="valueDiff(d)" :title="'La propuesta vigente es ' + diffText(d) + ': distinta del valor estimado'"><svg class="i sm" aria-hidden="true"><use href="/ui/icons.svg#file-text"/></svg><span class="crm-diff-txt">Propuesta: <template x-for="(f, i) in diffFigs(d)" :key="i"><span><span class="crm-fig"><span class="money"><span class="cur" x-text="f[0]"></span><span x-text="f[1]"></span><span class="unit" x-text="f[2]"></span></span><span x-show="i < diffFigs(d).length - 1"> +</span></span> </span></template></span></span>
+                <span class="card-foot" x-show="d.expected_close_on">
+                  <span class="due" :class="{ late: overdue(d) }"><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg><span x-text="closeText(d)"></span></span>
                 </span>
               </div>
             </template>
@@ -164,23 +163,25 @@
     </div>
 
     <!-- Cerrados: siempre se puede soltar sobre Ganado o Perdido, aunque esté plegado -->
-    <section class="crm-closed" :class="{ open: closedOpen }" aria-label="Oportunidades cerradas">
+    <section class="crm-closed" :class="{ open: closedOpen, 'is-dragging': !!dragId }" aria-label="Oportunidades cerradas">
       <button type="button" class="crm-closed-toggle" @click="toggleClosed()" :aria-expanded="closedOpen" aria-controls="crm-closed-body">
         <svg class="i sm" :class="{ 'crm-folded': !closedOpen }"><use href="/ui/icons.svg#chevron-down"/></svg>
         <strong>Cerrados</strong>
-        <span class="muted xs" x-text="plural(byStage('won').length, 'ganada', 'ganadas') + ' · ' + plural(byStage('lost').length, 'perdida', 'perdidas')"></span>
+        <span class="muted xs" x-show="!closedOpen" x-text="plural(byStage('won').length, 'ganada', 'ganadas') + ' · ' + plural(byStage('lost').length, 'perdida', 'perdidas')"></span>
       </button>
       <div class="crm-closed-grid">
         <template x-for="s in CLOSED_STAGES" :key="s">
           <section class="column crm-col crm-col-closed" :class="{ drop: dropCol === s }" :data-col="s" :data-stage="s" :aria-label="lbl('dealStage', s)">
             <header class="column-head crm-col-head">
               <div class="crm-col-title">
-                <svg class="i sm" :class="s === 'won' ? 'pos' : 'neg'"><use :href="s === 'won' ? '/ui/icons.svg#thumbs-up' : '/ui/icons.svg#x'"/></svg>
+                <svg class="i sm" :class="s === 'won' ? 'pos' : 'neg'"><use :href="s === 'won' ? '/ui/icons.svg#circle-check' : '/ui/icons.svg#circle-x'"/></svg>
                 <span x-text="lbl('dealStage', s)"></span><span class="count" x-text="byStage(s).length"></span>
-                <span class="grow"></span>
-                <span class="money small" :title="colText(s).title" x-text="colText(s).total"></span>
               </div>
-              <span class="muted xs hide-sm" x-show="!closedOpen && canManage" x-text="s === 'won' ? 'Soltá acá para ganarla' : 'Soltá acá para perderla'"></span>
+              <div class="crm-col-sum">
+                <span class="money agg crm-sum" :title="colText(s).title + (convNote([s]) ? '. ' + convNote([s]) : '')"><template x-for="(t, i) in colText(s).parts" :key="i"><span><span class="crm-plus" x-show="i">+ </span><span class="crm-apx" x-show="apxFig(t)[0]" aria-hidden="true">≈</span><span class="sr-only" x-show="apxFig(t)[0]">aproximadamente </span><span class="cur" x-text="apxFig(t)[1]"></span><span x-text="apxFig(t)[2]"></span><span class="unit" x-text="apxFig(t)[3]"></span></span></template></span>
+                <svg class="i xs warning" x-show="colStats(s).missing_fx" aria-label="Falta un tipo de cambio" role="img"><use href="/ui/icons.svg#alert"/></svg>
+              </div>
+              <span class="muted xs hide-sm crm-hint" x-show="dragId && !closedOpen && canManage" x-text="s === 'won' ? 'Soltá acá para ganarla' : 'Soltá acá para perderla'"></span>
             </header>
             <div class="column-body" id="crm-closed-body" x-show="closedOpen">
               <template x-for="d in byStage(s)" :key="d.id">
@@ -190,8 +191,8 @@
                   @keydown.enter.prevent="openDeal(d.id)" @keydown.space.prevent="openDeal(d.id)" @keydown="cardKey($event, d)">
                   <span class="card-top"><span x-text="who(d) || 'Sin empresa'"></span><span class="badge sm" data-variant="outline" x-show="d.archived_at">Archivada</span></span>
                   <span class="card-title" x-text="d.title"></span>
-                  <span class="crm-value"><b class="money" x-text="valueText(d)"></b><span class="muted xs" x-text="kindSuffix(d)"></span><span class="grow"></span>
-                    <span class="av xs" :class="{ none: !d.owner_id }" :style="'--h:' + hue(d.owner_id)" :title="memberName(d.owner_id) || 'Sin asignar'" x-text="d.owner_id ? initials(memberName(d.owner_id)) : ''"></span></span>
+                  <span class="crm-value"><b class="money"><span class="cur" x-text="cardFig(d)[0]"></span><span x-text="cardFig(d)[1]"></span><span class="unit" x-text="cardFig(d)[2]"></span></b><span class="grow"></span>
+                    <span class="av xs" :class="{ none: !d.owner_id }" :style="'--h:' + hue(d.owner_id)" :title="memberName(d.owner_id) || 'Sin asignar'" role="img" :aria-label="'Responsable: ' + (memberName(d.owner_id) || 'sin asignar')" x-text="d.owner_id ? initials(memberName(d.owner_id)) : ''"></span></span>
                   <span class="muted xs" x-text="closeText(d) + (d.stage === 'lost' && d.lost_reason ? ' · ' + lostLabel(d) : '')"></span>
                 </div>
               </template>
@@ -274,13 +275,13 @@
         <div class="crm-quick" x-show="dmode === 'view' && current && canManage && !current?.archived_at">
           <template x-if="current && ['won', 'lost'].includes(current.stage) === false">
             <div class="row gap-sm wrap">
-              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="moveDeal(current.id, 'won')"><svg class="i pos"><use href="/ui/icons.svg#thumbs-up"/></svg>Marcar ganada</button>
-              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="moveDeal(current.id, 'lost')"><svg class="i neg"><use href="/ui/icons.svg#x"/></svg>Marcar perdida</button>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="moveDeal(current.id, 'won')"><svg class="i pos"><use href="/ui/icons.svg#circle-check"/></svg>Marcar ganada</button>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="moveDeal(current.id, 'lost')"><svg class="i neg"><use href="/ui/icons.svg#circle-x"/></svg>Marcar perdida</button>
             </div>
           </template>
           <template x-if="current && current.stage === 'won'">
-            <div class="alert" data-variant="success" role="status"><svg class="i"><use href="/ui/icons.svg#thumbs-up"/></svg>
-              <section><strong x-text="'Ganada ' + (current.won_at ? fmtShort(dayIn(current.won_at)) : '')"></strong>
+            <div class="alert" data-variant="success" role="status"><svg class="i"><use href="/ui/icons.svg#circle-check"/></svg>
+              <section><p><strong x-text="'Ganada ' + (current.won_at ? fmtShort(dayIn(current.won_at)) : '')"></strong></p>
                 <div class="row gap-sm wrap mt-xs">
                   <button type="button" class="btn" data-size="sm" data-variant="outline" x-show="canProjects && current.client_id" @click="win.deal = current; winNext('project')"><svg class="i"><use href="/ui/icons.svg#folder"/></svg>Crear proyecto</button>
                   <button type="button" class="btn" data-size="sm" data-variant="outline" x-show="current.client_id && $store.app.has('clientes:view')" @click="win.deal = current; winNext('client')"><svg class="i"><use href="/ui/icons.svg#building"/></svg>Ver el cliente</button>
@@ -289,9 +290,9 @@
                 </div></section></div>
           </template>
           <template x-if="current && current.stage === 'lost'">
-            <div class="alert" data-variant="destructive" role="status"><svg class="i"><use href="/ui/icons.svg#x"/></svg>
-              <section><strong x-text="'Perdida ' + (current.lost_at ? fmtShort(dayIn(current.lost_at)) : '')"></strong>
-                <span x-show="current.lost_reason" x-text="' · ' + lostLabel(current)"></span>
+            <div class="alert" data-variant="destructive" role="status"><svg class="i"><use href="/ui/icons.svg#circle-x"/></svg>
+              <section><p><strong x-text="'Perdida ' + (current.lost_at ? fmtShort(dayIn(current.lost_at)) : '')"></strong>
+                <span x-show="current.lost_reason" x-text="' · ' + lostLabel(current)"></span></p>
                 <div class="mt-xs"><button type="button" class="btn" data-size="sm" data-variant="ghost" @click="reopen()">Reabrir</button></div></section></div>
           </template>
         </div>
@@ -299,9 +300,9 @@
         <!-- La propuesta vigente no coincide con el valor estimado -->
         <div class="alert" data-variant="warning" role="status" x-show="dmode === 'view' && current && valueDiff(current)">
           <svg class="i"><use href="/ui/icons.svg#file-text"/></svg>
-          <section><strong x-text="'La propuesta ' + (valueDiff(current)?.proposal ? '#' + valueDiff(current).proposal.number : '') + ' dice ' + diffText(current || {})"></strong>
+          <section><p><strong x-text="'La propuesta ' + (valueDiff(current)?.proposal ? '#' + valueDiff(current).proposal.number : '') + ' dice ' + diffText(current || {})"></strong>
             <span class="muted" x-text="' y el valor estimado de la oportunidad es ' + (current ? valueFull(current) : '') + '.'"></span>
-            <span class="muted xs" x-show="valueDiff(current)?.drops_one_off"> El valor de la oportunidad guarda una sola cifra: se usa la mensual.</span>
+            <span class="muted xs" x-show="valueDiff(current)?.drops_one_off"> El valor de la oportunidad guarda una sola cifra: se usa la mensual.</span></p>
             <div class="row gap-sm wrap mt-xs">
               <button type="button" class="btn" data-size="sm" data-variant="outline" x-show="canManage && !current?.archived_at" :disabled="busy" @click="useProposalValue(current)">Usar el valor de la propuesta</button>
               <button type="button" class="btn" data-size="sm" data-variant="ghost" @click="setTab('propuestas')">Ver propuestas</button>
@@ -397,7 +398,7 @@
       <!-- Actividad -->
       <div class="stack-md" role="tabpanel" id="crm-panel-actividad" aria-labelledby="crm-tab-actividad" x-show="dmode === 'view' && tab === 'actividad'">
         <div class="alert" data-variant="warning" role="status" x-show="current && stale(current)"><svg class="i"><use href="/ui/icons.svg#clock"/></svg>
-          <section x-text="'Sin actividad hace ' + idle(current || {}) + ' días. Anotá el próximo contacto para que no se enfríe.'"></section></div>
+          <section><p x-text="'Sin actividad hace ' + idle(current || {}) + ' días. Anotá el próximo contacto para que no se enfríe.'"></p></section></div>
         <form class="mini-list form-box cl-form crm-form" x-show="canManage && !current?.archived_at" @submit.prevent="addActivity()" novalidate>
           <div class="grid2">
             <div class="field"><label class="label" for="crm-act-kind">Tipo</label>
@@ -407,11 +408,11 @@
           </div>
           <div class="field"><label class="label" for="crm-act-body">Qué pasó</label>
             <textarea class="textarea" id="crm-act-body" rows="2" maxlength="4000" placeholder="Resumen de la llamada, acuerdos, próximos pasos…" x-model="act.body" @input="actError = ''" @keydown.ctrl.enter.prevent.stop="addActivity()" @keydown.meta.enter.prevent.stop="addActivity()"></textarea></div>
-          <div class="alert" data-variant="destructive" role="alert" x-show="actError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="actError"></section></div>
+          <div class="alert" data-variant="destructive" role="alert" x-show="actError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="actError"></p></section></div>
           <div class="row end"><button type="submit" class="btn" data-size="sm" :disabled="actBusy || !act.body.trim()" x-text="actBusy ? 'Guardando…' : 'Agregar a la actividad'"></button></div>
         </form>
         <div class="alert" data-variant="destructive" role="alert" x-show="actsError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-          <section><span x-text="'No se pudo cargar la actividad: ' + actsError"></span> <button type="button" class="link-btn link-u" @click="loadActs()">Reintentar</button></section></div>
+          <section><p><span x-text="'No se pudo cargar la actividad: ' + actsError"></span> <button type="button" class="link-btn link-u" @click="loadActs()">Reintentar</button></p></section></div>
         <div class="stack-xs" x-show="!acts && !actsError"><div class="skeleton row"></div><div class="skeleton row"></div></div>
         <ol class="cl-timeline" x-show="activity.length" aria-label="Actividad de la oportunidad">
           <template x-for="a in activity" :key="a.id">
@@ -436,7 +437,7 @@
         <div class="mini-list" x-show="dealProposals.length">
           <template x-for="p in dealProposals" :key="p.id">
             <button type="button" class="crm-prop" @click="openProposal(p.id)" :aria-label="'Abrir propuesta ' + p.number + ': ' + p.title">
-              <span class="crm-prop-n mono" x-text="'#' + p.number"></span>
+              <span class="crm-prop-n tnum" x-text="'#' + p.number"></span>
               <span class="grow crm-min0"><span class="crm-ellipsis small" x-text="p.title || 'Sin título'"></span>
                 <span class="muted xs" x-text="(p.valid_until ? 'Válida hasta ' + fmtShort(p.valid_until) : 'Creada ' + relTime(p.created_at))"></span></span>
               <span class="crm-prop-amt">
@@ -488,7 +489,7 @@
       </div>
       <div class="field"><label class="label" for="crm-lose-detail">Detalle <span class="muted" x-text="lose.code === 'otro' ? '(obligatorio)' : '(opcional)'"></span></label>
         <textarea class="textarea" id="crm-lose-detail" rows="2" maxlength="500" placeholder="Por ejemplo: eligieron un freelancer más barato" x-model="lose.detail" @input="lose.error = ''"></textarea></div>
-      <div class="alert" data-variant="destructive" role="alert" x-show="lose.error"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="lose.error"></section></div>
+      <div class="alert" data-variant="destructive" role="alert" x-show="lose.error"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="lose.error"></p></section></div>
     </section>
     <footer><button type="button" class="btn" data-variant="outline" @click="closeLose()">Cancelar</button>
       <button type="submit" class="btn" data-variant="destructive" :disabled="lose.busy" x-text="lose.busy ? 'Guardando…' : 'Marcar como perdida'"></button></footer>
@@ -508,7 +509,7 @@
           <span class="muted xs" x-show="canClients" x-text="'En onboarding, en ' + (win.deal?.currency || '') + ', con su checklist' + (win.deal?.contact_name ? ' y ' + win.deal.contact_name + ' como contacto principal' : '') + '.'"></span>
           <span class="muted xs" x-show="!canClients">No tenés permiso para crear clientes: lo puede hacer alguien con «Crear y editar clientes».</span></span>
       </label>
-      <div class="alert" data-variant="destructive" role="alert" x-show="win.error"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="win.error"></section></div>
+      <div class="alert" data-variant="destructive" role="alert" x-show="win.error"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="win.error"></p></section></div>
     </section>
     <footer><button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
       <button type="submit" class="btn" :disabled="win.busy" x-text="win.busy ? 'Guardando…' : 'Marcar como ganada'"></button></footer>

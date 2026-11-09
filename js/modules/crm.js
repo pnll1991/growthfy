@@ -135,6 +135,7 @@ export function missingCurrencies(deals, currency, { rates = [], base = 'ARS', d
 export const WIN_WINDOW_DAYS = 90;
 export function pipelineKpis(deals, currency, { rates = [], base = 'ARS', today }) {
   const ctx = { rates, base, today };
+  const foreign = d => d.currency && d.currency !== currency;
   const open = A.pipelineStats(deals, currency, ctx);
   const month = A.pipelineStats(deals, currency, { ...ctx, from: A.periodOf(today), to: today });
   const win = A.pipelineStats(deals, currency, { ...ctx, from: A.addDays(today, -WIN_WINDOW_DAYS), to: today });
@@ -145,6 +146,9 @@ export function pipelineKpis(deals, currency, { rates = [], base = 'ARS', today 
     win_rate_pct: win.win_rate_pct, won_90: win.won_count, closed_90: win.won_count + win.lost_count, avg_days_to_close: win.avg_days_to_close,
     window_days: WIN_WINDOW_DAYS, window_from: A.addDays(today, -WIN_WINDOW_DAYS),
     missing_fx: open.missing_fx || month.missing_fx || win.missing_fx,
+    // «≈» delante de las cifras que suman montos convertidos de otra moneda (igual que el total de cada columna)
+    open_approx: deals.some(d => A.isOpenDeal(d) && foreign(d)),
+    won_month_approx: deals.some(d => d.stage === 'won' && foreign(d) && String(d.won_at || '').slice(0, 10) >= A.periodOf(today) && String(d.won_at || '').slice(0, 10) <= today),
   };
 }
 /** Total de una columna: cantidad, valor mensual y puntual por separado y ponderado (los cerrados: solo valor). `approx`: hay montos convertidos de otra moneda. */
@@ -391,6 +395,13 @@ function crmPage() {
     valueText(d) { return this.fmtCentsShort(d.value_cents, d.currency); },
     valueFull(d) { return this.valueText(d) + (d.value_kind === 'monthly' ? '/mes' : ' única vez'); },
     kindSuffix(d) { return d.value_kind === 'monthly' ? '/mes' : 'única vez'; },
+    /** Monto de la tarjeta en partes, como los totales: [moneda, cifra, unidad]. Siempre el símbolo («$», «US$», «€»; §2), igual que la línea de la propuesta. */
+    cardFig(d) {
+      const p = this.figParts(this.valueText(d));
+      return [p[0], p[1], d.value_kind === 'monthly' ? '/mes' : ' única vez'];
+    },
+    /** Cifra en partes con el «≈» aparte (va colgado en el margen para que la moneda quede alineada): ['≈', 'US$ ', '784', '/mes']. */
+    apxFig(t) { const p = this.figParts(t), m = /^≈\s*/.exec(p[0]); return [m ? '≈' : '', m ? p[0].slice(m[0].length) : p[0], p[1], p[2]]; },
     /** «US$ 1.800/mes» y «US$ 6.500 única vez» como dos cifras separadas (los que valen 0 no se muestran; si ambos son 0, «US$ 0»). */
     parts(monthly, oneOff, cur = this.currency) {
       const out = [];
@@ -398,6 +409,8 @@ function crmPage() {
       if (oneOff) out.push(this.fmtCentsShort(oneOff, cur) + ' única vez');
       return out.length ? out : [this.fmtCentsShort(0, cur)];
     },
+    /** Igual que parts(), con «≈ » delante de la primera cifra si hay montos convertidos (se pinta con figParts: «≈ US$» va chico y en gris). */
+    approxParts(monthly, oneOff, approx) { const out = this.parts(monthly, oneOff); if (approx) out[0] = '≈ ' + out[0]; return out; },
     conv(d) { return A.convert(Number(d.value_cents) || 0, d.currency, this.currency, { rates: this.rates, date: this.today, base: cfg.CURRENCY || 'ARS' }); },
     idle(d) { return idleDays(d, this.today); },
     stale(d) { return isStale(d, this.today); },
@@ -451,7 +464,8 @@ function crmPage() {
     /** Textos del encabezado de una columna: total (mensual y puntual por separado), ponderado y aviso de conversión. */
     colText(stage) {
       const c = this.colStats(stage);
-      return { total: (c.approx ? '≈ ' : '') + this.parts(c.monthly_cents, c.one_off_cents).join(' + '),
+      const parts = this.approxParts(c.monthly_cents, c.one_off_cents, c.approx);
+      return { total: parts.join(' + '), parts,
         weighted: c.weighted_monthly_cents == null ? '' : this.parts(c.weighted_monthly_cents, c.weighted_one_off_cents).join(' + '),
         title: 'Valor total en ' + this.currency + (c.approx ? ' (convertido con la cotización del día)' : '') };
     },
@@ -469,6 +483,11 @@ function crmPage() {
     diffText(d) {
       const x = this.valueDiff(d); if (!x) return '';
       return this.parts(x.monthly_cents, x.one_off_cents, x.currency).join(' + ');
+    },
+    /** La misma cifra en partes para pintarla como los totales: [['$ ', '1.100.000', '/mes'], ['$ ', '350.000', ' única vez']]. */
+    diffFigs(d) {
+      const x = this.valueDiff(d); if (!x) return [];
+      return this.parts(x.monthly_cents, x.one_off_cents, x.currency).map(t => this.figParts(t));
     },
     async useProposalValue(d) {
       const x = this.valueDiff(d); if (!x || !this.canManage || d.archived_at || this.busy) return;

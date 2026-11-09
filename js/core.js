@@ -106,7 +106,9 @@ export const LABELS = {
 export const PACE_TEXT = { ok: 'Va bien', warn: 'Consume rápido', over: 'Se pasó' };
 /** Semáforo de utilización (horas cargadas ÷ capacidad): una sola definición para Equipo e Inicio. */
 export const UTIL_BANDS = { low: 60, high: 100 };
-export const UTIL_LEGEND = 'Verde: de 60 % a 100 % de la capacidad · naranja: menos de 60 % · rojo: más de 100 %.';
+/** Utilización en palabras, por clase de `utilPace` (el color de la barra nunca va solo). */
+export const UTIL_TEXT = { 'pace-ok': 'En rango', 'pace-warn': 'Baja', 'pace-over': 'Sobrecarga' };
+export const UTIL_LEGEND = 'En rango (verde): de 60 % a 100 % de la capacidad · Baja (naranja): menos de 60 % · Sobrecarga (rojo): más de 100 %.';
 export const CURRENCIES = ['ARS', 'USD', 'EUR', 'BRL', 'CLP', 'UYU', 'PEN', 'MXN'];
 
 let shortFmt, shortYearFmt, longFmt, rtf, money, numFmts = new Map(), locale = 'es-AR';
@@ -127,12 +129,13 @@ applyLocale();
 /** Funciones de vista que se mezclan en cualquier componente de Alpine. */
 export const helpers = {
   initials(name = '') { return (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase(); },
-  // Ángulo áureo: ids parecidos (p1, p2…) caen en tonos bien distintos
-  hue(id) { let h = 0; for (const c of String(id || '')) h = (h * 31 + c.charCodeAt(0)) % 3600; return Math.round(h * 137.508) % 360; },
+  // Ángulo áureo: ids parecidos (p1, p2…) caen en tonos bien distintos. Solo 180–319° (verdeazulados, azules y violetas):
+  // los monogramas y avatares no usan el rojo, el ámbar ni el verde de los estados (STYLE-GUIDE §3)
+  hue(id) { let h = 0; for (const c of String(id || '')) h = (h * 31 + c.charCodeAt(0)) % 3600; return 180 + (Math.round(h * 137.508) % 140); },
   /** «30 oct» para fechas del año en curso y «30 oct 2024» para las demás (los datos abarcan varios años). */
   fmtShort(d, withYear = false) {
     if (!d) return '';
-    const day = String(d).slice(0, 10), ms = dayNum(day) * 864e5, clean = x => x.replace(/\./g, '');
+    const day = String(d).slice(0, 10), ms = dayNum(day) * 864e5, clean = x => x.replace(/\./g, '').replace(/\bsept\b/, 'sep');   // todos los meses en 3 letras (Intl da «sept»)
     if (!withYear && day.slice(0, 4) === todayIn(cfg.TIMEZONE).slice(0, 4)) return clean(shortFmt.format(ms));
     // «2 oct 2025»: en el orden del idioma, pero sin los «de» ni las comas que agrega Intl
     return clean(shortYearFmt.formatToParts(ms).map(x => x.type === 'literal' ? ' ' : x.value).join('').replace(/\s+/g, ' ').trim());
@@ -159,6 +162,9 @@ export const helpers = {
   /** Clase de ritmo (`pace-ok` / `pace-warn` / `pace-over`) de una utilización en %. */
   utilPace(pct) { return pct > UTIL_BANDS.high ? 'pace-over' : pct >= UTIL_BANDS.low ? 'pace-ok' : 'pace-warn'; },
   UTIL_LEGEND,
+  UTIL_TEXT,
+  /** Ícono de cada estado (`.state`): forma además del color. */
+  STATE_ICON: { ok: 'check', 'pace-ok': 'check', warn: 'alert', 'pace-warn': 'trending-down', over: 'alert', 'pace-over': 'alert', info: 'info' },
   /** Texto de un valor de la base: `lbl('clientStatus', 'active')` → «Activo». */
   lbl(group, value) { return LABELS[group]?.[value] ?? value ?? ''; },
   LABELS,
@@ -170,6 +176,13 @@ export const helpers = {
   },
   /** Porcentaje legible: `pctText(39.4)` → «39,4 %». */
   pctText(n, max = 1) { const v = this.num(n, max); return v === '' ? '' : v + '\u00a0%'; },
+  /** Cifra de KPI en tres partes para achicar la moneda y la unidad (`.cur`, `.unit` en ui/app.css):
+   *  `figParts('US$ 3.606/mes')` → ['US$ ', '3.606', '/mes']; `figParts('12,5 h')` → ['', '12,5', ' h']. Sin número, todo va en el medio.
+   *  El signo va con la cifra, a tamaño completo, aunque venga delante de la moneda: `figParts('−US$ 1.200')` → ['US$ ', '−1.200', '']. */
+  figParts(text) {
+    const s = String(text ?? ''), m = s.match(/^([+\-−]?)(\D*?)([+\-−]?\d(?:[\d.,]*\d)?)(.*)$/s);
+    return m ? [m[2], m[1] + m[3], m[4]] : ['', s, ''];
+  },
   /** `plural(1, 'abierta', 'abiertas')` → «1 abierta»; `plural(2, 'abierta', 'abiertas')` → «2 abiertas». */
   plural(n, one, other) { return this.num(n, 3) + ' ' + (Number(n) === 1 ? one : other); },
   dayIn(ts) { return dayIn(ts, cfg.TIMEZONE); },

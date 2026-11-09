@@ -29,8 +29,8 @@
   </header>
 
   <main class="oa-main" id="oa-main" tabindex="-1">
-    <div class="alert oa-demo" x-show="demo" role="note"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section>
-      <strong>Modo demostración.</strong> No hay servidor: al autorizar no se redirige, se muestra la dirección a la que se volvería.</section></div>
+    <div class="alert oa-demo" x-show="demo" role="note"><svg class="i"><use href="/ui/icons.svg#info"/></svg><section>
+      <p><strong>Modo demostración.</strong> No hay servidor: al autorizar no se redirige, se muestra la dirección a la que se volvería.</p></section></div>
 
     <!-- Cargando -->
     <section class="oa-card" x-show="status === 'loading'" aria-busy="true" aria-live="polite">
@@ -67,7 +67,7 @@
             :aria-invalid="loginTried && loginErr.password ? 'true' : null" aria-describedby="oa-pass-err"><button type="button" class="btn pw-toggle" data-variant="ghost" data-size="icon-xs" :aria-label="pwShow ? 'Ocultar la contraseña' : 'Mostrar la contraseña'" :aria-pressed="pwShow" @click="pwShow = !pwShow"><svg class="i sm"><use href="/ui/icons.svg#eye"/></svg></button></span>
           <p class="field-error" id="oa-pass-err" x-show="loginTried && loginErr.password" x-text="loginErr.password" role="alert"></p>
         </div>
-        <div class="alert" data-variant="destructive" x-show="login.error" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="login.error"></section></div>
+        <div class="alert" data-variant="destructive" x-show="login.error" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="login.error"></p></section></div>
         <button class="btn w-full" type="submit" :disabled="busy" x-text="busy ? 'Ingresando…' : 'Continuar'"></button>
       </form>
       <p class="oa-muted oa-small oa-center-text">Después de ingresar volvés a esta pantalla para autorizar. No se pierde nada del pedido.</p>
@@ -88,18 +88,18 @@
         </div>
       </div>
 
-      <div class="oa-return">
-        <span class="oa-label">Vas a volver a</span>
-        <strong class="oa-host" x-text="hostLabel"></strong>
-        <span class="oa-muted oa-small">Solo seguí si reconocés este destino.</span>
-      </div>
-
       <div class="oa-can">
         <p><strong>Leer los datos de tu agencia con tus permisos.</strong> Solo lectura: no puede crear, cambiar ni borrar nada.</p>
         <p class="oa-muted">Todo queda registrado y lo podés revocar cuando quieras desde «Conectar con IA».</p>
       </div>
 
-      <div class="alert" data-variant="destructive" x-show="actionError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="actionError"></section></div>
+      <div class="oa-return">
+        <span class="oa-label">Vas a volver a</span>
+        <strong class="oa-host" x-text="hostLabel"></strong>
+        <span class="oa-small oa-warn">Solo seguí si reconocés este destino.</span>
+      </div>
+
+      <div class="alert" data-variant="destructive" x-show="actionError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="actionError"></p></section></div>
 
       <div class="oa-actions">
         <button type="button" class="btn" x-ref="approve" :disabled="busy" @click="approve()"><svg class="i"><use href="/ui/icons.svg#check"/></svg><span x-text="busy ? 'Autorizando…' : 'Autorizar'"></span></button>
@@ -119,7 +119,7 @@
     </section>
   </main>
 
-  <footer class="oa-foot">Growthfy · Podés ver y desconectar tus apps en «Conectar con IA».</footer>
+  <footer class="oa-foot">Growthfy<span x-show="status !== 'consent'"> · Podés ver y desconectar tus apps en «Conectar con IA».</span></footer>
 </div>
 </body>
 </html>

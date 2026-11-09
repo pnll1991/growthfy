@@ -14,6 +14,17 @@
 /* Sin las 4 columnas en fila, cada columna crece entera (sin scroll interno) */
 @container (max-width: 57.9375rem) { [data-module="tasks"] .column-body { max-height: none; } }
 [data-module="tasks"] .column { min-height: 10rem; }
+/* Columnas al alto de la fila: el tablero se lee como grilla y toda la columna sirve para soltar */
+[data-module="tasks"] .board { align-items: stretch; }
+[data-module="tasks"] .column-body { flex: 1 1 auto; }
+/* Cabecera en el mismo eje que el contenido de las tarjetas (8 px del cuerpo + 1 de borde + 12 de la tarjeta) */
+[data-module="tasks"] .column-head { padding-left: 1.3125rem; }
+/* Oscuro: la tarjeta se separa un poco más del riel de la columna */
+/* (salvo la vencida, que conserva su borde rojo como en claro) */
+.dark [data-module="tasks"] .card-task:not(:hover):not(.card-late), [data-theme="dark"] [data-module="tasks"] .card-task:not(:hover):not(.card-late) { border-color: oklch(1 0 0 / 16%); }
+[data-theme="dark"] [data-module="tasks"] .card-task.card-late:not(.card-done) { border-color: color-mix(in oklch, var(--danger) 55%, var(--border)); }
+/* Cabecera de columna con la escala de título de tarjeta: preside a los títulos de las tarjetas */
+[data-module="tasks"] .column-head > span:first-of-type { font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); }
 /* Las tarjetas nunca más anchas que la columna (el «Cliente · Proyecto» largo se corta con …) */
 [data-module="tasks"] .column-body { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; }
 [data-module="tasks"] .card-task { grid-template-columns: minmax(0, 1fr); }
@@ -26,17 +37,44 @@
 .card-task.drop-before::before { position: absolute; left: 0; right: 0; top: calc(-0.25rem - 1px); }
 .column.drop-end .column-body::after { margin-top: -0.25rem; }
 
-/* Tarjeta: «Cliente · Proyecto» en una línea */
-.card-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card-where b { font-weight: 500; color: var(--foreground); opacity: 0.8; }
+/* Tarjeta: «Cliente · Proyecto» parte libre, sin «…» (V13: el nombre del proyecto nunca se recorta) */
+[data-module="tasks"] .card-top { align-items: flex-start; }
+[data-module="tasks"] .card-top .card-where { min-width: 0; white-space: normal; overflow: visible; display: block; line-height: 1.35; text-wrap: pretty; }
+[data-module="tasks"] .card-top .card-where span { white-space: normal; overflow: visible; }
+/* El proyecto baja entero al segundo renglón en vez de partirse a la mitad («Performance / Google + Meta»);
+   solo se parte si no entra ni solo en un renglón. El «+» va pegado a la palabra que sigue (espacio duro en la vista). */
+[data-module="tasks"] .card-top .card-where .cw-proj { display: inline-block; max-width: 100%; text-wrap: balance; vertical-align: top; }
+/* El título manda sobre el meta; la cabecera de columna (600) preside sobre el título (500) */
+[data-module="tasks"] .card-title { font-weight: 500; color: var(--foreground); }
+/* El cliente, un escalón arriba del proyecto: ancla del renglón sin pelear con el título */
+.card-where b { font-weight: 500; color: color-mix(in oklch, var(--foreground) 72%, var(--muted-foreground)); }
 .card-where i { font-style: normal; }
-[data-module="tasks"] .card-foot { min-width: 0; }
-[data-module="tasks"] .card-foot .due { min-width: 0; overflow: hidden; }
-[data-module="tasks"] .card-foot .due > span { overflow: hidden; text-overflow: ellipsis; }
-.card-tags { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: -0.125rem; }
+/* Pie en tres celdas: a la izquierda vencimiento y prioridad (la prioridad baja de renglón si no entra);
+   a la derecha los comentarios pegados al avatar, que queda siempre en la esquina y en la línea de la fecha.
+   Cada renglón del pie mide lo que el avatar (24 px), así fecha, comentarios y avatar comparten eje. Todo el pie en 12/16. */
+[data-module="tasks"] .card-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; column-gap: 0.375rem; font-size: 0.75rem; line-height: 1rem; }
+[data-module="tasks"] .foot-l { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; min-width: 0; }
+[data-module="tasks"] .foot-l > *, [data-module="tasks"] .card-foot > .card-cm { min-height: 1.5rem; }
+[data-module="tasks"] .card-foot > .card-cm { margin-right: 0.125rem; }
+/* Toolbar: el buscador arranca más angosto para que el contador «N tareas» quepa a la derecha en la misma fila (después crece) */
+@media (min-width: 40.0625rem) { [data-module="tasks"] .toolbar > .search-field { flex-basis: 11rem; min-width: 11rem; } }
+[data-module="tasks"] .card-foot .due { flex: none; font-size: inherit; font-variant-numeric: tabular-nums; }
+[data-module="tasks"] .card-foot .av { margin-left: 0; }
+/* Prioridad después de la fecha (así la fecha arranca siempre en el borde); Normal no se marca */
+[data-module="tasks"] .card-foot .pr { display: inline-flex; align-items: center; gap: 0.1875rem; flex: none; }
+[data-module="tasks"] .card-foot .pr > svg.i { width: 0.875rem; height: 0.875rem; flex: none; }
+/* Vencimiento: el rojo y el ámbar fuertes, para que el atraso se lea como lo más urgente del pie */
+[data-module="tasks"] .card-foot .due.late { color: var(--danger-on-soft); font-weight: 500; }
+[data-module="tasks"] .card-foot .due.soon { color: var(--warning-on-soft); font-weight: 500; }
+.card-tags { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+/* El renglón del badge no suma aire: título → badge → pie con el mismo ritmo que título → pie */
+[data-module="tasks"] .card-task .card-tags { margin-block: -0.125rem; }
+/* Terminadas: el título un escalón arriba del meta y el badge en gris (lo cerrado no grita), sin opacidad: sigue en ≥ 4,5:1 */
+[data-module="tasks"] .column .card-done .card-title { color: color-mix(in oklch, var(--foreground) 70%, var(--muted-foreground)); }
+[data-module="tasks"] .card-done .badge.tag-oos { --badge-bg: var(--muted); background: var(--muted); color: var(--muted-foreground); }
 
 /* Badges chicos (fuera de alcance en tarjetas y filas) */
-[data-module="tasks"] .badge.sm { font-size: 0.6875rem; padding: 0 0.375rem; height: 1.125rem; line-height: 1; gap: 0.25rem; }
+[data-module="tasks"] .badge.sm { font-size: 0.75rem; padding: 0 0.375rem; height: 1.25rem; line-height: 1; gap: 0.25rem; }
 [data-module="tasks"] .t-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
 
 /* Opciones de los filtros con dos líneas (proyecto + cliente) */
@@ -73,13 +111,25 @@
 .field[data-invalid="true"] .task-title-input { box-shadow: 0 2px 0 var(--destructive); }
 
 /* «Urgente» ya no usa el rojo del atraso: violeta, con texto, sin borde de color */
-[data-module="tasks"] { --priority-urgent: oklch(0.5 0.2 295); }
-.dark [data-module="tasks"], [data-theme="dark"] [data-module="tasks"] { --priority-urgent: oklch(0.72 0.17 295); }
+/* «Urgente» tampoco va en violeta (es el color de «En revisión»): texto principal en 600 con su ícono.
+   «Alta» un escalón abajo, en el gris del cliente: lo que más se lee del pie es el vencimiento (rojo / ámbar). */
+[data-module="tasks"] { --priority-urgent: var(--foreground); }
 [data-module="tasks"] .card-task:not(.card-done):has(.pr-urgent) { box-shadow: var(--shadow-xs); }
-[data-module="tasks"] .pr-text { font-size: 0.6875rem; font-weight: 600; color: var(--priority-urgent); }
-/* El pie pasa a dos líneas antes de truncar el vencimiento */
-[data-module="tasks"] .card-foot { flex-wrap: wrap; row-gap: 0.25rem; }
-[data-module="tasks"] .card-foot .due { flex: 0 1 auto; }
+[data-module="tasks"] .pr-text { font-weight: 600; color: var(--priority-urgent); }
+[data-module="tasks"] .pr-text.pr-high { font-weight: 500; color: color-mix(in oklch, var(--foreground) 72%, var(--muted-foreground)); }
+[data-module="tasks"] .card-foot svg.pr-high { color: var(--muted-foreground); }
+
+/* Colores de columna (STYLE-GUIDE §3): el ámbar es atención en todo el sistema, así que «En curso» no lo usa
+   (si no, se confunde con «Vence mañana» y «Fuera de alcance»); «Terminada» va en gris, no en el verde de «bien / cobrado».
+   El azul de «En curso» ya es el token de ui/theme.css (--status-in_progress). */
+[data-module="tasks"] .column[data-col="done"] { --c: color-mix(in oklch, var(--muted-foreground) 55%, transparent); }
+[data-module="tasks"] :is(.column-head, .g-key, .option) .st-done { color: var(--muted-foreground); }
+/* «Pendiente»: el ícono pesa lo mismo que los de las otras columnas (en oscuro el gris del estado casi desaparecía) */
+[data-module="tasks"] .column-head .st-pending { color: var(--muted-foreground); }
+/* En táctil la pista «/» no sirve */
+@media (pointer: coarse) { [data-module="tasks"] .search-field kbd { display: none; } }
+/* Oscuro: el avatar de iniciales se despega de la tarjeta con un anillo sutil */
+.dark [data-module="tasks"] .card-foot .av:not(.none), [data-theme="dark"] [data-module="tasks"] .card-foot .av:not(.none) { box-shadow: 0 0 0 1px oklch(1 0 0 / 12%); }
 
 /* ---- Pulido (auditoría UX, tanda 4) */
 /* Un solo scroll vertical: la página. Las columnas crecen enteras (el botón «Ver N más» limita la cantidad). */
@@ -90,6 +140,23 @@
 [data-module="tasks"] .g-out { background: var(--card); padding: 0 0.25rem; border-radius: 3px; }
 /* Objetivos de clic de 32 px */
 [data-module="tasks"] .segmented button { height: 2rem; }
+/* En la cabecera el segmentado ya mide 36 px: los botones toman su alto para que la píldora quede centrada */
+[data-module="tasks"] .page-head .segmented { align-items: stretch; }
+[data-module="tasks"] .page-head .segmented button { height: auto; min-height: 1.75rem; }
+/* KPIs de riesgo: con valor, el ícono del rótulo lleva el tono (app.css lo deja gris en todos) y la cifra también */
+[data-module="tasks"] .stat .stat-label > svg.i.danger { color: var(--danger); }
+[data-module="tasks"] .stat .stat-label > svg.i.warn { color: var(--warning); }
+[data-module="tasks"] .stat-value.warn { color: var(--warning-on-soft); }
+[data-module="tasks"] .stat-label { text-wrap: balance; }
+/* Teléfono: el segmentado ocupa el ancho, igual que «Nueva tarea» */
+@media (max-width: 40rem) {
+  [data-module="tasks"] .page-head > .row > .segmented { flex: 1 1 100%; }
+  /* Filtros como chips de ancho propio (no baldosas de media pantalla) y el contador en la misma tanda, a la derecha */
+  [data-module="tasks"] .toolbar:has(> .search-field) > :is(.popover, .chip-btn) { flex: 0 0 auto; }
+  [data-module="tasks"] .toolbar:has(> .search-field) > .popover > .chip-btn { width: auto; }
+  [data-module="tasks"] .toolbar:has(> .search-field) > .grow ~ .muted.xs { flex: 0 0 auto; margin-left: auto; }
+  [data-module="tasks"] .page-head > .row > .segmented button { flex: 1 1 0; justify-content: center; }
+}
 /* Lista: el responsable en una sola línea */
 [data-module="tasks"] .tasks-tbl td:nth-child(4) { white-space: nowrap; }
 /* Tarea ajena: no se arrastra */
@@ -101,8 +168,8 @@
 [data-module="tasks"] .card-task:focus-visible, [data-module="tasks"] .tbl tbody tr:focus-visible, [data-module="tasks"] .option:focus-visible { outline-color: var(--ring); }
 
 /* ---- contador de comentarios (tarjeta y lista) */
-.card-cm { display: inline-flex; align-items: center; gap: 0.1875rem; font-size: 0.75rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-.tasks-tbl .t-title .card-cm { margin-left: 0.375rem; font-weight: 400; }
+.card-cm { display: inline-flex; align-items: center; gap: 0.1875rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.tasks-tbl .t-title .card-cm { margin-left: 0.375rem; font-weight: 400; font-size: 0.75rem; }
 
 /* ---- comentarios del panel */
 .task-cm { display: grid; gap: 0.625rem; padding-top: 0.25rem; }

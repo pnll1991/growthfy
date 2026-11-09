@@ -8,68 +8,123 @@
 [data-stage="lead"] { --st: var(--status-pending); }
 [data-stage="qualified"] { --st: oklch(0.6 0.13 240); }
 [data-stage="proposal"] { --st: var(--status-review); }
-[data-stage="negotiation"] { --st: var(--status-in_progress); }
+[data-stage="negotiation"] { --st: oklch(0.6 0.11 190); }   /* teal: el ámbar queda para los avisos («Sin actividad…») */
 [data-stage="won"] { --st: var(--success); }
 [data-stage="lost"] { --st: var(--danger); }
 
 /* ---------- KPIs: 5 en fila; 2 por fila en pantallas medianas (el último ocupa toda la fila) ---------- */
 .stats.crm-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.crm-stats .stat-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 64rem) {
   .stats.crm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .crm-stats .stat:nth-child(5) { grid-column: 1 / -1; border-left: 0; }
 }
 @media (max-width: 40rem) {
   .crm-stats .stat { padding: 0.75rem 0.875rem; }
-  .crm-stats .stat-value.md { font-size: 1.25rem; }
 }
-.crm-stats .money-pair { display: grid; gap: 0.125rem; min-height: 2.5rem; align-content: start; }
-.crm-stats .money-pair .money { font-size: 1.25rem; }
-.crm-stats .money-pair .money + .money { font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); }
-.crm-stats .money-pair.pos .money + .money { color: inherit; opacity: 0.85; }
+.crm-stats .money-pair { align-content: start; }   /* .money-pair: ui/app.css */
+/* «Ganado este mes» en 0 se lee como ausencia, no como resultado */
+.crm-stats .stat-value.crm-nil { color: var(--muted-foreground); }
+/* El «≈» va en línea, delante de la moneda: colgado en el margen invadía el padding de las columnas y quedaba pegado al borde */
+.crm-apx { display: inline; padding-right: 0.25em; font-weight: 500; color: var(--muted-foreground); }
+.stat-value .crm-apx { font-size: 0.6em; }
+.crm-sum .crm-apx { font-size: 0.8em; }
+/* V7: los pies de la fila terminan sobre la misma línea aunque alguno ocupe dos renglones */
+.crm-stats .stat-foot { align-self: end; }
+/* «Win rate» lleva a Reportes desde el rótulo (así el pie queda en una línea de contexto) */
+.crm-label-link { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0; font: inherit; color: inherit; line-height: inherit; }
+.crm-label-link:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 2px; }
 
 /* ---------- Filtros: chips con popover; la vista (Tablero / Lista) y el contador quedan a la derecha ---------- */
 [data-module="crm"] .toolbar .popover { position: relative; }
 [data-module="crm"] .toolbar .options { min-width: 13rem; }
 .crm-count { white-space: nowrap; }
-.crm-conv { color: var(--muted-foreground); }
-.crm-seereports { display: block; margin-top: 0.125rem; padding: 0; font-size: 0.75rem; text-decoration: underline; color: var(--muted-foreground); }
-[data-module="crm"] .toolbar .search-field { flex: 0 1 13rem; width: auto; min-width: 9rem; }
-.crm-diff { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--warning); font-weight: 500; }
+.crm-conv { display: inline-flex; vertical-align: -0.125em; margin-left: 0.25rem; color: var(--muted-foreground); cursor: help; }   /* el detalle de lo convertido va en el title */
+@media (min-width: 40.0625rem) {
+  /* a 1280 la barra entra en una fila: buscador más corto y segmentados un poco más apretados */
+  [data-module="crm"] .toolbar .search-field { flex: 0 1 11rem; width: auto; min-width: 9rem; }
+  [data-module="crm"] .toolbar .segmented button { padding: 0 0.5rem; }
+  [data-module="crm"] .toolbar .search-field input { padding-right: 1.625rem; }
+  [data-module="crm"] .toolbar .crm-view { margin-left: auto; }   /* si la barra se parte, la vista sigue a la derecha */
+}
+/* Teléfono: las opciones del segmentado se reparten el ancho; «Archivadas» y Tablero / Lista comparten renglón */
+@media (max-width: 40rem) {
+  [data-module="crm"] .toolbar > .segmented { display: flex; }
+  [data-module="crm"] .toolbar > .segmented > button { flex: 1 1 0; justify-content: center; }
+  [data-module="crm"] .toolbar > .chip-btn { flex: 0 0 auto; }
+  [data-module="crm"] .toolbar > .chip-btn ~ .crm-view { flex: 1 1 0; min-width: 0; }
+}
+/* El contador del chip es neutro mientras el filtro no está activo (el relleno de marca queda para .on) */
+[data-module="crm"] .toolbar .chip-btn:not(.on) .n { background: var(--muted); color: var(--muted-foreground); }
+/* La propuesta distinta es un dato de contexto: texto gris; solo el ícono avisa. Cada cifra baja entera (el «+» no abre renglón) */
+.crm-diff { display: flex; align-items: flex-start; gap: 0.25rem; color: var(--muted-foreground); font-weight: 400; line-height: 1.25rem; }
+.crm-diff > .i { flex: none; margin-top: 0.1875rem; color: var(--warning-on-soft); }
+.crm-diff-txt { min-width: 0; }
+.crm-diff-txt .crm-fig { white-space: nowrap; }
+.crm-diff-txt .money { font-variant-numeric: tabular-nums; font-weight: 500; }
+.crm-diff-txt :is(.cur, .unit) { font-size: 0.9em; color: var(--muted-foreground); }
 
 /* ---------- Tablero: 4 columnas abiertas; 2 × 2 en anchos medios; en angosto, una etapa por vez con el segmentado ---------- */
-[data-module="crm"] .board.crm-board { grid-template-columns: minmax(0, 1fr); }
+[data-module="crm"] .board.crm-board { grid-template-columns: minmax(0, 1fr); align-items: stretch; }   /* los rieles terminan juntos y el área de soltar llega al pie */
 @container (min-width: 30rem) { [data-module="crm"] .board.crm-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (min-width: 58rem) { [data-module="crm"] .board.crm-board { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @container (max-width: 57.9375rem) { [data-module="crm"] .column-body { max-height: none; } }
 .crm-mseg { display: none; margin-bottom: 0.625rem; width: 100%; overflow-x: auto; scrollbar-width: none; }
 .crm-mseg::-webkit-scrollbar { display: none; }
-.crm-mseg button { flex: 1 0 auto; justify-content: center; padding: 0 0.4375rem; gap: 0.25rem; font-size: 0.75rem; }
+.crm-mseg button { flex: 1 0 auto; justify-content: center; padding: 0 0.5rem; gap: 0.25rem; }   /* mismo tamaño que los segmentados de la toolbar */
+.crm-mseg { scroll-padding-inline: 1rem; }
+.crm-mseg.has-more { mask-image: linear-gradient(90deg, #000 calc(100% - 3.5rem), transparent); }   /* con 2 rem «Negociación» se veía cortado, no fundido */
+.crm-col-lbl { display: none; }
 @container (max-width: 29.9375rem) {
   .crm-mseg { display: flex; }
   [data-module="crm"] .crm-board .crm-col:not(.is-m) { display: none; }
+  /* el segmentado ya dice la etapa y cuántas hay: la cabecera deja solo el + y la suma */
+  [data-module="crm"] .crm-board .crm-col-title > :is(.crm-col-name, .count) { display: none; }
+  [data-module="crm"] .crm-board .crm-col-head { position: relative; padding-top: 0.75rem; padding-right: 2.5rem; }
+  [data-module="crm"] .crm-board .crm-col-title { position: absolute; top: 0.5rem; right: 0.625rem; }
+  /* sin el nombre de la etapa, la suma lleva un rótulo para no quedar suelta */
+  [data-module="crm"] .crm-board .crm-col-lbl { display: block; flex-basis: 100%; font-size: 0.75rem; font-weight: 400; color: var(--muted-foreground); }
 }
 
 [data-module="crm"] .column { min-height: 9rem; }
-[data-module="crm"] .column-body { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; }
-.crm-col { border-top: 2px solid var(--st, transparent); }
+[data-module="crm"] .column-body { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; flex: 1 1 auto; }
+/* La franja de color es la del tablero (.column[data-col] en ui/app.css: box-shadow inset, sigue el radio); acá solo cambia el color por etapa */
+[data-module="crm"] .column.crm-col { --c: var(--st, var(--status-pending)); }
+/* La etapa la marca la franja; el fondo del riel queda neutro para no competir con el ámbar y el rojo de estado */
+[data-module="crm"] .column.crm-col:not(.drop) { background: color-mix(in oklab, var(--muted) 45%, transparent); }
+.dark [data-module="crm"] .column.crm-col:not(.drop) { background: color-mix(in oklch, var(--muted) 30%, transparent); }
 .crm-col-head { display: grid; gap: 0.125rem; padding-bottom: 0.625rem; }
-.crm-col-title { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.crm-col-title { display: flex; align-items: center; gap: 0.5rem; min-width: 0;
+  font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); }
+.crm-col-title .count { font-size: 0.875rem; letter-spacing: 0; }
 .crm-col-title .btn { margin-left: auto; }
-.crm-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--st); flex-shrink: 0; }
-.crm-col-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; font-size: 0.75rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+/* V19: el total de la etapa pesa al menos como el monto de cada tarjeta; el ponderado queda chico y gris */
+.crm-col-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .crm-col-sum .muted { font-weight: 400; }
-.crm-col-sum .crm-col-w { flex-basis: 100%; }
+.crm-col-sum .crm-col-w { flex-basis: 100%; font-size: 0.75rem; }
+.crm-col-sum .crm-conv { margin-left: 0; }
+.crm-hint { font-size: 0.75rem; }
+/* Total de la columna: la moneda, «/mes» y «única vez» más chicos y en gris (V9); cada cifra baja entera si no entra */
+.crm-sum { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.25rem; max-width: 100%; }
+.crm-sum > span { white-space: nowrap; }
+.crm-sum :is(.cur, .unit, .crm-plus) { font-size: 0.8em; font-weight: 500; color: var(--muted-foreground); }
 
 /* Tarjeta */
 .crm-card { grid-template-columns: minmax(0, 1fr); position: relative; gap: 0.375rem; }
 .crm-card .card-top { gap: 0.375rem; }
 .crm-card .card-top .badge { margin-left: auto; flex-shrink: 0; }
+/* El responsable va arriba, a la derecha (el pie queda solo para la fecha de cierre) */
+.crm-card .card-top:has(.grow) .badge { margin-left: 0; }
+.crm-card .card-top :is(.owner-none, .av) { flex: none; overflow: visible; }
+.crm-card .card-title { font-size: 0.875rem; font-weight: 600; }   /* un escalón bajo el nombre de la etapa */
+/* Monto: moneda y unidad pegadas, chicas y en gris (V9), igual que el total de la columna */
 .crm-value { display: flex; align-items: baseline; gap: 0.25rem; min-width: 0; font-size: 0.875rem; }
+.crm-value .money { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.crm-value :is(.cur, .unit) { font-size: 0.8em; font-weight: 500; color: var(--muted-foreground); }
+.crm-value .money > .cur:first-child { margin-left: 0; }   /* la moneda arranca en la misma x que el título y el cliente */
 .crm-value .av { align-self: center; }
 .crm-prob { font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--muted-foreground); padding: 0 0.375rem; border-radius: 999px; background: var(--muted); line-height: 1.25rem; }
-.crm-stale { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--warning); font-weight: 500; }
-.crm-stale-inline { color: var(--warning); }
+.crm-stale { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--warning-on-soft); font-weight: 500; }
+.crm-stale-inline { color: var(--warning-on-soft); }
 .crm-card.is-archived { opacity: 0.7; border-style: dashed; }
 .crm-card-closed .card-title { font-size: 0.8125rem; }
 [data-module="crm"] .badge.sm { font-size: 0.6875rem; padding: 0 0.375rem; height: 1.125rem; line-height: 1; }
@@ -80,15 +135,19 @@
 .crm-col.drop-end .column-body::after { margin-top: -0.25rem; }
 
 /* Cerrados (plegable; los encabezados siguen siendo zonas para soltar) */
-.crm-closed { margin-top: 0.75rem; display: grid; gap: 0.5rem; }
+.crm-closed { margin-top: 1.5rem; display: grid; gap: 0.5rem; }   /* otra sección: el mismo aire que de la toolbar al tablero */
 .crm-closed-toggle { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.375rem; border-radius: var(--radius);
   cursor: pointer; font-size: 0.875rem; justify-self: start; }
+.crm-closed-toggle .muted { font-size: 0.8125rem; }   /* como .stat-foot: un solo tamaño de texto secundario */
 .crm-closed-toggle:hover { background: color-mix(in oklch, var(--muted) 60%, transparent); }
 .crm-closed-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .crm-folded { transform: rotate(-90deg); }
 .crm-closed-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 @container (min-width: 30rem) { .crm-closed-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.crm-closed:not(.open) .crm-col-closed { min-height: 0; border-style: dashed; border-color: var(--border); border-top: 2px solid var(--st); }
+.crm-closed:not(.open) .crm-col-closed { min-height: 0; border-color: var(--border); }
+/* el punteado y la pista «Soltá acá» solo mientras se arrastra una tarjeta */
+.crm-closed.is-dragging:not(.open) .crm-col-closed { border-style: dashed; border-color: color-mix(in oklch, var(--st) 45%, var(--border)); }
+.crm-closed:not(.open) .crm-col-closed:not(.drop) { background: transparent; }
 .crm-closed:not(.open) .crm-col-closed.drop { border-color: var(--st); background: color-mix(in oklch, var(--st) 8%, transparent); }
 .crm-closed.open .crm-col-closed .column-body { max-height: 26rem; }
 

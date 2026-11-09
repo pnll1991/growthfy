@@ -54,3 +54,17 @@ test('glosario: ningún texto visible usa palabras prohibidas', () => {
   for (const f of JS) scan(f, jsTexts(readFileSync(path.join(ROOT, f), 'utf8')));
   assert.equal(bad.length, 0, `Hay ${bad.length} textos fuera del glosario (docs/STYLE-GUIDE.md):\n` + bad.slice(0, 60).join('\n'));
 });
+
+// Geist Mono solo para código, claves, hosts, colores hex y comandos (docs/STYLE-GUIDE.md): las cifras usan .tnum.
+test('monoespaciada: contadores, montos, horas y porcentajes van con .tnum', () => {
+  const bad = [];
+  for (const f of HTML) readFileSync(path.join(ROOT, f), 'utf8').split('\n').forEach((line, i) => {
+    if (/lint-allow/.test(line)) return;
+    for (const m of line.matchAll(/<[^>]*\bclass="([^"]*\bmono\b[^"]*)"[^>]*>/g)) {
+      const tag = m[0];
+      // contadores de segmentados, montos y cifras de horas / porcentajes
+      if (/\bmuted mono\b|\bmoney\b|\bnum\b/.test(m[1]) || /fmtHours|fmtCents|pctText|hText\(|' %'|\.length"/.test(tag)) bad.push(`${f}:${i + 1} ${tag.slice(0, 90)}`);
+    }
+  });
+  assert.equal(bad.length, 0, 'Cifras en monoespaciada (usar .tnum):\n' + bad.join('\n'));
+});

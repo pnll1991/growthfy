@@ -17,6 +17,8 @@
   <link rel="stylesheet" href="/ui/app.css">
   <link rel="stylesheet" href="/ui/growthfy.css">
   <link rel="stylesheet" href="/ui/admin.css">
+  <!-- Terminación visual (lienzo, segmentado, botones): después del CSS de la pantalla, como en la app -->
+  <link rel="stylesheet" href="/ui/refine.css">
   <!-- Microinteracciones: va al final (docs/STYLE-GUIDE.md → «Movimiento») -->
   <link rel="stylesheet" href="/ui/motion.css">
   <script src="/js/theme.js"></script>
@@ -35,7 +37,7 @@
     <div class="bo-card-msg">
       <h1>Este entorno no tiene base de datos conectada</h1>
       <p class="muted small">El backoffice lee los datos reales del producto. Configurá <code>SUPABASE_URL</code> y <code>SUPABASE_ANON_KEY</code>, o mirá cómo se ve con datos ficticios.</p>
-      <a class="btn" href="?demo"><svg class="i"><use href="/ui/icons.svg#eye"/></svg> Ver la demo</a>
+      <a class="btn" href="?demo"><svg class="i"><use href="/ui/icons.svg#compass"/></svg> Ver la demo</a>
     </div>
   </div>
 
@@ -51,7 +53,7 @@
       </div>
       <div class="auth-panel">
         <form class="auth-form" @submit.prevent="signIn()">
-          <div class="alert" data-variant="destructive" role="alert" x-show="login.error"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="login.error"></section></div>
+          <div class="alert" data-variant="destructive" role="alert" x-show="login.error"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="login.error"></p></section></div>
           <div class="field"><label class="label" for="bo-email">Email</label><input class="input" id="bo-email" type="email" autocomplete="username" required x-model="login.email"></div>
           <div class="field"><label class="label" for="bo-pass">Contraseña</label><input class="input" id="bo-pass" type="password" autocomplete="current-password" required x-model="login.password"></div>
           <button class="btn w-full" type="submit" :disabled="busy"><span x-text="busy ? 'Ingresando…' : 'Ingresar'"></span></button>
@@ -126,7 +128,7 @@
             <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Actualizar" title="Actualizar" :disabled="loading.overview" @click="reload()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg></button>
           </div>
         </div>
-        <div class="alert" data-variant="destructive" role="alert" x-show="errors.overview"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="errors.overview"></section></div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="errors.overview"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="errors.overview"></p></section></div>
         <div class="bo-kpis" x-show="!ov && loading.overview"><template x-for="k in 6"><div class="skeleton h5"></div></template></div>
 
         <template x-if="ov">
@@ -137,7 +139,7 @@
               <ul>
                 <template x-for="it in attention" :key="it.text">
                   <li><button type="button" @click="go(it.go, it.filter ? (it.go === 'agencies' ? { astatus: it.filter } : { ukind: it.filter }) : null)">
-                    <span class="bo-dot" :class="it.tone"><svg class="i sm"><use :href="'/ui/icons.svg#' + it.icon"/></svg></span><span x-text="it.text"></span>
+                    <span class="bo-dot" :class="it.tone"><svg class="i sm"><use :href="'/ui/icons.svg#' + it.icon"/></svg></span><span class="bo-attn-text"><b class="tnum" x-text="lead(it.text)[0]"></b><span x-text="lead(it.text)[1]"></span><span class="state" data-tone="over" x-show="it.tone === 'bad'"><svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#alert"/></svg>Urgente</span></span>
                     <svg class="i sm muted"><use href="/ui/icons.svg#arrow-right"/></svg></button></li>
                 </template>
               </ul>
@@ -148,33 +150,33 @@
             <div class="bo-kpis">
               <button type="button" class="bo-kpi" @click="go('agencies')">
                 <span class="bo-kpi-label">Agencias</span><span class="bo-kpi-value" x-text="num(ov.totals.agencies, 0)"></span>
-                <span class="bo-kpi-foot" :class="deltaTone(ov.growth.agencies_period, ov.growth.agencies_prev_period)"><b x-text="'+' + ov.growth.agencies_period"></b> en <span x-text="days"></span> días <span class="bo-delta" x-text="delta(ov.growth.agencies_period, ov.growth.agencies_prev_period)"></span></span></button>
+                <span class="bo-kpi-foot" :class="deltaTone(ov.growth.agencies_period, ov.growth.agencies_prev_period)"><b x-text="'+' + ov.growth.agencies_period"></b> en <span x-text="days"></span>&nbsp;días<span class="bo-delta" :title="deltaTitle(ov.growth.agencies_period, ov.growth.agencies_prev_period)" x-text="delta(ov.growth.agencies_period, ov.growth.agencies_prev_period)"></span></span></button>
               <button type="button" class="bo-kpi" @click="go('users')">
-                <span class="bo-kpi-label">Usuarios activos (30 d)</span><span class="bo-kpi-value" x-text="num(ov.active.mau, 0)"></span>
-                <span class="bo-kpi-foot"><span x-text="num(ov.active.wau, 0)"></span> en 7 d · <span x-text="num(ov.active.dau, 0)"></span> en 24 h</span></button>
+                <span class="bo-kpi-label"><span class="bo-sm-sr">Usuarios </span><span class="bo-sm-cap">activos</span> (30&nbsp;d)</span><span class="bo-kpi-value" x-text="num(ov.active.mau, 0)"></span>
+                <span class="bo-kpi-foot"><b x-text="num(ov.active.wau, 0)"></b> en 7&nbsp;días&nbsp;· <b x-text="num(ov.active.dau, 0)"></b> en 24&nbsp;h</span></button>
               <button type="button" class="bo-kpi" @click="go('users')">
                 <span class="bo-kpi-label">Cuentas creadas</span><span class="bo-kpi-value" x-text="num(ov.totals.accounts, 0)"></span>
-                <span class="bo-kpi-foot" :class="deltaTone(ov.growth.accounts_period, ov.growth.accounts_prev_period)"><b x-text="'+' + ov.growth.accounts_period"></b> en <span x-text="days"></span> días <span class="bo-delta" x-text="delta(ov.growth.accounts_period, ov.growth.accounts_prev_period)"></span></span></button>
+                <span class="bo-kpi-foot" :class="deltaTone(ov.growth.accounts_period, ov.growth.accounts_prev_period)"><b x-text="'+' + ov.growth.accounts_period"></b> en <span x-text="days"></span>&nbsp;días<span class="bo-delta" :title="deltaTitle(ov.growth.accounts_period, ov.growth.accounts_prev_period)" x-text="delta(ov.growth.accounts_period, ov.growth.accounts_prev_period)"></span></span></button>
               <button type="button" class="bo-kpi" @click="go('traffic')">
                 <span class="bo-kpi-label">Visitantes únicos</span><span class="bo-kpi-value" x-text="num(ov.visits.visitors, 0)"></span>
-                <span class="bo-kpi-foot" :class="deltaTone(ov.visits.visitors, ov.visits.prev_visitors)"><span x-text="num(ov.visits.visits, 0)"></span> visitas <span class="bo-delta" x-text="delta(ov.visits.visitors, ov.visits.prev_visitors)"></span></span></button>
+                <span class="bo-kpi-foot" :class="deltaTone(ov.visits.visitors, ov.visits.prev_visitors)"><span x-text="num(ov.visits.visits, 0)"></span> visitas<span class="bo-delta" :title="deltaTitle(ov.visits.visitors, ov.visits.prev_visitors)" x-text="delta(ov.visits.visitors, ov.visits.prev_visitors)"></span></span></button>
               <button type="button" class="bo-kpi" :class="{ alert: ov.support.bugs_new }" @click="go('bugs')">
-                <span class="bo-kpi-label">Reportes abiertos</span><span class="bo-kpi-value" x-text="num(ov.support.bugs_new + ov.support.bugs_in_progress, 0)"></span>
-                <span class="bo-kpi-foot"><span x-text="ov.support.bugs_new"></span> nuevos · <span x-text="ov.support.bugs_in_progress"></span> en curso</span></button>
-              <button type="button" class="bo-kpi" :class="{ alert: ov.support.errors_24h }" @click="go('logs')">
-                <span class="bo-kpi-label">Errores (24 h)</span><span class="bo-kpi-value" x-text="num(ov.support.errors_24h, 0)"></span>
+                <span class="bo-kpi-label">Reportes<span class="bo-sm-sr"> abiertos</span><svg class="i xs bo-kpi-ic" x-show="ov.support.bugs_new" aria-hidden="true"><use href="/ui/icons.svg#bug"/></svg></span><span class="bo-kpi-value" x-text="num(ov.support.bugs_new + ov.support.bugs_in_progress, 0)"></span>
+                <span class="bo-kpi-foot"><span x-text="ov.support.bugs_new"></span> nuevos&nbsp;· <span x-text="ov.support.bugs_in_progress"></span> en curso</span></button>
+              <button type="button" class="bo-kpi" :class="{ warn: ov.support.errors_24h }" @click="go('logs')">
+                <span class="bo-kpi-label">Errores (24&nbsp;h)<svg class="i xs bo-kpi-ic" x-show="ov.support.errors_24h" aria-hidden="true"><use href="/ui/icons.svg#alert"/></svg></span><span class="bo-kpi-value" x-text="num(ov.support.errors_24h, 0)"></span>
                 <span class="bo-kpi-foot" x-text="plural(ov.support.users_with_errors_24h, 'persona afectada', 'personas afectadas')"></span></button>
             </div>
 
             <!-- Gráficos -->
             <div class="bo-charts">
-              <figure class="bo-chart"><figcaption><span>Agencias nuevas</span><b x-text="total(ov.series.agencies)"></b></figcaption>
+              <figure class="bo-chart"><figcaption><span>Agencias nuevas</span><span class="bo-chart-n"><span class="unit">máx.&nbsp;</span><b x-text="peak(ov.series.agencies)"></b></span></figcaption>
                 <svg viewBox="0 0 300 80" preserveAspectRatio="none" role="img" :aria-label="'Agencias nuevas por día: ' + total(ov.series.agencies) + ' en ' + days + ' días'" x-html="chart(ov.series.agencies, 'bars', ' agencias')"></svg>
                 <div class="bo-axis"><span x-text="fmtShort(ov.series.agencies[0]?.d)"></span><span x-text="fmtShort(ov.series.agencies[ov.series.agencies.length - 1]?.d)"></span></div></figure>
-              <figure class="bo-chart"><figcaption><span>Usuarios que ingresaron por día</span><b x-text="num(ov.active.mau, 0) + ' en 30 d'"></b></figcaption>
-                <svg viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="Usuarios que ingresaron por día" x-html="chart(ov.series.active_users, 'bars', ' usuarios')"></svg>
+              <figure class="bo-chart"><figcaption><span>Usuarios activos por día</span><span class="bo-chart-n"><span class="unit">máx.&nbsp;</span><b x-text="num(peak(ov.series.active_users), 0)"></b></span></figcaption>
+                <svg viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="Usuarios activos por día" x-html="chart(ov.series.active_users, 'bars', ' usuarios')"></svg>
                 <div class="bo-axis"><span x-text="fmtShort(ov.series.active_users[0]?.d)"></span><span x-text="fmtShort(ov.series.active_users[ov.series.active_users.length - 1]?.d)"></span></div></figure>
-              <figure class="bo-chart"><figcaption><span>Visitantes únicos por día</span><b x-text="num(ov.visits.visitors, 0)"></b></figcaption>
+              <figure class="bo-chart"><figcaption><span>Visitantes por día</span><span class="bo-chart-n"><span class="unit">máx.&nbsp;</span><b x-text="num(peak(ov.series.visitors), 0)"></b></span></figcaption>
                 <svg viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="Visitantes únicos por día" x-html="chart(ov.series.visitors, 'line', ' visitantes')"></svg>
                 <div class="bo-axis"><span x-text="fmtShort(ov.series.visitors[0]?.d)"></span><span x-text="fmtShort(ov.series.visitors[ov.series.visitors.length - 1]?.d)"></span></div></figure>
             </div>
@@ -184,10 +186,10 @@
               <div class="bo-box">
                 <div class="bo-box-head"><h2 class="bo-h">Últimas agencias</h2><button type="button" class="btn" data-variant="ghost" data-size="sm" @click="go('agencies')">Ver todas</button></div>
                 <ul class="bo-list">
-                  <template x-for="a in ov.recent_agencies" :key="a.id">
+                  <template x-for="a in ov.recent_agencies.slice(0, 6)" :key="a.id">
                     <li><button type="button" @click="go('agencies'); openAgency(a)">
                       <span class="av" :style="'--h:' + hue(a.id)" x-text="initials(a.name)"></span>
-                      <span class="bo-li-main"><strong x-text="a.name"></strong><small x-text="(a.owner_name || '—') + ' · ' + (a.owner_email || '')"></small></span>
+                      <span class="bo-li-main"><strong x-text="a.name"></strong><small><span x-text="a.owner_name || '—'"></span><span class="bo-sep"> · </span><span class="bo-li-mail" x-text="a.owner_email || ''"></span></small></span>
                       <span class="muted xs nowrap" :title="when(a.created_at)" x-text="relTime(a.created_at)"></span></button></li>
                   </template>
                 </ul>
@@ -202,15 +204,16 @@
                 </div>
                 <ul class="bo-legend">
                   <template x-for="s in AGENCY_STATUS" :key="s[0]">
-                    <li><button type="button" @click="go('agencies', { astatus: s[0] })"><i :class="'h-' + s[0]"></i><span x-text="s[1]"></span><b x-text="statusCounts()[s[0]]"></b></button></li>
+                    <li><button type="button" :class="{ zero: !statusCounts()[s[0]] }" :title="STATUS_HELP[s[0]]" @click="go('agencies', { astatus: s[0] })"><i :class="'h-' + s[0]"></i><span x-text="s[1]"></span><b x-text="statusCounts()[s[0]]"></b></button></li>
                   </template>
                 </ul>
-                <p class="muted xs">«Activa»: alguien ingresó en los últimos 14 días. «En riesgo»: entre 15 y 45 días sin entrar. «Inactiva»: más de 45.</p>
+                <!-- La definición de cada estado va en el title del botón; sin hover, como nota debajo de la leyenda -->
+                <p class="touch-hint bo-legend-help"><template x-for="(s, i) in AGENCY_STATUS" :key="s[0]"><span><span x-text="(i ? ' · ' : '') + s[1] + ': '"></span><span x-text="STATUS_HELP[s[0]].toLowerCase()"></span></span></template></p>
                 <dl class="bo-mini">
                   <div><dt>Agencias activas (7 d)</dt><dd x-text="ov.active.agencies_7d + ' de ' + ov.totals.agencies"></dd></div>
                   <div><dt>Agencias activas (30 d)</dt><dd x-text="ov.active.agencies_30d + ' de ' + ov.totals.agencies"></dd></div>
-                  <div><dt>Uso diario / mensual</dt><dd x-text="ratio(ov.active.dau, ov.active.mau) + ' %'"></dd></div>
-                  <div><dt>Con asistente de IA</dt><dd x-text="ov.ai.agencies_using + ' agencias · ' + num(ov.ai.calls_period, 0) + ' consultas'"></dd></div>
+                  <div title="Usuarios activos en las últimas 24 h sobre los activos en 30 días (DAU/MAU)"><dt>Activos hoy, de los del mes</dt><dd x-text="ratio(ov.active.dau, ov.active.mau) + ' %'"></dd></div>
+                  <div><dt>Con asistente de IA</dt><dd><span x-text="ov.ai.agencies_using"></span> <span class="unit">agencias</span> · <span x-text="num(ov.ai.calls_period, 0)"></span> <span class="unit">consultas</span></dd></div>
                 </dl>
               </div>
 
@@ -249,7 +252,7 @@
             <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Actualizar" title="Actualizar" :disabled="loading.agencies" @click="reload()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg></button>
           </div>
         </div>
-        <div class="alert" data-variant="destructive" role="alert" x-show="errors.agencies"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="errors.agencies"></section></div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="errors.agencies"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="errors.agencies"></p></section></div>
         <div class="grid-cards" x-show="loading.agencies && !data.agencies"><template x-for="k in 3"><div class="skeleton h4"></div></template></div>
         <div class="stack" x-show="data.agencies">
           <div class="toolbar">
@@ -304,7 +307,7 @@
             <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Actualizar" title="Actualizar" :disabled="loading.users" @click="reload()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg></button>
           </div>
         </div>
-        <div class="alert" data-variant="destructive" role="alert" x-show="errors.users"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="errors.users"></section></div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="errors.users"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="errors.users"></p></section></div>
         <div class="grid-cards" x-show="loading.users && !data.users"><template x-for="k in 3"><div class="skeleton h4"></div></template></div>
         <div class="stack" x-show="data.users">
           <div class="toolbar">
@@ -362,11 +365,11 @@
             <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Actualizar" title="Actualizar" :disabled="loading.traffic" @click="reload()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg></button>
           </div>
         </div>
-        <div class="alert" data-variant="destructive" role="alert" x-show="errors.traffic"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="errors.traffic"></section></div>
-        <div class="bo-kpis" x-show="!tr && loading.traffic"><template x-for="k in 4"><div class="skeleton h5"></div></template></div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="errors.traffic"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="errors.traffic"></p></section></div>
+        <div class="bo-kpis four" x-show="!tr && loading.traffic"><template x-for="k in 4"><div class="skeleton h5"></div></template></div>
         <template x-if="tr">
           <div class="stack-lg">
-            <div class="bo-kpis">
+            <div class="bo-kpis four">
               <div class="bo-kpi"><span class="bo-kpi-label">Visitantes únicos</span><span class="bo-kpi-value" x-text="num(tr.visitors, 0)"></span><span class="bo-kpi-foot" x-text="'en ' + tr.days + ' días'"></span></div>
               <div class="bo-kpi"><span class="bo-kpi-label">Visitas</span><span class="bo-kpi-value" x-text="num(tr.visits, 0)"></span><span class="bo-kpi-foot" x-text="num(tr.visitors ? tr.visits / tr.visitors : 0, 1) + ' por visitante'"></span></div>
               <div class="bo-kpi"><span class="bo-kpi-label">Volvieron</span><span class="bo-kpi-value" x-text="num(tr.returning, 0)"></span><span class="bo-kpi-foot" x-text="ratio(tr.returning, tr.visitors) + ' % ya había venido antes'"></span></div>
@@ -419,7 +422,7 @@
           <div><h1>Reportes de error</h1><p class="muted small">Lo que las personas envían desde «Reportar un error», con la pantalla, el navegador y los últimos errores adjuntos.</p></div>
           <div class="page-actions"><button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Actualizar" title="Actualizar" :disabled="loading.bugs" @click="reload()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg></button></div>
         </div>
-        <div class="alert" data-variant="destructive" role="alert" x-show="errors.bugs"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="errors.bugs"></section></div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="errors.bugs"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="errors.bugs"></p></section></div>
         <div class="grid-cards" x-show="loading.bugs && !data.bugs"><template x-for="k in 3"><div class="skeleton h4"></div></template></div>
         <div class="stack" x-show="data.bugs">
           <div class="toolbar">
@@ -460,7 +463,7 @@
           <div><h1>Registro de errores</h1><p class="muted small">Errores de JavaScript y mensajes de error que vieron las personas, de todas las agencias. Se guardan 30 días.</p></div>
           <div class="page-actions"><button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Actualizar" title="Actualizar" :disabled="loading.logs" @click="reload()"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg></button></div>
         </div>
-        <div class="alert" data-variant="destructive" role="alert" x-show="errors.logs"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="errors.logs"></section></div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="errors.logs"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="errors.logs"></p></section></div>
         <div class="grid-cards" x-show="loading.logs && !data.logs"><template x-for="k in 3"><div class="skeleton h4"></div></template></div>
         <div class="stack" x-show="data.logs">
           <div class="toolbar">
@@ -503,7 +506,7 @@
         <div class="page-head">
           <div><h1>Administradores</h1><p class="muted small">Quién puede entrar al backoffice. Ven datos de todas las agencias: sumá solo a gente del equipo.</p></div>
         </div>
-        <div class="alert" data-variant="destructive" role="alert" x-show="errors.admins"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="errors.admins"></section></div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="errors.admins"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="errors.admins"></p></section></div>
         <div class="stack" x-show="data.admins">
           <form class="toolbar" @submit.prevent="addAdmin()">
             <label class="search-field wide"><span class="sr-only">Email de la persona a sumar</span><svg class="i"><use href="/ui/icons.svg#mail"/></svg>
@@ -544,7 +547,7 @@
         </header>
         <section class="drawer-body">
           <div class="skeleton panel" x-show="agLoading"></div>
-          <div class="alert" data-variant="destructive" role="alert" x-show="agError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="agError"></section></div>
+          <div class="alert" data-variant="destructive" role="alert" x-show="agError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="agError"></p></section></div>
           <template x-if="ag">
             <div class="stack-lg">
               <div class="bo-tiles">
@@ -563,7 +566,7 @@
               </div>
               <div class="stack-sm" x-show="ag.settings.legal_name || ag.settings.cuit || ag.settings.city">
                 <h3 class="bo-h">Datos de la agencia</h3>
-                <dl class="props"><dt>Razón social</dt><dd x-text="ag.settings.legal_name || '—'"></dd><dt>CUIT</dt><dd class="mono" x-text="ag.settings.cuit || '—'"></dd><dt>Ciudad</dt><dd x-text="ag.settings.city || '—'"></dd><dt>Moneda</dt><dd x-text="ag.settings.currency + ' (reportes en ' + ag.settings.report_currency + ')'"></dd></dl>
+                <dl class="props"><dt>Razón social</dt><dd x-text="ag.settings.legal_name || '—'"></dd><dt>CUIT</dt><dd class="tnum" x-text="ag.settings.cuit || '—'"></dd><dt>Ciudad</dt><dd x-text="ag.settings.city || '—'"></dd><dt>Moneda</dt><dd x-text="ag.settings.currency + ' (reportes en ' + ag.settings.report_currency + ')'"></dd></dl>
               </div>
               <div class="stack-sm">
                 <h3 class="bo-h" x-text="'Personas (' + ag.members.length + ')'"></h3>

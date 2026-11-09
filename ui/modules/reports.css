@@ -12,16 +12,18 @@
 /* ---------- pestañas ---------- */
 .rp-tabbar { margin-top: 0; }
 .rp-tabs { max-width: 100%; margin: 0; padding: 0; flex: 1 1 100%; }   /* pestañas subrayadas (.cl-tabs): no se confunden con el selector de rango */
-.rp-tabs button .i { width: 14px; height: 14px; }
+.rp-tabs button .i { width: 16px; height: 16px; color: currentColor; }
 .rp-revisar { cursor: help; color: var(--warning); text-decoration: underline dotted; text-underline-offset: 2px; }
 
 /* ---------- KPIs ---------- */
-.rp-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
-.rp-kpi { display: grid; align-content: start; gap: 0.375rem; padding: 0.875rem 1rem 1rem; min-width: 0;
+.rp-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.25rem; }   /* mismo gutter que .rp-grid2: los cortes de la fila de 4 caen sobre los del par */
+/* Columna flex: el pie va pegado abajo (margin-top:auto), así todos los pies de la fila terminan en la misma línea aunque uno ocupe dos renglones (V7) */
+.rp-kpi { display: flex; flex-direction: column; gap: 0.375rem; padding: 0.875rem 1.25rem 1rem; min-width: 0;   /* mismo padding lateral que .viz-panel: el texto arranca en la misma columna */
   border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); }
+.rp-kpi > .rp-kpi-value + .rp-kpi-foot { margin-top: auto; }
 .rp-kpi-label { display: flex; align-items: center; gap: 0.375rem; font-size: 0.8125rem; color: var(--muted-foreground); }
-.rp-kpi-value { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rp-kpi-foot { font-size: 0.75rem; color: var(--muted-foreground); line-height: 1.45; }
+.rp-kpi-value { font-size: var(--kpi-size); font-weight: var(--kpi-weight); letter-spacing: -0.03em; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }   /* sin «…» (V9) */
+.rp-kpi-foot { font-size: 0.75rem; color: var(--muted-foreground); line-height: 1.45; text-wrap: pretty; }
 .rp-kpi-foot .pos, .rp-kpi-foot .neg { font-weight: 500; }
 .skeleton.rp-h-kpi { height: 1.75rem; width: 70%; }
 .rp-help { display: inline-grid; place-items: center; width: 1rem; height: 1rem; border-radius: 50%; border: 1px solid var(--border); font-size: 0.625rem; font-weight: 600;
@@ -36,10 +38,26 @@
 .rp .viz-panel { --viz-c1: #2a78d6; }
 .dark .rp .viz-panel { --viz-c1: #3987e5; }
 .rp .viz-head { align-items: center; }
-.rp .viz-head h2 { font-size: 0.9375rem; }
+.rp .viz-head h2 { font-size: var(--title-card-size); }
+.rp .viz-head p { text-wrap: pretty; }
+/* Pares lado a lado: el gráfico va al fondo del panel para que los ejes X de los dos queden a la misma altura */
+.rp .rp-grid2 > .viz-panel { grid-template-rows: auto 1fr; align-content: stretch; }
+.rp-grid2 > .viz-panel > .viz-box { align-self: end; }
+/* Una sola serie: el título ya la nombra, la leyenda no suma. En el par lado a lado se reserva su renglón (mismo alto que .viz-legend) para que las dos áreas de trazado coincidan */
+@media (min-width: 56.0625rem) {
+  .rp-grid2 > .viz-panel > .viz-box.rp-nolegend::before { content: "\00a0"; display: block; font-size: 0.75rem; font-weight: 500; padding-bottom: 0.25rem; }
+}
+/* Puntos de la línea (Neto, Margen): mismo marcador en claro y oscuro */
+.rp .viz-pt { fill: var(--viz-surface) !important; stroke: var(--viz-ink); stroke-width: 1.5; paint-order: normal; }
+.rp .rp-pct .viz-pt { stroke: var(--viz-c3); }
+.dark .rp .rp-hatch-bg { fill-opacity: 0.35; }   /* mes en curso en oscuro: la franja de fondo no se hunde contra la tarjeta */
 .rp figure.viz-panel .viz-empty { padding: 3rem 0; }
 
 /* ---------- tablas ---------- */
+.rp-tbl :is(th, td) { padding-inline: 0.5rem; }
+.rp-tbl td.rp-key { font-weight: 600; color: var(--foreground); }   /* MRR, Ingresos y Margen: lo que responde a la pantalla (V19) */
+.rp-tbl td.rp-ctx { font-weight: 400; color: var(--muted-foreground); }
+.rp-tbl td.rp-mov { font-weight: 400; }
 .rp-tbl th[scope="row"], .rp-tbl th[scope="rowgroup"] { text-align: left; font-weight: 500; color: var(--foreground); padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .rp-tbl th[scope="row"] .badge { margin-left: 0.5rem; }
 .rp-tbl thead th { white-space: nowrap; }
@@ -87,8 +105,7 @@
   .rp-tabbar > .rp-tabs { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
   .rp-tabbar > .rp-tabs::-webkit-scrollbar { display: none; }
   .rp-tabs button { flex-shrink: 0; }
-  .rp-kpi { padding: 0.75rem; }
-  .rp-kpi-value { font-size: 1.25rem; }
+  .rp-kpi { padding: 0.875rem; }   /* = .viz-panel en el teléfono */
   .rp-kbar .rp-client { flex: 1 1 100%; }
   .rp-kbar .rp-client .select { width: 100%; min-width: 0; }
   .rp-kbar .grow { display: none; }
@@ -122,12 +139,19 @@
 .rp-msort .select { flex: 1 1 auto; min-width: 0; }
 
 /* ---------- mes en curso y cifras mensual / puntual (auditoría UX) ---------- */
-.rp-live-note { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.5rem; padding: 0 0.25rem; font-size: 0.75rem; color: var(--muted-foreground); }
-.rp-live-note > i { flex: none; width: 1.1rem; height: 0.7rem; border: 1px dashed var(--viz-c1); border-radius: 2px;
+.rp-live-note { display: flex; align-items: center; gap: 0.5rem; margin: -0.25rem 0 0; font-size: 0.75rem; line-height: 1.45; color: var(--muted-foreground); cursor: help; }
+.rp-live-note > i { flex: none; width: 1rem; height: 10px; border: 1px solid var(--viz-c1); border-radius: 2px;
   background: repeating-linear-gradient(45deg, color-mix(in oklch, var(--viz-c1) 75%, transparent) 0 2px, color-mix(in oklch, var(--viz-c1) 14%, transparent) 2px 5px); }
 .rp-tbl tr.rp-live > th, .rp-tbl tr.rp-live > td { background: color-mix(in oklch, var(--muted) 35%, transparent); font-style: italic; }
 .rp-sub { display: block; font-size: 0.6875rem; font-style: normal; font-weight: 400; color: var(--muted-foreground); }
-.rp-kpi-value.sm { font-size: 1.125rem; }
+.rp-kpi-value.sm { font-size: var(--kpi-size); }
+.rp-kpi-value.sm + .rp-kpi-value.sm { font-size: 0.8125rem; font-weight: 500; letter-spacing: 0; color: var(--muted-foreground); }   /* 2.ª cifra del par (única vez): contexto, como .money-pair */
+.rp-kpi-value.sm + .rp-kpi-value.sm :is(.cur, .unit) { font-size: inherit; }
 .rp-kpi-value.money-pair { display: flex; align-items: baseline; gap: 0.375rem; }
 .rp-kpi-value.money-pair small { font-size: 0.6875rem; font-weight: 400; letter-spacing: 0; color: var(--muted-foreground); }
 .rp-drawer footer .form-summary { order: -1; flex: 1 1 100%; max-width: none; margin: 0 0 0.125rem; }
+/* Aviso de la cotización ARS→USD: nota al pie de la columna de «Movimientos de MRR» (explica su contracción), no una banda entre las dos filas */
+.rp-fx-note { grid-column: 2; margin-top: -0.625rem; }
+@media (max-width: 56rem) { .rp-fx-note { grid-column: auto; } }
+/* Gráficos de Reportes en claro: Nuevo/Margen % (verde) y Contracción (rosa) llegan a ≥ 3:1 sobre la tarjeta (V21); la paleta compartida no se toca */
+:root:not(.dark) .rp :is(.analysis, .viz) { --viz-c3: #13865d; --viz-c5: #c94f7f; }   /* mismo contenedor que define la paleta en app.css: el .rp heredado no le ganaba */

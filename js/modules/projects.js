@@ -460,9 +460,46 @@ function projectsPage() {
     },
     hoursLine(c) {
       const s = c.s; if (!s.available && !s.used) return c.kind === 'retainer' ? 'Sin horas incluidas' : 'Sin presupuesto de horas';
-      if (!s.available) return this.fmtHours(s.used) + ' h cargadas';
+      // resumen de la tarjeta: horas en decimal (docs/STYLE-GUIDE.md §2); h:mm queda en las tablas del panel
+      if (!s.available) return this.hoursText(s.used) + ' cargadas';
       const left = s.available - s.used;
-      return this.fmtHours(s.used) + ' de ' + this.fmtHours(s.available) + ' h · ' + (left >= 0 ? 'quedan ' + this.fmtHours(left) : 'pasado por ' + this.fmtHours(-left));
+      return this.hoursText(s.used) + ' de ' + this.hoursText(s.available) + ' · ' + (left >= 0 ? 'quedan ' + this.hoursText(left) : this.hoursText(-left) + ' de más');
+    },
+    /** Línea de consumo partida: la cifra («41 h de 36 h») pesa más que el contexto («· 5 h de más · mes al 27 %»). */
+    hoursKey(c) {
+      const s = c.s; if (!s.available && !s.used) return this.hoursLine(c);
+      return s.available ? this.hoursText(s.used) + ' de ' + this.hoursText(s.available) : this.hoursText(s.used) + ' cargadas';
+    },
+    /** La cifra de consumo en partes, para achicar la unidad (V9): { n: «42,3», u: «h», of: «36 h» o «» }. */
+    hoursKeyParts(c) {
+      const s = c.s, num = t => String(t).replace(/[\s\u00a0]*h$/, '');
+      if (!s.available && !s.used) return { n: this.hoursLine(c), u: '', of: '' };
+      if (!s.available) return { n: num(this.hoursText(s.used)), u: 'h', of: '', tail: ' cargadas' };
+      return { n: num(this.hoursText(s.used)), u: 'h', of: num(this.hoursText(s.available)), ofu: 'h' };
+    },
+    hoursCtx(c) {
+      const s = c.s; if (!s.available) return '';
+      const left = s.available - s.used;
+      return (left >= 0 ? 'quedan ' + this.hoursText(left) : this.hoursText(-left) + ' de más');
+    },
+    /** Explica la marca vertical de la barra (sin ella no se entiende el ritmo): «27 % del mes» / «40 % del plazo». */
+    elapsedText(c) {
+      const s = c.s; if (!s.live || s.elapsed_pct == null || !s.available) return '';
+      return this.elapsedLabel(c);
+    },
+    elapsedLabel(c) { return this.pctText(c.s.elapsed_pct, 0) + (this.isMonthly(c) ? ' del mes' : ' del plazo'); },
+    /** Marca del cliente: siempre dos caracteres («FitBox Gym» → FG, «TechNova» → TE) para que todas pesen igual. */
+    markText(name = '') {
+      const w = String(name || '?').split(/\s+/).filter(Boolean);
+      return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || '?').slice(0, 2)).toUpperCase();
+    },
+    /** El ritmo solo mide horas. Mismo rótulo en todas las tarjetas; si hay un aviso vencido, el punto verde pasa a neutro para no contradecirlo. */
+    cardPaceText(c) { return this.paceText(c.s.pace); },
+    paceQuiet(c) { return c.s.pace === 'ok' && this.hints(c).some(h => h.tone === 'danger'); },
+    /** Barra superada: lo incluido en rojo apagado y el exceso en rojo pleno (igual que Inicio). */
+    burnStyle(c) {
+      const b = c.s.burn_pct;
+      return 'width:' + c.s.bar_pct + '%' + (Number.isFinite(b) && b > 100 ? ';--inc:' + (10000 / b).toFixed(1) + '%' : '');
     },
     monthTone(m) { return m.closed ? (m.result === 'over' ? 'over' : 'ok') : (m.pace || 'ok'); },
     /** Meses cerrados: lo que usaron (sin ritmo). Mes en curso: cuánto queda. */
@@ -496,14 +533,17 @@ function projectsPage() {
       if (c.kind === 'retainer') {
         const adj = 'Ajuste ' + ({ ipc: 'IPC', usd: 'por dólar', fixed_pct: 'de fee' }[c.adjust_index] || 'de fee');
         if (s.adjustDays != null) out.push({ text: s.adjustDays < 0 ? adj + ' vencido ' + this.daysText(s.adjustDays) : adj + (s.adjustDays > 30 ? ' el ' + this.fmtShort(c.next_adjust_on) : ' ' + this.daysText(s.adjustDays)),
-          tone: s.adjustDays < 0 ? 'danger' : s.adjustDue ? 'warn' : '', icon: 'percent' });
-        if (c.end_on) out.push({ text: s.endDays < 0 ? 'Contrato vencido ' + this.daysText(s.endDays) : 'Contrato hasta el ' + this.fmtShort(c.end_on), tone: s.endDays < 0 ? 'danger' : s.ending ? 'warn' : '', icon: 'calendar' });
+          tone: s.adjustDays < 0 ? 'danger' : s.adjustDue ? 'warn' : '', icon: c.adjust_index === 'usd' ? 'dollar' : 'percent' });
+        if (c.end_on) out.push({ text: s.endDays < 0 ? 'Contrato vencido ' + this.daysText(s.endDays) : (s.ending ? 'Contrato por vencer: hasta el ' : 'Contrato hasta el ') + this.fmtShort(c.end_on), tone: s.endDays < 0 ? 'danger' : s.ending ? 'warn' : '', icon: 'calendar' });
         if (!s.runs && c.start_on > this.today) out.push({ text: 'Empieza el ' + this.fmtShort(c.start_on), tone: '', icon: 'calendar' });
+        if (s.runs && s.rollover_in) out.push({ text: 'Incluye ' + this.hoursText(s.rollover_in) + ' del mes anterior', tone: '', icon: 'clock' });
       } else if (c.end_on) {
         out.push({ text: s.overdue ? 'Entrega vencida ' + this.daysText(s.endDays) : 'Entrega ' + (s.endDays <= 7 ? this.daysText(s.endDays) : 'el ' + this.fmtShort(c.end_on)),
           tone: s.overdue ? 'danger' : s.ending ? 'warn' : '', icon: 'calendar' });
       } else out.push({ text: 'Sin fecha de entrega', tone: '', icon: 'calendar' });
-      return out;
+      // lo vencido primero: de un vistazo se ve cuál es el aviso urgente
+      const rank = { danger: 0, warn: 1 };
+      return out.map((h, i) => [h, i]).sort((a, b) => (rank[a[0].tone] ?? 2) - (rank[b[0].tone] ?? 2) || a[1] - b[1]).map(x => x[0]);
     },
     statusVariant(st) { return st === 'active' ? 'secondary' : 'outline'; },
 

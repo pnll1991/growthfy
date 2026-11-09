@@ -12,30 +12,30 @@
 
     <div class="alert" data-variant="destructive" role="alert" x-show="error">
       <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-      <section><strong>No se pudieron cargar las estrategias.</strong> <span x-text="error"></span>
-        <button type="button" class="link-btn link-u" @click="load()">Reintentar</button></section>
+      <section><p><strong>No se pudieron cargar las estrategias.</strong> <span x-text="error"></span>
+        <button type="button" class="link-btn link-u" @click="load()">Reintentar</button></p></section>
     </div>
 
     <!-- KPIs (también filtran) -->
     <div class="stats st-stats" x-show="!error">
       <button type="button" class="stat" :aria-pressed="f.status === 'approved'" @click="toggleStatus('approved')">
-        <span class="stat-label"><span class="st-dot st-approved" aria-hidden="true"></span>Con estrategia aprobada</span>
-        <span class="stat-value md" x-text="loading && !clients.length ? '…' : kpis.approved"></span>
+        <span class="stat-label"><span class="st-dot st-approved" aria-hidden="true"></span><span class="st-long">Con estrategia aprobada</span><span class="st-short">Aprobadas</span></span>
+        <span class="stat-value" x-text="loading && !clients.length ? '…' : kpis.approved"></span>
         <span class="stat-foot" x-text="'de ' + plural(kpis.total, 'cliente activo', 'clientes activos')"></span>
       </button>
       <button type="button" class="stat" :aria-pressed="f.status === 'in_review'" @click="toggleStatus('in_review')">
-        <span class="stat-label"><span class="st-dot st-in_review" aria-hidden="true"></span>En revisión del cliente</span>
-        <span class="stat-value md" :class="{ warning: kpis.in_review }" x-text="loading && !clients.length ? '…' : kpis.in_review"></span>
-        <span class="stat-foot" x-text="kpis.in_review ? 'Esperan la aprobación en el portal' : 'Nada esperando al cliente'"></span>
+        <span class="stat-label"><span class="st-dot st-in_review" aria-hidden="true"></span><span class="st-long">Enviadas al cliente</span><span class="st-short">Enviadas</span></span>
+        <span class="stat-value" x-text="loading && !clients.length ? '…' : kpis.in_review"></span>
+        <span class="stat-foot"><span class="st-long" x-text="kpis.in_review ? 'Las aprueba desde el portal' : 'Nada esperando al cliente'"></span><span class="st-short" x-text="kpis.in_review ? 'Las aprueba en el portal' : 'Nada pendiente'"></span></span>
       </button>
       <button type="button" class="stat" :aria-pressed="f.status === 'none'" @click="toggleStatus('none')">
         <span class="stat-label"><span class="st-dot st-none" aria-hidden="true"></span>Sin estrategia</span>
-        <span class="stat-value md" :class="{ danger: kpis.none }" x-text="loading && !clients.length ? '…' : kpis.none"></span>
-        <span class="stat-foot" x-text="kpis.none ? 'Conviene armarla antes de producir' : 'Todos tienen la suya'"></span>
+        <span class="stat-value" x-text="loading && !clients.length ? '…' : kpis.none"></span>
+        <span class="stat-foot"><span class="st-long" x-text="kpis.none ? 'Armala antes de producir' : 'Todos tienen la suya'"></span><span class="st-short" x-text="kpis.none ? 'Armala primero' : 'Todos la tienen'"></span></span>
       </button>
       <div class="stat static">
-        <span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#gauge"/></svg>Completitud promedio</span>
-        <span class="stat-value md" x-text="loading && !clients.length ? '…' : (kpis.withCount ? kpis.avg + ' %' : '—')"></span>
+        <span class="stat-label"><span class="st-dot st-avg" aria-hidden="true"></span><span class="st-long">Completitud promedio</span><span class="st-short">Completitud</span></span>
+        <span class="stat-value"><span x-text="loading && !clients.length ? '…' : (kpis.withCount ? kpis.avg : '—')"></span><span class="unit" x-show="kpis.withCount && !(loading && !clients.length)"> %</span></span>
         <span class="stat-foot" x-text="kpis.draft ? plural(kpis.draft, 'en borrador', 'en borrador') : 'De las estrategias cargadas'"></span>
       </div>
     </div>
@@ -43,12 +43,12 @@
     <!-- Filtros -->
     <div class="toolbar">
       <label class="search-field"><span class="sr-only">Buscar estrategia</span><svg class="i"><use href="/ui/icons.svg#search"/></svg>
-        <input class="input" x-ref="search" type="search" placeholder="Cliente, tono, color…" x-model.debounce.120ms="f.q" @keydown.escape="f.q = ''; $el.blur()">
+        <input class="input" x-ref="search" type="search" placeholder="Cliente o color…" x-model.debounce.120ms="f.q" @keydown.escape="f.q = ''; $el.blur()">
         <kbd class="kbd" x-show="!f.q">/</kbd></label>
       <div class="segmented seg-scroll" role="group" aria-label="Estado de la estrategia">
-        <button type="button" :aria-pressed="!f.status" @click="f.status = ''">Todas</button>
+        <button type="button" :aria-pressed="!f.status" @click="f.status = ''">Todas <span class="muted tnum" x-text="pool.length"></span></button>
         <template x-for="st in ['approved', 'in_review', 'draft', 'none']" :key="st">
-          <button type="button" :aria-pressed="f.status === st" @click="f.status = st"><span x-text="st === 'in_review' ? 'Enviada' : STATUS_LABEL[st]"></span> <span class="muted mono" x-text="statusCount(st)"></span></button>
+          <button type="button" :aria-pressed="f.status === st" @click="f.status = st"><span x-text="st === 'in_review' ? 'Enviada' : STATUS_LABEL[st]"></span> <span class="muted tnum" x-text="statusCount(st)"></span></button>
         </template>
       </div>
       <div class="dropdown-menu st-owner">
@@ -75,7 +75,7 @@
       </div>
       <button type="button" class="link-btn link-u xs" x-show="filtered" @click="clearFilters()">Limpiar filtros</button>
       <span class="grow"></span>
-      <span class="muted xs" x-show="clients.length" x-text="num(shown.length, 0) + ' de ' + plural(clients.length, 'cliente', 'clientes')"></span>
+      <span class="muted xs" x-show="pool.length" x-text="shown.length === pool.length ? plural(pool.length, 'cliente', 'clientes') : num(shown.length, 0) + ' de ' + plural(pool.length, 'cliente', 'clientes')"></span>
     </div>
 
     <div class="list-wrap" x-show="loading && !clients.length" aria-busy="true" aria-label="Cargando estrategias">
@@ -95,17 +95,17 @@
                     <span x-show="r.contentRetainer" title="Proyecto mensual activo con contenidos"> · Contenidos</span></div></div></div></td>
               <td class="c-status"><span class="badge" data-variant="outline" :class="statusClass(r.st)">
                 <svg class="i sm"><use :href="'/ui/icons.svg#' + statusIcon(r.st)"/></svg><span x-text="STATUS_LABEL[r.st]"></span></span></td>
-              <td class="c-pct" :title="missingText(r)">
+              <td class="c-pct" :colspan="r.s ? null : 4" :title="missingText(r)">
                 <div class="st-pct">
                   <div class="progress st-bar" x-show="r.s" x-progress="r.pct" :aria-label="'Completitud de la estrategia de ' + r.name"><span :style="'width:' + r.pct + '%'" :class="r.pct === 100 ? 'full' : ''"></span></div>
-                  <span class="mono xs" x-text="r.s ? r.pct + ' %' : '—'"></span>
+                  <span class="tnum xs st-pct-n" x-show="r.s" x-text="r.pct + ' %'"></span><span class="muted xs" x-show="!r.s">Todavía no tiene estrategia</span>
                 </div>
                 <span class="sr-only" x-text="missingText(r)"></span></td>
-              <td class="hide-sm c-sw"><div class="st-swatches" x-show="r.colors.length" :aria-label="'Colores: ' + r.colors.map(c => c.name).join(', ')" role="img">
+              <td class="hide-sm c-sw" x-show="r.s"><div class="st-swatches" x-show="r.colors.length" :aria-label="'Colores: ' + r.colors.map(c => c.name).join(', ')" role="img">
                   <template x-for="c in r.colors" :key="c.hex + c.name"><span :style="'background:' + c.hex" :title="c.name + ' · ' + c.hex"></span></template></div>
-                <span class="muted xs" x-show="!r.colors.length">—</span></td>
-              <td class="hide-sm"><span class="small" x-show="r.s" x-text="updatedText(r.s)" :title="r.s?.updated_at"></span><span class="muted" x-show="!r.s">—</span></td>
-              <td class="num hide-sm"><span class="mono small" x-show="r.s" x-text="'v' + r.s?.version"></span></td>
+                <span class="nil xs" x-show="!r.colors.length">—</span></td>
+              <td class="hide-sm ctx" x-show="r.s"><span class="small" x-show="r.s" x-text="updatedText(r.s)" :title="r.s?.updated_at"></span><span class="nil" x-show="!r.s">—</span></td>
+              <td class="num hide-sm ctx" x-show="r.s"><span class="tnum small" x-show="r.s" x-text="'v' + r.s?.version"></span><span class="nil" x-show="!r.s">—</span></td>
             </tr>
           </template>
         </tbody>
@@ -120,7 +120,7 @@
       <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="clients.length && filtered" @click="clearFilters()">Limpiar filtros</button>
     </div>
 
-    <p class="muted xs hide-md"><kbd class="kbd">/</kbd> buscar · <kbd class="kbd">↵</kbd> abrir · en la estrategia: <kbd class="kbd" x-text="isMac ? '⌘↵' : 'Ctrl↵'"></kbd> guardar · <kbd class="kbd">H</kbd> historial · <kbd class="kbd">P</kbd> imprimir · <kbd class="kbd">Esc</kbd> volver</p>
+    <p class="muted xs hide-md kbd-hint"><kbd class="kbd">/</kbd> buscar · <kbd class="kbd">↵</kbd> abrir · en la estrategia: <kbd class="kbd" x-text="isMac ? '⌘↵' : 'Ctrl↵'"></kbd> guardar · <kbd class="kbd">H</kbd> historial · <kbd class="kbd">P</kbd> imprimir · <kbd class="kbd">Esc</kbd> volver</p>
   </div>
 
   <!-- ============ Editor ============ -->
@@ -164,7 +164,7 @@
         <!-- Índice de secciones -->
         <nav class="st-index" aria-label="Secciones de la estrategia">
           <div class="st-meter">
-            <div class="row xs"><strong class="grow">Completitud</strong><span class="mono" x-text="pct + ' %'"></span></div>
+            <div class="row xs"><strong class="grow">Completitud</strong><span class="tnum" x-text="pct + ' %'"></span></div>
             <div class="progress st-bar" x-progress="pct" aria-label="Completitud de la estrategia"><span :style="'width:' + pct + '%'" :class="pct === 100 ? 'full' : ''"></span></div>
             <span class="muted xs" x-text="missing.length ? 'Faltan ' + plural(missing.length, 'sección', 'secciones') : 'Todas las secciones completas'"></span>
           </div>
@@ -204,7 +204,7 @@
               </div>
               <div class="row xs st-sec-foot" x-show="canEdit && !preview[t.key]">
                 <span class="muted">Párrafos separados por una línea en blanco; listas con «- ».</span><span class="grow"></span>
-                <span class="mono" :class="(form[t.key] || '').length > LIMITS.text * 0.9 ? 'warning' : 'muted'" x-show="(form[t.key] || '').length > LIMITS.text * 0.6" x-text="num((form[t.key] || '').length, 0) + ' / ' + num(LIMITS.text, 0)"></span>
+                <span class="tnum" :class="(form[t.key] || '').length > LIMITS.text * 0.9 ? 'warning' : 'muted'" x-show="(form[t.key] || '').length > LIMITS.text * 0.6" x-text="num((form[t.key] || '').length, 0) + ' / ' + num(LIMITS.text, 0)"></span>
               </div>
               <p class="st-err" role="alert" x-show="errs[t.key]"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span x-text="errs[t.key]"></span></p>
             </section>
@@ -320,12 +320,12 @@
                   <template x-if="canEdit">
                     <div class="st-pillar-fields">
                       <label class="st-lab grow"><span>Nombre del pilar</span><input class="input" maxlength="80" placeholder="Nombre (Producto del día)" x-model="p.name" :aria-label="'Nombre del pilar ' + (i + 1)" :aria-invalid="tried && !(p.name || '').trim()"></label>
-                      <label class="st-pct-in st-lab"><span>Porcentaje</span><span class="st-pct-w"><input class="input mono" type="number" min="0" max="100" step="5" inputmode="numeric" x-model="p.share_pct" :aria-label="'Porcentaje de ' + (p.name || 'el pilar')"><span>%</span></span></label>
+                      <label class="st-pct-in st-lab"><span>Porcentaje</span><span class="st-pct-w"><input class="input tnum" type="number" min="0" max="100" step="5" inputmode="numeric" x-model="p.share_pct" :aria-label="'Porcentaje de ' + (p.name || 'el pilar')"><span>%</span></span></label>
                       <label class="st-lab grow st-span2"><span>Descripción</span><input class="input" maxlength="300" placeholder="De qué se trata" x-model="p.description" :aria-label="'Descripción de ' + (p.name || 'el pilar')"></label>
                       <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" @click="removeRow('content_pillars', i)" :aria-label="'Quitar ' + (p.name || 'el pilar')"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
                     </div>
                   </template>
-                  <div class="st-pillar-ro" x-show="!canEdit"><div><strong x-text="p.name"></strong><span class="muted small" x-show="p.description" x-text="' · ' + p.description"></span></div><b class="mono" x-text="(Number(p.share_pct) || 0) + ' %'"></b></div>
+                  <div class="st-pillar-ro" x-show="!canEdit"><div><strong x-text="p.name"></strong><span class="muted small" x-show="p.description" x-text="' · ' + p.description"></span></div><b class="tnum" x-text="(Number(p.share_pct) || 0) + ' %'"></b></div>
                 </div>
               </template>
               <p class="muted small" x-show="!form.content_pillars.length && !canEdit">Sin completar.</p>
@@ -345,7 +345,7 @@
                   <select class="select" x-model="c.channel" :disabled="!canEdit" :aria-label="'Canal de la fila ' + (i + 1)">
                     <option value="">Elegí el canal</option>
                     <template x-for="x in CHANNELS" :key="x"><option :value="x" x-text="lbl('contentChannel', x)" :selected="x === c.channel"></option></template></select>
-                  <input class="input mono" type="number" min="0" max="100" step="1" inputmode="decimal" placeholder="0" x-model="c.frequency_per_week" :disabled="!canEdit" :aria-label="'Publicaciones por semana en ' + lbl('contentChannel', c.channel)">
+                  <input class="input tnum" type="number" min="0" max="100" step="1" inputmode="decimal" placeholder="0" x-model="c.frequency_per_week" :disabled="!canEdit" :aria-label="'Publicaciones por semana en ' + lbl('contentChannel', c.channel)">
                   <div class="st-formats" role="group" :aria-label="'Formatos de ' + lbl('contentChannel', c.channel)">
                     <template x-for="x in FORMATS" :key="x">
                       <button type="button" class="st-fmt" :aria-pressed="c.formats.includes(x)" x-show="canEdit || c.formats.includes(x)" :disabled="!canEdit" @click="toggleFormat(c, x)" x-text="lbl('contentFormat', x)"></button>
@@ -458,17 +458,17 @@
       <template x-if="!revView">
         <div class="stack-sm">
           <div class="alert" data-variant="destructive" role="alert" x-show="revsError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-            <section><span x-text="revsError"></span> <button type="button" class="link-btn link-u" @click="loadRevs(true)">Reintentar</button></section></div>
+            <section><p><span x-text="revsError"></span> <button type="button" class="link-btn link-u" @click="loadRevs(true)">Reintentar</button></p></section></div>
           <ol class="st-revs">
             <li class="st-rev is-current" x-show="base">
-              <div class="st-rev-v mono" x-text="'v' + base?.version"></div>
+              <div class="st-rev-v tnum" x-text="'v' + base?.version"></div>
               <div class="st-min0 grow"><div class="small"><strong>Versión actual</strong> <span class="badge" data-variant="outline" :class="statusClass(st)" x-text="STATUS_LABEL[st]"></span></div>
                 <div class="muted xs" x-text="verMeta(base?.version).who + ' · ' + relTime(verMeta(base?.version).when || base?.updated_at)"></div>
                 <div class="xs" x-show="verMeta(base?.version).note" x-text="'«' + verMeta(base?.version).note + '»'"></div></div>
             </li>
             <template x-for="r in revs" :key="r.id">
               <li><button type="button" class="st-rev" @click="viewRev(r)" :aria-label="'Ver la versión ' + r.version">
-                <div class="st-rev-v mono" x-text="'v' + r.version"></div>
+                <div class="st-rev-v tnum" x-text="'v' + r.version"></div>
                 <div class="st-min0 grow">
                   <div class="small"><strong x-text="verMeta(r.version, r.snapshot).who"></strong> <span class="muted" :title="verMeta(r.version, r.snapshot).when" x-text="verMeta(r.version, r.snapshot).when ? '· ' + relTime(verMeta(r.version, r.snapshot).when) : ''"></span></div>
                   <div class="xs" x-show="verMeta(r.version, r.snapshot).note" x-text="'«' + verMeta(r.version, r.snapshot).note + '»'"></div>
@@ -490,7 +490,7 @@
           <p class="muted xs" id="st-rev-title" tabindex="-1" x-text="'Creada por ' + verMeta(revView.version, revView.snapshot).who + (verMeta(revView.version, revView.snapshot).when ? ' · ' + fmtShort(dayIn(verMeta(revView.version, revView.snapshot).when)) + ' (' + relTime(verMeta(revView.version, revView.snapshot).when) + ')' : '')"></p>
           <p class="small" x-show="verMeta(revView.version, revView.snapshot).note" x-text="'Nota del cambio: «' + verMeta(revView.version, revView.snapshot).note + '»'"></p>
           <div class="alert" role="status"><svg class="i"><use href="/ui/icons.svg#eye"/></svg>
-            <section x-text="revDiff(revView).length ? 'Cambia respecto de la actual: ' + revDiff(revView).join(', ') + '.' : 'El contenido es igual al de la versión actual.'"></section></div>
+            <section><p x-text="revDiff(revView).length ? 'Cambia respecto de la actual: ' + revDiff(revView).join(', ') + '.' : 'El contenido es igual al de la versión actual.'"></p></section></div>
           <div class="st-ro" x-html="revHtml(revView)"></div>
         </div>
       </template>

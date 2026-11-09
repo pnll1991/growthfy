@@ -298,7 +298,7 @@ const NEW_ROW = {
   content_pillars: () => ({ name: '', description: '', share_pct: '' }), channels: () => ({ channel: 'instagram', frequency_per_week: '', formats: [], notes: '' }),
   competitors: () => ({ name: '', url: '', notes: '' }),
 };
-const STATUS_CLASS = { none: 'muted', draft: '', in_review: 'warn', approved: 'ok' };
+const STATUS_CLASS = { none: 'muted', draft: 'muted', in_review: 'warn', approved: 'ok' };
 const STATUS_ICON = { none: 'minus', draft: 'pencil', in_review: 'send', approved: 'check' };
 const EMPTY_FILTERS = () => ({ q: '', status: '', owner: '', content: false, churned: false });
 
@@ -409,7 +409,9 @@ function strategyPage() {
         && (!q || [r.name, r.industry, r.s?.summary, r.s?.tone_of_voice, ...(r.s?.brand_colors || []).map(c => c.name + ' ' + c.hex)].join(' ').toLowerCase().includes(q)))
         .sort((a, b) => STATUSES.indexOf(a.st) - STATUSES.indexOf(b.st) || a.name.localeCompare(b.name, 'es'));
     },
-    statusCount(st) { return this.rows.filter(r => (this.f.churned || r.status !== 'churned') && r.st === st).length; },
+    // Clientes que entran en la lista según «Incluir clientes perdidos»: es el total de «Todas» y el denominador del contador
+    get pool() { return this.rows.filter(r => this.f.churned || r.status !== 'churned'); },
+    statusCount(st) { return this.pool.filter(r => r.st === st).length; },
     get ownerLabel() { const o = this.f.owner; return !o ? 'Responsable' : o === 'me' ? 'Mis clientes' : (this.memberName(o) || 'Responsable'); },
     get filtered() { const f = this.f; return !!(f.q || f.status || f.owner || f.content || f.churned); },
     clearFilters() { this.f = EMPTY_FILTERS(); },
@@ -565,7 +567,7 @@ function strategyPage() {
       return { draft: ['in_review', 'approved'], in_review: ['approved', 'draft'], approved: ['draft'] }[this.base.status] || [];
     },
     actionLabel(to) { return { in_review: 'Enviar al cliente', approved: 'Marcar aprobada', draft: 'Volver a borrador' }[to]; },
-    actionIcon(to) { return { in_review: 'send', approved: 'thumbs-up', draft: 'pencil' }[to]; },
+    actionIcon(to) { return { in_review: 'send', approved: 'check', draft: 'pencil' }[to]; },
     async requestStatus(to) {
       if (this.busy) return;
       if (this.dirty) {

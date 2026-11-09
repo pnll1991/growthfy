@@ -8,7 +8,7 @@
 // Comentarios (task_comment): los ve y escribe quien ve la tarea; edita quien lo escribió y borra quien lo escribió o tareas:manage.
 // Las @menciones generan un aviso en la campana (alerta task_mention). Al terminar una tarea sin horas de la persona asignada,
 // pregunta «¿Cuánto te llevó?» (tenant_settings.ask_hours_on_done) y carga la hora con Horas (instanceOf('time').quickLog).
-import { app, emitChange, cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, pick, shortcutBlocked } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, store, dayNum, dayIn, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, pick, shortcutBlocked } from '../core.js';
 import { table, requirePerm, delay, fail, deny, demoMeId, demoHas, nowIso, demoDb } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { dragCard, trackPointer } from '../drag.js';
@@ -375,8 +375,11 @@ function tasksPage() {
     // ---- vista
     isOverdue(t) { return !!t.end_date && t.status !== 'done' && t.end_date < app().today; },
     due(t) {
+      // Terminada: el día en que se terminó (si se sabe), no el vencimiento, que en esa columna no dice nada
+      // (en la tarjeta también va «Terminada»: solo con el check y la fecha no se sabía si era la entrega o el vencimiento)
+      if (t.status === 'done' && t.done_at) return { text: 'Terminada ' + this.fmtShort(dayIn(t.done_at, cfg.TIMEZONE)), cls: '' };
       if (!t.end_date) return { text: '', cls: '' };
-      if (t.status === 'done') return { text: this.fmtShort(t.end_date), cls: '' };
+      if (t.status === 'done') return { text: 'Vencía ' + this.fmtShort(t.end_date), cls: '' };
       const d = dayNum(t.end_date) - dayNum(app().today);
       if (d < -1) return { text: `Vencida hace ${-d} días`, cls: 'late' };
       if (d === -1) return { text: 'Venció ayer', cls: 'late' };

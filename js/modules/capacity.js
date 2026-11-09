@@ -168,11 +168,15 @@ const api = () => (demo ? demoApi : realApi);
 // ================================================================ componente
 const SPANS = [4, 6, 8];
 const STATE_TEXT = { free: 'Con lugar', ok: 'Bien ocupada', full: 'Completa', over: 'Sobreasignada' };
+// Ícono por estado, de la misma familia circular y todos de trazo (Lucide): ◌ con lugar · ✓ en círculo bien ocupada · ◎ completa · ⚠ sobreasignada
+const CAP_ICON = { free: 'circle-dashed', ok: 'circle-check', full: 'target', over: 'alert' };
+/** Tono del .state de cada celda: Con lugar va sin tono (gris). */
+const STATE_TONE = { free: null, ok: 'ok', full: 'info', over: 'over' };
 const blankTool = () => ({ kind: 'copy', scope: 'all', member_id: '', target: '', project_id: '', from: '', until: '', hours: '', period: '', people: [], error: '', errs: {}, busy: false });
 
 function capacityPage() {
   return {
-    ...helpers, SPANS, STATE_TEXT, hText,
+    ...helpers, SPANS, STATE_TEXT, STATE_TONE, CAP_ICON, hText,
     addWeek(w, n) { return w ? A.addDays(w, 7 * n) : ''; },
     weekCount(a, b) { return weeksUntil(a, b).length; },
     loaded: false, loading: false, loadError: '', busy: false, gen: 0,
@@ -290,7 +294,7 @@ function capacityPage() {
       return `${m?.name || ''}, semana del ${this.fmtShort(w)}: ${this.hoursText(x.planned)} planificadas de ${this.hoursText(x.capacity)} (${STATE_TEXT[this.st(mid, w)].toLowerCase()})`
         + (r != null ? `. Cargadas: ${this.hoursText(r)}` : '');
     },
-    freeText(mid, w) { const x = this.c(mid, w); return x.over ? 'Sobran ' + this.hoursText(x.planned - x.capacity) : this.hoursText(x.capacity - x.planned) + ' libres'; },
+    freeText(mid, w) { const x = this.c(mid, w); return x.over ? this.hoursText(x.planned - x.capacity) + ' de más' : this.hoursText(x.capacity - x.planned) + ' libres'; },
     overCount(w) { return this.rows.filter(m => this.c(m.id, w).over).length; },
     total(w) {
       const capacity = A.sum(this.rows, m => this.c(m.id, w).capacity), planned = A.sum(this.rows, m => this.c(m.id, w).planned);

@@ -42,8 +42,8 @@ export const ACTION_LABEL = {
   approved: 'Marcar aprobado', changes_requested: 'Pedir cambios', scheduled: 'Marcar programada', published: 'Marcar publicada',
 };
 /** Ícono de cada estado (los mismos de las acciones del panel): el estado nunca se distingue solo por color. */
-export const STATUS_ICON = { idea: 'inbox', in_progress: 'pencil', internal_review: 'eye', client_review: 'send', changes_requested: 'message',
-  approved: 'thumbs-up', scheduled: 'clock', published: 'globe' };
+export const STATUS_ICON = { idea: 'circle-dashed', in_progress: 'pencil', internal_review: 'eye', client_review: 'send', changes_requested: 'message',
+  approved: 'check', scheduled: 'clock', published: 'globe' };
 /** Tablero en 4 carriles (caben en 1280 px sin scroll lateral). Soltar una tarjeta en un carril:
  *  - mismo carril: pregunta a cuál de los otros estados del carril (nunca cambia sola);
  *  - otro carril con un único estado válido (según TRANSITIONS y los permisos): lo aplica;
@@ -383,6 +383,8 @@ function contentPage() {
       return { waiting: waiting.length, waitingDays: dayNum(this.today) - dayNum(oldest),
         changes: this.items.filter(c => this.quickMatch(c, 'changes')).length, due: this.items.filter(c => this.quickMatch(c, 'due')).length,
         published: this.items.filter(c => this.quickMatch(c, 'published')).length,
+        // Lo que sale de acá al domingo y ya está aprobado (contexto del KPI «sin aprobar» cuando da 0)
+        weekReady: this.items.filter(c => !!c.publish_on && c.publish_on >= this.today && c.publish_on <= this.weekEnd && DONE.includes(c.status)).length,
         // Piezas del mes en curso que ya se publicaron o están programadas para publicarse
         monthPlanned: this.items.filter(c => ['scheduled', 'published'].includes(c.status) && (c.publish_on || '').slice(0, 7) === this.today.slice(0, 7)).length };
     },
@@ -596,7 +598,7 @@ function contentPage() {
     get isAssignee() { return !!this.draft.id && this.original.assigned_to === this.me?.id; },
     actionLabel(to) { return to === 'in_progress' && this.original.status === 'changes_requested' ? 'Retomar los cambios' : ACTION_LABEL[to]; },
     actionVariant(to) { return to === 'changes_requested' ? 'outline' : ['approved', 'client_review', 'published'].includes(to) ? '' : 'outline'; },
-    actionIcon(to) { return { approved: 'thumbs-up', changes_requested: 'message', client_review: 'send', published: 'globe', scheduled: 'clock', internal_review: 'eye', in_progress: 'pencil', idea: 'inbox' }[to] || 'arrow-right'; },
+    actionIcon(to) { return { approved: 'check', changes_requested: 'message', client_review: 'send', published: 'globe', scheduled: 'clock', internal_review: 'eye', in_progress: 'pencil', idea: 'circle-dashed' }[to] || 'arrow-right'; },
 
     async saveDraft({ close = true } = {}) {
       if (this.busy) return null;   // un segundo clic o Ctrl+Enter mantenido no duplica la pieza

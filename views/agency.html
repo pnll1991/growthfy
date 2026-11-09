@@ -16,18 +16,18 @@
     <div class="cl-tabs page-tabs" role="tablist" aria-label="Secciones de la configuración">
       <template x-for="t in [['agency', 'Datos'], ['contact', 'Contacto y cobros'], ['money', 'Monedas y cambio'], ['hours', 'Horas'], ['alerts', 'Alertas'], ['onboarding', 'Onboarding'], ['modules', 'Módulos'], ['notify', 'Notificaciones']].filter(t => t[0] !== 'hours' || tsAvailable)" :key="t[0]">
         <button type="button" role="tab" :aria-selected="tab === t[0]" @click="tab = t[0]"><span x-text="t[1]"></span>
-          <span class="pace-dot pace-over" x-show="problemTab === t[0]" role="img" aria-label="Tiene un error"></span>
-          <span class="pace-dot pace-warn" x-show="t[0] === 'money' && problemTab !== 'money' && fxWarnings.length" role="img" aria-label="Tiene avisos"></span></button>
+          <svg class="i xs tab-flag danger" x-show="problemTab === t[0]" role="img" aria-label="Tiene un error"><use href="/ui/icons.svg#alert"/></svg>
+          <svg class="i xs tab-flag warning" x-show="t[0] === 'money' && problemTab !== 'money' && fxWarnings.length" role="img" aria-label="Tiene avisos"><use href="/ui/icons.svg#alert"/></svg></button>
       </template>
     </div>
 
     <form class="ag-layout" @submit.prevent="save()" autocomplete="off" novalidate>
       <!-- Lista de pendientes: documentos profesionales -->
       <div class="ag-check" x-show="tab === 'agency' || tab === 'contact'" role="group" aria-label="Qué falta para que tus documentos se vean profesionales">
-        <span class="small" x-text="checklistMissing ? 'Para que tus documentos se vean profesionales:' : 'Tus documentos ya tienen lo básico:'"></span>
+        <span class="small muted" x-text="checklistMissing ? 'Para que tus documentos se vean profesionales:' : 'Tus documentos ya tienen lo básico:'"></span>
         <template x-for="c in checklist" :key="c.key">
           <button type="button" class="ag-check-item" :class="c.ok ? 'ok' : 'todo'" @click="jump(c)" :aria-label="(c.ok ? 'Listo: ' : 'Falta: ') + c.label + '. Ir al campo'">
-            <svg class="i sm"><use :href="'/ui/icons.svg#' + (c.ok ? 'check' : 'x')"/></svg><span x-text="c.label"></span></button>
+            <svg class="i sm" aria-hidden="true"><use :href="'/ui/icons.svg#' + (c.ok ? 'check' : 'circle-dashed')"/></svg><span x-text="c.label"></span></button>
         </template>
       </div>
       <!-- Agencia -->
@@ -36,30 +36,30 @@
           <header><h2>Datos de la agencia</h2><p class="muted small">El nombre se ve en el menú y en los avisos. Los datos fiscales salen en las facturas.</p></header>
           <div class="field" :data-invalid="err('name') ? 'true' : null"><label class="label" for="ag-name">Nombre</label><input class="input" id="ag-name" maxlength="120" x-model="f.name" placeholder="Impulso Digital" :aria-invalid="err('name') ? 'true' : null" aria-describedby="ag-name-err">
             <p class="field-error" id="ag-name-err" x-show="err('name')" x-text="err('name')" role="alert"></p></div>
-          <div class="field" :data-invalid="err('logo_url') ? 'true' : null"><label class="label" for="ag-logo">Logo <span class="muted xs">(dirección https de una imagen)</span></label>
+          <div class="field" :data-invalid="err('logo_url') ? 'true' : null"><label class="label" for="ag-logo">Logo</label>
             <input class="input" id="ag-logo" type="url" x-model="f.logo_url" placeholder="https://…/logo.png" :aria-invalid="err('logo_url') ? 'true' : null" aria-describedby="ag-logo-err ag-logo-hint">
             <p class="field-error" id="ag-logo-err" x-show="err('logo_url')" x-text="err('logo_url')" role="alert"></p>
-            <span class="muted xs" id="ag-logo-hint" x-show="!err('logo_url')">Cuadrado y de fondo claro queda mejor. Si no cargás un logo, usamos tus iniciales.</span>
+            <span class="muted xs" id="ag-logo-hint" x-show="!err('logo_url')">La dirección https de una imagen; cuadrada y de fondo claro queda mejor. Si no cargás un logo, usamos tus iniciales.</span>
             <span class="xs warning" x-show="logoBroken && !err('logo_url')" role="status">No pudimos cargar esa imagen: revisá la dirección. Mientras tanto se usan tus iniciales.</span></div>
         </fieldset>
         <section class="ag-card" aria-labelledby="ag-seal-t">
-          <header><h2 id="ag-seal-t">Sello de la agencia</h2><p class="muted small">Es uno solo: aparece igual en las propuestas, las facturas y el portal de tus clientes. Si no cargás un logo, usamos tus iniciales.</p></header>
+          <header><h2 id="ag-seal-t">Sello de la agencia</h2><p class="muted small">Es uno solo: aparece igual en las propuestas, las facturas y el portal de tus clientes.</p></header>
           <div class="ag-seal-row">
             <template x-for="d in [['Propuesta', 'Nº 12 · Para Panadería López'], ['Factura', 'A 0001-00000042'], ['Portal del cliente', 'Hola, Ana']]" :key="d[0]">
               <div class="ag-doc"><div class="ag-doc-head">
                 <span class="ag-mark" :style="showLogo ? '' : `background: hsl(${mark.hue} 55% 42%)`"><img :src="mark.url" alt="" x-show="showLogo" @error="logoFailed = mark.url"><b x-show="!showLogo" x-text="mark.initials"></b></span>
                 <span class="grow"><strong class="small" x-text="mark.name"></strong><span class="muted xs ag-doc-kind" x-text="d[0]"></span></span></div>
                 <span class="ag-doc-line w70"></span><span class="ag-doc-line"></span><span class="ag-doc-line w50"></span>
-                <span class="muted xs" x-text="d[1]"></span></div>
+                <span class="muted xs tnum" x-text="d[1]"></span></div>
             </template>
           </div>
         </section>
         <fieldset class="ag-card fieldset-reset" :disabled="busy">
-          <header><h2>Datos fiscales</h2></header>
+          <header><h2>Datos fiscales</h2><p class="muted small">Salen en el encabezado de tus facturas y recibos.</p></header>
           <div class="field"><label class="label" for="ag-legal">Razón social</label><input class="input" id="ag-legal" maxlength="160" x-model="f.legal_name" placeholder="Impulso Digital S.R.L."></div>
           <div class="grid2">
             <div class="field" :data-invalid="err('cuit') ? 'true' : null"><label class="label" for="ag-cuit">CUIT</label>
-              <input class="input mono" id="ag-cuit" inputmode="numeric" maxlength="13" x-model="f.cuit" @blur="formatCuit()" placeholder="30-12345678-9" :aria-invalid="err('cuit') ? 'true' : null" aria-describedby="ag-cuit-err">
+              <input class="input tnum" id="ag-cuit" inputmode="numeric" maxlength="13" x-model="f.cuit" @blur="formatCuit()" placeholder="30-12345678-9" :aria-invalid="err('cuit') ? 'true' : null" aria-describedby="ag-cuit-err">
               <p class="field-error" id="ag-cuit-err" x-show="err('cuit')" x-text="cuitState === 'bad' ? 'El dígito verificador no coincide: revisá los números.' : err('cuit')" role="alert"></p>
               <span class="muted xs" :class="{ warning: cuitState === 'bad' && !err('cuit'), success: cuitState === 'ok' }" x-show="!err('cuit')"
                 x-text="cuitState === 'ok' ? 'CUIT válido' : cuitState === 'bad' ? 'El dígito verificador no coincide: revisá los números.' : cuitState === 'short' ? 'Son 11 números.' : 'Opcional.'"></span></div>
@@ -141,7 +141,7 @@
               <select class="select" id="ag-rcur" x-model="f.report_currency"><template x-for="c in CURRENCIES" :key="c"><option :value="c" x-text="c" :selected="c === f.report_currency"></option></template></select></div>
           </div>
           <div class="alert" data-variant="destructive" role="alert" x-show="baseChanged"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-            <section>Cambiar la moneda base <strong>no convierte</strong> nada de lo guardado: los tipos de cambio cargados siguen expresados en <span x-text="base"></span>. Hacelo solo al empezar o cargá las cotizaciones de nuevo.</section></div>
+            <section><p>Cambiar la moneda base <strong>no convierte</strong> nada de lo guardado: los tipos de cambio cargados siguen expresados en <span x-text="base"></span>. Hacelo solo al empezar o cargá las cotizaciones de nuevo.</p></section></div>
           <div class="grid2">
             <div class="field"><label class="label" for="ag-loc">Idioma y formato de números</label>
               <select class="select" id="ag-loc" x-model="f.locale"><template x-for="l in LOCALES" :key="l[0]"><option :value="l[0]" x-text="l[1]" :selected="l[0] === f.locale"></option></template></select></div>
@@ -388,7 +388,7 @@
           <p class="field-error" id="ag-fx-date-err" x-show="fxShow('on_date')" x-text="fxErrors.on_date" role="alert"></p></div>
       </div>
       <div class="field" :data-invalid="fxShow('rate') ? 'true' : null"><label class="label" for="ag-fx-rate" x-text="'1 ' + fxEd.currency + ' ='"></label>
-        <div class="row"><input class="input mono grow" id="ag-fx-rate" x-ref="fxRate" inputmode="decimal" x-model="fxEd.rate" placeholder="1.250,50" :aria-invalid="fxShow('rate') ? 'true' : null" aria-describedby="ag-fx-rate-err"><span class="muted" x-text="base"></span></div>
+        <div class="row"><input class="input tnum grow" id="ag-fx-rate" x-ref="fxRate" inputmode="decimal" x-model="fxEd.rate" placeholder="1.250,50" :aria-invalid="fxShow('rate') ? 'true' : null" aria-describedby="ag-fx-rate-err"><span class="muted" x-text="base"></span></div>
         <p class="field-error" id="ag-fx-rate-err" x-show="fxShow('rate')" x-text="fxErrors.rate" role="alert"></p>
         <span class="muted xs" x-show="latest[fxEd.currency] && latest[fxEd.currency].id !== fxEd.id" x-text="'La última: ' + fmtRate(latest[fxEd.currency]?.rate) + ' ' + base + ' (' + fmtShort(latest[fxEd.currency]?.on_date, true) + ')'"></span>
         <span class="xs warning" x-show="fxJump != null" x-text="'Es ' + pctText(Math.abs(fxJump), 0) + (fxJump > 0 ? ' más' : ' menos') + ' que la última: revisá que no falte o sobre un cero.'"></span></div>

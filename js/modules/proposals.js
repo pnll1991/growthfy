@@ -116,6 +116,14 @@ export function totalsText({ monthly_cents = 0, one_off_cents = 0 } = {}, cur) {
   if (one_off_cents) parts.push(moneyText(one_off_cents, cur) + ' por única vez');
   return parts.join(' + ') || moneyText(0, cur);
 }
+/** Par de cifras para un KPI o la columna Total: ['US$ 1.500/mes', '+ US$ 900 única vez'], ['US$ 900 única vez'] o ['US$ 0'].
+ *  La vista parte cada una con figParts() (moneda y unidad en gris, docs/STYLE-GUIDE.md V9). */
+export function moneyLines(monthly, oneOff, cur) {
+  const out = [];
+  if (monthly) out.push(moneyText(monthly, cur) + '/mes');
+  if (oneOff) out.push((monthly ? '+ ' : '') + moneyText(oneOff, cur) + ' única vez');
+  return out.length ? out : [moneyText(0, cur)];
+}
 /**
  * Filas de totales con IVA (vista previa del editor y hoja impresa, con las mismas palabras que el portal). `tax_pct` se SUMA al precio:
  * con IVA, «Subtotal / IVA / Total con IVA» de cada parte; sin IVA, «Total mensual / Total por única vez».
@@ -317,7 +325,7 @@ const api = () => (demo ? demoApi : realApi);
 
 // ---------------------------------------------------------------- componente
 const SEGMENTS = [{ key: 'active', label: 'Activas' }, { key: 'accepted', label: 'Aceptadas' }, { key: 'closed', label: 'Rechazadas y vencidas' }, { key: 'all', label: 'Todas' }];
-const STATUS_CLS = { draft: 'muted', sent: 'info', viewed: 'accent', accepted: 'ok', rejected: 'bad', expired: 'warn' };
+const STATUS_CLS = { draft: 'muted', sent: 'info', viewed: 'info', accepted: 'ok', rejected: 'bad', expired: 'warn' };
 const ROLLOVER_SHORT = { none: 'Se pierden', next_month: 'Pasan al mes siguiente', capped: 'Pasan, con tope' };
 const ROLLOVERS = ['none', 'next_month', 'capped'], ADJUSTS = ['none', 'ipc', 'usd', 'fixed_pct'];
 let itemSeq = 0;
@@ -389,7 +397,7 @@ function proposalsPage() {
     urlOf(link) { return link ? shareUrl(link.token, { demo }) : ''; },
     viewedText(p) { return viewedText(p, this.today); },
     validText(p) { return !p.superseded_at && ['sent', 'viewed', 'expired'].includes(this.statusOf(p)) ? validText(p.valid_until, this.today) : ''; },
-    totalsText, moneyText, withTax,
+    totalsText, moneyText, moneyLines, withTax,
     isMonthly: k => k === 'retainer',
     fmtMonth: d => new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(A.dayNum(d) * 864e5).replace(' de ', ' '),
     sym: cur => helpers.fmtCents(0, cur).replace(/[\d.,\s\u00a0]+/g, ''),
@@ -414,7 +422,7 @@ function proposalsPage() {
     /** «hace 4 días · 3 aperturas» (el estado ya lo dice la etiqueta). */
     viewedSub(p) {
       const l = this.linksOf(p.id), views = A.sum(l, x => x.view_count);
-      return [agoText(daysAgo(p.viewed_at, this.today)), views ? this.plural(views, 'apertura', 'aperturas') : ''].filter(Boolean).join(' · ');
+      return [agoText(daysAgo(p.viewed_at, this.today)), views ? this.plural(views, 'apertura', 'aperturas') : ''].filter(Boolean).join('\u00a0· ');
     },
     async openNumber(p) { if (p) await this.openProposal(p.id); },
     get rows() {

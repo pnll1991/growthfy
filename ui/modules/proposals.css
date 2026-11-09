@@ -10,13 +10,14 @@
   /* KPIs */
   .money-stack { display: grid; gap: 0.125rem; min-height: 1.75rem; align-content: start; }
   .money-stack .skeleton.line { width: 70%; height: 1.25rem; }
-  .money-pair { display: grid; gap: 0.125rem; }
-  .money-pair .money:nth-child(2) { font-size: 0.875rem; color: var(--muted-foreground); }
-  .stat .stat-value.sm { font-size: 1.25rem; }
+  /* figParts ya trae el espacio después de la moneda: sin el margen de .cur (growthfy.css) la cifra arranca alineada con el rótulo */
+  .pp-stats .cur { margin-left: 0; }
 
   /* Segmentos con contador */
   .seg-n { font-size: 0.6875rem; font-variant-numeric: tabular-nums; color: var(--muted-foreground); background: var(--muted); border-radius: 999px; padding: 0 0.375rem; line-height: 1.125rem; margin-left: 0.25rem; }
   .segmented button[aria-pressed="true"] .seg-n { background: var(--card); }
+  /* todas las opciones llevan contador; el 0 va sin pastilla (no con opacity: sigue en muted pleno, 4,5:1) */
+  .segmented .seg-n[data-zero], .segmented button[aria-pressed="true"] .seg-n[data-zero] { background: transparent; }
   .seg-scroll { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .seg-scroll::-webkit-scrollbar { display: none; }
   .seg-scroll button { white-space: nowrap; flex-shrink: 0; }
@@ -24,21 +25,30 @@
   .pp-sub-md { display: none; }
   @media (max-width: 48rem) { .pp-sub-md { display: block; } }
   .toolbar .search-field { min-width: min(100%, 20rem); }
-  .tbl.pp-table td .t-sub.warning { color: var(--warning); font-weight: 500; }
+  .tbl.pp-table td .t-sub.warning { color: var(--warning-on-soft); font-weight: 500; }
   .tbl.pp-table .c-total .t-sub { font-size: 0.75rem; }
   .tbl.pp-table .c-title .t-title { font-weight: 500; }
+  /* La fila se lee título → monto → contexto: el prospecto o cliente va en peso normal */
+  .tbl.pp-table td.c-party > span { font-weight: 400; }
+  /* Total: moneda y unidad en gris, sin achicar la cifra (V9); la 2.ª línea ya es .t-sub y queda toda en gris */
+  .tbl.pp-table .c-total .money :is(.cur, .unit) { margin: 0; font-size: inherit; font-weight: 400; color: var(--muted-foreground); }
+  /* El título es lo único que se parte: las columnas cortas van en una línea (ui/app.css) y el # no ocupa de más */
+  @media (min-width: 40.0625rem) { .tbl.pp-table td.c-title { width: 32%; } .tbl.pp-table td.c-num { width: 1%; white-space: nowrap; } }
 
   /* Tabla → tarjetas en el teléfono */
   @media (max-width: 40rem) {
     .tbl.pp-table, .tbl.pp-table tbody { display: block; }
     .tbl.pp-table thead { display: none; }
-    .tbl.pp-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title total" "title status"; gap: 0.25rem 0.75rem;
+    /* A la derecha solo el par de montos; el estado y su detalle van en una fila propia debajo del título */
+    .tbl.pp-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title total" "status status"; gap: 0.375rem 0.75rem;
       padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--border); align-items: start; }
     .tbl.pp-table tbody tr:last-child { border-bottom: 0; }
     .tbl.pp-table td { display: block; padding: 0; border: 0; min-width: 0; }
     .tbl.pp-table td.c-title { grid-area: title; }
     .tbl.pp-table td.c-total { grid-area: total; }
-    .tbl.pp-table td.c-status { grid-area: status; justify-self: end; text-align: right; }
+    .tbl.pp-table td.c-status { grid-area: status; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; text-align: left; }
+    .tbl.pp-table td.c-status .t-sub { margin: 0; }
+    .toolbar { row-gap: 0.75rem; }
     .toolbar .search-field { flex: 1 1 100%; }
   }
 

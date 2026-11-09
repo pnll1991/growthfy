@@ -52,6 +52,7 @@ const fmtDay = d => new Date(d + 'T12:00:00').toLocaleDateString(cfg.LOCALE || '
 Alpine.data('admin', () => ({
   ...helpers,
   SECTIONS, STATUSES, LEVELS, AGENCY_STATUS, DEVICES, demo,
+  STATUS_HELP: { new: 'Creada en los últimos 7 días', active: 'Alguien ingresó en los últimos 14 días', at_risk: 'Entre 15 y 45 días sin entrar', inactive: 'Más de 45 días sin entrar', never: 'Nadie ingresó todavía' },
   view: 'loading', section: sectionFromHash(), busy: false, error: '', toastMsg: null, navOpen: false,
   theme: store.get('theme', 'system'), login: { email: '', password: '', error: '' }, me: '',
   days: 30,
@@ -132,11 +133,16 @@ Alpine.data('admin', () => ({
 
   // ---------------------------------------------------------------- resumen
   get ov() { return this.data.overview; },
-  delta(cur, prev) { const d = pctDelta(cur, prev); return d == null ? '' : (d > 0 ? '+' : '') + d + ' % vs. período anterior'; },
+  delta(cur, prev) { const d = pctDelta(cur, prev); return d == null ? '' : (d > 0 ? '+' : '') + d + '\u00a0%'; },   // en el pie, en la misma línea que el dato
+  deltaTitle(cur, prev) { const d = this.delta(cur, prev); return d && d + ' vs. período anterior'; },
   deltaTone(cur, prev) { const d = pctDelta(cur, prev); return d == null || d === 0 ? '' : d > 0 ? 'up' : 'down'; },
   get attention() { return this.ov ? attentionItems(this.ov, this.data.agencies || []) : []; },
   chart(series, kind = 'bars', unit = '') { return chartSvg(series || [], { kind, fmtDay, unit }); },
   total, ratio,
+  /** Pico diario de la serie (el total ya lo da el KPI de arriba). */
+  peak: series => Math.max(0, ...(series || []).map(x => Number(x.n) || 0)),
+  /** «2 reportes nuevos…» → ['2', ' reportes nuevos…']: la cantidad va en negrita. */
+  lead: text => { const m = /^(\d[\d.]*)(.*)$/s.exec(text || ''); return m ? [m[1], m[2]] : ['', text || '']; },
   get funnel() {
     const f = this.data.traffic?.funnel; if (!f) return [];
     return [['Visitantes sin sesión', f.visitors], ['Cuentas creadas', f.accounts], ['Email confirmado', f.confirmed], ['Agencias creadas', f.agencies]]

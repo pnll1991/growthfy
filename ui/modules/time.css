@@ -6,9 +6,9 @@
 @media (max-width: 40rem) { .show-sm-inline { display: inline-flex; } }
 
 /* ---------- Cabecera: cronómetro y carga ---------- */
-.tm-head-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; min-height: 2.75rem; flex: none; }
+.tm-head-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; flex: none; }
 /* Acciones siempre a la derecha del título (con y sin cronómetro); solo bajan en pantallas angostas */
-@media (min-width: 62rem) { .time-page .page-head { flex-wrap: nowrap; align-items: flex-end; } .time-page .page-head > div:first-child { min-width: 0; } .tm-head-actions { flex-wrap: nowrap; } }
+@media (min-width: 62rem) { .time-page .page-head { flex-wrap: nowrap; align-items: flex-start; } .time-page .page-head > div:first-child { min-width: 0; } .tm-head-actions { flex-wrap: nowrap; } }
 .timer-card { display: flex; align-items: center; gap: 0.625rem; padding: 0.25rem 0.25rem 0.25rem 0.75rem; min-width: 0;
   border: 1px solid color-mix(in oklab, var(--brand) 45%, var(--border)); border-radius: calc(var(--radius) + 2px);
   background: color-mix(in oklab, var(--brand) 7%, var(--card)); box-shadow: var(--shadow-xs); }
@@ -25,12 +25,14 @@
 
 /* ---------- Semana ---------- */
 .week-nav { display: flex; align-items: center; gap: 0.375rem; flex-wrap: wrap; }
-.week-label { font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.01em; margin-left: 0.25rem; white-space: nowrap; }
+.week-label { font-size: 0.875rem; font-weight: 500; letter-spacing: -0.01em; margin-left: 0.25rem; white-space: nowrap; }
 
-.cap-strip { display: grid; gap: 0.375rem; padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); }
+.cap-strip { display: grid; gap: 0.375rem; padding: 0.75rem 1.25rem; border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); }
 .cap-strip p { margin: 0; }
 .cap-nums { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; font-size: 0.875rem; }
 .cap-nums b { font-size: 1.125rem; font-weight: 600; }
+.cap-nums .unit { font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground); }   /* V9: la unidad más chica y gris que la cifra */
+.cap-pct .tnum { font-weight: 600; }
 
 .week-grid { table-layout: fixed; }
 .week-grid th:first-child { width: auto; }
@@ -43,21 +45,28 @@
 .week-grid .weekend { background: color-mix(in oklab, var(--muted) 30%, transparent); }
 .week-grid thead .today { color: var(--brand); font-weight: 600; box-shadow: inset 0 -2px 0 var(--brand); }
 .week-grid td.today { background: color-mix(in oklab, var(--brand) 6%, transparent); }
-.week-grid tfoot th, .week-grid tfoot td { padding: 0.5rem 0.75rem; font-weight: 600; border-top: 1px solid var(--border); background: color-mix(in oklab, var(--muted) 35%, transparent); }
-.week-grid tfoot td.num { padding-inline: 0.5rem; }
-.week-grid .wk-total { font-weight: 600; }
-.week-grid tfoot td.muted { font-weight: 400; }
+.dark .week-grid td.today { background: color-mix(in oklch, var(--brand) 12%, transparent); }
+.dark .week-grid .weekend { background: color-mix(in oklab, var(--muted) 55%, transparent); }
+.week-grid tfoot th, .week-grid tfoot td { padding: 0.5rem 0.75rem; font-weight: 500; border-top: 1px solid var(--border); background: color-mix(in oklab, var(--muted) 35%, transparent); }
+.week-grid tfoot td.num { padding-inline: calc(0.25rem + 1px + 0.5rem); }   /* el mismo borde derecho que la cifra del .cell-in */
+.week-grid .wk-proj .t-title { font-size: 0.875rem; font-weight: 500; }
+/* V19: los totales, al menos del tamaño de sus partes (.cell-in, 14 px), y en la misma línea de cifras */
+.week-grid .wk-total, .week-grid tfoot td.num { font-size: 0.875rem; }
+.week-grid tbody .wk-total { padding-block: 0.25rem; line-height: 2.125rem; padding-inline: calc(0.25rem + 1px + 0.5rem); }
+.week-grid .wk-total { font-weight: 500; }
+.week-grid tfoot .wk-total, .week-grid tfoot th { font-weight: 600; color: var(--foreground); }   /* solo el total de la semana (y su rótulo) en 600 */
+.week-grid tfoot td.nil { font-weight: 400; }
 
 .cell-in, .cell-btn { box-sizing: border-box; width: 100%; height: 2.125rem; padding: 0 0.5rem; text-align: right; font-size: 0.875rem; color: inherit;
   border: 1px solid transparent; border-radius: calc(var(--radius) - 2px); background: transparent; transition: border-color .1s, background .1s; }
 .cell-in:hover:not(:disabled) { border-color: var(--border); background: var(--background); }
 .cell-in:focus { outline: none; border-color: var(--ring); background: var(--background); box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 25%, transparent); }
 .cell-in:disabled { cursor: default; color: var(--muted-foreground); }
-.cell-in::placeholder { color: color-mix(in oklab, var(--muted-foreground) 55%, transparent); }
+.cell-in::placeholder { color: var(--muted-foreground); }   /* el mismo «—» y el mismo tono que el pie y la tira de días */
 .cell-in:focus::placeholder { color: transparent; }
 .cell-in.saving { opacity: 0.5; }
 .cell-in.locked { color: var(--muted-foreground); text-decoration: underline dotted; }
-.cell-btn { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.25rem; cursor: pointer; font-family: var(--font-mono); border-color: var(--border); border-style: dashed; }
+.cell-btn { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.25rem; cursor: pointer; font-variant-numeric: tabular-nums; border-color: var(--border); border-style: dashed; }
 .cell-btn:hover { background: var(--background); border-style: solid; }
 .cell-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .cell-n { font-family: var(--font-sans); font-size: 0.625rem; line-height: 1; padding: 0.125rem 0.3rem; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); }
@@ -70,7 +79,7 @@
 .day-strip button { display: grid; justify-items: center; gap: 0.0625rem; padding: 0.375rem 0; font: inherit; color: var(--muted-foreground); cursor: pointer;
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); min-width: 0; }
 .day-strip button b { font-size: 1rem; color: var(--foreground); font-weight: 600; }
-.day-strip button .mono { font-size: 0.6875rem; }
+.day-strip button .tnum { font-size: 0.6875rem; }
 .day-strip button.today b { color: var(--brand); }
 .day-strip button[aria-pressed="true"] { border-color: var(--foreground); box-shadow: inset 0 0 0 1px var(--foreground); color: var(--foreground); }
 .m-day { display: grid; }
@@ -147,12 +156,21 @@
 .wk-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0; }
 .wk-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.375rem; margin-left: auto; }
 .wk-actions .btn[aria-pressed="true"] { background: var(--accent); }
+.wk-actions .btn[data-size="sm"] { height: var(--control-h); }   /* la misma altura que la barra de la semana y el page-head */
+/* Navegación de semana: deshabilitado con borde sólido atenuado (el punteado queda para «agregar») */
+.week-nav .btn:disabled { border-style: solid; border-color: var(--border); opacity: 0.5; }
 .wk-badge { gap: 0.25rem; }
-.wk-badge[data-state="submitted"] { background: color-mix(in oklab, var(--transfer) 14%, transparent); color: var(--transfer); }
-.wk-badge[data-state="approved"] { background: var(--success-soft); color: var(--success); }
-.wk-badge[data-state="rejected"] { background: var(--warning-soft); color: var(--warning); }
+.wk-badge[data-state="submitted"] { background: var(--info-soft); color: var(--info-on-soft); }
+.wk-badge[data-state="approved"] { background: var(--success-soft); color: var(--success-on-soft); }
+.wk-badge[data-state="rejected"] { background: var(--warning-soft); color: var(--warning-on-soft); }
 .wk-badge[data-state="closed"] { background: var(--muted); color: var(--muted-foreground); }
-@media (max-width: 40rem) { .wk-actions { margin-left: 0; justify-content: flex-start; } }
+@media (max-width: 40rem) { .wk-actions { margin-left: 0; justify-content: flex-start; width: 100%; }
+  .wk-actions > .btn { flex: 1 1 auto; }
+  .wk-actions > .btn:not([data-variant]) { flex-basis: 100%; order: 99; }   /* la acción que cierra la semana, al pie y a lo ancho */
+  .time-page .toolbar > .select.sm { flex: 1 1 100%; }
+  .add-row .select { max-width: none; flex: 1 1 100%; }
+  .add-row > .btn { flex: 1 1 auto; }
+  .add-row > .grow { display: none; } }
 
 /* ---- del calendario */
 .tm-cal { display: grid; gap: 0.75rem; padding: 0.875rem 1rem; border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); }

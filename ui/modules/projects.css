@@ -2,38 +2,70 @@
 
 /* ---- toolbar */
 .pj-toolbar .search-field { flex: 1 1 14rem; max-width: 22rem; }
-.pj-filter .select { height: 2rem; font-size: 0.8125rem; max-width: 14rem; }
+.pj-page .grid-cards { gap: 1rem; }
 @media (max-width: 40rem) {
   .pj-toolbar .search-field { flex-basis: 100%; max-width: none; }
-  .pj-filter { flex: 1 1 calc(50% - 0.25rem); min-width: 0; }
-  .pj-filter .select { width: 100%; max-width: none; }
+  /* las cuatro pestañas entran en el teléfono sin cortar «Todos» */
+  .pj-page .tabbar .segmented button { padding-inline: 0.375rem; gap: 0.1875rem; }
+  /* el contador más chico que el rótulo: se lee como parte de su pestaña y no de la siguiente */
+  .pj-page .tabbar .segmented button > .muted { font-size: 0.6875rem; }
 }
 
 /* ---- tarjetas */
-.pj-card { gap: 0.875rem; align-content: start; min-width: 0; }
+/* columna flex: el pie (avisos y responsable) baja al borde y queda alineado en toda la fila */
+.pj-card { display: flex; flex-direction: column; gap: 0.875rem; min-width: 0; }
 .pj-card.ended:not(.archived) { background: color-mix(in oklch, var(--muted) 35%, var(--card)); }
 .pj-top { display: flex; align-items: flex-start; gap: 0.625rem; min-width: 0; }
-.pj-titles { display: grid; gap: 0.0625rem; flex: 1; min-width: 0; }
-.pj-titles h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pj-client { font-size: 0.75rem; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-titles { display: grid; gap: 0.125rem; flex: 1; min-width: 0; }
+/* V13: el título del proyecto y el cliente envuelven, no se recortan */
+.pj-titles h3 { font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); line-height: 1.3; overflow-wrap: anywhere; text-wrap: balance; }
+.pj-client { font-size: 0.75rem; line-height: 1.3; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .pj-top .badge { flex-shrink: 0; }
 .pj-mark {
-  width: 2rem; height: 2rem; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--radius); font-size: 0.75rem; font-weight: 600;
-  color: oklch(0.38 0.09 var(--h, 155)); background: oklch(0.93 0.05 var(--h, 155));
+  width: 2.25rem; height: 2.25rem; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--radius); font-size: 0.75rem; font-weight: 600;
+  /* croma bajo: identifica al cliente sin competir con los colores de estado */
+  color: oklch(0.42 0.05 var(--h, 155)); background: oklch(0.95 0.025 var(--h, 155));
 }
-.dark .pj-mark { color: oklch(0.88 0.08 var(--h, 155)); background: oklch(0.32 0.06 var(--h, 155)); }
+.dark .pj-mark { color: oklch(0.86 0.045 var(--h, 155)); background: oklch(0.31 0.03 var(--h, 155)); }
 .pj-mark.neutral { color: var(--muted-foreground); background: var(--muted); }
-.pj-money { display: flex; align-items: baseline; gap: 0.375rem; min-width: 0; min-height: 2.75rem; align-content: end; flex-wrap: wrap; }
-.pj-amount { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; }
-.pj-line { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
-.pj-line .pj-pace { flex-shrink: 0; margin-left: auto; }
+/* fila del monto: cifra a la izquierda, estado del ritmo a la derecha (siempre hay lugar) */
+.pj-money { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: last baseline; gap: 0.625rem; min-width: 0; }
+/* V19: el fee es contexto; el consumo (abajo) es lo que responde la pantalla: el monto va al tamaño del título pero a 500, y la cifra de consumo a 600 */
+.pj-amount { font-size: var(--title-card-size); font-weight: 500; letter-spacing: var(--title-card-track); line-height: 1.3; }
+/* V9: moneda y unidad más chicas y en gris, como las cifras de KPI */
+.pj-amount :is(.cur, .unit) { font-size: 0.8em; font-weight: 500; letter-spacing: 0; color: var(--muted-foreground); }
+.pj-amount .cur:not(:empty) { margin-right: 0.15em; }
 .pj-pace { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; white-space: nowrap; }
-.pj-foot { display: flex; align-items: flex-end; gap: 0.5rem; margin-top: auto; }
-.pj-hints { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; flex: 1; min-width: 0; }
-.pj-hint { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.75rem; color: var(--muted-foreground); }
-.pj-hint.warn { color: var(--warning); font-weight: 500; }
-.pj-hint.danger { color: var(--danger); font-weight: 500; }
+.pj-pace .pace-text { font-weight: 500; }
+/* ritmo bien pero con un aviso vencido en el pie: el punto pasa a neutro para no contradecirlo */
+/* V19: la cifra de consumo pesa más que el contexto */
+.pj-line { margin: 0; font-size: 0.75rem; color: var(--muted-foreground); min-width: 0; }
+.pj-line b { font-size: 0.8125rem; font-weight: 600; color: var(--foreground); }
+/* en la tarjeta el consumo es lo que responde: cifra al tamaño del título a 600. Dos renglones fijos en todas las tarjetas:
+   la cifra y «30 % del mes» (explica la marca de la barra) arriba, «quedan 17,8 h» / «6,3 h de más» abajo */
+.pj-card .pj-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 0.5rem; row-gap: 0.0625rem; }
+.pj-card .pj-line b { font-size: var(--title-card-size); letter-spacing: var(--title-card-track); }
+.pj-card .pj-line .pj-elapsed { grid-column: 2; grid-row: 1; white-space: nowrap; }
+.pj-card .pj-line .pj-ctx { grid-column: 1 / -1; }
+.pj-line .over { color: var(--danger-on-soft); font-weight: 500; }
+.pj-card .burn.pace-over > span[style*="--inc"] { background: linear-gradient(to right, var(--danger-included) calc(var(--inc) - 1px), var(--card) calc(var(--inc) - 1px), var(--card) calc(var(--inc) + 1px), var(--pace-over, var(--danger)) calc(var(--inc) + 1px)); }
+/* pie separado del cuerpo con un filete: el aire sobrante de la fila queda arriba del filete y no entre pistas sueltas */
+.pj-foot { display: flex; flex-wrap: wrap; align-items: last baseline; gap: 0.375rem 0.5rem; margin-top: auto; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+/* una pista por renglón; el responsable comparte la fila si entra junto a la más larga, si no baja a la suya */
+.pj-hints { display: grid; justify-items: start; gap: 0.25rem; flex: 1 1 max-content; min-width: 0; }
+.pj-foot:not(:has(.pj-hint)) .pj-hints { display: none; }
+.pj-hint { display: inline-flex; align-items: flex-start; gap: 0.3rem; font-size: 0.75rem; line-height: 1rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; text-wrap: pretty; }
+.pj-hint > .i { flex-shrink: 0; margin-top: 0.125rem; }
+/* el color de estado basta: a 400 el pie no pesa más que el título y el consumo */
+.pj-hint.warn { color: var(--warning-on-soft); }
+.pj-hint.danger { color: var(--danger-on-soft); }
+/* responsable: metadato neutro (el color queda para la marca del cliente) con el nombre de pila */
+.pj-owner { display: inline-flex; align-items: flex-start; gap: 0.25rem; flex-shrink: 0; margin-left: auto; font-size: 0.75rem; line-height: 1rem; color: var(--muted-foreground); }
+/* el responsable va siempre a la derecha, haya avisos o no; el ícono con la misma lógica de línea que las pistas */
+.pj-owner > .i { flex-shrink: 0; margin-top: 0.125rem; }
 .pj-card .burn { margin-block: 0.125rem; }
+/* contadores de la toolbar en neutro; el color queda para el filtro activo */
+.pj-toolbar .chip-btn:not(.on) .n { background: var(--muted); color: var(--muted-foreground); }
 
 .pj-internal { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px dashed var(--border); }
 .pj-card-internal { gap: 0.5rem; border-style: dashed; }
@@ -112,4 +144,7 @@
 .pj-drawer footer .form-summary { flex: 1 1 8rem; max-width: none; margin-right: 0; min-width: 0; }
 .pj-drawer footer .form-summary button { flex: none; }
 .pj-card > *, .pj-card .stack-xs { min-width: 0; }
-.pj-line { min-width: 0; }
+/* Consumo de la tarjeta: la unidad y el «de 36 h» van más chicos y en gris, como el fee (V9) */
+.pj-card .pj-line b .unit { font-size: 0.8em; font-weight: 500; color: var(--muted-foreground); letter-spacing: 0; }
+.pj-card .pj-line .pj-of { font-size: var(--title-card-size); font-weight: 500; color: var(--muted-foreground); letter-spacing: var(--title-card-track); white-space: pre; }
+.pj-card .pj-line .pj-of .unit { font-size: 0.8em; font-weight: 500; letter-spacing: 0; }

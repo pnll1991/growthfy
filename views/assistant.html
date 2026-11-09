@@ -13,7 +13,7 @@
 
     <section class="drawer-body" x-show="open">
       <div class="alert" data-variant="warning" x-show="demo"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section>
-        <strong>En la demo no hay servidor MCP real.</strong> Podés crear y revocar tokens para ver cómo funciona, pero son de demostración y ninguna IA puede usarlos.</section></div>
+        <p><strong>En la demo no hay servidor MCP real.</strong> Podés crear y revocar tokens para ver cómo funciona, pero son de demostración y ninguna IA puede usarlos.</p></section></div>
 
       <!-- Cómo funciona -->
       <div class="as-how">
@@ -58,7 +58,7 @@
         <button type="button" role="tab" :aria-selected="tab === 'activity'" @click="tab = 'activity'">Actividad<span class="tab-count" x-text="audit.length" x-show="audit.length"></span></button>
       </div>
 
-      <div class="alert" data-variant="destructive" role="alert" x-show="loadError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="loadError"></section></div>
+      <div class="alert" data-variant="destructive" role="alert" x-show="loadError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="loadError"></p></section></div>
 
       <!-- Tus tokens -->
       <div class="stack" x-show="tab === 'tokens'" role="tabpanel">
@@ -120,9 +120,9 @@
       <!-- Conectar tu IA -->
       <div class="stack" x-show="tab === 'connect'" role="tabpanel">
         <div class="alert" data-variant="warning" x-show="noServer && !demo"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section>
-          <strong>Falta la dirección del servidor.</strong> El servidor MCP necesita la base de datos real (Supabase) y acá no hay una configurada. Avisá a quien administra el sistema.</section></div>
-        <div class="alert" data-variant="warning" x-show="demo"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section>
-          El servidor MCP necesita la base de datos real. En la demo la dirección y los ejemplos son solo ilustrativos.</section></div>
+          <p><strong>Falta la dirección del servidor.</strong> El servidor MCP necesita la base de datos real (Supabase) y acá no hay una configurada. Avisá a quien administra el sistema.</p></section></div>
+        <div class="alert" data-variant="warning" x-show="demo"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p>
+          El servidor MCP necesita la base de datos real. En la demo la dirección y los ejemplos son solo ilustrativos.</p></section></div>
 
         <div class="field"><span class="label">Dirección del servidor MCP</span>
           <div class="row as-token">
@@ -155,7 +155,7 @@
             </template>
           </ol>
           <p class="muted small">Grok Bot corre en la nube de Cursor. Los datos que le devuelve Growthfy pasan por esos servicios, además de por el de xAI.</p>
-          <div class="alert" data-variant="warning"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section>La conexión de Grok Bot depende de la versión de la app y xAI no documenta todavía todo el paso de agregar el servidor. Si no te deja, usá la pestaña «API de xAI».</section></div>
+          <div class="alert" data-variant="warning"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p>La conexión de Grok Bot depende de la versión de la app y xAI no documenta todavía todo el paso de agregar el servidor. Si no te deja, usá la pestaña «API de xAI».</p></section></div>
           <p class="small">Al terminar, la conexión aparece en la pestaña <button type="button" class="as-link" @click="tab = 'apps'">Apps conectadas</button> y desde ahí la podés desconectar.</p>
         </div>
 
@@ -194,7 +194,7 @@
           <p class="muted small grow" x-text="'Apps que autorizaste con tu inicio de sesión' + (all ? ' (de toda la agencia)' : '') + '. Solo leen, con tus permisos, y las podés desconectar cuando quieras.'"></p>
           <label class="row small check" x-show="canAll"><input class="input" type="checkbox" role="switch" :checked="scope === 'all'" @change="setScope($event.target.checked ? 'all' : 'mine')"><span>Ver las de toda la agencia</span></label>
         </div>
-        <div class="alert" data-variant="destructive" role="alert" x-show="grantsError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="grantsError"></section></div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="grantsError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="grantsError"></p></section></div>
         <div class="empty-state compact" data-kind="never" x-show="!loading && !grantsError && !grants.length">
           <svg class="i"><use href="/ui/icons.svg#link"/></svg>
           <strong>Todavía no conectaste ninguna app</strong>

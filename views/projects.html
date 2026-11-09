@@ -6,7 +6,7 @@
       <p class="muted small">Proyectos mensuales y puntuales: cuánto se consumió, ajustes de fee y entregas.</p>
     </div>
     <div class="row">
-      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage" @click="$dispatch('gf:import', { kind: 'projects' })"><svg class="i"><use href="/ui/icons.svg#arrow-in"/></svg>Importar</button>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage" @click="$dispatch('gf:import', { kind: 'projects' })"><svg class="i"><use href="/ui/icons.svg#import"/></svg>Importar</button>
       <button type="button" class="btn" data-size="sm" x-show="canManage" @click="openCreate()">
         <svg class="i"><use href="/ui/icons.svg#plus"/></svg>Crear proyecto <kbd class="kbd ml-xs hide-sm">C</kbd>
       </button>
@@ -17,7 +17,7 @@
     <div class="segmented seg-scroll" role="group" aria-label="Tipo de proyecto">
       <template x-for="[k, label] in [['retainer', 'Mensuales'], ['one_off', 'Puntuales'], ['ended', 'Terminados'], ['all', 'Todos']]" :key="k">
         <button type="button" :aria-pressed="!showArchived && seg === k" @click="seg = k; showArchived = false">
-          <span x-text="label"></span> <span class="muted mono" x-text="segCount(k)"></span></button>
+          <span x-text="label"></span> <span class="muted tnum" x-text="segCount(k)"></span></button>
       </template>
     </div>
   </div>
@@ -26,7 +26,7 @@
     <label class="search-field">
       <span class="sr-only">Buscar proyectos</span>
       <svg class="i"><use href="/ui/icons.svg#search"/></svg>
-      <input class="input" x-ref="search" type="search" placeholder="Buscar por proyecto o cliente…" x-model="q" @keydown.escape="q = ''; $el.blur()">
+      <input class="input" x-ref="search" type="search" placeholder="Proyecto o cliente…" x-model="q" @keydown.escape="q = ''; $el.blur()">
       <kbd class="kbd" x-show="!q">/</kbd>
     </label>
     <div class="dropdown-menu">
@@ -51,7 +51,7 @@
     </div>
     <div class="dropdown-menu">
       <button type="button" class="chip-btn" :class="{ on: false }" id="pj-sort-trigger" aria-haspopup="menu" aria-controls="pj-sort-list" aria-expanded="false">
-        <svg class="i sm"><use href="/ui/icons.svg#list-check"/></svg><span x-text="'Orden: ' + ({ risk: 'más riesgosos', client: 'cliente', name: 'nombre', end: 'fecha de fin' }[sort])"></span><svg class="i sm"><use href="/ui/icons.svg#chevron-down"/></svg></button>
+        <svg class="i sm"><use href="/ui/icons.svg#sort"/></svg><span><span class="hide-sm" x-text="'Orden: ' + ({ risk: 'más riesgosos', client: 'cliente', name: 'nombre', end: 'fecha de fin' }[sort])"></span><span class="show-sm"><span class="sr-only">Orden: </span><span x-text="({ risk: 'Más riesgosos', client: 'Por cliente', name: 'Por nombre', end: 'Por fecha de fin' }[sort])"></span></span></span><svg class="i sm"><use href="/ui/icons.svg#chevron-down"/></svg></button>
       <div data-popover aria-hidden="true" data-align="start">
         <div role="menu" id="pj-sort-list" aria-labelledby="pj-sort-trigger">
           <div role="menuitemradio" :aria-checked="sort === 'risk'" @click="sort = 'risk'">Más riesgosos primero</div>
@@ -64,15 +64,15 @@
     <button type="button" class="chip-btn" :class="{ on: showArchived }" :aria-pressed="showArchived" @click="showArchived = !showArchived" x-show="archivedCount || showArchived">
       <svg class="i sm"><use href="/ui/icons.svg#inbox"/></svg>Archivados <span class="n" x-text="archivedCount"></span></button>
     <button type="button" class="chip-btn" :class="{ on: showInternal }" :aria-pressed="showInternal" @click="showInternal = !showInternal; if (showInternal) { if (!internalShown.length && !showArchived) seg = 'all'; } if (showInternal) $nextTick(() => document.querySelector('.pj-internal')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))" x-show="internalCount">
-      <svg class="i sm"><use href="/ui/icons.svg#building"/></svg>Interno <span class="n" x-text="internalCount"></span></button>
+      <svg class="i sm"><use href="/ui/icons.svg#home"/></svg><span x-text="showInternal ? 'Ocultar internos' : 'Ver internos'"></span> <span class="n" x-text="internalCount"></span></button>
     <button type="button" class="link-btn link-u xs" x-show="hasFilters" @click="clearFilters()">Limpiar filtros</button>
     <span class="grow"></span>
-    <span class="muted xs" x-show="projects.length && !showInternal" x-text="plural(shown.length, 'proyecto', 'proyectos')"></span>
+    <span class="muted xs" x-show="projects.length && !showInternal && (hasFilters || showArchived)" x-text="plural(shown.length, 'proyecto', 'proyectos')"></span>
   </div>
 
   <div class="alert" data-variant="destructive" role="alert" x-show="loadError && !loading">
     <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-    <section><strong>No se pudieron cargar los proyectos.</strong> <span x-text="loadError"></span>
+    <section><p><strong>No se pudieron cargar los proyectos.</strong> <span x-text="loadError"></span></p>
       <button type="button" class="btn" data-variant="outline" data-size="xs" @click="load()">Reintentar</button></section>
   </div>
 
@@ -84,9 +84,9 @@
   <div class="grid-cards" x-show="shown.length">
     <template x-for="c in shown" :key="c.id">
       <button type="button" class="proj pj-card" :class="{ archived: c.archived_at, ended: !c.s.live }" @click="openProject(c.id)"
-        :aria-label="c.name + ', ' + c.clientName + (c.s.pace && c.s.live ? ', ' + paceText(c.s.pace) : '')">
+        :aria-label="c.name + ', ' + c.clientName + (c.s.pace && c.s.live ? ', ' + paceText(c.s.pace) : '') + (c.ownerName ? ', responsable: ' + c.ownerName : '')">
         <div class="pj-top">
-          <span class="pj-mark" :style="'--h:' + hue(c.client_id)" x-text="initials(c.clientName)" aria-hidden="true"></span>
+          <span class="pj-mark" :style="'--h:' + hue(c.client_id)" x-text="markText(c.clientName)" aria-hidden="true"></span>
           <div class="pj-titles">
             <span class="pj-client" x-text="c.clientName"></span>
             <h3 x-text="c.name"></h3>
@@ -97,34 +97,31 @@
 
         <div class="pj-money">
           <template x-if="c.kind === 'retainer'">
-            <span><span class="money pj-amount" x-text="fmtCentsShort(c.s.fee_cents, c.currency)"></span><span class="muted small"> /mes</span></span>
+            <span class="money pj-amount"><span class="cur" x-text="figParts(fmtCentsShort(c.s.fee_cents, c.currency))[0]"></span><span x-text="figParts(fmtCentsShort(c.s.fee_cents, c.currency))[1]"></span><span class="unit" x-text="figParts(fmtCentsShort(c.s.fee_cents, c.currency))[2] + ' /mes'"></span></span>
           </template>
           <template x-if="c.kind !== 'retainer'">
-            <span class="stack-2xs"><span class="muted xs" x-text="lbl('pricing', c.pricing)"></span><span class="money pj-amount" x-text="priceText(c)"></span></span>
+            <span class="stack-2xs"><span class="muted xs" x-text="lbl('pricing', c.pricing)"></span><span class="money pj-amount"><span class="cur" x-text="figParts(priceText(c))[0]"></span><span x-text="figParts(priceText(c))[1]"></span><span class="unit" x-text="figParts(priceText(c))[2]"></span></span></span>
           </template>
+          <span class="pj-pace" :class="'pace-' + c.s.pace + (paceQuiet(c) ? ' quiet' : '')" :title="'Ritmo de horas: ' + paceText(c.s.pace).toLowerCase()" x-show="c.s.pace && c.s.live && (c.s.available || c.s.used) && (c.kind !== 'retainer' || c.s.runs)"><span class="pace-dot"></span><span class="pace-text" x-text="cardPaceText(c)"></span></span>
         </div>
 
         <div class="stack-xs" x-show="(c.s.available || c.s.used) && (c.kind !== 'retainer' || c.s.runs)">
           <div class="burn" :class="'pace-' + (c.s.live ? (c.s.pace || 'ok') : 'ok')" x-progress="c.s.bar_pct"
             :aria-label="(isMonthly(c) ? 'Consumo del mes: ' : 'Consumo del presupuesto: ') + pctText(c.s.burn_pct, 0)">
-            <span :style="'width:' + c.s.bar_pct + '%'"></span>
-            <i x-show="c.s.live && c.s.elapsed_pct != null" :style="'left:' + c.s.elapsed_pct + '%'" :title="(isMonthly(c) ? 'Mes transcurrido: ' : 'Plazo transcurrido: ') + pctText(c.s.elapsed_pct, 0)"></i>
+            <span :style="burnStyle(c)"></span>
+            <i x-show="c.s.live && c.s.elapsed_pct != null" :style="'left:' + c.s.elapsed_pct + '%'" :title="'Hoy: ' + elapsedLabel(c) + ' transcurrido'"></i>
           </div>
-          <div class="pj-line">
-            <span class="muted xs pj-num" x-text="hoursLine(c)"></span>
-            <span class="pj-pace" :class="'pace-' + c.s.pace" x-show="c.s.pace && c.s.live"><span class="pace-dot"></span><span class="pace-text" x-text="paceText(c.s.pace)"></span></span>
-          </div>
-          <span class="muted xs" x-show="c.s.rollover_in" x-text="'Incluye ' + fmtHours(c.s.rollover_in) + ' h del mes anterior'"></span>
+          <p class="pj-line pj-num"><span class="pj-key"><b><span x-text="hoursKeyParts(c).n"></span><span class="unit" x-show="hoursKeyParts(c).u">&nbsp;h</span></b><span class="pj-of" x-show="hoursKeyParts(c).of"><span> de </span><span x-text="hoursKeyParts(c).of"></span><span class="unit">&nbsp;h</span></span><span class="pj-of" x-show="hoursKeyParts(c).tail" x-text="hoursKeyParts(c).tail"></span></span><span class="pj-elapsed" x-show="elapsedText(c)" x-text="elapsedText(c)"></span><span class="pj-ctx" :class="{ over: c.s.available && c.s.used > c.s.available }" x-show="hoursCtx(c)" x-text="hoursCtx(c)"></span></p>
         </div>
         <span class="muted xs" x-show="!c.s.available && !c.s.used && (c.kind !== 'retainer' || c.s.runs)" x-text="hoursLine(c)"></span>
 
-        <div class="pj-foot">
+        <div class="pj-foot" x-show="hints(c).length || c.owner_id">
           <div class="pj-hints">
             <template x-for="h in hints(c)" :key="h.text">
               <span class="pj-hint" :class="h.tone"><svg class="i xs"><use :href="'/ui/icons.svg#' + h.icon"/></svg><span x-text="h.text"></span></span>
             </template>
           </div>
-          <span class="av xs" x-show="c.owner_id" :style="'--h:' + hue(c.owner_id)" :title="'Responsable: ' + c.ownerName" x-text="initials(c.ownerName)"></span>
+          <span class="pj-owner" x-show="c.owner_id" :title="'Responsable: ' + c.ownerName"><svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#user"/></svg><span x-text="(c.ownerName || '').split(' ')[0]"></span></span>
         </div>
       </button>
     </template>
@@ -152,7 +149,7 @@
             <span class="pj-mark neutral" aria-hidden="true"><svg class="i sm"><use href="/ui/icons.svg#building"/></svg></span>
             <div class="pj-titles"><span class="pj-client tag-internal" x-text="c.clientName"></span><h3 x-text="c.name"></h3></div>
           </div>
-          <span class="muted xs pj-num" x-text="(c.s.used > 6000 ? hoursText(c.s.used, 0) : fmtHours(c.s.used) + ' h') + ' cargadas en total'"></span>
+          <span class="muted xs pj-num" x-text="hoursText(c.s.used, c.s.used > 6000 ? 0 : 1) + ' cargadas en total'"></span>
         </button>
       </template>
     </div>
@@ -187,7 +184,7 @@
           <template x-if="!isInt && (current.s.available || current.s.used) && (current.kind !== 'retainer' || current.s.runs)">
             <div class="stack-2xs">
               <div class="burn" :class="'pace-' + (current.s.live ? (current.s.pace || 'ok') : 'ok')" x-progress="current.s.bar_pct" :aria-label="'Consumo: ' + pctText(current.s.burn_pct, 0)">
-                <span :style="'width:' + current.s.bar_pct + '%'"></span><i x-show="current.s.live && current.s.elapsed_pct != null" :style="'left:' + current.s.elapsed_pct + '%'"></i></div>
+                <span :style="'width:' + current.s.bar_pct + '%'"></span><i x-show="current.s.live && current.s.elapsed_pct != null" :style="'left:' + current.s.elapsed_pct + '%'" :title="(isMonthly(current) ? 'Mes transcurrido: ' : 'Plazo transcurrido: ') + pctText(current.s.elapsed_pct, 0)"></i></div>
               <div class="pj-line xs"><span class="muted pj-num" x-text="(isMonthly(current) ? 'Este mes: ' : 'Total: ') + hoursLine(current)"></span>
                 <span class="pj-pace" :class="'pace-' + current.s.pace" x-show="current.s.pace && current.s.live"><span class="pace-dot"></span><span class="pace-text" x-text="paceText(current.s.pace) + ' · ' + pctText(current.s.burn_pct, 0)"></span></span></div>
             </div>
@@ -224,7 +221,7 @@
 
         <!-- Interno: resumen de las horas del mes -->
         <div class="pj-box stack-xs" x-show="isInt && current">
-          <div class="row small"><strong class="grow">Horas internas este mes</strong><b class="mono" x-text="fmtHours(monthTotal) + ' h'"></b></div>
+          <div class="row small"><strong class="grow">Horas internas este mes</strong><b class="tnum" x-text="hoursText(monthTotal)"></b></div>
         </div>
 
         <!-- Solo lectura: vista de documento -->
@@ -406,12 +403,12 @@
             </div>
             <dl class="pj-mgrid">
               <div><dt>Fee</dt><dd class="money" x-text="fmtCentsShort(m.fee_cents, current?.currency)"></dd></div>
-              <div><dt>Incluidas</dt><dd class="mono" x-text="fmtHours(m.included)"></dd></div>
-              <div><dt>Rollover</dt><dd class="mono" x-text="m.rollover_in ? '+' + fmtHours(m.rollover_in) : '—'"></dd></div>
-              <div><dt>Usadas</dt><dd class="mono" x-text="fmtHours(m.used)"></dd></div>
+              <div><dt>Incluidas</dt><dd class="tnum" x-text="fmtHours(m.included)"></dd></div>
+              <div><dt>Rollover</dt><dd class="tnum" x-text="m.rollover_in ? '+' + fmtHours(m.rollover_in) : '—'"></dd></div>
+              <div><dt>Usadas</dt><dd class="tnum" x-text="fmtHours(m.used)"></dd></div>
             </dl>
             <div class="burn" :class="'pace-' + monthTone(m)" x-progress="m.bar_pct" :aria-label="'Consumo de ' + monthLabel(m.period) + ': ' + pctText(m.burn_pct, 0)">
-              <span :style="'width:' + m.bar_pct + '%'"></span><i x-show="!m.closed" :style="'left:' + m.elapsed_pct + '%'"></i></div>
+              <span :style="'width:' + m.bar_pct + '%'"></span><i x-show="!m.closed" :style="'left:' + m.elapsed_pct + '%'" :title="'Mes transcurrido: ' + pctText(m.elapsed_pct, 0)"></i></div>
             <div class="pj-line xs">
               <span class="muted" x-text="monthLine(m)"></span>
               <span class="pj-pace" :class="'pace-' + m.pace" x-show="!m.closed && m.pace"><span class="pace-dot"></span><span class="pace-text" x-text="paceText(m.pace)"></span></span>
@@ -456,7 +453,7 @@
             </div>
           </div>
           <span class="muted xs" x-text="'Fee vigente en ese mes: ' + fmtCents(adjBase, current?.currency) + '.' + (current?.adjust_index === 'fixed_pct' ? ' Sugerido con el ' + num(current?.adjust_pct, 2) + ' % del contrato.' : (['ipc', 'usd'].includes(current?.adjust_index) ? ' Escribí el % del período o directamente el fee nuevo.' : ''))"></span>
-          <div class="alert" data-variant="destructive" x-show="adj.error" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="adj.error"></section></div>
+          <div class="alert" data-variant="destructive" x-show="adj.error" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="adj.error"></p></section></div>
           <div class="row end">
             <button type="button" class="btn" data-variant="ghost" data-size="sm" @click="resetAdj()">Restablecer</button>
             <button type="submit" class="btn" data-size="sm" :disabled="adj.busy" x-text="adj.busy ? 'Aplicando…' : 'Aplicar ajuste'"></button>
@@ -488,11 +485,11 @@
         </div>
         <template x-if="det.loading"><div class="skeleton h6"></div></template>
         <div class="drawer-stats pj-stats" x-show="!det.loading">
-          <div><b class="mono" x-text="fmtHours(monthTotal)"></b><span>cargadas este mes</span></div>
-          <div x-show="current?.kind === 'retainer'"><b class="mono" x-text="fmtHours(current?.s.available)"></b><span>incluidas (con arrastre)</span></div>
-          <div x-show="current?.kind === 'retainer' && current?.s.available" :class="{ danger: current?.s.available - current?.s.used < 0 }"><b class="mono" x-text="(current?.s.available - current?.s.used < 0 ? '−' : '') + fmtHours(Math.abs(current?.s.available - current?.s.used))"></b><span x-text="current?.s.available - current?.s.used < 0 ? 'pasado por' : 'quedan'"></span></div>
-          <div x-show="current?.kind !== 'retainer' && !isInt"><b class="mono" x-text="fmtHours(current?.s.used)"></b><span x-text="current?.s.available ? 'de ' + fmtHours(current?.s.available) + ' en total' : 'en total'"></span></div>
-          <div x-show="!isInt"><b class="mono" x-text="fmtHours(monthBillable)"></b><span>facturables</span></div>
+          <div><b class="tnum" x-text="fmtHours(monthTotal)"></b><span>cargadas este mes</span></div>
+          <div x-show="current?.kind === 'retainer'"><b class="tnum" x-text="fmtHours(current?.s.available)"></b><span>incluidas (con arrastre)</span></div>
+          <div x-show="current?.kind === 'retainer' && current?.s.available" :class="{ danger: current?.s.available - current?.s.used < 0 }"><b class="tnum" x-text="(current?.s.available - current?.s.used < 0 ? '−' : '') + fmtHours(Math.abs(current?.s.available - current?.s.used))"></b><span x-text="current?.s.available - current?.s.used < 0 ? 'pasado por' : 'quedan'"></span></div>
+          <div x-show="current?.kind !== 'retainer' && !isInt"><b class="tnum" x-text="fmtHours(current?.s.used)"></b><span x-text="current?.s.available ? 'de ' + fmtHours(current?.s.available) + ' en total' : 'en total'"></span></div>
+          <div x-show="!isInt"><b class="tnum" x-text="fmtHours(monthBillable)"></b><span>facturables</span></div>
         </div>
         <div class="mini-list" x-show="monthRows.length">
           <template x-for="r in monthRows" :key="r.member_id">
@@ -500,7 +497,7 @@
               <span class="av xs" :style="'--h:' + hue(r.member_id)" x-text="initials(memberName(r.member_id))" aria-hidden="true"></span>
               <span class="grow" x-text="memberName(r.member_id) || 'Persona'"></span>
               <span class="pj-share hide-sm" aria-hidden="true"><span :style="'width:' + pct(r.minutes, monthTotal) + '%'"></span></span>
-              <span class="mono" x-text="fmtHours(r.minutes)"></span>
+              <span class="tnum" x-text="fmtHours(r.minutes)"></span>
             </div>
           </template>
         </div>
@@ -535,8 +532,8 @@
         <p class="muted xs" x-text="'En ' + (cfg.REPORT_CURRENCY || 'USD') + '. Ingreso reconocido menos horas (a costo de cada persona) y gastos del proyecto. La pauta que se re-factura no cuenta.'"></p>
         <template x-if="det.loading"><div class="skeleton panel"></div></template>
         <div class="alert" data-variant="warning" x-show="det.missingFx" role="status"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-          <section>Falta el tipo de cambio de algún mes: esos montos no se sumaron. Cargalo en Agencia → Tipos de cambio.</section></div>
-        <div class="alert" data-variant="destructive" x-show="det.financeError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="det.financeError"></section></div>
+          <section><p>Falta el tipo de cambio de algún mes: esos montos no se sumaron. Cargalo en Agencia → Tipos de cambio.</p></section></div>
+        <div class="alert" data-variant="destructive" x-show="det.financeError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="det.financeError"></p></section></div>
         <table class="tbl static pj-tbl" x-show="det.profit.length">
           <thead><tr><th>Mes</th><th class="num">Ingreso</th><th class="num">Costo</th><th class="num">Margen</th><th class="num">Tarifa efectiva</th></tr></thead>
           <tbody>
@@ -566,7 +563,7 @@
       </div>
 
       <div class="alert" data-variant="destructive" x-show="det.error && tab !== 'datos'" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-        <section><span x-text="det.error"></span> <button type="button" class="btn" data-variant="outline" data-size="xs" @click="loadDetail()">Reintentar</button></section></div>
+        <section><p><span x-text="det.error"></span></p> <button type="button" class="btn" data-variant="outline" data-size="xs" @click="loadDetail()">Reintentar</button></section></div>
     </section>
 
     <footer>
@@ -621,7 +618,7 @@
           <input class="input" id="pj-status-end" type="date" x-model="st.end_on" :min="current?.start_on">
         </div>
       </template>
-      <div class="alert" data-variant="destructive" x-show="st.error" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="st.error"></section></div>
+      <div class="alert" data-variant="destructive" x-show="st.error" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="st.error"></p></section></div>
     </section>
     <footer>
       <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Volver</button>

@@ -14,7 +14,7 @@ body, .app-main { background: var(--canvas); }
 .sidebar header .logo-mark.sm { width: 2.25rem; height: 2.25rem; border-radius: 0.625rem; box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent); }
 .workspace-name { gap: 0.125rem; }
 .workspace-name strong { font-size: 0.875rem; font-weight: 600; letter-spacing: -0.01em; }   /* nombre, no rótulo: las versalitas quedan para la línea de abajo */
-.workspace-name > span { font-size: 0.625rem; letter-spacing: 0.08em; font-weight: var(--eyebrow-weight); text-transform: uppercase; }
+.workspace-name > span { font-size: var(--eyebrow-size); letter-spacing: var(--eyebrow-track); font-weight: var(--eyebrow-weight); text-transform: uppercase; }
 .sidebar > nav > section { gap: 0.25rem; }
 .sidebar > nav > section > [role="group"] { padding: 0.375rem 0.75rem; }
 .sidebar nav h3 { height: 1.625rem; padding-inline: 0.625rem; font-size: var(--eyebrow-size); font-weight: var(--eyebrow-weight); letter-spacing: var(--eyebrow-track); text-transform: uppercase;
@@ -46,14 +46,14 @@ body, .app-main { background: var(--canvas); }
 .search-trigger kbd { background: var(--card); box-shadow: inset 0 0 0 1px var(--border); }
 
 /* ---------- Encabezado de pantalla ---------- */
-.page-head h1 { font-size: 1.5rem; font-weight: 550; letter-spacing: -0.025em; line-height: 1.2; }
+.page-head h1 { font-size: var(--h1-size); font-weight: var(--h1-weight); letter-spacing: var(--h1-track); line-height: 1.2; }
 .page-head p { margin-top: 0.375rem; }
 
 /* ---------- Botones ---------- */
 .btn { border-radius: 0.625rem; }
 /* Principal: azul con un brillo arriba y un borde apenas más oscuro */
 .btn:not([data-variant]), .btn[data-variant="primary"] {
-  background-image: linear-gradient(180deg, rgb(255 255 255 / 12%), rgb(255 255 255 / 0%));
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 8%), rgb(255 255 255 / 0%) 45%);   /* el brillo no llega a la franja del texto: el blanco sigue ≥ 4,5:1 */
   border-color: color-mix(in oklab, var(--primary), black 14%);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 20%), 0 1px 2px rgb(0 0 0 / 10%), 0 1px 3px color-mix(in oklab, var(--primary) 25%, transparent); }
 .btn:not([data-variant]):hover:not(:disabled), .btn[data-variant="primary"]:hover:not(:disabled) { background-color: color-mix(in oklab, var(--primary), black 8%); }
@@ -69,30 +69,31 @@ body, .app-main { background: var(--canvas); }
 /* ---------- Superficies: blancas, borde fino, sombra mínima ---------- */
 :is(.card, .viz-panel, .kpi, .list-wrap, .stats, .proj, .empty-state[data-kind="never"], .pj-box, .cap-strip, .ag-card, .imp-card, .imp-history, .nt-card, .as-how, .st-sec, .cc-month, .tm-cal, .bill-todo) {
   border-color: var(--border); box-shadow: var(--shadow-card); }
-:is(.viz-panel, .kpi, .list-wrap, .stats, .proj, .pj-box, .ag-card) { border-radius: 0.875rem; }
+:is(.viz-panel, .kpi, .list-wrap, .stats, .proj, .pj-box, .ag-card, .ag-check) { border-radius: var(--card-radius); }
 .card { border-radius: 0.875rem; box-shadow: var(--shadow-card), 0 0 0 1px var(--border); }
 .proj:hover, .kpi:has(> .kpi-go):hover { border-color: color-mix(in oklch, var(--foreground) 14%, var(--border)); box-shadow: var(--shadow-md); }
 .mini-list { border-color: var(--border); border-radius: 0.75rem; }
 .viz-panel { padding: 1.125rem 1.25rem 1.25rem; }
-.viz-head h2 { font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.012em; }
-.home-week { border-radius: 0.875rem; padding: 0.75rem 1.25rem; }   /* mismo inset que las tarjetas de KPI */
+.viz-head h2 { font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); }
+.home-week { border-radius: var(--card-radius); padding: 0.75rem 1.25rem; }   /* mismo inset que las tarjetas de KPI */
 
 /* Títulos de sección dentro de una tarjeta: mayúsculas espaciadas, como «EMPIEZAN HOY 3» */
-.section-title { font-size: 0.75rem !important; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: color-mix(in oklab, var(--foreground) 70%, var(--card)); }
+.section-title { font-size: var(--eyebrow-size) !important; font-weight: 500; letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: color-mix(in oklab, var(--foreground) 70%, var(--card)); }
 .section-title .muted { text-transform: none; letter-spacing: 0; }
 legend.section-title { margin-bottom: 0.25rem; }
 
 /* KPIs */
 .stat-label, .kpi-label { font-size: 0.8125rem; }
-.stat-value { font-weight: 600; letter-spacing: -0.035em; }
-.kpi-value { font-weight: 600; letter-spacing: -0.035em; }
-.stats .stat { padding: 1.125rem 1.25rem; }
+.stat-value, .kpi-value { font-weight: var(--kpi-weight); letter-spacing: -0.035em; }
+.stats .stat { padding: var(--card-pad); }
 /* Los KPIs son botones (centran su contenido): rótulo, cifra y pie arriba, alineados entre tarjetas aunque una cifra ocupe dos líneas */
 .stat { align-content: start; }
 
 /* ---------- Tablas: cabecera en versalitas sobre blanco, filas con separador fino ---------- */
-.tbl thead th { padding-block: 0.75rem; background: transparent; font-size: 0.6875rem; font-weight: 500; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted-foreground); }
+.tbl thead th { padding-block: 0.75rem; background: transparent; font-size: var(--eyebrow-size); font-weight: 500; letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--muted-foreground); }
 .tbl thead th :is(.muted, .xs, small) { text-transform: none; letter-spacing: 0; }
+/* Encabezados de fila y totales: sin el fondo gris de la cabecera (misma especificidad que .tbl th: las tablas con franja propia la conservan) */
+.tbl :where(tbody, tfoot) th { background: transparent; color: var(--foreground); font-weight: 600; text-transform: none; letter-spacing: normal; }
 .tbl td { padding-block: 0.625rem; border-color: color-mix(in oklab, var(--border) 80%, transparent); }
 .tbl tbody tr:hover { background: color-mix(in oklch, var(--foreground) 2.5%, transparent); }
 
@@ -100,7 +101,7 @@ legend.section-title { margin-bottom: 0.25rem; }
 .cl-tabs { gap: 0 1.25rem; padding-inline: 1rem; }
 .cl-tabs.page-tabs { gap: 0 1.5rem; }
 .cl-tabs button { height: 2.625rem; padding: 0 0.125rem; font-size: 0.875rem; }
-.cl-tabs.page-tabs button { font-size: 0.9375rem; height: 2.75rem; }
+.cl-tabs.page-tabs button { font-size: 0.875rem; height: 2.75rem; }   /* un escalón debajo del título de tarjeta */
 .cl-tabs button[aria-selected="true"] { border-bottom-color: var(--foreground); font-weight: 500; }
 .cl-tabs button > svg.i { opacity: 0.85; }
 .cl-tab-n, .cl-tabs .tab-count { min-width: 1.125rem; padding: 0 0.3125rem; text-align: center; border-radius: 999px; font-size: 0.6875rem; line-height: 1.125rem;
@@ -114,16 +115,16 @@ legend.section-title { margin-bottom: 0.25rem; }
 .dark .segmented button[aria-pressed="true"] { background: oklch(0.3 0 0); }
 
 /* ---------- Filtros y búsqueda ---------- */
-.chip-btn { height: 2.25rem; padding: 0 0.75rem; border: 1px solid transparent; border-radius: 0.625rem; background: var(--secondary); color: color-mix(in oklab, var(--foreground) 80%, var(--secondary)); }
+.chip-btn { height: var(--control-h); padding: 0 0.75rem; border: 1px solid transparent; border-radius: 0.625rem; background: var(--secondary); color: color-mix(in oklab, var(--foreground) 80%, var(--secondary)); }
 .chip-btn:hover { border-color: transparent; color: var(--foreground); background: color-mix(in oklab, var(--secondary), var(--foreground) 5%); }
 .chip-btn.on { border-color: color-mix(in oklab, var(--brand) 35%, transparent); background: color-mix(in oklab, var(--brand) 7%, var(--card)); }
-.search-field input { height: 2.25rem; border-radius: 0.625rem; background: var(--card); border-color: var(--border); box-shadow: var(--shadow-xs); }
+.toolbar .search-field input, .search-field input { height: var(--control-h); border-radius: 0.625rem; background: var(--card); border-color: var(--input); box-shadow: var(--shadow-xs); }   /* borde: el de campo (--input, ≥ 3:1, V21), no el de tarjeta */
 .toolbar { gap: 0.625rem; }
 
 /* ---------- Badges: píldoras; las de tono, sin borde y con fondo suave («Beta») ---------- */
 .badge { border-radius: 999px; font-weight: 500; }
-.badge:is(.ok, .warn, .bad, .danger, .info, .accent) { border-color: transparent; background: color-mix(in oklab, currentColor 12%, transparent); }
-.badge[data-variant="outline"]:not(:is(.ok, .warn, .bad, .danger, .info, .accent)) { border-color: var(--border); background: var(--card); }
+.badge:is(.ok, .warn, .bad, .danger, .info, .accent) { border-color: transparent; }   /* fondo: --*-soft por tono (app.css) */
+.badge[data-variant="outline"]:not(:is(.ok, .warn, .bad, .danger, .info, .accent, .tag-oos)) { border-color: var(--border); background: var(--card); }
 
 /* ---------- Paneles, diálogos y menús ---------- */
 :is(.dialog, dialog) > article, .drawer > article { border-color: var(--border); }

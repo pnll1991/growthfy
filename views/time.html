@@ -3,7 +3,7 @@
   <div class="page-head">
     <div>
       <h1>Horas</h1>
-      <p class="muted small">Cargá lo que hiciste: con el cronómetro o a mano. <span class="hide-sm">Atajos: <kbd class="kbd">T</kbd> cronómetro · <kbd class="kbd">N</kbd> cargar horas.</span></p>
+      <p class="muted small">Cargá lo que hiciste: con el cronómetro o a mano. <span class="kbd-hint">Atajos: <kbd class="kbd">T</kbd> cronómetro · <kbd class="kbd">N</kbd> cargar horas.</span></p>
     </div>
     <div class="tm-head-actions" x-show="canOwn">
       <!-- Cronómetro: tiempo en vivo -->
@@ -11,7 +11,7 @@
         <div class="timer-card" role="group" aria-label="Cronómetro en marcha">
           <span class="timer-dot" aria-hidden="true"></span>
           <button type="button" class="timer-info" @click="openTimerDialog(true)" title="Cambiar proyecto, tarea o nota">
-            <span class="timer-clock mono" role="timer" x-text="clock"></span>
+            <span class="timer-clock tnum" role="timer" x-text="clock"></span>
             <span class="timer-what"><span class="t-title" x-text="timerLabel"></span><span class="xs muted" x-text="timerSub"></span></span>
           </button>
           <button type="button" class="btn" data-variant="destructive" data-size="sm" @click="stopTimer()" :disabled="busy">
@@ -22,8 +22,8 @@
         <button type="button" class="btn" data-variant="outline" data-size="sm" @click="startTimer({})">
           <svg class="i"><use href="/ui/icons.svg#play"/></svg>Iniciar cronómetro <kbd class="kbd">T</kbd></button>
       </template>
-      <button type="button" class="btn hide-sm" data-variant="outline" data-size="sm" @click="$dispatch('gf:import', { kind: 'time' })"><svg class="i"><use href="/ui/icons.svg#arrow-in"/></svg>Importar</button>
-      <button type="button" class="btn" data-size="sm" @click="openLog({})"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar horas <kbd class="kbd">N</kbd></button>
+      <button type="button" class="btn hide-sm" data-variant="outline" data-size="sm" @click="$dispatch('gf:import', { kind: 'time' })"><svg class="i"><use href="/ui/icons.svg#import"/></svg>Importar</button>
+      <button type="button" class="btn" data-size="sm" :data-variant="tab === 'week' && (canSendWeek || canReview) ? 'outline' : null" @click="openLog({})"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar horas <kbd class="kbd">N</kbd></button>
     </div>
   </div>
 
@@ -93,8 +93,9 @@
     <!-- Capacidad de la semana -->
     <div class="cap-strip">
       <div class="cap-nums">
-        <span><b x-text="hoursText(grid.total)"></b> <span class="muted">de</span> <span x-text="hoursText(capacity)"></span> <span class="muted">de capacidad</span></span>
-        <span class="pace-text" :class="'pace-' + capPace" x-show="capacity" x-text="pctText(capPct, 0)"></span>
+        <span><b class="tnum" x-text="figParts(hoursText(grid.total))[1]"></b><span class="unit" x-text="figParts(hoursText(grid.total))[2]"></span> <span class="muted">de</span> <span class="tnum" x-text="figParts(hoursText(capacity))[1]"></span><span class="unit" x-text="figParts(hoursText(capacity))[2]"></span> <span class="muted">de capacidad</span></span>
+        <span class="row gap-sm" x-show="capacity"><span class="pace-text cap-pct" :class="'pace-' + capPace"><span class="tnum" x-text="figParts(pctText(capPct, 0))[1]"></span><span class="unit" x-text="figParts(pctText(capPct, 0))[2]"></span></span>
+        <span class="state" :data-tone="capPace"><svg class="i xs" aria-hidden="true"><use :href="'/ui/icons.svg#' + (capPace === 'ok' ? 'check' : 'alert')"/></svg><span x-text="{ ok: 'Al día', warn: 'Atrasada', over: 'Se pasó' }[capPace]"></span></span></span>
       </div>
       <div class="burn" :class="'pace-' + capPace" x-progress="capPct" aria-label="Horas cargadas contra la capacidad semanal">
         <span :style="'width:' + Math.min(100, capPct) + '%'"></span><i x-show="capExpected > 0 && capExpected < 100" :style="'left:' + capExpected + '%'"></i></div>
@@ -168,26 +169,26 @@
               <template x-for="(c, i) in r.cells" :key="c.date">
                 <td class="num wk-cell" :class="{ today: isToday(c.date), weekend: i > 4 }">
                   <template x-if="cellMulti(c)">
-                    <button type="button" class="cell-btn mono" :data-r="ri" :data-d="i" @click="openDay(r, i)" :aria-label="cellLabel(r, c) + ': ' + fmtHours(c.minutes) + ' h en ' + c.entries.length + ' entradas. Abrir'" title="Varias entradas: tocá para verlas">
+                    <button type="button" class="cell-btn tnum" :data-r="ri" :data-d="i" @click="openDay(r, i)" :aria-label="cellLabel(r, c) + ': ' + fmtHours(c.minutes) + ' h en ' + c.entries.length + ' entradas. Abrir'" title="Varias entradas: tocá para verlas">
                       <span x-text="cellText(c)"></span><span class="cell-n" x-text="c.entries.length"></span></button>
                   </template>
                   <template x-if="!cellMulti(c)">
-                    <input class="cell-in mono" type="text" inputmode="text" autocomplete="off" enterkeyhint="next" placeholder="–" :value="cellText(c)" :data-r="ri" :data-d="i"
+                    <input class="cell-in tnum" type="text" inputmode="text" autocomplete="off" enterkeyhint="next" placeholder="—" :value="cellText(c)" :data-r="ri" :data-d="i"
                       :disabled="!weekEditable || isFuture(c.date) || cellLocked(c) || weekLoading" :aria-label="cellLabel(r, c)" :title="cellLocked(c) ? 'Esta hora ya se facturó.' : isFuture(c.date) ? 'No se pueden cargar horas a futuro.' : ''"
                       :class="{ saving: savingCell === r.key + '@' + i, locked: cellLocked(c), future: isFuture(c.date) }" @focus="$event.target.dataset.orig = $event.target.value; $event.target.select()"
                       @change="editCell(r, i, $event.target)" @keydown="cellKey($event, ri, i)">
                   </template>
                 </td>
               </template>
-              <td class="num mono wk-total" x-text="fmtHours(r.total)"></td>
+              <td class="num tnum wk-total" x-text="fmtHours(r.total)"></td>
               <td class="actions"><button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="isExtra(r)" aria-label="Quitar fila" title="Quitar fila" @click="removeExtra(r)"><svg class="i sm"><use href="/ui/icons.svg#x"/></svg></button></td>
             </tr>
           </template>
         </tbody>
         <tfoot><tr>
           <th scope="row">Total</th>
-          <template x-for="(t, i) in grid.dayTotals" :key="i"><td class="num mono" :class="{ today: isToday(grid.days[i]), weekend: i > 4, muted: !t }" x-text="t ? fmtHours(t) : '–'"></td></template>
-          <td class="num mono wk-total" x-text="fmtHours(grid.total)"></td><td></td>
+          <template x-for="(t, i) in grid.dayTotals" :key="i"><td class="num tnum" :class="{ today: isToday(grid.days[i]), weekend: i > 4, nil: !t }" x-text="t ? fmtHours(t) : '—'"></td></template>
+          <td class="num tnum wk-total" x-text="fmtHours(grid.total)"></td><td></td>
         </tr></tfoot>
       </table>
     </div>
@@ -197,7 +198,7 @@
       <div class="day-strip" role="group" aria-label="Día">
         <template x-for="(d, i) in grid.days" :key="d">
           <button type="button" :aria-pressed="mDay === i" :class="{ today: isToday(d) }" @click="mDay = i">
-            <span class="xs" x-text="DOW[i]"></span><b x-text="Number(d.slice(8))"></b><span class="xs mono" x-text="grid.dayTotals[i] ? fmtHours(grid.dayTotals[i]) : '·'"></span></button>
+            <span class="xs" x-text="DOW[i]"></span><b x-text="Number(d.slice(8))"></b><span class="xs tnum" :class="{ nil: !grid.dayTotals[i] }" x-text="grid.dayTotals[i] ? fmtHours(grid.dayTotals[i]) : '—'"></span></button>
         </template>
       </div>
       <div class="list-wrap m-day" x-show="grid.rows.length">
@@ -206,18 +207,18 @@
             <div class="grow minw-0"><div class="t-title" x-text="projectName(r.project_id)"></div>
               <div class="t-sub"><span x-text="clientLabel(r.project_id)"></span><span x-show="r.task_id" x-text="' · ' + taskTitle(r.task_id)"></span></div></div>
             <template x-if="cellMulti(r.cells[mDay])">
-              <button type="button" class="cell-btn mono" :data-r="ri" :data-d="mDay" @click="openDay(r, mDay)" :aria-label="cellLabel(r, r.cells[mDay]) + ': varias entradas. Abrir'">
+              <button type="button" class="cell-btn tnum" :data-r="ri" :data-d="mDay" @click="openDay(r, mDay)" :aria-label="cellLabel(r, r.cells[mDay]) + ': varias entradas. Abrir'">
                 <span x-text="cellText(r.cells[mDay])"></span><span class="cell-n" x-text="r.cells[mDay].entries.length"></span></button>
             </template>
             <template x-if="!cellMulti(r.cells[mDay])">
-              <input class="cell-in mono" type="text" inputmode="text" autocomplete="off" enterkeyhint="next" placeholder="–" :value="cellText(r.cells[mDay])" :data-r="ri" :data-d="mDay"
+              <input class="cell-in tnum" type="text" inputmode="text" autocomplete="off" enterkeyhint="next" placeholder="—" :value="cellText(r.cells[mDay])" :data-r="ri" :data-d="mDay"
                 :disabled="!weekEditable || isFuture(r.cells[mDay].date) || cellLocked(r.cells[mDay]) || weekLoading" :aria-label="cellLabel(r, r.cells[mDay])"
                 :class="{ saving: savingCell === r.key + '@' + mDay, locked: cellLocked(r.cells[mDay]), future: isFuture(r.cells[mDay].date) }" @focus="$event.target.dataset.orig = $event.target.value; $event.target.select()"
                 @change="editCell(r, mDay, $event.target)" @keydown="cellKey($event, ri, mDay)">
             </template>
           </div>
         </template>
-        <div class="m-row m-total"><span class="grow">Total del día</span><b class="mono" x-text="fmtHours(grid.dayTotals[mDay] || 0)"></b></div>
+        <div class="m-row m-total"><span class="grow">Total del día</span><b class="tnum" :class="{ nil: !grid.dayTotals[mDay] }" x-text="grid.dayTotals[mDay] ? fmtHours(grid.dayTotals[mDay]) : '—'"></b></div>
       </div>
     </div>
 
@@ -325,7 +326,7 @@
       <button type="button" class="btn" data-variant="outline" data-size="sm" @click="exportCsv()" :disabled="!filtered.length"><svg class="i"><use href="/ui/icons.svg#download"/></svg>Exportar CSV</button>
     </div>
 
-    <div class="alert" data-variant="destructive" x-show="listError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="listError"></section></div>
+    <div class="alert" data-variant="destructive" x-show="listError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="listError"></p></section></div>
 
     <div class="pay-line" :class="{ dim: listLoading }" x-show="!listError">
       <span><span class="muted">Horas cargadas</span> <b x-text="hoursText(totals.minutes)"></b></span>
@@ -348,7 +349,7 @@
               </td>
               <td class="hide-sm" x-show="showPerson" x-text="memberName(e.member_id)"></td>
               <td class="hide-sm"><span class="badge" :data-variant="e.billable === false ? 'outline' : 'secondary'" x-text="e.billable === false ? 'No' : 'Sí'"></span></td>
-              <td class="num mono c-amount" x-text="fmtHours(e.minutes)"></td>
+              <td class="num tnum c-amount" x-text="fmtHours(e.minutes)"></td>
               <td class="actions" @click.stop>
                 <div class="row-actions">
                   <span class="lock-mark" x-show="e.invoice_id" title="Esta hora ya se facturó." aria-label="Facturada"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg></span>
@@ -380,7 +381,7 @@
       <span class="xs muted" x-text="fmtShort(team.range.from) + ' – ' + fmtShort(team.range.to) + (team.partial ? ' · las barras comparan con la capacidad esperable a hoy (días hábiles transcurridos)' : '')"></span>
       <button type="button" class="link-btn link-u xs" x-show="$store.app.canGo('capacity')" @click="$store.app.go('capacity')">Lo planificado, en Capacidad</button>
     </div>
-    <div class="alert" data-variant="destructive" x-show="teamError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="teamError"></section></div>
+    <div class="alert" data-variant="destructive" x-show="teamError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="teamError"></p></section></div>
 
     <!-- Para aprobar (horas:manage_all, con la aprobación activa) -->
     <section class="tm-queue" x-show="canManageAll && approvalOn" aria-labelledby="tm-q-t">
@@ -403,10 +404,10 @@
     </section>
 
     <div class="stats" :class="{ dim: teamLoading }">
-      <div class="stat static"><span class="stat-label" x-text="team.partial ? 'Capacidad del período' : 'Capacidad'"></span><span class="stat-value md" x-text="hoursText(team.total.full_capacity)"></span><span class="stat-foot" x-text="plural(team.rows.length, 'persona', 'personas') + (team.partial ? ' · ' + fmtShort(team.full.from) + ' – ' + fmtShort(team.full.to) : '')"></span></div>
-      <div class="stat static"><span class="stat-label">Cargadas</span><span class="stat-value md" x-text="hoursText(team.total.logged)"></span><span class="stat-foot" x-text="hoursText(team.total.billable) + ' facturables'"></span></div>
-      <div class="stat static"><span class="stat-label" x-text="team.partial ? 'Utilización a hoy' : 'Utilización'"></span><span class="stat-value md" x-text="pctText(team.total.utilization_pct, 0)"></span><span class="stat-foot" x-text="team.partial ? 'cargadas ÷ esperable a hoy (' + hoursText(team.total.capacity) + ')' : 'cargadas ÷ capacidad'"></span></div>
-      <div class="stat static"><span class="stat-label">Utilización facturable</span><span class="stat-value md" x-text="pctText(team.total.billable_pct, 0)"></span><span class="stat-foot">facturables ÷ <span x-text="team.partial ? 'esperable a hoy' : 'capacidad'"></span> · meta típica 70–85 %</span></div>
+      <div class="stat static"><span class="stat-label" x-text="team.partial ? 'Capacidad del período' : 'Capacidad'"></span><span class="stat-value" x-text="hoursText(team.total.full_capacity)"></span><span class="stat-foot" x-text="plural(team.rows.length, 'persona', 'personas') + (team.partial ? ' · ' + fmtShort(team.full.from) + ' – ' + fmtShort(team.full.to) : '')"></span></div>
+      <div class="stat static"><span class="stat-label">Cargadas</span><span class="stat-value" x-text="hoursText(team.total.logged)"></span><span class="stat-foot" x-text="hoursText(team.total.billable) + ' facturables'"></span></div>
+      <div class="stat static"><span class="stat-label" x-text="team.partial ? 'Utilización a hoy' : 'Utilización'"></span><span class="stat-value" x-text="pctText(team.total.utilization_pct, 0)"></span><span class="stat-foot" x-text="team.partial ? 'cargadas ÷ esperable a hoy (' + hoursText(team.total.capacity) + ')' : 'cargadas ÷ capacidad'"></span></div>
+      <div class="stat static"><span class="stat-label">Utilización facturable</span><span class="stat-value" x-text="pctText(team.total.billable_pct, 0)"></span><span class="stat-foot">facturables ÷ <span x-text="team.partial ? 'esperable a hoy' : 'capacidad'"></span> · meta típica 70–85 %</span></div>
     </div>
 
     <div class="alert" data-variant="warning" role="note" x-show="!teamLoading && (team.low || team.over || team.ahead)"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
@@ -425,13 +426,13 @@
                   <span class="badge tm-flag ahead" data-variant="outline" x-show="x.state === 'ahead'" title="Cargó más de lo esperable a hoy, pero dentro de su capacidad del período">Por encima del ritmo</span>
                   <span class="badge tm-flag over" data-variant="outline" x-show="x.state === 'over'">Sobrecarga</span></div>
                 <div class="t-sub" x-text="x.title"></div></td>
-              <td class="num mono hide-sm" x-text="fmtHours(x.full_capacity)"></td>
-              <td class="num mono hide-sm" x-show="team.partial" x-text="fmtHours(x.capacity)"></td>
-              <td class="num mono" x-text="fmtHours(x.logged)"></td>
-              <td class="num mono hide-sm" x-text="fmtHours(x.billable)"></td>
+              <td class="num tnum hide-sm" x-text="fmtHours(x.full_capacity)"></td>
+              <td class="num tnum hide-sm" x-show="team.partial" x-text="fmtHours(x.capacity)"></td>
+              <td class="num tnum" x-text="fmtHours(x.logged)"></td>
+              <td class="num tnum hide-sm" x-text="fmtHours(x.billable)"></td>
               <td class="util-col"><div class="util" :class="teamPace(x)">
                 <div class="burn" x-progress="x.utilization_pct" :aria-label="'Utilización de ' + x.name"><span :style="'width:' + Math.min(100, x.utilization_pct) + '%'"></span></div>
-                <span class="pace-text mono" x-text="pctText(x.utilization_pct, 0)"></span></div></td>
+                <span class="pace-text tnum" x-text="pctText(x.utilization_pct, 0)"></span></div></td>
               <td class="num hide-sm" x-text="pctText(x.billable_pct, 0)"></td>
             </tr>
           </template>
@@ -477,7 +478,7 @@
 <dialog class="alert-dialog" x-ref="conflict" aria-labelledby="tc-title" aria-describedby="tc-desc">
   <div>
     <header><h2 id="tc-title">Ya hay un cronómetro en marcha</h2>
-      <p id="tc-desc">Lleva <strong class="mono" x-text="clock"></strong> en <strong x-text="timerLabel"></strong>. ¿Qué hacés con ese tiempo antes de empezar otro?</p></header>
+      <p id="tc-desc">Lleva <strong class="tnum" x-text="clock"></strong> en <strong x-text="timerLabel"></strong>. ¿Qué hacés con ese tiempo antes de empezar otro?</p></header>
     <footer>
       <button type="button" class="btn" data-variant="outline" @click="resolveConflict('cancel')">Cancelar</button>
       <button type="button" class="btn" data-variant="outline" @click="resolveConflict('replace')">Descartarlo</button>
@@ -521,7 +522,7 @@
           <dt>Proyecto</dt><dd x-text="clientLabel(log.project_id) + ' · ' + projectName(log.project_id)"></dd>
           <dt>Tarea</dt><dd x-text="log.task_id ? taskTitle(log.task_id) : 'Sin tarea'"></dd>
           <dt>Fecha</dt><dd x-text="log.date ? fmtLong(log.date) : ''"></dd>
-          <dt>Duración</dt><dd class="mono" x-text="log.orig ? fmtHours(log.orig.minutes) + ' h' : ''"></dd>
+          <dt>Duración</dt><dd class="tnum" x-text="log.orig ? fmtHours(log.orig.minutes) + ' h' : ''"></dd>
           <dt>Facturable</dt><dd x-text="log.billable ? 'Sí' : 'No'"></dd>
           <dt>Nota</dt><dd x-text="log.note || 'Sin nota'"></dd>
         </dl>
@@ -548,19 +549,19 @@
           <input class="input" id="log-date" type="date" :max="$store.app.today" x-model="log.date" :aria-invalid="logErrs.date ? 'true' : null" aria-describedby="log-err-date">
           <p class="field-error" id="log-err-date" x-show="logErrs.date" x-text="logErrs.date" role="alert"></p></div>
         <div class="field" :data-invalid="logErrs.duration ? 'true' : null"><label class="label" for="log-dur">Duración</label>
-          <input class="input mono log-dur" id="log-dur" x-ref="logDuration" type="text" inputmode="text" autocomplete="off" enterkeyhint="done" placeholder="h:mm"
+          <input class="input tnum log-dur" id="log-dur" x-ref="logDuration" type="text" inputmode="text" autocomplete="off" enterkeyhint="done" placeholder="h:mm"
             x-model="log.duration" :aria-invalid="(logHintBad || logErrs.duration) ? 'true' : null" aria-describedby="log-dur-hint log-err-dur">
           <span id="log-dur-hint" class="xs" :class="logHintBad ? 'danger' : 'muted'" x-show="!logErrs.duration" x-text="logHint" aria-live="polite"></span>
           <p class="field-error" id="log-err-dur" x-show="logErrs.duration" x-text="logErrs.duration" role="alert"></p></div>
       </div>
       <div class="dur-chips" role="group" aria-label="Duraciones rápidas">
-        <template x-for="v in ['0:15', '0:30', '0:45', '1:00', '1:30', '2:00', '4:00']" :key="v"><button type="button" class="chip-btn mono" :class="{ on: logMinutes === A_parse(v) }" @click="setDuration(v)" x-text="v"></button></template>
+        <template x-for="v in ['0:15', '0:30', '0:45', '1:00', '1:30', '2:00', '4:00']" :key="v"><button type="button" class="chip-btn tnum" :class="{ on: logMinutes === A_parse(v) }" @click="setDuration(v)" x-text="v"></button></template>
       </div>
       <label class="row small check"><input class="input" type="checkbox" x-model="log.billable" :disabled="logInternal"><span>Facturable</span></label>
       <p class="xs muted log-note-internal" x-show="logInternal">Proyecto interno: las horas no se facturan (cuentan para la utilización).</p>
       <div class="field"><label class="label" for="log-note">Nota <span class="muted">(opcional)</span></label>
         <input class="input" id="log-note" maxlength="1000" autocomplete="off" placeholder="Qué hiciste" x-model="log.note"></div>
-      <div class="alert" data-variant="success" x-show="logSaved" role="status"><svg class="i"><use href="/ui/icons.svg#check"/></svg><section x-text="logSaved"></section></div>
+      <div class="alert" data-variant="success" x-show="logSaved" role="status"><svg class="i"><use href="/ui/icons.svg#check"/></svg><section><p x-text="logSaved"></p></section></div>
       </div>
     </section>
     <footer class="log-foot">
@@ -591,7 +592,7 @@
       <div class="mini-list">
         <template x-for="e in (day?.entries || [])" :key="e.id">
           <div class="mini-row">
-            <b class="mono" x-text="fmtHours(e.minutes)"></b>
+            <b class="tnum" x-text="fmtHours(e.minutes)"></b>
             <span class="grow" :class="{ muted: !e.note }" x-text="e.note || 'Sin nota'"></span>
             <span class="badge" data-variant="outline" x-show="e.billable === false">No facturable</span>
             <span class="lock-mark" x-show="e.invoice_id" title="Esta hora ya se facturó." aria-label="Facturada"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg></span>
@@ -612,7 +613,7 @@
 <dialog class="alert-dialog" x-ref="delDlg" aria-labelledby="td-title" aria-describedby="td-desc" @close="del = null">
   <div>
     <header><h2 id="td-title">¿Eliminar estas horas?</h2>
-      <p id="td-desc"><strong class="mono" x-text="del ? fmtHours(del.minutes) + ' h' : ''"></strong> en <span x-text="del ? projectName(del.project_id) : ''"></span>,
+      <p id="td-desc"><strong class="tnum" x-text="del ? fmtHours(del.minutes) + ' h' : ''"></strong> en <span x-text="del ? projectName(del.project_id) : ''"></span>,
         <span x-text="del ? fmtLong(del.date) : ''"></span>. No se puede deshacer.</p></header>
     <footer>
       <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
@@ -700,7 +701,7 @@
               <input type="checkbox" class="input" x-model="x.picked" :aria-label="'Incluir ' + projectName(x.project_id)">
               <div class="grow minw-0"><div class="t-title" x-text="clientLabel(x.project_id) + ' · ' + projectName(x.project_id)"></div>
                 <div class="t-sub"><span class="badge sm" data-variant="outline" x-text="propSource(x)"></span><span x-text="[taskTitle(x.task_id), x.note].filter(Boolean).join(' · ')"></span></div></div>
-              <input class="input mono tm-prop-dur" type="text" inputmode="text" autocomplete="off" x-model="x.dur" :aria-label="'Duración de ' + projectName(x.project_id)" :aria-invalid="x.picked && propMinutes(x) == null ? 'true' : null">
+              <input class="input tnum tm-prop-dur" type="text" inputmode="text" autocomplete="off" x-model="x.dur" :aria-label="'Duración de ' + projectName(x.project_id)" :aria-invalid="x.picked && propMinutes(x) == null ? 'true' : null">
             </div>
           </template>
         </div>

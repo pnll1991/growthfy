@@ -1,7 +1,7 @@
 # Guía de estilo de Growthfy
 
 Un solo lugar para las decisiones de formato, lenguaje y componentes. Nace de la auditoría UX de noviembre 2026: lo que antes cada módulo resolvía a su manera ahora se resuelve una vez.
-Las reglas marcadas con 🧪 las verifica `tests/style.test.mjs` (corre con `npm test`).
+Las reglas marcadas con 🧪 las verifica un test: `tests/style.test.mjs` (glosario y cifras) y `tests/visual.test.mjs` (la vara visual de §10). Los dos corren con `npm test`.
 
 ## 1. Lenguaje
 
@@ -64,7 +64,7 @@ Contraste mínimo 4,5:1 en tema claro y oscuro; objetivos táctiles/clic ≥ 32 
 ## 4. Componentes (una sola implementación de cada uno)
 
 - **Page-head:** título + subtítulo a la izquierda, **acciones a la derecha** (primaria al final), estable con cualquier ancho ≥ 1024 px y con o sin cronómetro. Una sola fila de acciones.
-- **KPI strip:** tarjetas; si filtran, son `button` con `aria-pressed` y se ven como botones; si no filtran, se ven estáticas.
+- **KPI strip:** tarjetas; si filtran, son `button` con `aria-pressed` y se ven como botones (embudo de `#filter` en la esquina; el chevron queda para la tarjeta que lleva a otra pantalla); si no hacen nada, se ven estáticas.
 - **Toolbar de filtros:** búsqueda a la izquierda, filtros como **chips con popover** (no `<select>` nativos), segmentado de estado, contador de resultados a la derecha («7 de 8 clientes»). Un solo estado vacío por filtro, con «Limpiar filtros».
 - **Pestañas:** subrayadas (`.cl-tabs`, `role="tablist"`), con contador cuando sirve. Un segmentado es un filtro, no una navegación.
 - **Panel lateral (drawer):** encabezado (etiqueta chica + título), cuerpo, pie fijo. Pie: acciones secundarias/destructivas a la izquierda, **«Cancelar» + primario a la derecha** (ese orden). Todo según «Formularios y paneles» de `docs/MODULES.md`.
@@ -74,6 +74,21 @@ Contraste mínimo 4,5:1 en tema claro y oscuro; objetivos táctiles/clic ≥ 32 
 - **Toasts:** éxito (verde), error (rojo, más permanente), info (azul): se distinguen a simple vista.
 - **Confirmaciones:** destructivas piden escribir el nombre; reversibles (archivar) piden confirmar y ofrecen deshacer.
 - **Selectores de proyecto/cliente:** siempre «Cliente · Proyecto».
+- **Íconos: una acción, un ícono** (sprite `ui/icons.svg`, sin `id` repetidos):
+
+| Acción o significado | Ícono | No usar |
+|---|---|---|
+| Importar desde una planilla | `#import` | `#arrow-in` (queda para «dinero que entra») |
+| Aprobar / aprobado | `#check` | `#thumbs-up` |
+| Ganado · Perdido (oportunidades), Aceptadas | `#circle-check` · `#circle-x` | `#thumbs-up`, `#handshake` (ilegible a 14 px), «x» suelta |
+| Filtros (el botón que abre el panel) | `#filter` | para un filtro puntual: su propio ícono (Tipo = `#tag`) |
+| Mostrar contraseña | `#eye` | |
+| Ver la demo | `#compass` | `#eye` |
+| Cliente · Interno (proyectos) | `#building` · `#home` | el mismo para los dos |
+| Entidades fiscales que emiten (Facturación) | `#landmark` | `#building` (es el de Cliente) |
+| Información | `#info` | |
+| Ordenar (chip de orden de Proyectos, encabezados ordenables de CRM y Contenidos) | `#sort` | `#filter` |
+| Paso hecho (stepper) | `<svg class="i xs"><use href="#check">` | «✓» como texto |
 
 ## 5. Accesibilidad mínima
 Campos con `<label>`; botones de ícono con `aria-label`; errores con `aria-invalid` y `aria-describedby`; foco visible (`--ring`); diálogos con `aria-labelledby`; un `h1` por pantalla; los gráficos tienen tabla o texto equivalente.
@@ -85,7 +100,9 @@ Campos con `<label>`; botones de ícono con `aria-label`; errores con `aria-inva
 - Toasts: `app.toast('success' | 'error' | 'info', título, detalle)`. Cada categoría tiene color de borde e ícono propios; el error dura 10 s y usa `role="alert"`.
 - Menú de la barra lateral: `BADGE_META` en `js/shell.js` decide qué módulos llevan número y qué cuenta (`data-tone="mine|alert|info"`, con `title`). Los inventarios no llevan número.
 - `[role=menuitemradio][aria-checked=true]` muestra un check y fondo suave (tema y persona de la demo).
-- `utilPace(pct)`, `UTIL_BANDS` y `UTIL_LEGEND` (`js/core.js`): el semáforo de utilización de Equipo e Inicio (verde 60–100 %, naranja < 60 %, rojo > 100 %).
+- `utilPace(pct)`, `UTIL_BANDS`, `UTIL_TEXT` y `UTIL_LEGEND` (`js/core.js`): el semáforo de utilización de Equipo e Inicio (verde 60–100 % «En rango», naranja < 60 % «Baja», rojo > 100 % «Sobrecarga»). La barra va con su `.state` (ícono + palabra).
+- `.state[data-tone="ok|warn|over|info"]` (`ui/app.css`, `ui/portal.css`): estado con ícono y palabra junto a una barra, celda o KPI. Una cifra va en color solo si lleva ícono y texto; lo pendiente es `warning`, lo vencido o excedido `danger`.
+- `figParts(texto)` (`js/core.js`): parte una cifra de KPI en moneda, número y unidad para achicar «US$» y «/mes» (`.cur`, `.unit`).
 - `.pw-field` + `.pw-toggle`: campo de contraseña con «mostrar». `.tnum`: números tabulares sin pasar a monoespaciada.
 - **Primeros pasos** (Inicio): `setupSteps(counts, can, { sample, hasImport })` en `js/modules/home.js` arma la guía de una agencia nueva (cliente → proyecto → equipo → horas → factura), solo con los pasos que la persona puede hacer. Se oculta sola al completarse o con «Ocultar esta guía», que se guarda **en la persona** (`set_ui_pref('home.setup_hidden', true)`: vale en cualquier dispositivo; si la base no lo tiene, en el navegador).
   Dos pasos **opcionales** (badge «Opcional», no cuentan para el progreso): «Probá con datos de ejemplo» (con `agencia:manage`) y «Importá tus datos desde una planilla» (solo si el registro de módulos tiene `import` y todavía no hay clientes; abre `openImport('clients')`). Los datos de ejemplo no cuentan como pasos hechos.
@@ -99,7 +116,7 @@ Campos con `<label>`; botones de ícono con `aria-label`; errores con `aria-inva
 - **Sin botón «Actualizar»:** las pantallas se refrescan solas al volver a la pestaña y cada pocos minutos (`gf:refresh`, ver `docs/MODULES.md`). Los «Reintentar» de un error se quedan.
 - **Menú:** Estrategia vive en la ficha del cliente (pestaña «Estrategia»; módulo con `menu: false`). «Reportar un error» está en el menú de la persona.
 - **Gráficos con un valor extremo:** escala recortada (`hbars` con `clip`), barra con marca de corte y el valor real en el rótulo, más una nota que lo explica debajo del gráfico.
-- **Inicio:** en escritorio el orden es franja «Mi semana» (`.home-week`, para quien ve las finanzas) → KPIs → «Para hoy» → proyectos mensuales a todo el ancho (una línea por proyecto) → gráficos (MRR a lo ancho; margen y utilización en dos columnas parejas). «Para hoy» son tarjetas de lista (`.home-card`: cabecera en mayúsculas con contador, filas de borde a borde): «Necesitan atención» a la izquierda a todo el alto, «Mis tareas» y «Cobranzas vencidas» apiladas a la derecha. En el teléfono «Mis tareas» (con las horas de la semana) va primero.
+- **Inicio:** en escritorio el orden es franja «Mi semana» (`.home-week`, para quien ve las finanzas) → KPIs → «Para hoy» → proyectos mensuales a todo el ancho (una línea por proyecto) → gráficos (MRR a lo ancho; margen y utilización en dos columnas parejas). «Para hoy» son tarjetas de lista (`.home-card`: título de tarjeta (`--title-card-size` / `--title-card-weight` / `--title-card-track`) con contador, filas de borde a borde): «Necesitan atención» a la izquierda a todo el alto, «Mis tareas» y «Cobranzas vencidas» apiladas a la derecha. En el teléfono «Mis tareas» (con las horas de la semana) va primero.
 - **Tipografía e íconos:** fuente **Inter** (la de shadcn/ui, con eje óptico) con `cv05` (l con cola) y `cv11` (a de un piso) para que no se confundan l / I / 1; Geist Mono para lo monoespaciado. Íconos **Lucide** (`ui/icons.svg`) con trazo **1,75**, más fino y prolijo que el 2 por defecto.
 
 ## 8. Terminación visual (noviembre 2026)
@@ -129,3 +146,43 @@ Vive en `ui/motion.css` (se carga último en la app, el backoffice, el portal y 
 - **Capas:** diálogos que escalan desde 95 % con fondo apenas desenfocado; paneles laterales en 340 ms con el contenido entrando 80 ms después; popovers que nacen desde el lado del botón; tooltips con 250 ms de demora; avisos que suben con un leve resorte.
 - **Tema:** el cambio claro/oscuro es un fundido cruzado (View Transitions, si el navegador las tiene).
 - **Reducir movimiento:** con la preferencia del sistema todo pasa a instantáneo y no hay animaciones en bucle.
+
+## 10. Vara visual (lo que miran los jueces)
+Cada criterio pasa o no pasa, y quien revisa cita el número (V1…V25) en vez de opinar. Un defecto que no viola ningún criterio ni otra regla de esta guía es, como mucho, «bajo».
+La guía manda sobre la opinión de quien revisa: lo que acá está decidido no es un defecto (por ejemplo, horas en decimal en resúmenes y KPIs y `h:mm` en tablas, y decimal en toda la grilla de Capacidad, §2).
+🧪 = lo vigila `tests/visual.test.mjs`; «🧪 en parte» = el test cubre el caso típico y el resto se mira en la captura (1280 y 390 px, claro y oscuro). Las excepciones están en el test, cada una con su motivo.
+
+**Tipografía y escala**
+- **V1** 🧪 El h1 de pantalla es más grande que cualquier cifra de KPI (`--h1-size` > `--kpi-size`, también en el teléfono), y `.stat-value`, `.kpi-value`, `.rp-kpi-value` y `.bo-kpi-value` usan solo `var(--kpi-size)` (salvo la 2.ª cifra de un par, ver V9).
+- **V2** 🧪 Los títulos de tarjeta (`.viz-head h2`, `.ag-card > header h2`, `.imp-h`, `.bo-h`, `.pt-*-title`, `.home-card-head h2`) usan `--title-card-size` / `--title-card-weight`; ninguna regla les pone otro tamaño ni peso.
+- **V3** 🧪 Todo rótulo en mayúsculas usa `--eyebrow-size` y `--eyebrow-track`: no hay otro tamaño ni otro tracking (las hojas para imprimir tienen su tipografía de papel).
+- **V4** 🧪 La monoespaciada solo aparece en código: claves y tokens, URLs y hosts, hex, hashtags, número fiscal y CAE, logs de la Consola de desarrollo. Cifras, montos, horas y contadores usan `.tnum`.
+- **V5** 🧪 Ningún `font-weight` pide un peso que la fuente no carga (Inter 400–700, Geist Mono 400 y 500): no hay negritas sintéticas.
+- **V6** 🧪 El subtítulo del page-head (`.page-head p`) tiene `max-width` ≤ 80ch y `text-wrap: pretty`.
+
+**KPIs**
+- **V7** En una fila de KPIs las cifras comparten línea base y los pies la misma línea inferior (±2 px), también en el 2×2 del teléfono.
+- **V8** 🧪 en parte. Un pie de KPI es una línea de contexto: sin `<br>`, sin abreviaturas («Exp.», «Contr.», «pond.») y sin repetir el rótulo.
+- **V9** La unidad («h», «%», «/mes», moneda) va más chica y en gris que la cifra (`.unit`, `.cur`); la 2.ª línea de un par (`.money-pair`, «única vez») va en 13 px/500 gris. Ninguna cifra se corta con «…».
+
+**Controles y layout**
+- **V10** 🧪 Todo control de la toolbar y del page-head (buscador, selects, chips, segmentado, botones chicos y de ícono) mide `var(--control-h)` (36 px). En pantallas táctiles puede crecer a 40 px.
+- **V11** Las acciones del page-head arrancan a la altura del h1, a la derecha; en el teléfono ocupan todo el ancho, la primaria al final, nada cortado.
+- **V12** 🧪 Nada se desplaza de costado sin pista: toda tira con `scrollbar-width: none` se funde en el borde (`mask-image` con `.has-more`, que pone `js/scroll-fade.js`).
+- **V13** Ningún dato clave (persona, cifra, monto, título de pieza o proyecto) se recorta con «…» a 1280 ni a 390 px; el placeholder del buscador se lee entero.
+- **V14** 🧪 en parte. Los contadores en 0 no se muestran en pestañas, cabeceras ni menú; en un segmentado de filtros van todos o ninguno (el 0 con `data-zero`, sin pastilla). Un ícono de riesgo con valor 0 pasa a neutro. En las columnas de un tablero el 0 sí se muestra.
+- **V15** 🧪 La pista de atajos se oculta entera: todo `<kbd>` del page-head está en un botón o dentro de `.kbd-hint`.
+
+**Tablas**
+- **V16** 🧪 `.tbl td` va con `vertical-align: top`, y los `th` de `tbody`/`tfoot` no llevan el fondo ni las versalitas de la cabecera.
+- **V17** 🧪 en parte. Una celda sin dato muestra «—» en gris (`.nil`): ningún `x-text` ni `placeholder` usa «·» o «–» como vacío.
+- **V18** 🧪 en parte. Ningún renglón empieza con «·» ni lo deja solo: el separador va pegado al dato anterior con espacio duro (`"\00a0· "` en CSS) y nunca dentro de un span `.mono`.
+- **V19** En cada fila, el dato que responde a la pantalla (saldo, total, título) pesa más que el contexto (`.key`, `.ctx`), y un total pesa al menos como sus partes (`.agg`).
+
+**Color, estado y contraste**
+- **V20** 🧪 Texto e íconos de estado sobre fondo suave usan el par `--X-soft` / `--X-on-soft` (danger, warning, success, info, accent-2): nada de `color-mix(…)` propio ni de `currentColor` para esos fondos.
+- **V21** 🧪 Contraste de tokens, en claro y en oscuro: `--X-on-soft` sobre `--X-soft` (compuesto sobre `--card`) ≥ 4,5:1; `--muted-foreground` sobre `--card` y sobre `--muted` ≥ 4,5:1; `--primary-foreground` sobre `--primary` ≥ 4,5:1; `--input` contra `--card` ≥ 3:1; el relleno de las barras (`--pace-ok/warn/over`) sobre `--burn-track` ≥ 3:1.
+- **V22** 🧪 en parte. Un estado nunca va solo por color: toda `.burn`, `.cap-bar`, `.pace-dot` y `.pt-bar` lleva en la misma fila un `.state`, un `.pace-text` o la palabra del estado.
+- **V23** 🧪 Íconos: ninguno mide menos de 12 px; un aviso info (`.alert` sin `data-variant`) no usa el triángulo `#alert`; cada acción usa su ícono de la tabla de §4 («Importar» = `#import`).
+- **V24** 🧪 Avisos con la estructura `svg.i + section > p`: ningún texto, `<strong>` ni `<span>` suelto como hijo de `.alert > section`, y nunca `x-text` en la `section`.
+- **V25** 🧪 en parte. Una sola acción primaria rellena visible por pantalla en el page-head y su toolbar; las demás van en `outline` o `ghost` (dos primarias solo si se excluyen con `x-show`).

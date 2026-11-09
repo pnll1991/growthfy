@@ -13,6 +13,7 @@ import * as I from '../data/import.js';
 import { toCsv } from '../data/text.js';
 
 const KIND_NOUN = { clients: 'clientes', projects: 'proyectos', time: 'horas', invoices: 'facturas' };
+const KIND_ICON = { clients: 'building', projects: 'briefcase', time: 'timer', invoices: 'receipt' };   // los mismos íconos que el menú lateral
 const ENTITY_LABEL = { client: ['cliente', 'clientes'], contact: ['contacto', 'contactos'], project: ['proyecto', 'proyectos'], time_entry: ['hora cargada', 'horas cargadas'],
   invoice: ['factura', 'facturas'], payment: ['cobro', 'cobros'] };
 const MAIN_ENTITY = { clients: 'client', projects: 'project', time: 'time_entry', invoices: 'invoice' };
@@ -273,7 +274,7 @@ function importPage() {
       window.addEventListener('gf:import', async e => { const kind = e.detail?.kind; if (await app().go('import')) this.openImport(kind); });
       maybeLoad();
     },
-    get kinds() { return I.KINDS.map(k => ({ id: k, label: I.KIND_LABELS[k], ok: can(k), hint: this.kindHint(k), denied: this.deniedText(k) })); },
+    get kinds() { return I.KINDS.map(k => ({ id: k, label: I.KIND_LABELS[k], icon: KIND_ICON[k], ok: can(k), hint: this.kindHint(k), denied: this.deniedText(k) })); },
     kindHint(k) {
       return { clients: 'Nombre, CUIT, condición fiscal, moneda y un contacto.', projects: 'Mensuales y puntuales, con fee o precio y horas.',
         time: 'Planillas propias o los exports de Harvest y ClickUp.', invoices: 'Facturas ya emitidas o cobradas, con su número original.' }[k];
@@ -291,7 +292,7 @@ function importPage() {
     reset() { Object.assign(this, { step: 'file', paste: '', error: '', ...EMPTY(), ctx: null, result: null, filter: 'all', busy: false, summary: null, batchId: null,
       progress: { done: 0, total: 0, label: '' } }); },
     commands() {
-      return I.KINDS.filter(can).map(k => ({ label: 'Importar ' + KIND_NOUN[k] + ' desde una planilla', icon: 'arrow-in', run: async () => { if (await app().go('import')) this.openImport(k); } }));
+      return I.KINDS.filter(can).map(k => ({ label: 'Importar ' + KIND_NOUN[k] + ' desde una planilla', icon: 'import', run: async () => { if (await app().go('import')) this.openImport(k); } }));
     },
 
     // ---- paso 1: archivo

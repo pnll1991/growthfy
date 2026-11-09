@@ -37,7 +37,7 @@
     <template x-if="activeTab !== 'kpis' && rep.error">
       <div class="alert" data-variant="destructive" role="alert">
         <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-        <section><strong>No se pudo cargar el reporte.</strong> <span x-text="rep.error"></span>
+        <section><p><strong>No se pudo cargar el reporte.</strong> <span x-text="rep.error"></span></p>
           <button type="button" class="btn" data-variant="outline" data-size="xs" @click="loadReports()">Reintentar</button></section>
       </div>
     </template>
@@ -61,44 +61,46 @@
       <div class="stack-lg" :class="{ 'is-stale': rep.loading }">
         <div class="rp-kpis">
           <div class="rp-kpi"><span class="rp-kpi-label">MRR al cierre</span>
-            <span class="rp-kpi-value money" x-text="money(totals.mrr_end)"></span>
-            <span class="rp-kpi-foot"><span :class="{ pos: totals.mrr_end > totals.mrr_start, neg: totals.mrr_end < totals.mrr_start }" x-text="signed(totals.mrr_end - totals.mrr_start)"></span> <span x-text="'desde ' + money(totals.mrr_start) + ' (cierre del mes anterior al período)'"></span></span></div>
+            <span class="rp-kpi-value money"><span class="cur" x-text="figParts(money(totals.mrr_end))[0]"></span><span x-text="figParts(money(totals.mrr_end))[1]"></span><span class="unit" x-text="figParts(money(totals.mrr_end))[2]"></span></span>
+            <span class="rp-kpi-foot" :title="'Contra ' + money(totals.mrr_start) + ', el cierre del mes anterior al período'" x-text="'desde ' + money(totals.mrr_start) + (prevPeriod ? ' en\u00a0' + mMonth(prevPeriod) : '')"></span></div>
           <div class="rp-kpi"><span class="rp-kpi-label">Ingresos del período</span>
-            <span class="rp-kpi-value money" x-text="money(totals.revenue)"></span>
-            <span class="rp-kpi-foot" x-text="'Costo de entrega ' + money(totals.cost) + (totals.live ? ' · ' + mName(liveMonth.period) + ' (en curso) a la fecha' : '')"></span></div>
+            <span class="rp-kpi-value money"><span class="cur" x-text="figParts(money(totals.revenue))[0]"></span><span x-text="figParts(money(totals.revenue))[1]"></span><span class="unit" x-text="figParts(money(totals.revenue))[2]"></span></span>
+            <span class="rp-kpi-foot" :title="totals.live ? mName(liveMonth.period) + ' está en curso: cuenta hasta hoy' : null" x-text="'Costo ' + money(totals.cost) + (totals.live ? '\u00a0· a\u00a0la\u00a0fecha' : '')"></span></div>
           <div class="rp-kpi"><span class="rp-kpi-label">Margen del período</span>
-            <span class="rp-kpi-value money" :class="{ neg: totals.margin < 0 }" x-text="totals.margin < 0 ? signed(totals.margin) : money(totals.margin)"></span>
-            <span class="rp-kpi-foot" x-text="totals.margin_pct == null ? 'Sin ingresos en el período' : pctText(totals.margin_pct, 1) + ' del ingreso' + (totals.live ? ' · ' + mName(liveMonth.period) + ' a la fecha' : '')"></span></div>
-          <div class="rp-kpi"><span class="rp-kpi-label">Movimiento neto de MRR</span>
-            <span class="rp-kpi-value money" :class="{ pos: totals.net > 0, neg: totals.net < 0 }" x-text="signed(totals.net)"></span>
-            <span class="rp-kpi-foot"><span class="muted" x-show="prevPeriod" x-text="'Sobre ' + money(totals.mrr_start) + ' (cierre de ' + mName(prevPeriod) + ')'"></span><br x-show="prevPeriod"><span x-text="'Nuevo ' + money(totals.new) + ' · Exp. ' + money(totals.exp)"></span><br><span x-text="'Contr. ' + money(totals.con) + ' · Churned ' + money(totals.churn)"></span></span></div>
+            <span class="rp-kpi-value money" :class="{ neg: totals.margin < 0 }"><span x-text="totals.margin < 0 ? sign(totals.margin) : ''"></span><span class="cur" x-text="figParts(money(Math.abs(totals.margin)))[0]"></span><span x-text="figParts(money(Math.abs(totals.margin)))[1]"></span><span class="unit" x-text="figParts(money(Math.abs(totals.margin)))[2]"></span></span>
+            <span class="rp-kpi-foot" :title="totals.live ? mName(liveMonth.period) + ' está en curso: cuenta hasta hoy' : null" x-text="totals.margin_pct == null ? 'Sin ingresos en el período' : pctText(totals.margin_pct, 1) + ' del\u00a0ingreso' + (totals.live ? '\u00a0· a\u00a0la\u00a0fecha' : '')"></span></div>
+          <div class="rp-kpi"><span class="rp-kpi-label" title="Movimiento neto del MRR en el período: nuevo + expansión − contracción − churn">Variación del MRR</span>
+            <span class="rp-kpi-value money" :class="{ neg: totals.net < 0 }"><span x-text="sign(totals.net)"></span><span class="cur" x-text="figParts(money(Math.abs(totals.net)))[0]"></span><span x-text="figParts(money(Math.abs(totals.net)))[1]"></span><span class="unit" x-text="figParts(money(Math.abs(totals.net)))[2]"></span></span>
+            <span class="rp-kpi-foot" :title="'Nuevo ' + money(totals.new) + '\u00a0· Expansión ' + money(totals.exp) + '\u00a0· Contracción ' + money(totals.con) + '\u00a0· Churned ' + money(totals.churn)" :aria-description="'Altas: nuevo ' + money(totals.new) + ' y expansión ' + money(totals.exp) + '. Bajas: contracción ' + money(totals.con) + ' y churned ' + money(totals.churn) + '.'" x-text="'+' + money(totals.new + totals.exp) + '\u00a0· −' + money(totals.con + totals.churn)"></span></div>
         </div>
 
         <div class="rp-grid2">
           <figure class="viz-panel">
             <div class="viz-head"><div><h2>MRR por mes</h2><p class="muted xs">Fees mensuales de los proyectos mensuales que cuentan en cada mes, en <span x-text="cur"></span>.</p></div></div>
-            <div class="viz-box" x-effect="d; drawMrr($el)"></div>
+            <div class="viz-box rp-nolegend" x-effect="d; drawMrr($el)"></div>
+            <p class="rp-live-note" x-show="liveMonth" :title="liveMonth ? mLong(liveMonth.period) + ' está en curso (barra rayada): el MRR es el de hoy y puede cambiar antes del cierre.' : null"><i aria-hidden="true"></i><span x-text="liveMonth ? '* ' + mMonthCap(liveMonth.period) + ' en curso: MRR a hoy' : ''"></span></p>
           </figure>
           <figure class="viz-panel">
             <div class="viz-head"><div><h2>Movimientos de MRR</h2><p class="muted xs" x-text="hints.movements"></p></div></div>
             <div class="viz-box" x-effect="d; drawMovements($el)"></div>
+            <p class="rp-live-note" x-show="liveMonth" :title="liveMonth ? mLong(liveMonth.period) + ' está en curso (barras rayadas): los movimientos son los de hoy contra el cierre del mes anterior.' : null"><i aria-hidden="true"></i><span x-text="liveMonth ? '* ' + mMonthCap(liveMonth.period) + ' en curso: movimientos a hoy' : ''"></span></p>
           </figure>
+          <template x-if="hasArsFx">
+            <div class="alert rp-fx-note" role="note"><svg class="i" aria-hidden="true"><use href="/ui/icons.svg#info"/></svg>
+              <section><p>Los fees en <span x-text="$store.app.cfg.CURRENCY || 'ARS'"></span> se pasan a <span x-text="cur"></span> con la cotización del cierre de cada mes:
+                cuando el dólar sube, su MRR en <span x-text="cur"></span> baja y aparece como <strong>contracción</strong> aunque el fee en pesos no haya cambiado.</p></section></div>
+          </template>
         </div>
-        <template x-if="hasArsFx">
-          <div class="alert" role="note"><svg class="i"><use href="/ui/icons.svg#coins"/></svg>
-            <section><p>Los fees mensuales en <span x-text="$store.app.cfg.CURRENCY || 'ARS'"></span> se convierten a <span x-text="cur"></span> con la cotización del cierre de cada mes:
-              cuando el dólar sube, su MRR en <span x-text="cur"></span> baja y aparece como <strong>contracción</strong> aunque el fee en pesos no haya cambiado.</p></section></div>
-        </template>
         <div class="rp-grid2">
           <figure class="viz-panel">
             <div class="viz-head"><div><h2>Ingresos, costo y margen</h2><p class="muted xs">Ingreso reconocido y costo de entrega (horas × costo + gastos que no se pagan por cuenta del cliente).</p></div></div>
-            <p class="rp-live-note" x-show="liveMonth"><i aria-hidden="true"></i><span x-text="liveMonth ? '* ' + mLong(liveMonth.period) + ' (en curso, barras rayadas): ingreso y margen son a la fecha, con el fee prorrateado por los días transcurridos.' : ''"></span></p>
             <div class="viz-box" x-effect="d; drawRevenue($el)"></div>
+            <p class="rp-live-note" x-show="liveMonth" :title="liveMonth ? mLong(liveMonth.period) + ' está en curso (barras rayadas): ingreso y margen son a la fecha, con el fee prorrateado por los días transcurridos.' : null"><i aria-hidden="true"></i><span x-text="liveMonth ? '* ' + mMonthCap(liveMonth.period) + ' en curso: a la fecha, fee prorrateado' : ''"></span></p>
           </figure>
           <figure class="viz-panel">
             <div class="viz-head"><div><h2>Margen %</h2><p class="muted xs">Margen ÷ ingreso de cada mes cerrado.</p></div></div>
-            <p class="rp-live-note" x-show="liveMonth"><i aria-hidden="true"></i><span x-text="liveMonth ? mLong(liveMonth.period) + ' (en curso), margen a la fecha: ' + pctOr(liveMonth.margin_to_date_pct) + '. No se grafica: faltan horas y gastos por cargar, no es comparable con los meses cerrados.' : ''"></span></p>
-            <div class="viz-box" x-effect="d; drawMarginPct($el)"></div>
+            <div class="viz-box rp-nolegend rp-pct" x-effect="d; drawMarginPct($el)"></div>
+            <p class="rp-live-note" x-show="liveMonth" :title="liveMonth ? mLong(liveMonth.period) + ' no se grafica: faltan horas y gastos por cargar, no es comparable con los meses cerrados.' : null"><i aria-hidden="true"></i><span x-text="liveMonth ? '* ' + mMonthCap(liveMonth.period) + ' en curso: ' + pctOr(liveMonth.margin_to_date_pct) + ' a la fecha, sin graficar' : ''"></span></p>
           </figure>
         </div>
 
@@ -112,22 +114,22 @@
               <tbody>
                 <template x-for="m in months" :key="m.period">
                   <tr :class="{ 'rp-live': m.in_progress }">
-                    <th scope="row" class="rp-main"><span x-text="mLong(m.period)"></span><template x-if="m.in_progress"><span class="badge" data-variant="outline" title="Ingreso y margen a la fecha">en curso</span></template></th>
-                    <td class="num money" data-label="MRR" x-text="money(m.mrr_cents)"></td>
-                    <td class="num money" data-label="Nuevo" :class="{ pos: m.mrr_new_cents }" x-text="m.mrr_new_cents ? signed(m.mrr_new_cents) : '—'"></td>
-                    <td class="num money" data-label="Expansión" :class="{ pos: m.mrr_expansion_cents }" x-text="m.mrr_expansion_cents ? signed(m.mrr_expansion_cents) : '—'"></td>
-                    <td class="num money" data-label="Contracción" :class="{ neg: m.mrr_contraction_cents }" x-text="m.mrr_contraction_cents ? signed(-m.mrr_contraction_cents) : '—'"></td>
-                    <td class="num money" data-label="Churned" :class="{ neg: m.mrr_churned_cents }" x-text="m.mrr_churned_cents ? signed(-m.mrr_churned_cents) : '—'"></td>
-                    <td class="num money" data-label="Ingresos"><span x-text="money(m.in_progress ? m.revenue_to_date_cents : m.revenue_cents)"></span><span class="rp-sub" x-show="m.in_progress">a la fecha</span></td>
-                    <td class="num money" data-label="Costo" x-text="money(m.cost_cents)"></td>
-                    <td class="num money" data-label="Margen" :class="{ neg: (m.in_progress ? m.margin_to_date_cents : m.margin_cents) < 0 }"><span x-text="signed0(m.in_progress ? m.margin_to_date_cents : m.margin_cents)"></span><span class="rp-sub" x-show="m.in_progress">a la fecha</span></td>
-                    <td class="num" data-label="Margen %"><span x-text="pctOr(m.in_progress ? m.margin_to_date_pct : m.margin_pct)"></span><span class="rp-sub" x-show="m.in_progress">a la fecha</span></td>
+                    <th scope="row" class="rp-main" :title="mLong(m.period)"><span x-text="mMed(m.period)"></span><span class="rp-sub" x-show="m.in_progress" title="Ingreso y margen a la fecha">en curso</span></th>
+                    <td class="num money rp-key" data-label="MRR" x-text="money(m.mrr_cents)"></td>
+                    <td class="num money rp-mov" data-label="Nuevo" :class="{ pos: m.mrr_new_cents }"><span x-show="m.mrr_new_cents" x-text="signed(m.mrr_new_cents)"></span><span class="nil" x-show="!m.mrr_new_cents">—</span></td>
+                    <td class="num money rp-mov" data-label="Expansión" :class="{ pos: m.mrr_expansion_cents }"><span x-show="m.mrr_expansion_cents" x-text="signed(m.mrr_expansion_cents)"></span><span class="nil" x-show="!m.mrr_expansion_cents">—</span></td>
+                    <td class="num money rp-mov" data-label="Contracción"><span x-show="m.mrr_contraction_cents" x-text="signed(-m.mrr_contraction_cents)"></span><span class="nil" x-show="!m.mrr_contraction_cents">—</span></td>
+                    <td class="num money rp-mov" data-label="Churned" :class="{ neg: m.mrr_churned_cents }"><span x-show="m.mrr_churned_cents" x-text="signed(-m.mrr_churned_cents)"></span><span class="nil" x-show="!m.mrr_churned_cents">—</span></td>
+                    <td class="num money rp-key" data-label="Ingresos"><span x-text="money(m.in_progress ? m.revenue_to_date_cents : m.revenue_cents)"></span><span class="rp-sub" x-show="m.in_progress">a la fecha</span></td>
+                    <td class="num money rp-ctx" data-label="Costo" x-text="money(m.cost_cents)"></td>
+                    <td class="num money rp-key" data-label="Margen" :class="{ neg: (m.in_progress ? m.margin_to_date_cents : m.margin_cents) < 0 }"><span x-text="signed0(m.in_progress ? m.margin_to_date_cents : m.margin_cents)"></span><span class="rp-sub" x-show="m.in_progress">a la fecha</span></td>
+                    <td class="num rp-ctx" data-label="Margen %"><span x-text="pctOr(m.in_progress ? m.margin_to_date_pct : m.margin_pct)"></span><span class="rp-sub" x-show="m.in_progress">a la fecha</span></td>
                   </tr>
                 </template>
               </tbody>
               <tfoot><tr class="rp-total">
-                <th scope="row" class="rp-main">Total del período</th>
-                <td class="num money" data-label="MRR al cierre" x-text="'Cierre ' + money(totals.mrr_end)"></td>
+                <th scope="row" class="rp-main" title="Total del período">Total</th>
+                <td class="num money" data-label="MRR al cierre"><span x-text="money(totals.mrr_end)"></span><span class="rp-sub">al cierre</span></td>
                 <td class="num money" data-label="Nuevo" x-text="signed(totals.new)"></td>
                 <td class="num money" data-label="Expansión" x-text="signed(totals.exp)"></td>
                 <td class="num money" data-label="Contracción" x-text="signed(-totals.con)"></td>
@@ -147,14 +149,14 @@
     <template x-if="activeTab === 'clients' && d">
       <div class="stack-lg" :class="{ 'is-stale': rep.loading }">
         <div class="rp-kpis">
-          <div class="rp-kpi"><span class="rp-kpi-label">Clientes en el período</span><span class="rp-kpi-value" x-text="num(clientStats.count, 0)"></span>
+          <div class="rp-kpi"><span class="rp-kpi-label">Clientes en el período</span><span class="rp-kpi-value"><span class="cur" x-text="figParts(num(clientStats.count, 0))[0]"></span><span x-text="figParts(num(clientStats.count, 0))[1]"></span><span class="unit" x-text="figParts(num(clientStats.count, 0))[2]"></span></span>
             <span class="rp-kpi-foot">con trabajo o contrato en el rango</span></div>
-          <div class="rp-kpi"><span class="rp-kpi-label">Clientes perdidos</span><span class="rp-kpi-value" :class="{ neg: clientStats.lost > 0 }" x-text="num(clientStats.lost, 0)"></span>
+          <div class="rp-kpi"><span class="rp-kpi-label">Clientes perdidos</span><span class="rp-kpi-value" :class="{ neg: clientStats.lost > 0 }"><span class="cur" x-text="figParts(num(clientStats.lost, 0))[0]"></span><span x-text="figParts(num(clientStats.lost, 0))[1]"></span><span class="unit" x-text="figParts(num(clientStats.lost, 0))[2]"></span></span>
             <span class="rp-kpi-foot" x-text="clientStats.churnAvg == null ? 'Sin clientes al inicio' : 'Churn promedio ' + pctText(clientStats.churnAvg, 1) + ' por mes'"></span></div>
           <div class="rp-kpi"><span class="rp-kpi-label">LTV promedio <span class="rp-help" tabindex="0" role="button" :aria-label="'Qué es el LTV: ' + hints.ltv" :title="hints.ltv">?</span></span>
-            <span class="rp-kpi-value money" x-text="money(clientStats.ltvAvg)"></span><span class="rp-kpi-foot">margen acumulado por cliente</span></div>
+            <span class="rp-kpi-value money"><span class="cur" x-text="figParts(money(clientStats.ltvAvg))[0]"></span><span x-text="figParts(money(clientStats.ltvAvg))[1]"></span><span class="unit" x-text="figParts(money(clientStats.ltvAvg))[2]"></span></span><span class="rp-kpi-foot">margen acumulado por cliente</span></div>
           <div class="rp-kpi"><span class="rp-kpi-label">Sobreservicio <span class="rp-help" tabindex="0" role="button" :aria-label="'Qué es el sobreservicio: ' + hints.overservice" :title="hints.overservice">?</span></span>
-            <span class="rp-kpi-value" :class="{ neg: clientStats.over > 0 }" x-text="hrs1(clientStats.over)"></span>
+            <span class="rp-kpi-value" :class="{ neg: clientStats.over > 0 }"><span class="cur" x-text="figParts(hrs1(clientStats.over))[0]"></span><span x-text="figParts(hrs1(clientStats.over))[1]"></span><span class="unit" x-text="figParts(hrs1(clientStats.over))[2]"></span></span>
             <span class="rp-kpi-foot" x-text="clientStats.top ? 'Más: ' + clientStats.top.name : 'Nadie se pasó de las horas'"></span></div>
         </div>
 
@@ -218,14 +220,14 @@
     <template x-if="activeTab === 'team' && d">
       <div class="stack-lg" :class="{ 'is-stale': rep.loading }">
         <div class="rp-kpis">
-          <div class="rp-kpi"><span class="rp-kpi-label">Horas cargadas</span><span class="rp-kpi-value" x-text="hrs(teamStats.logged)"></span>
+          <div class="rp-kpi"><span class="rp-kpi-label">Horas cargadas</span><span class="rp-kpi-value"><span class="cur" x-text="figParts(hrs(teamStats.logged))[0]"></span><span x-text="figParts(hrs(teamStats.logged))[1]"></span><span class="unit" x-text="figParts(hrs(teamStats.logged))[2]"></span></span>
             <span class="rp-kpi-foot">incluye las horas internas</span></div>
-          <div class="rp-kpi"><span class="rp-kpi-label">Facturable de lo cargado</span><span class="rp-kpi-value" x-text="pctOr(teamStats.billable_pct, 0)"></span>
+          <div class="rp-kpi"><span class="rp-kpi-label">Facturable de lo cargado</span><span class="rp-kpi-value"><span class="cur" x-text="figParts(pctOr(teamStats.billable_pct, 0))[0]"></span><span x-text="figParts(pctOr(teamStats.billable_pct, 0))[1]"></span><span class="unit" x-text="figParts(pctOr(teamStats.billable_pct, 0))[2]"></span></span>
             <span class="rp-kpi-foot" x-text="hrs(teamStats.billable) + ' facturables ÷ horas cargadas'"></span></div>
           <div class="rp-kpi"><span class="rp-kpi-label">Realización <span class="rp-help" tabindex="0" role="button" :aria-label="'Qué es la realización: ' + hints.realization" :title="hints.realization">?</span></span>
-            <span class="rp-kpi-value" :class="{ neg: teamStats.realization != null && teamStats.realization < 100, 'rp-revisar': realOut(teamStats.realization) }" x-text="realOut(teamStats.realization) ? 'revisar' : pctOr(teamStats.realization, 0)" :title="realOut(teamStats.realization) ? realTip(teamStats.realization) : null"></span>
+            <span class="rp-kpi-value" :class="{ neg: teamStats.realization != null && teamStats.realization < 100, 'rp-revisar': realOut(teamStats.realization) }" :title="realOut(teamStats.realization) ? realTip(teamStats.realization) : null"><span class="cur" x-text="figParts(realOut(teamStats.realization) ? 'revisar' : pctOr(teamStats.realization, 0))[0]"></span><span x-text="figParts(realOut(teamStats.realization) ? 'revisar' : pctOr(teamStats.realization, 0))[1]"></span><span class="unit" x-text="figParts(realOut(teamStats.realization) ? 'revisar' : pctOr(teamStats.realization, 0))[2]"></span></span>
             <span class="rp-kpi-foot" x-text="realSkipsCurrent ? 'meses cerrados del período' : 'ingreso ÷ valor estándar de las horas'"></span></div>
-          <div class="rp-kpi"><span class="rp-kpi-label">Costo del equipo</span><span class="rp-kpi-value money" x-text="money(teamStats.cost)"></span>
+          <div class="rp-kpi"><span class="rp-kpi-label">Costo del equipo</span><span class="rp-kpi-value money"><span class="cur" x-text="figParts(money(teamStats.cost))[0]"></span><span x-text="figParts(money(teamStats.cost))[1]"></span><span class="unit" x-text="figParts(money(teamStats.cost))[2]"></span></span>
             <span class="rp-kpi-foot" x-text="'Valor facturable ' + money(teamStats.value)"></span></div>
         </div>
 
@@ -284,24 +286,24 @@
       <div class="stack-lg" :class="{ 'is-stale': rep.loading || deals.loading }">
         <template x-if="deals.error">
           <div class="alert" data-variant="destructive" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-            <section><strong>No se pudieron cargar las oportunidades.</strong> <span x-text="deals.error"></span>
+            <section><p><strong>No se pudieron cargar las oportunidades.</strong> <span x-text="deals.error"></span></p>
               <button type="button" class="btn" data-variant="outline" data-size="xs" @click="loadDeals()">Reintentar</button></section></div>
         </template>
         <div class="rp-kpis" x-show="pipe">
           <div class="rp-kpi"><span class="rp-kpi-label">Pipeline abierto</span>
-            <span class="rp-kpi-value sm money-pair"><span class="money" x-text="money(pipe?.open_monthly_cents)"></span><small>por mes</small></span>
-            <span class="rp-kpi-value sm money-pair"><span class="money" x-text="money(pipe?.open_one_off_cents)"></span><small>por única vez</small></span>
-            <span class="rp-kpi-foot" x-text="plural(pipe?.open_count || 0, 'oportunidad abierta', 'oportunidades abiertas') + ' · hoy'"></span></div>
+            <span class="rp-kpi-value sm money-pair"><span class="money"><span class="cur" x-text="figParts(money(pipe?.open_monthly_cents))[0]"></span><span x-text="figParts(money(pipe?.open_monthly_cents))[1]"></span><span class="unit" x-text="figParts(money(pipe?.open_monthly_cents))[2]"></span></span><small>por mes</small></span>
+            <span class="rp-kpi-value sm money-pair"><span class="money"><span class="cur" x-text="figParts(money(pipe?.open_one_off_cents))[0]"></span><span x-text="figParts(money(pipe?.open_one_off_cents))[1]"></span><span class="unit" x-text="figParts(money(pipe?.open_one_off_cents))[2]"></span></span><small>por única vez</small></span>
+            <span class="rp-kpi-foot" x-text="plural(pipe?.open_count || 0, 'oportunidad abierta', 'oportunidades abiertas') + '\u00a0· hoy'"></span></div>
           <div class="rp-kpi"><span class="rp-kpi-label">Ponderado</span>
-            <span class="rp-kpi-value sm money-pair"><span class="money" x-text="money(pipe?.weighted_monthly_cents)"></span><small>por mes</small></span>
-            <span class="rp-kpi-value sm money-pair"><span class="money" x-text="money(pipe?.weighted_one_off_cents)"></span><small>por única vez</small></span>
+            <span class="rp-kpi-value sm money-pair"><span class="money"><span class="cur" x-text="figParts(money(pipe?.weighted_monthly_cents))[0]"></span><span x-text="figParts(money(pipe?.weighted_monthly_cents))[1]"></span><span class="unit" x-text="figParts(money(pipe?.weighted_monthly_cents))[2]"></span></span><small>por mes</small></span>
+            <span class="rp-kpi-value sm money-pair"><span class="money"><span class="cur" x-text="figParts(money(pipe?.weighted_one_off_cents))[0]"></span><span x-text="figParts(money(pipe?.weighted_one_off_cents))[1]"></span><span class="unit" x-text="figParts(money(pipe?.weighted_one_off_cents))[2]"></span></span><small>por única vez</small></span>
             <span class="rp-kpi-foot">valor × probabilidad de cada etapa</span></div>
           <div class="rp-kpi"><span class="rp-kpi-label">Ganadas en el período</span>
-            <span class="rp-kpi-value sm money-pair"><span class="money pos" x-text="money(pipe?.won_monthly_cents)"></span><small>por mes</small></span>
-            <span class="rp-kpi-value sm money-pair"><span class="money pos" x-text="money(pipe?.won_one_off_cents)"></span><small>por única vez</small></span>
-            <span class="rp-kpi-foot" x-text="plural(pipe?.won_count || 0, 'ganada', 'ganadas') + ' · ' + plural(pipe?.lost_count || 0, 'perdida', 'perdidas') + ' · ' + closedRangeLabel"></span></div>
-          <div class="rp-kpi"><span class="rp-kpi-label">Win rate</span><span class="rp-kpi-value" x-text="pctOr(pipe?.win_rate_pct, 0)"></span>
-            <span class="rp-kpi-foot" x-text="pipe?.win_rate_pct == null ? 'Sin cierres en ' + closedRangeLabel : 'ganadas ÷ (ganadas + perdidas) · ' + closedRangeLabel + ' · incluye archivadas'"></span>
+            <span class="rp-kpi-value sm money-pair"><span class="money pos"><span class="cur" x-text="figParts(money(pipe?.won_monthly_cents))[0]"></span><span x-text="figParts(money(pipe?.won_monthly_cents))[1]"></span><span class="unit" x-text="figParts(money(pipe?.won_monthly_cents))[2]"></span></span><small>por mes</small></span>
+            <span class="rp-kpi-value sm money-pair"><span class="money pos"><span class="cur" x-text="figParts(money(pipe?.won_one_off_cents))[0]"></span><span x-text="figParts(money(pipe?.won_one_off_cents))[1]"></span><span class="unit" x-text="figParts(money(pipe?.won_one_off_cents))[2]"></span></span><small>por única vez</small></span>
+            <span class="rp-kpi-foot" x-text="plural(pipe?.won_count || 0, 'ganada', 'ganadas') + '\u00a0· ' + plural(pipe?.lost_count || 0, 'perdida', 'perdidas') + '\u00a0· ' + closedRangeLabel"></span></div>
+          <div class="rp-kpi"><span class="rp-kpi-label">Win rate</span><span class="rp-kpi-value"><span class="cur" x-text="figParts(pctOr(pipe?.win_rate_pct, 0))[0]"></span><span x-text="figParts(pctOr(pipe?.win_rate_pct, 0))[1]"></span><span class="unit" x-text="figParts(pctOr(pipe?.win_rate_pct, 0))[2]"></span></span>
+            <span class="rp-kpi-foot" x-text="pipe?.win_rate_pct == null ? 'Sin cierres en ' + closedRangeLabel : 'ganadas ÷ (ganadas + perdidas)\u00a0· ' + closedRangeLabel + '\u00a0· incluye archivadas'"></span>
             <span class="rp-kpi-foot" x-show="pipe?.avg_days_to_close != null" x-text="plural(pipe?.avg_days_to_close, 'día', 'días') + ' promedio para cerrar'"></span></div>
         </div>
 
@@ -318,7 +320,7 @@
                 <div class="viz-head"><div><h2>Motivos de pérdida</h2><p class="muted xs">Oportunidades perdidas en el período.</p></div></div>
                 <template x-if="dealData.reasons.length"><div class="viz-box" x-effect="deals.rows; d; drawReasons($el)"></div></template>
                 <template x-if="!dealData.reasons.length">
-                  <div class="empty-state compact bare"><div class="ic"><svg class="i"><use href="/ui/icons.svg#thumbs-up"/></svg></div><strong>No se perdió ninguna</strong><span>Cuando marques una oportunidad como perdida, acá ves por qué.</span></div>
+                  <div class="empty-state compact bare"><div class="ic"><svg class="i"><use href="/ui/icons.svg#circle-check"/></svg></div><strong>No se perdió ninguna</strong><span>Cuando marques una oportunidad como perdida, acá ves por qué.</span></div>
                 </template>
               </figure>
               <figure class="viz-panel">
@@ -379,7 +381,7 @@
           <section><p><strong>Carga manual:</strong> en la Fase 3 se conectan Meta y Google Ads. Por ahora cargá cada mes la inversión, los resultados y las ventas atribuidas por canal.</p></section></div>
         <template x-if="kpi.error">
           <div class="alert" data-variant="destructive" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-            <section><strong>No se pudieron cargar los KPIs.</strong> <span x-text="kpi.error"></span>
+            <section><p><strong>No se pudieron cargar los KPIs.</strong> <span x-text="kpi.error"></span></p>
               <button type="button" class="btn" data-variant="outline" data-size="xs" @click="loadKpiClients()">Reintentar</button></section></div>
         </template>
         <template x-if="kr.missing_fx">
@@ -410,13 +412,13 @@
         <template x-if="kr.periods.length">
           <div class="stack-lg" :class="{ 'is-stale': kpi.loading }">
             <div class="rp-kpis">
-              <div class="rp-kpi"><span class="rp-kpi-label">Inversión</span><span class="rp-kpi-value money" x-text="kMoney(kr.total.spend_cents)"></span>
-                <span class="rp-kpi-foot" x-text="'CPC ' + kMoney2(kr.total.cpc_cents) + ' · CTR ' + (kr.total.ctr_pct == null ? '—' : pctText(kr.total.ctr_pct, 2))"></span></div>
-              <div class="rp-kpi"><span class="rp-kpi-label">Leads</span><span class="rp-kpi-value" x-text="kNum(kr.total.leads)"></span>
+              <div class="rp-kpi"><span class="rp-kpi-label">Inversión</span><span class="rp-kpi-value money"><span class="cur" x-text="figParts(kMoney(kr.total.spend_cents))[0]"></span><span x-text="figParts(kMoney(kr.total.spend_cents))[1]"></span><span class="unit" x-text="figParts(kMoney(kr.total.spend_cents))[2]"></span></span>
+                <span class="rp-kpi-foot" x-text="'CPC ' + kMoney2(kr.total.cpc_cents) + '\u00a0· CTR ' + (kr.total.ctr_pct == null ? '—' : pctText(kr.total.ctr_pct, 2))"></span></div>
+              <div class="rp-kpi"><span class="rp-kpi-label">Leads</span><span class="rp-kpi-value"><span class="cur" x-text="figParts(kNum(kr.total.leads))[0]"></span><span x-text="figParts(kNum(kr.total.leads))[1]"></span><span class="unit" x-text="figParts(kNum(kr.total.leads))[2]"></span></span>
                 <span class="rp-kpi-foot" x-text="'CPL ' + kMoney2(kr.total.cpl_cents)"></span></div>
-              <div class="rp-kpi"><span class="rp-kpi-label">Conversiones</span><span class="rp-kpi-value" x-text="kNum(kr.total.conversions)"></span>
+              <div class="rp-kpi"><span class="rp-kpi-label">Conversiones</span><span class="rp-kpi-value"><span class="cur" x-text="figParts(kNum(kr.total.conversions))[0]"></span><span x-text="figParts(kNum(kr.total.conversions))[1]"></span><span class="unit" x-text="figParts(kNum(kr.total.conversions))[2]"></span></span>
                 <span class="rp-kpi-foot" x-text="'CPA ' + kMoney2(kr.total.cpa_cents)"></span></div>
-              <div class="rp-kpi"><span class="rp-kpi-label">ROAS</span><span class="rp-kpi-value" x-text="kRoas(kr.total.roas)"></span>
+              <div class="rp-kpi"><span class="rp-kpi-label">ROAS</span><span class="rp-kpi-value"><span class="cur" x-text="figParts(kRoas(kr.total.roas))[0]"></span><span x-text="figParts(kRoas(kr.total.roas))[1]"></span><span class="unit" x-text="figParts(kRoas(kr.total.roas))[2]"></span></span>
                 <span class="rp-kpi-foot" x-text="'Ventas atribuidas ' + kMoney(kr.total.revenue_cents)"></span></div>
             </div>
 
@@ -444,7 +446,7 @@
                         <th scope="rowgroup" :colspan="kColspan">
                           <span class="rp-period-name" x-text="mLong(p.period)"></span>
                           <template x-if="p.rows.length > 1">
-                            <span class="rp-period-sum muted" x-text="'Total: ' + [kMoney(p.total.spend_cents) + ' invertidos', p.total.leads != null ? kNum(p.total.leads) + ' leads' : '', p.total.conversions != null ? kNum(p.total.conversions) + ' conversiones' : '', p.total.roas != null ? 'ROAS ' + kRoas(p.total.roas) : ''].filter(Boolean).join(' · ')"></span>
+                            <span class="rp-period-sum muted" x-text="'Total: ' + [kMoney(p.total.spend_cents) + ' invertidos', p.total.leads != null ? kNum(p.total.leads) + ' leads' : '', p.total.conversions != null ? kNum(p.total.conversions) + ' conversiones' : '', p.total.roas != null ? 'ROAS ' + kRoas(p.total.roas) : ''].filter(Boolean).join('\u00a0· ')"></span>
                           </template>
                         </th>
                       </tr>
@@ -514,26 +516,26 @@
         </template>
         <div class="grid2">
           <div class="field"><label class="label" for="rp-k-spend">Inversión <span class="muted">(opcional)</span></label>
-            <input class="input mono" id="rp-k-spend" inputmode="decimal" placeholder="0,00" x-model="draft.spend" autocomplete="off" :aria-invalid="!!kpiErrs.spend" aria-describedby="rp-k-spend-err">
+            <input class="input tnum" id="rp-k-spend" inputmode="decimal" placeholder="0,00" x-model="draft.spend" autocomplete="off" :aria-invalid="!!kpiErrs.spend" aria-describedby="rp-k-spend-err">
             <p class="field-error" id="rp-k-spend-err" role="alert" x-show="kpiErrs.spend" x-text="kpiErrs.spend"></p></div>
           <div class="field"><label class="label" for="rp-k-cur">Moneda</label>
             <select class="select" id="rp-k-cur" x-model="draft.currency">
               <template x-for="c in CURRENCIES" :key="c"><option :value="c" x-text="c" :selected="c === draft.currency"></option></template></select></div>
         </div>
         <div class="grid2">
-          <div class="field" :data-invalid="!!kpiErrs.impressions"><label class="label" for="rp-k-imp">Impresiones</label><input class="input mono" id="rp-k-imp" inputmode="numeric" placeholder="0" x-model="draft.impressions" autocomplete="off" :aria-invalid="!!kpiErrs.impressions" aria-describedby="rp-k-imp-err">
+          <div class="field" :data-invalid="!!kpiErrs.impressions"><label class="label" for="rp-k-imp">Impresiones</label><input class="input tnum" id="rp-k-imp" inputmode="numeric" placeholder="0" x-model="draft.impressions" autocomplete="off" :aria-invalid="!!kpiErrs.impressions" aria-describedby="rp-k-imp-err">
             <p class="field-error" id="rp-k-imp-err" role="alert" x-show="kpiErrs.impressions" x-text="kpiErrs.impressions"></p></div>
-          <div class="field" :data-invalid="!!kpiErrs.clicks"><label class="label" for="rp-k-clk">Clics</label><input class="input mono" id="rp-k-clk" inputmode="numeric" placeholder="0" x-model="draft.clicks" autocomplete="off" :aria-invalid="!!kpiErrs.clicks" aria-describedby="rp-k-clk-err">
+          <div class="field" :data-invalid="!!kpiErrs.clicks"><label class="label" for="rp-k-clk">Clics</label><input class="input tnum" id="rp-k-clk" inputmode="numeric" placeholder="0" x-model="draft.clicks" autocomplete="off" :aria-invalid="!!kpiErrs.clicks" aria-describedby="rp-k-clk-err">
             <p class="field-error" id="rp-k-clk-err" role="alert" x-show="kpiErrs.clicks" x-text="kpiErrs.clicks"></p></div>
         </div>
         <div class="grid2">
-          <div class="field" :data-invalid="!!kpiErrs.leads"><label class="label" for="rp-k-leads">Leads</label><input class="input mono" id="rp-k-leads" inputmode="numeric" placeholder="0" x-model="draft.leads" autocomplete="off" :aria-invalid="!!kpiErrs.leads" aria-describedby="rp-k-leads-err">
+          <div class="field" :data-invalid="!!kpiErrs.leads"><label class="label" for="rp-k-leads">Leads</label><input class="input tnum" id="rp-k-leads" inputmode="numeric" placeholder="0" x-model="draft.leads" autocomplete="off" :aria-invalid="!!kpiErrs.leads" aria-describedby="rp-k-leads-err">
             <p class="field-error" id="rp-k-leads-err" role="alert" x-show="kpiErrs.leads" x-text="kpiErrs.leads"></p></div>
-          <div class="field" :data-invalid="!!kpiErrs.conversions"><label class="label" for="rp-k-conv">Conversiones</label><input class="input mono" id="rp-k-conv" inputmode="numeric" placeholder="0" x-model="draft.conversions" autocomplete="off" :aria-invalid="!!kpiErrs.conversions" aria-describedby="rp-k-conv-err">
+          <div class="field" :data-invalid="!!kpiErrs.conversions"><label class="label" for="rp-k-conv">Conversiones</label><input class="input tnum" id="rp-k-conv" inputmode="numeric" placeholder="0" x-model="draft.conversions" autocomplete="off" :aria-invalid="!!kpiErrs.conversions" aria-describedby="rp-k-conv-err">
             <p class="field-error" id="rp-k-conv-err" role="alert" x-show="kpiErrs.conversions" x-text="kpiErrs.conversions"></p></div>
         </div>
         <div class="field"><label class="label" for="rp-k-rev">Ventas atribuidas <span class="muted">(opcional)</span></label>
-          <input class="input mono" id="rp-k-rev" inputmode="decimal" placeholder="0,00" x-model="draft.revenue" autocomplete="off" :aria-invalid="!!kpiErrs.revenue" aria-describedby="rp-k-rev-err">
+          <input class="input tnum" id="rp-k-rev" inputmode="decimal" placeholder="0,00" x-model="draft.revenue" autocomplete="off" :aria-invalid="!!kpiErrs.revenue" aria-describedby="rp-k-rev-err">
           <p class="field-error" id="rp-k-rev-err" role="alert" x-show="kpiErrs.revenue" x-text="kpiErrs.revenue"></p>
           <span class="muted xs">En la misma moneda que la inversión. Sirve para el ROAS.</span></div>
         <div class="field"><label class="label" for="rp-k-notes">Nota <span class="muted">(opcional)</span></label>
@@ -571,7 +573,7 @@
   <div>
     <header>
       <h2 id="rp-del-title">¿Eliminar estos KPIs?</h2>
-      <p id="rp-del-desc" x-text="toDelete ? lbl('kpiChannel', toDelete.channel) + ' · ' + mLong(toDelete.period) + ' de ' + (kpiClient?.name || '') + '. No se puede deshacer.' : ''"></p>
+      <p id="rp-del-desc" x-text="toDelete ? lbl('kpiChannel', toDelete.channel) + '\u00a0· ' + mLong(toDelete.period) + ' de ' + (kpiClient?.name || '') + '. No se puede deshacer.' : ''"></p>
     </header>
     <footer>
       <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>

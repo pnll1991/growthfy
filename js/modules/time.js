@@ -926,8 +926,11 @@ function timePage() {
       if (!this.capacity) return 'Esta persona no tiene capacidad semanal cargada (se configura en Equipo).';
       const left = this.capacity - this.grid.total;
       if (left < 0) return 'Pasaste la capacidad semanal por ' + this.hoursText(-left) + '.';
-      if (!this.isThisWeek) return 'Faltaron ' + this.hoursText(left) + ' para completar la capacidad.';
-      return 'Faltan ' + this.hoursText(left) + '. La marca indica lo esperable a hoy (' + this.hoursText(Math.round(this.capacity * this.capExpected / 100)) + ').';
+      // «Faltan» sale de las cifras ya redondeadas que se muestran (30 − 18,3 = 11,7, no 11,8)
+      const shown = Math.round(this.grid.total / 6) * 6, rest = this.hoursText(Math.max(0, this.capacity - shown));
+      if (!this.isThisWeek) return 'Faltaron ' + rest + ' para completar la capacidad.';
+      if (!(this.capExpected > 0 && this.capExpected < 100)) return 'Faltan ' + rest + '.';   // sin marca visible, no se la nombra
+      return 'Faltan ' + rest + '. La marca indica lo esperable a hoy (' + this.hoursText(Math.round(this.capacity * this.capExpected / 100)) + ').';
     },
     A_parse(v) { return A.parseDuration(v); },
     get capPace() { return this.capPct > 100 ? 'over' : this.capExpected && this.capPct < this.capExpected * 0.5 ? 'warn' : 'ok'; },

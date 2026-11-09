@@ -9,39 +9,50 @@ body { margin: 0; background: var(--background); color: var(--foreground); font-
 .w-full { width: 100%; }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 p, h1 { margin: 0; }
-h1 { font-size: 1.35rem; font-weight: 650; line-height: 1.25; letter-spacing: -0.02em; text-wrap: balance; }
+h1 { font-size: min(var(--h1-size), 1.375rem); font-weight: 600; line-height: 1.25; letter-spacing: var(--h1-track); text-wrap: balance; }
 
 .oa { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; }
 .oa-top { width: 100%; max-width: 30rem; box-sizing: border-box; display: flex; align-items: center; gap: 0.625rem; padding: 1.25rem 1rem 0.5rem; }
 .oa-logo { width: 2rem; height: 2rem; border-radius: calc(var(--radius) + 2px); }
-.oa-brand { font-weight: 650; letter-spacing: -0.02em; font-size: 1.05rem; }
+.oa-brand { font-weight: 600; letter-spacing: -0.02em; font-size: 1rem; }
 .oa-main { width: 100%; max-width: 30rem; box-sizing: border-box; flex: 1; display: flex; flex-direction: column; gap: 1rem; padding: 0.75rem 1rem 2rem; outline: none; }
-.oa-foot { padding: 1rem; color: var(--muted-foreground); font-size: 0.8rem; text-align: center; }
+/* Escritorio: marca, tarjeta, nota y pie forman un solo bloque centrado en vertical (sin franjas vacías arriba ni abajo) */
+@media (min-width: 768px) { .oa { justify-content: center; padding-block: 2rem 4rem; box-sizing: border-box; } .oa-main { flex: none; padding-bottom: 0.5rem; } }
+.oa-foot { padding: 1rem; color: var(--muted-foreground); font-size: 0.8125rem; text-align: center; }
 
-.oa-card { display: flex; flex-direction: column; gap: 1.125rem; padding: 1.25rem; background: var(--card); border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); box-shadow: var(--shadow-sm, 0 1px 3px oklch(0 0 0 / 8%)); }
+.oa-card { display: flex; flex-direction: column; gap: 1rem; padding: 1.25rem; background: var(--card); border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); box-shadow: var(--shadow-sm, 0 1px 3px oklch(0 0 0 / 8%)); }
+/* Aviso de demo: nota secundaria debajo de la tarjeta (más chica y baja), con el ícono y el texto en la misma vertical que el contenido de .oa-card */
+.oa-demo { order: 1; font-size: 0.8125rem; line-height: 1.45; padding: 0.5rem 1.25rem; color: var(--muted-foreground); }
+.oa-demo > section { font-size: inherit; color: inherit; }
+.oa-demo > section > p { margin: 0; text-wrap: pretty; }
+.oa-demo strong { color: var(--foreground); font-weight: 600; }
+.oa-demo > svg { color: var(--info-on-soft); }
+.oa-demo > svg.i { width: 0.9375rem; height: 0.9375rem; margin-top: 0.125rem; }
 .oa-center { align-items: center; text-align: center; }
 .oa-center > * { max-width: 100%; }
 .oa-center-text { text-align: center; }
-.oa-head { display: flex; flex-direction: column; gap: 0.75rem; }
+.oa-head { display: flex; flex-direction: column; gap: 1rem; }
 .oa-muted { color: var(--muted-foreground); }
 .oa-small { font-size: 0.8125rem; }
-.oa-link { background: none; border: 0; padding: 0.25rem; color: var(--brand); text-decoration: underline; cursor: pointer; font: inherit; font-size: 0.8125rem; white-space: nowrap; }
+.oa-link { background: none; border: 0; padding: 0.5rem 0.25rem; margin: -0.5rem -0.25rem -0.5rem auto; color: var(--brand); text-decoration: underline; cursor: pointer; font: inherit; font-size: 0.8125rem; white-space: nowrap; }
 .oa-link:disabled { opacity: 0.5; cursor: default; }
 
-.oa-who { display: flex; align-items: center; gap: 0.75rem; padding: 0.625rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--muted); }
-.oa-who-text { flex: 1; min-width: 0; }
-.oa-agency { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.oa-who-text .oa-small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.oa-mark { width: 2.25rem; height: 2.25rem; border-radius: calc(var(--radius) + 2px); object-fit: cover; flex-shrink: 0; display: grid; place-items: center; background: hsl(155 45% 32%); color: #fff; font-weight: 700; font-size: 0.85rem; letter-spacing: 0.02em; }
+/* El nombre de quien inició sesión es lo que hay que verificar: nunca se recorta; si no entra, «¿No sos vos?» baja de renglón */
+.oa-who { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.75rem 0.875rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--muted); }
+.oa-who-text { flex: 1 1 10rem; min-width: 0; }
+.oa-agency, .oa-who-text .oa-small { overflow-wrap: anywhere; text-wrap: pretty; }
+.oa-agency { font-weight: 600; line-height: 1.35; }
+.oa-mark { width: 2.25rem; height: 2.25rem; border-radius: calc(var(--radius) + 4px); object-fit: cover; flex-shrink: 0; display: grid; place-items: center; background: hsl(155 45% 32%); color: #fff; font-weight: 700; font-size: 0.8125rem; letter-spacing: 0.02em; }
+.dark .oa-mark { box-shadow: inset 0 0 0 1px oklch(1 0 0 / 14%); }
 
-.oa-return { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.875rem 1rem; border-radius: var(--radius); border: 1px solid color-mix(in oklab, var(--brand) 30%, transparent); background: color-mix(in oklab, var(--brand) 9%, var(--card)); }
-.dark .oa-return { background: color-mix(in oklab, var(--brand) 18%, var(--card)); }
+.oa-return { display: flex; flex-direction: column; gap: 0.125rem; padding: 0.75rem 0.875rem; border-radius: var(--radius); border: 1px solid color-mix(in oklch, var(--brand) 22%, transparent); background: var(--info-soft); }
 .oa-label { font-size: 0.8125rem; color: var(--muted-foreground); font-weight: 500; }
-.oa-host { font-family: var(--font-mono); font-size: 1.05rem; font-weight: 600; overflow-wrap: anywhere; }
-.oa-can { display: flex; flex-direction: column; gap: 0.4rem; }
+.oa-host { font-family: var(--font-mono); font-size: 1rem; font-weight: 500; color: var(--foreground); margin-bottom: 0.25rem; overflow-wrap: anywhere; }
+.oa-can { display: flex; flex-direction: column; gap: 0.5rem; }
+.oa-warn { color: var(--foreground); font-weight: 500; }
 
-.oa-actions { display: flex; flex-direction: column; gap: 0.5rem; }
-.oa-actions .btn { width: 100%; min-height: 2.75rem; justify-content: center; font-size: 1rem; }
+.oa-actions { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.5rem; }
+.oa-actions .btn { width: 100%; min-height: 2.75rem; justify-content: center; font-size: 0.9375rem; }
 @media (min-width: 480px) { .oa-actions { flex-direction: row-reverse; } .oa-actions .btn { width: auto; flex: 1; } }
 
 .oa-form { display: flex; flex-direction: column; gap: 1rem; }
@@ -56,9 +67,9 @@ h1 { font-size: 1.35rem; font-weight: 650; line-height: 1.25; letter-spacing: -0
 
 .oa-ic { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; background: var(--muted); color: var(--muted-foreground); }
 .oa-ic .i { width: 1.4rem; height: 1.4rem; }
-.oa-ic.ok { background: color-mix(in oklab, var(--success) 16%, var(--card)); color: var(--success); }
-.oa-ic.bad { background: color-mix(in oklab, var(--destructive) 14%, var(--card)); color: var(--destructive); }
-.oa-url { width: 100%; box-sizing: border-box; font-size: 0.75rem; overflow-wrap: anywhere; resize: none; text-align: left; }
+.oa-ic.ok { background: var(--success-soft); color: var(--success-on-soft); }
+.oa-ic.bad { background: var(--danger-soft); color: var(--danger-on-soft); }
+.oa-url { width: 100%; box-sizing: border-box; font-size: 0.8125rem; overflow-wrap: anywhere; resize: none; text-align: left; }
 
 .oa-skel { height: 1rem; border-radius: 6px; background: var(--muted); animation: oa-pulse 1.4s ease-in-out infinite; }
 .oa-skel.w60 { width: 60%; } .oa-skel.tall { height: 4rem; }

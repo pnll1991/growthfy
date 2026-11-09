@@ -4,9 +4,11 @@ import { tokenFromHash } from '../data/share.js';
 import * as A from '../data/agency.js';
 import { inkOn, lines } from '../data/strategy.js';
 import { brandMark, whatsappUrl, clientLineText } from '../data/brand.js';
+import { esc } from '../data/text.js';
 import { serviceDetails, taxBreakdown } from '../data/proposals.js';
 import { simpleMarkdown, groupContent, kpiByChannel, nameKey, safeUrl, GENERIC_ERROR, MAX_NAME, MAX_COMMENT } from './model.js';
 import { startMotion } from '../motion.js';
+import { startScrollFade } from '../scroll-fade.js';
 import { loadAlpine } from '../alpine.js';
 
 const cfg = window.APP_CONFIG || {};
@@ -43,7 +45,7 @@ const KPI_HINT = { ctr_pct: 'CTR (porcentaje de clics): de cada 100 veces que se
   roas: 'ROAS (retorno de la inversión publicitaria): por cada $ 1 invertido, cuánto volvió en ventas.', leads: 'Leads: personas interesadas que dejaron sus datos.', conversions: 'Conversiones: ventas o acciones buscadas (por ejemplo, una reserva).' };
 const STATUS_TEXT = { client_review: 'Para revisar', changes_requested: 'Pediste cambios', approved: 'Aprobada', scheduled: 'Programada', published: 'Publicada' };
 const STATUS_CHIP = { client_review: 'warn', changes_requested: 'accent', approved: 'ok', scheduled: 'ok', published: 'ok' };
-const INVOICE_CHIP = { issued: '', partial: 'accent', overdue: 'bad', paid: 'ok' };
+const INVOICE_CHIP = { issued: 'warn', partial: 'accent', overdue: 'bad', paid: 'ok' };   // «Pendiente» pide acción: no va en el chip neutro de los tipos (Mensual / Proyecto)
 const INVOICE_LABEL = { issued: 'Pendiente', partial: 'Pago parcial', overdue: 'Vencida', paid: 'Pagada' };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -131,12 +133,21 @@ function portalPage() {
       return 'Portal de ' + this.clientName;
     },
     get pageTitle() { return [this.kind === 'proposal' ? this.data.proposal?.title : this.subtitle, this.agency.name].filter(Boolean).join(' · '); },
-    get greeting() { const n = String(this.signer || '').trim().split(/\s+/)[0]; return n ? 'Hola, ' + n : 'Portal de ' + this.clientName; },
+    get greeting() { const n = String(this.signer || '').trim().split(/\s+/)[0]; return n ? 'Hola, ' + n : this.clientName || 'Tu portal'; },
     money(c, cur) {
       if (c == null) return '—';
       const n = Number(c) || 0, d = n % 100 === 0 ? 0 : 2;
       try { return new Intl.NumberFormat(cfg.LOCALE || 'es-AR', { style: 'currency', currency: cur || 'ARS', minimumFractionDigits: d, maximumFractionDigits: d }).format(n / 100); }
       catch { return (n / 100).toFixed(d) + ' ' + (cur || ''); }
+    },
+    /** Igual que money() pero con el símbolo de moneda más chico y en gris (V9: `.cur`). Para x-html: todo va escapado. */
+    moneyHtml(c, cur) {
+      if (c == null) return '—';
+      const n = Number(c) || 0, d = n % 100 === 0 ? 0 : 2;
+      try {
+        const parts = new Intl.NumberFormat(cfg.LOCALE || 'es-AR', { style: 'currency', currency: cur || 'ARS', minimumFractionDigits: d, maximumFractionDigits: d }).formatToParts(n / 100);
+        return parts.map(p => p.type === 'currency' ? '<span class="cur">' + esc(p.value) + '</span>' : esc(p.value)).join('');
+      } catch { return esc(this.money(c, cur)); }
     },
     /** Siempre con 2 decimales (columnas de costo: «$ 95,00» junto a «$ 95,01»). */
     moneyFixed(c, cur) {
@@ -331,11 +342,18 @@ function portalPage() {
       const m = new Map(); for (const i of this.invoices) if (i.balance_cents) m.set(i.currency, (m.get(i.currency) || 0) + i.balance_cents);
       return [...m].map(([cur, c]) => this.money(c, cur)).join(' + ');
     },
+    get openBalanceHtml() {
+      const m = new Map(); for (const i of this.invoices) if (i.balance_cents) m.set(i.currency, (m.get(i.currency) || 0) + i.balance_cents);
+      return [...m].map(([cur, c]) => this.moneyHtml(c, cur)).join(' + ');
+    },
     projPct(p) { return p.available ? Math.min(100, Math.round((p.used / p.available) * 100)) : 0; },
     projPace(p) { const pct = p.available ? (p.used / p.available) * 100 : 0; return pct >= 100 ? 'pace-over' : pct >= 80 ? 'pace-warn' : 'pace-ok'; },
-    projText(p) {
-      if (!p.available) return this.hours(p.used) + ' usadas';
-      return this.hours(p.used) + ' de ' + this.hours(p.available) + (p.kind === 'retainer' ? ' este mes' : ' del proyecto');
+    /** Fila de horas de un plan: la cifra usada manda (tabular), el resto en gris con el % de avance al final; el estado va aparte, a la derecha. */
+    projHtml(p) {
+      const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const used = '<b class="pt-proj-used">' + esc(this.hours(p.used)) + '</b>';
+      if (!p.available) return used + ' <span class="pt-muted">usadas</span>';
+      return used + ' <span class="pt-muted">de ' + esc(this.hours(p.available)) + (p.kind === 'retainer' ? ' este mes' : ' del proyecto') + ' · ' + this.projPct(p) + '&nbsp;%</span>';
     },
     get monthName() { try { return new Intl.DateTimeFormat(cfg.LOCALE || 'es-AR', { month: 'long', timeZone: 'UTC' }).format(A.dayNum(A.periodOf(this.today)) * 864e5); } catch { return ''; } },
     invChip(s) { return INVOICE_CHIP[s] ?? ''; },
@@ -456,4 +474,5 @@ const Alpine = await loadAlpine();
 Alpine.data('portal', portalPage);
 Alpine.data('contentCard', contentCard);
 Alpine.start();
+startScrollFade();
 startMotion();

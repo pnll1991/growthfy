@@ -20,16 +20,16 @@
     <div class="stats tm-kpis">
       <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#users"/></svg>Personas activas</span>
         <span class="stat-value" x-text="loading && !members.length ? '—' : kpis.active"></span>
-        <span class="stat-foot" x-text="kpis.inactive ? plural(kpis.inactive, 'inactiva', 'inactivas') : 'Todas activas'"></span></div>
-      <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#clock"/></svg>Capacidad semanal</span>
-        <span class="stat-value" x-text="loading && !members.length ? '—' : hoursText(kpis.capacity, 0)"></span>
-        <span class="stat-foot">Personas activas que ya entraron (sin invitaciones pendientes)</span></div>
-      <div class="stat static" x-show="canSeeUtil"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#chart"/></svg>Utilización (30 días)</span>
-        <span class="stat-value" x-text="kpis.util ? pctText(kpis.util.utilization_pct, 0) : '—'"></span>
+        <span class="stat-foot" x-text="kpis.inactive ? plural(kpis.inactive, 'inactiva', 'inactivas') : 'Sin personas inactivas'"></span></div>
+      <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#clock"/></svg><span class="hide-sm">Capacidad semanal</span><span class="show-sm">Capacidad / sem</span></span>
+        <span class="stat-value"><span class="cur" x-text="figParts((loading && !members.length ? '—' : hoursText(kpis.capacity, 0)))[0]"></span><span x-text="figParts((loading && !members.length ? '—' : hoursText(kpis.capacity, 0)))[1]"></span><span class="unit" x-text="figParts((loading && !members.length ? '—' : hoursText(kpis.capacity, 0)))[2]"></span></span>
+        <span class="stat-foot" title="Personas activas que ya entraron; no cuenta las invitaciones pendientes">De quienes ya entraron</span></div>
+      <div class="stat static" x-show="canSeeUtil"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#chart"/></svg><span class="hide-sm">Utilización 30&nbsp;días</span><span class="show-sm">Utilización 30&nbsp;d</span></span>
+        <span class="stat-value"><span class="cur" x-text="figParts((kpis.util ? pctText(kpis.util.utilization_pct, 0) : '—'))[0]"></span><span x-text="figParts((kpis.util ? pctText(kpis.util.utilization_pct, 0) : '—'))[1]"></span><span class="unit" x-text="figParts((kpis.util ? pctText(kpis.util.utilization_pct, 0) : '—'))[2]"></span></span>
         <span class="stat-foot" x-text="kpis.util ? 'Facturable: ' + pctText(kpis.util.billable_pct, 0) : ''"></span></div>
-      <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#mail"/></svg>Invitaciones pendientes</span>
+      <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#mail"/></svg><span class="hide-sm">Invitaciones pendientes</span><span class="show-sm">Invitaciones</span></span>
         <span class="stat-value" x-text="loading && !members.length ? '—' : kpis.pending"></span>
-        <span class="stat-foot">Todavía no eligieron su contraseña</span></div>
+        <span class="stat-foot" title="Todavía no eligieron su contraseña">Sin contraseña todavía</span></div>
     </div>
 
     <div class="cl-tabs page-tabs" role="tablist" aria-label="Secciones del equipo">
@@ -40,7 +40,7 @@
 
     <!-- Personas -->
     <div class="stack" x-show="tab === 'people'">
-      <div class="toolbar">
+      <div class="toolbar tm-people-bar">
         <label class="search-field"><span class="sr-only">Buscar persona</span><svg class="i"><use href="/ui/icons.svg#search"/></svg>
           <input class="input" x-ref="search" type="search" placeholder="Nombre, email, puesto o rol…" x-model.debounce.150ms="q" @keydown.escape="q = ''; $el.blur()"><kbd class="kbd" x-show="!q">/</kbd></label>
         <div class="segmented" role="group" aria-label="Mostrar">
@@ -48,10 +48,9 @@
           <button type="button" :aria-pressed="show === 'inactive'" @click="show = 'inactive'">Inactivas</button>
           <button type="button" :aria-pressed="show === 'all'" @click="show = 'all'">Todas</button>
         </div>
-        <span class="grow"></span><span class="muted xs" x-show="members.length" x-text="plural(filtered.length, 'persona', 'personas')"></span>
+        <span class="grow"></span><span class="muted xs hide-sm" x-show="members.length" x-text="plural(filtered.length, 'persona', 'personas')"></span>
       </div>
 
-      <p class="muted xs" x-show="canSeeUtil && filtered.length" x-text="UTIL_LEGEND"></p>
       <div class="stack-sm" x-show="loading && !members.length"><template x-for="k in 5"><div class="skeleton row"></div></template></div>
 
       <div class="list-wrap" x-show="filtered.length">
@@ -61,25 +60,26 @@
           <tbody>
             <template x-for="m in filtered" :key="m.id">
               <tr @click="openMember(m.id)" :class="{ 'tm-off': m.active === false }" tabindex="0" @keydown.enter="openMember(m.id)">
-                <td class="c-main"><div class="row"><span class="av lg" :style="'--h:' + hue(m.id)" x-text="initials(m.name)"></span>
-                  <div><div class="t-title row gap-sm wrap"><span x-text="m.name"></span>
+                <td class="c-main"><div class="row tm-person"><span class="av lg" :style="'--h:' + hue(m.id)" x-text="initials(m.name)"></span>
+                  <div class="minw-0"><div class="t-title row gap-sm"><span class="key" x-text="m.name"></span>
                     <span class="badge" data-variant="outline" x-show="m.id === meId">Vos</span>
-                    <span class="badge" data-variant="secondary" x-show="m.is_owner">Creó la agencia</span>
-                    <span class="badge warn" data-variant="outline" x-show="pending(m) && m.active !== false" title="Todavía no aceptó la invitación"><svg class="i sm"><use href="/ui/icons.svg#mail"/></svg>Invitación pendiente</span>
+                    <span class="badge warn" data-variant="outline" x-show="pending(m) && m.active !== false && !canSeeUtil" title="Todavía no aceptó la invitación"><svg class="i xs"><use href="/ui/icons.svg#mail"/></svg>Invitación pendiente</span>
                     <span class="badge" data-variant="outline" x-show="m.active === false">Inactiva</span></div>
-                    <div class="t-sub"><span x-text="m.title || 'Sin puesto'"></span> · <span x-text="m.email"></span></div></div></div></td>
-                <td data-label="Rol"><span x-text="roleName(m.role_id)"></span>
-                  <span class="badge tm-ov" data-variant="outline" x-show="ovText(m)" x-text="ovText(m)" :title="'Excepciones a su rol: ' + ovText(m)"></span></td>
+                    <div class="t-sub cut" :title="(m.title || 'Sin puesto') + (m.is_owner ? ' · creó la agencia' : '') + ' · ' + m.email"><span x-text="m.title || 'Sin puesto'"></span><template x-if="m.is_owner"><span class="keep">&nbsp;·&nbsp;creó la agencia</span></template><span class="keep tm-sep">&nbsp;·&nbsp;</span><span class="tm-email" x-text="m.email"></span></div></div></div></td>
+                <td class="ctx tm-role-c" data-label="Rol"><span class="tm-role-v"><span x-text="roleName(m.role_id).replace(' / ', '\u00a0/ ')"></span>
+                  <span class="badge tm-ov" data-variant="outline" x-show="ovText(m)" x-text="ovText(m)" :title="'Excepciones a su rol: ' + ovText(m) + ' (se ven en su ficha)'"></span></span></td>
                 <td class="num" data-label="Capacidad"><span x-text="hoursText(m.weekly_capacity_minutes, 1) + ' / sem'"></span></td>
                 <td x-show="canSeeUtil" class="tm-util-c" data-label="Utilización 30 días">
                   <template x-if="utilVisible(m)">
                     <div class="tm-util" :class="paceOf(utilOf(m).utilization_pct)" :title="hoursText(utilOf(m).logged) + ' cargadas de ' + hoursText(utilOf(m).capacity) + ' de capacidad · facturable ' + pctText(utilOf(m).billable_pct, 0)">
                       <div class="burn" x-progress="utilOf(m).utilization_pct" :aria-label="'Utilización de ' + m.name"><span :style="'width:' + Math.min(100, utilOf(m).utilization_pct) + '%'"></span></div>
-                      <span class="money xs" x-text="pctText(utilOf(m).utilization_pct, 0)"></span></div>
+                      <span class="money xs" x-text="pctText(utilOf(m).utilization_pct, 0)"></span>
+                      <span class="state tm-state" :data-tone="paceOf(utilOf(m).utilization_pct).slice(5)"><svg class="i xs" aria-hidden="true"><use :href="'/ui/icons.svg#' + STATE_ICON[paceOf(utilOf(m).utilization_pct)]"/></svg><span x-text="UTIL_TEXT[paceOf(utilOf(m).utilization_pct)]"></span></span></div>
                   </template>
-                  <span class="muted" x-show="!utilVisible(m)">—</span></td>
-                <td class="num" x-show="canSeeCosts" data-label="Costo / h"><span class="money" x-text="m.cost_rate_cents != null ? fmtCents(m.cost_rate_cents, m.rate_currency) : '—'"></span></td>
-                <td class="num" x-show="canSeeCosts" data-label="Tarifa / h"><span class="money" x-text="m.bill_rate_cents ? fmtCents(m.bill_rate_cents, m.rate_currency) : '—'"></span></td>
+                  <span class="badge warn tm-pend" data-variant="outline" x-show="!utilVisible(m) && pending(m) && m.active !== false" title="Todavía no aceptó la invitación: no hay horas para medir"><svg class="i xs"><use href="/ui/icons.svg#mail"/></svg>Invitación pendiente</span>
+                  <span class="nil" x-show="!utilVisible(m) && !(pending(m) && m.active !== false)">—</span></td>
+                <td class="num" x-show="canSeeCosts" data-label="Costo / h"><span class="money" :class="{ nil: m.cost_rate_cents == null }" x-text="m.cost_rate_cents != null ? rateText(m.cost_rate_cents, m.rate_currency) : '—'"></span></td>
+                <td class="num" x-show="canSeeCosts" data-label="Tarifa / h"><span class="money" :class="{ nil: !m.bill_rate_cents }" x-text="m.bill_rate_cents ? rateText(m.bill_rate_cents, m.rate_currency) : '—'"></span></td>
                 <td class="actions"><div class="row-actions">
                   <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="canManage ? 'Editar a ' + m.name : 'Ver a ' + m.name" :title="canManage ? 'Editar' : 'Ver'" @click.stop="openMember(m.id)">
                     <svg class="i sm"><use :href="'/ui/icons.svg#' + (canManage ? 'pencil' : 'eye')"/></svg></button></div></td>
@@ -88,6 +88,11 @@
           </tbody>
         </table>
       </div>
+      <p class="muted small tm-ulegend" x-show="canSeeUtil && filtered.length" aria-label="Qué significa cada estado de utilización">
+        <span><span class="state" data-tone="ok"><svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#check"/></svg>En rango</span> 60–100&nbsp;%</span>
+        <span><span class="state" data-tone="warn"><svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#trending-down"/></svg>Baja</span> menos de 60&nbsp;%</span>
+        <span><span class="state" data-tone="over"><svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#alert"/></svg>Sobrecarga</span> más de 100&nbsp;%</span>
+        <span>de la capacidad</span></p>
       <div class="empty-state" :data-kind="q || show === 'inactive' ? 'filter' : 'never'" x-show="!loading && loaded && !filtered.length"><span class="ic"><svg class="i"><use href="/ui/icons.svg#users"/></svg></span>
         <strong x-text="q ? 'No hay personas que coincidan' : show === 'inactive' ? 'No hay personas inactivas' : 'Todavía no hay nadie en el equipo'"></strong>
         <span class="muted small" x-show="canManage && !q && show !== 'inactive'">Invitá a tu equipo con «Invitar persona»: les llega un email para entrar.</span></div>
@@ -147,7 +152,7 @@
           </table>
         </div>
       </div>
-      <div class="alert" data-variant="destructive" x-show="mxError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="mxError"></section></div>
+      <div class="alert" data-variant="destructive" x-show="mxError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="mxError"></p></section></div>
       <div class="savebar" x-show="canManage && mxChanged.length" :class="{ 'is-visible': canManage && mxChanged.length }" x-transition>
         <span class="small"><b x-text="mxChanged.length"></b> <span x-text="mxChanged.length === 1 ? 'rol con cambios: ' : 'roles con cambios: '"></span><span x-text="mxChanged.map(r => r.name).join(', ')"></span></span>
         <span class="grow"></span>
@@ -284,8 +289,8 @@
             <details class="tm-calc">
               <summary class="small">Calcular el costo desde el sueldo</summary>
               <div class="grid2 mt-sm">
-                <div class="field"><label class="label" for="tm-calc-s">Sueldo u honorarios mensuales</label><input class="input mono" id="tm-calc-s" inputmode="decimal" x-model="calc.salary" placeholder="1.500.000"></div>
-                <div class="field"><label class="label" for="tm-calc-c">Cargas sociales y extras (%)</label><input class="input mono" id="tm-calc-c" inputmode="decimal" x-model="calc.charges"></div>
+                <div class="field"><label class="label" for="tm-calc-s">Sueldo u honorarios mensuales</label><input class="input tnum" id="tm-calc-s" inputmode="decimal" x-model="calc.salary" placeholder="1.500.000"></div>
+                <div class="field"><label class="label" for="tm-calc-c">Cargas sociales y extras (%)</label><input class="input tnum" id="tm-calc-c" inputmode="decimal" x-model="calc.charges"></div>
               </div>
               <div class="row mt-sm small"><span class="grow muted" x-text="calcCost ? '= ' + fmtCents(calcCost, ed.cur) + ' por hora (' + monthlyHours + ' h por mes)' : 'Completá el sueldo y las horas por semana.'"></span>
                 <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="!calcCost" @click="applyCalc()">Usar este costo</button></div>

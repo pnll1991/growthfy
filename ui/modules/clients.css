@@ -10,8 +10,9 @@
 .cl-page .segmented.is-off button[aria-pressed="false"] { opacity: 0.85; }
 .cl-skel { padding: 0.75rem; }
 .cl-mark { --h: 155; width: 2rem; height: 2rem; flex-shrink: 0; border-radius: var(--radius); display: grid; place-items: center;
-  font-size: 0.75rem; font-weight: 600; letter-spacing: -0.02em; background: oklch(0.92 0.05 var(--h)); color: oklch(0.38 0.1 var(--h)); }
-.dark .cl-mark { background: oklch(0.34 0.07 var(--h)); color: oklch(0.92 0.04 var(--h)); }
+  font-size: 0.75rem; font-weight: 600; letter-spacing: -0.02em; background: var(--muted); color: var(--foreground); }   /* en la tabla, neutra: el color queda para lo que significa algo (salud, vencidas) */
+.cl-mark.lg { background: oklch(0.92 0.05 var(--h)); color: oklch(0.38 0.1 var(--h)); }
+.dark .cl-mark.lg { background: oklch(0.34 0.07 var(--h)); color: oklch(0.92 0.04 var(--h)); }
 .cl-mark.lg { width: 2.5rem; height: 2.5rem; font-size: 0.9375rem; border-radius: calc(var(--radius) + 2px); }
 .cl-tbl td { padding-block: 0.625rem; }
 .cl-tbl .c-main .row { gap: 0.625rem; flex-wrap: nowrap; }
@@ -19,11 +20,19 @@
 .cl-status { display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .cl-overdue { display: inline-flex; align-items: center; gap: 0.25rem; margin-top: 0.125rem; font-size: 0.75rem; font-weight: 500; color: var(--danger); white-space: nowrap; }
 .cl-tbl .num .money { line-height: 1.35; }
+/* Responsable: el avatar no empuja el nombre hacia abajo (todas las celdas leen en la misma primera línea); neutro como .cl-mark */
+.cl-tbl .c-owner .av { margin-block: -0.1875rem; background: var(--muted); color: var(--foreground); }
+.cl-tbl th.cl-w-health { width: 8.5rem; }
+.cl-tbl th.cl-w-owner { width: 12rem; }
+.cl-tbl .c-owner { padding-inline-start: 1.25rem; }
+.cl-tbl th.cl-w-owner { padding-inline-start: 1.25rem; }
+/* «Al día»: estado resuelto, distinto de la «—» de dato ausente */
+.cl-ok, .tbl td.key .cl-ok { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--muted-foreground); font-weight: 400; white-space: nowrap; }
+.cl-sm-health { display: none; }
 
 /* Móvil: cada cliente es una tarjeta (nombre y estado arriba; fee y saldo abajo, en dos columnas) */
 @media (max-width: 40rem) {
   .cl-stats .stat { padding: 0.75rem 0.875rem; }
-  .cl-owner, .cl-owner .select { width: 100%; max-width: none; }
   .tbl.cl-tbl, .tbl.cl-tbl tbody { display: block; }
   .tbl.cl-tbl thead { display: none; }
   .tbl.cl-tbl tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main status" "fee bal"; gap: 0.625rem 0.75rem;
@@ -35,7 +44,12 @@
   .tbl.cl-tbl .cl-status { justify-content: flex-end; }
   .tbl.cl-tbl td.c-fee { grid-area: fee; text-align: left; }
   .tbl.cl-tbl td.c-bal { grid-area: bal; text-align: right; }
-  .tbl.cl-tbl td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.125rem; font-size: 0.6875rem; font-weight: 500; color: var(--muted-foreground); }
+  .tbl.cl-tbl td.c-fee .money { color: var(--muted-foreground); }   /* el fee es contexto; manda el saldo */
+  .tbl.cl-tbl .cl-sm-health { display: inline-flex; align-items: center; gap: 0.375rem; flex-basis: 100%; justify-content: flex-end; color: var(--muted-foreground); }
+  /* Toolbar: Responsable a su ancho y el contador en la misma fila */
+  .cl-page .toolbar:has(> .search-field) > .cl-owner { flex: 0 0 auto; }
+  .cl-page .toolbar:has(> .search-field) > .grow ~ .muted.xs { flex: 1 1 auto; margin-left: auto; }
+  .tbl.cl-tbl td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.125rem; font-size: 0.75rem; font-weight: 400; color: var(--muted-foreground); }
 }
 
 /* ---------- Panel ---------- */
@@ -142,6 +156,6 @@
 /* Ficha resumida del Resumen y filas parciales de Rentabilidad */
 .cl-doc-sm { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 34rem) { .cl-doc-sm { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.cl-partial td, .cl-partial td .money { color: var(--muted-foreground); }
+.cl-partial td, .tbl .cl-partial td .money { color: var(--muted-foreground); }
 .cl-partial .badge { color: var(--muted-foreground); }
 .c-health { white-space: nowrap; }

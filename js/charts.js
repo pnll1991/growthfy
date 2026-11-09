@@ -126,13 +126,16 @@ function placeTip(el, tip, px, py, html) {
   let x = px + 14; if (x + w > W - 4) x = px - w - 14; x = clamp(x, 4, Math.max(4, W - w - 4));
   tip.style.left = x + 'px'; tip.style.top = clamp(py - h / 2, 4, Math.max(4, el.clientHeight - h - 4)) + 'px';
 }
-const legendHtml = items => `<div class="viz-legend">${items.map(s => `<span><i style="background:${s.color}"${s.dash ? ' class="dash"' : ''}></i>${esc(s.name)}</span>`).join('')}</div>`;
+// Marca de la leyenda: punto para barras, trazo para líneas (`line: true`) y trazo punteado para referencias (`dash`)
+export const legendHtml = items => `<div class="viz-legend">${items.map(s => `<span><i ${s.dash ? 'class="dash"' : s.line ? `class="line" style="color:${s.color}"` : `style="background:${s.color}"`}></i>${esc(s.name)}</span>`).join('')}</div>`;
 
 // =====================================================================================================
 // Curva (líneas sobre tiempo o días). Es el gráfico «de pozo»: series acumuladas, bandas de parada y recuadros.
 // spec: { title, height, x: { type: 'date'|'num', fmt(v), fmtMonth(y,m,step), label }, y: { fmt(v), label },
 //         series: [{ name, color, points: [[x,y]], step, dash, width }], bands: [{ x0, x1, label }],
-//         callouts: [{ x, y, lines: [..], series? }], tip(x) → html, zero }
+//         callouts: [{ x, y, lines: [..], series? }], tip(x) → html, zero,
+//         points: true → un punto en cada dato (series cortas, p. ej. una por mes), x.pad → margen en unidades de x a cada lado
+//         (para datos mensuales, medio mes: los puntos quedan en el centro de su mes y no pegados a los bordes) }
 // =====================================================================================================
 export function curve(el, spec) { mount(el, spec, drawCurve); }
 
@@ -143,11 +146,11 @@ function drawCurve(el, spec) {
   el.replaceChildren(); el.style.position = 'relative';
   if (!all.length) { el.innerHTML = '<p class="viz-empty">Sin datos para graficar.</p>'; return; }
   const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
-  const x0 = spec.x.min ?? Math.min(...xs), x1 = spec.x.max ?? Math.max(...xs);
+  const pad = spec.x.pad || 0, x0 = (spec.x.min ?? Math.min(...xs)) - pad, x1 = (spec.x.max ?? Math.max(...xs)) + pad;
   const yt = intTicks(niceTicks(Math.min(0, ...ys), Math.max(0, ...ys), H < 300 ? 4 : 6), spec.y.integer);
   const X = scale(x0, x1 === x0 ? x0 + 1 : x1, m.l, W - m.r), Y = scale(yt[0], yt[yt.length - 1], H - m.b, m.t);
   const s = svg(W, H, spec.title);
-  if (spec.legend !== false) el.insertAdjacentHTML('beforeend', legendHtml(spec.series));
+  if (spec.legend !== false) el.insertAdjacentHTML('beforeend', legendHtml(spec.series.map(sr => ({ ...sr, line: true }))));
   el.appendChild(s);
 
   // bandas (paradas): franja tenue con su rótulo arriba
@@ -176,6 +179,11 @@ function drawCurve(el, spec) {
     pts.forEach((p, i) => { if (sr.step && i) px.push([X(p[0]), Y(pts[i - 1][1])]); px.push([X(p[0]), Y(p[1])]); });
     node('path', { d: 'M' + px.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L'), class: 'viz-line', style: `stroke:${sr.color};stroke-width:${sr.width || 2}px${sr.dash ? ';stroke-dasharray:6 4' : ''}` }, s);
     return px;
+  });
+  // puntos por dato (spec.points): solo si entran sin tocarse
+  if (spec.points) spec.series.forEach(sr => {
+    if (!sr.points.length || (W - m.l - m.r) / sr.points.length < 9) return;
+    for (const p of sr.points) node('circle', { cx: X(p[0]), cy: Y(p[1]), r: 3.5, class: 'viz-pt', style: `fill:${sr.color}` }, s);
   });
   // recuadros de anotación: se ubican sin pisarse, sin tapar las líneas ni los rótulos de las bandas, y dentro del área.
   // Si un recuadro no tiene lugar libre, se omite (salvo el principal): mejor uno menos que dos encimados.
@@ -249,14 +257,15 @@ function drawCurve(el, spec) {
 export function columns(el, spec) { mount(el, spec, drawColumns); }
 
 function drawColumns(el, spec) {
-  const W = el._w, H = spec.height || 300, compact = W < 560, m = { t: 40, r: compact ? 8 : 16, b: 30, l: compact ? 56 : 72 };
+  // Arriba solo hace falta lugar para la etiqueta del eje: la leyenda es HTML aparte (spec.legend === false: sin leyenda, para una sola serie que ya nombra el título)
+  const W = el._w, H = spec.height || 300, compact = W < 560, m = { t: 16, r: compact ? 8 : 16, b: 30, l: compact ? 56 : 72 };
   el.replaceChildren(); el.style.position = 'relative';
   const n = spec.cats.length; if (!n) { el.innerHTML = '<p class="viz-empty">Sin datos para graficar.</p>'; return; }
   const vals = [...spec.series.flatMap(s => s.values), ...(spec.line?.values || [])].filter(Number.isFinite);
   const yt = intTicks(niceTicks(Math.min(0, ...vals), Math.max(0, ...vals), 5), spec.y.integer);
   const Y = scale(yt[0], yt[yt.length - 1], H - m.b, m.t), band = (W - m.l - m.r) / n, k = spec.series.length;
   const gap = band > 14 ? 2 : 1, inner = Math.max(1, band * (band > 10 ? 0.78 : 0.9)), bw = Math.max(1, (inner - gap * (k - 1)) / k);
-  el.insertAdjacentHTML('beforeend', legendHtml([...spec.series, ...(spec.line ? [spec.line] : [])]));
+  if (spec.legend !== false) el.insertAdjacentHTML('beforeend', legendHtml([...spec.series, ...(spec.line ? [{ ...spec.line, line: true }] : [])]));
   const s = svg(W, H, spec.title); el.appendChild(s);
   for (const v of yt) { const y = Y(v); node('line', { x1: m.l, x2: W - m.r, y1: y, y2: y, class: v === 0 ? 'viz-zero' : 'viz-grid' }, s); text(s, m.l - 8, y + 4, spec.y.fmt(v), { class: 'viz-axis', 'text-anchor': 'end' }); }
   const every = spec.labelEvery || Math.max(1, Math.ceil(n / Math.floor((W - m.l - m.r) / (spec.labelWidth || 54))));
@@ -282,7 +291,7 @@ function drawColumns(el, spec) {
   if (spec.line) {
     const pts = spec.line.values.map((v, i) => [m.l + i * band + band / 2, Y(v)]);
     node('path', { d: 'M' + pts.map(p => p.join(',')).join('L'), class: 'viz-line', style: `stroke:${spec.line.color};stroke-width:1.5px` }, s);
-    if (band >= 9) pts.forEach(p => node('circle', { cx: p[0], cy: p[1], r: 3, class: 'viz-pt', style: `fill:${spec.line.color}` }, s));
+    if (band >= 9) pts.forEach(p => node('circle', { cx: p[0], cy: p[1], r: 3.5, class: 'viz-pt', style: `fill:${spec.line.color}` }, s));
   }
   const tip = tipLayer(el), hl = node('rect', { y: m.t, height: H - m.t - m.b, width: band, class: 'viz-col-hl', visibility: 'hidden' }, s);
   s.insertBefore(hl, s.firstChild);

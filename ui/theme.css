@@ -11,7 +11,7 @@
   --secondary: oklch(0.958 0 0);         /* botones grises sin borde («Importar», filtros) */
   --sidebar: var(--canvas);
   --status-pending: oklch(0.6 0 0);
-  --status-in_progress: oklch(0.6 0.16 70);
+  --status-in_progress: oklch(0.55 0.12 225);   /* azul verdoso, no ámbar: el ámbar es «atención» (--warning) en todo el sistema (STYLE-GUIDE §3); 4,6:1 sobre blanco */
   --status-done: oklch(0.55 0.15 155);
   --status-review: oklch(0.55 0.18 300);
   --priority-urgent: oklch(0.55 0.2 40);
@@ -24,16 +24,39 @@
   --danger-soft: color-mix(in oklch, var(--danger) 14%, transparent);
   --warning-soft: color-mix(in oklch, var(--warning) 16%, transparent);
   --success-soft: color-mix(in oklch, var(--success) 14%, transparent);
+  --danger-faint: color-mix(in oklch, var(--danger) 6%, transparent);   /* tinte de fondo de una celda de grilla (más leve que --danger-soft) */
   /* Texto e íconos sobre esos fondos suaves: un tono más oscuro en claro para llegar a 4,5:1 (en oscuro alcanza el color del estado) */
   --danger-on-soft: oklch(0.49 0.2 27);
   --warning-on-soft: oklch(0.48 0.13 65);
-  --success-on-soft: var(--success);
-  --burn-track: color-mix(in oklch, var(--muted) 60%, var(--border));   /* riel vacío de las barras de consumo: visible contra la tarjeta blanca */
-  --danger-included: color-mix(in oklch, var(--danger) 40%, oklch(0.5 0 0));   /* barra de consumo superada: la parte dentro de lo incluido */
+  --success-on-soft: oklch(0.46 0.13 155);
+  /* Info (azul) y violeta («Pagado por cuenta del cliente»): el mismo par fondo suave / texto */
+  --info-soft: color-mix(in oklch, var(--brand) 12%, transparent);
+  --info-on-soft: oklch(0.48 0.2 259);
+  --accent-2-soft: color-mix(in oklch, var(--accent-2) 12%, transparent);
+  --accent-2-on-soft: oklch(0.49 0.18 300);
+  --burn-track: color-mix(in oklch, var(--muted-foreground) 22%, transparent);   /* riel vacío de las barras de consumo: se ve dónde está el 100 % */
+  --danger-included: color-mix(in oklch, var(--danger) 30%, var(--muted-foreground));   /* barra de consumo superada: la parte dentro de lo incluido */
   /* Etiquetas en versalitas (secciones del menú, cabeceras de tabla) */
   --eyebrow-size: 0.6875rem;
   --eyebrow-track: 0.06em;
   --eyebrow-weight: 500;
+  /* Escala de títulos y cifras: el h1 (26 px) siempre por encima de la cifra de KPI (22 px; 20 px en el teléfono), con aire suficiente para que la entrada
+     de la pantalla se marque; la cifra destacada de una tarjeta (proyectos) un escalón abajo (20 px) y el título de tarjeta otro más */
+  /* Superficies: un solo inset, radio y separación entre tarjetas para la app, el portal, el backoffice y OAuth */
+  --card-pad: 1.125rem 1.25rem;
+  --card-radius: 0.875rem;
+  --gutter: 1rem;
+  /* Altura única de los controles de filtro (buscador, selects, chips, segmentado y botones de ícono de la toolbar): 36 px */
+  --control-h: 2.25rem;
+  --h1-size: 1.625rem;
+  --h1-weight: 600;
+  --h1-track: -0.022em;
+  --kpi-size: 1.375rem;
+  --kpi-weight: 600;
+  --figure-card-size: 1.25rem;
+  --title-card-size: 0.9375rem;
+  --title-card-weight: 600;
+  --title-card-track: -0.012em;
   --muted-foreground: oklch(0.5 0 0);    /* 5,5:1 sobre blanco; 5,0:1 sobre --muted */
   --input: oklch(0.65 0 0);              /* borde de campos: ≥ 3:1 sobre blanco (WCAG 1.4.11) */
 
@@ -71,7 +94,7 @@
   --card: oklch(0.16 0 0);
   --popover: oklch(0.17 0 0);
   --muted: oklch(0.2 0 0);
-  --border: oklch(1 0 0 / 9%);
+  --border: oklch(1 0 0 / 13%);         /* al 9 % (≈ 1,3:1) las tarjetas, la tabla y los badges outline flotaban */
   --input: oklch(1 0 0 / 36%);           /* borde de campos: ≥ 3:1 sobre el fondo y sobre el relleno del campo (el relleno es 30 % de este mismo color) */
   --sidebar: var(--canvas);
   --brand: oklch(0.72 0.14 259);
@@ -79,20 +102,33 @@
   --status-done: oklch(0.68 0.15 155);
   --status-review: oklch(0.72 0.14 300);
   --muted-foreground: oklch(0.708 0 0);
-  --status-in_progress: oklch(0.75 0.16 75);
+  --status-in_progress: oklch(0.74 0.11 225);
   --priority-urgent: oklch(0.65 0.2 40);
   --warning: oklch(0.68 0.16 65);
   --success: oklch(0.6 0.15 155);
   --accent-2: oklch(0.72 0.14 300);
-  --primary: oklch(0.56 0.2 259);
+  --primary: oklch(0.53 0.2 259);        /* con 0.56 el texto blanco quedaba en 4,43:1 sobre el fondo oscuro */
   --primary-foreground: oklch(0.99 0 0);
+  --color-border: var(--border);         /* Basecoat lee estos: si no, .auth.dark heredaba el borde claro de :root */
+  --color-input: var(--input);
   --ring: oklch(0.68 0.15 259);
-  --danger-on-soft: var(--danger);
-  --warning-on-soft: var(--warning);
-  --success-on-soft: var(--success);
+  /* texto chico de estado: menos croma que el color del estado, para que no brille más que el título de la fila (≥ 4,5:1 sobre el fondo suave) */
+  --danger-on-soft: oklch(0.72 0.15 25);
+  --warning-on-soft: oklch(0.72 0.12 68);
+  --success-on-soft: oklch(0.72 0.15 155);
+  --info-on-soft: oklch(0.73 0.11 259);
+  --accent-2-on-soft: var(--accent-2);
+  --info-soft: color-mix(in oklch, var(--brand) 16%, transparent);
+  --accent-2-soft: color-mix(in oklch, var(--accent-2) 16%, transparent);
   /* en oscuro el 14 % casi no se separa de la tarjeta */
   --danger-soft: color-mix(in oklch, var(--danger) 20%, transparent);
+  --danger-faint: color-mix(in oklch, var(--danger) 10%, transparent);
   --success-soft: color-mix(in oklch, var(--success) 22%, transparent);
-  --danger-included: color-mix(in oklch, var(--danger) 50%, var(--muted));
-  --burn-track: oklch(1 0 0 / 12%);      /* el --muted se perdía contra la tarjeta (1,2:1) */
+  --danger-included: color-mix(in oklch, var(--danger) 40%, var(--muted-foreground));   /* como en claro: con --muted se perdía contra el riel oscuro */
+  --burn-track: oklch(1 0 0 / 16%);      /* el --muted se perdía contra la tarjeta (1,2:1) */
+  --pace-ok: oklch(0.64 0.15 155);       /* con el verde de estado (0.6) el relleno quedaba en ≈ 3,1:1 sobre el riel: los consumos bajos se perdían */
+}
+
+@media (max-width: 40rem) {
+  :root { --h1-size: 1.5rem; --kpi-size: 1.25rem; }
 }

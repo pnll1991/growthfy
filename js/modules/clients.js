@@ -347,7 +347,7 @@ const draftOf = c => ({ name: c.name || '', legal_name: c.legal_name || '', cuit
 const localInput = (d = new Date()) => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 const FIELD_LABEL = { name: 'Nombre comercial', legal_name: 'Razón social', cuit: 'CUIT', tax_condition: 'Condición fiscal', country: 'País', currency: 'Moneda', status: 'Estado', health: 'Salud', churned_on: 'Fecha de baja', website: 'Web', notes: 'Notas' };
 const ACT_ICON = { note: 'pencil', call: 'phone', meeting: 'users', email: 'mail', whatsapp: 'message' };
-const STATUS_CLASS = { onboarding: 'accent', active: 'ok', paused: 'warn', churned: 'muted' };
+const STATUS_CLASS = { onboarding: 'accent', active: '', paused: 'warn', churned: 'muted' };
 const HEALTH_PACE = { good: 'pace-ok', watch: 'pace-warn', risk: 'pace-over' };
 const ACCESS_CLASS = { granted: 'ok', requested: 'warn', revoked: 'muted' };
 const INV_CLASS = { draft: 'muted', issued: '', partial: 'accent', overdue: 'bad', paid: 'ok', void: 'muted' };
@@ -433,10 +433,10 @@ function clientsPage() {
     get live() { return this.clients.filter(c => !c.archived_at); },
     get counts() {
       const l = this.live, n = g => l.filter(c => statusGroup(c.status) === g).length;
+      const od = this.canBilling ? this.invoices.filter(i => i.status === 'issued' && A.balanceOf(i) > 0 && A.invoiceDisplayStatus(i, this.today, this.alertCfg.invoice_overdue_grace_days || 0) === 'overdue') : [];
       return { active: n('active'), paused: n('paused'), churned: n('churned'), all: l.length, archived: this.clients.length - l.length,
         onboarding: l.filter(c => c.status === 'onboarding').length, risk: l.filter(c => statusGroup(c.status) === 'active' && c.health === 'risk').length,
-        overdue: this.canBilling ? new Set(this.invoices.filter(i => i.status === 'issued' && A.invoiceDisplayStatus(i, this.today, this.alertCfg.invoice_overdue_grace_days || 0) === 'overdue')
-          .map(i => i.client_id)).size : 0 };
+        overdue: new Set(od.map(i => i.client_id)).size, overdueInv: od.length };
     },
     get owners() { const ids = new Set(this.clients.map(c => c.owner_id).filter(Boolean)); return this.members.filter(m => ids.has(m.id)); },
     get shown() {

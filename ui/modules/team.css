@@ -3,10 +3,31 @@
 /* ---------- Equipo ---------- */
 .tm-kpis:has(> .stat:nth-child(3)[style*="display: none"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .tm-people tbody tr.tm-off { opacity: 0.62; }
-.tm-people .badge .i { width: 12px; height: 12px; }
-.tm-ov { margin-left: 0.375rem; font-variant-numeric: tabular-nums; }
-.tm-util { display: grid; grid-template-columns: minmax(4rem, 7rem) auto; align-items: center; gap: 0.5rem; }
-.tm-util-h { min-width: 9rem; }
+/* Persona: nombre + badges en una línea y «puesto · email» en otra (recortado con «…», completo en el title) */
+.tm-people td.c-main .row > div { min-width: 0; flex: 1; }
+.tm-people .t-title .badge { height: 1.125rem; padding-block: 0; font-size: 0.6875rem; }
+.tbl.tm-people .t-title:has(> .badge) { flex-wrap: wrap; row-gap: 0.125rem; }
+@media (min-width: 40.0625rem) {
+  .tm-people td.c-main { width: 42%; }   /* la columna Persona se lleva el ancho: el email se recorta lo menos posible */
+  .tm-people td.num { white-space: nowrap; }
+}
+/* el avatar va arriba, a la altura del nombre, como el resto de las celdas (vertical-align: top) */
+.tm-people .tm-person { align-items: flex-start; }
+.tm-people .tm-person > .av { margin-top: 0.125rem; }
+.tm-people .t-title .badge, .tm-pend { height: 1.125rem; padding-block: 0; font-size: 0.6875rem; }
+.tm-people :is(.t-title, .tm-util-c) .badge > .i { width: 12px; height: 12px; }
+/* Rol: contexto (gris, 400), en una línea; la insignia de excepciones corta al ras del rol, sin sangría */
+.tm-people td.tm-role-c { min-width: 8.5rem; }   /* si un rol largo corta, la fila no crece: la celda Persona ya tiene dos renglones */
+.tm-role-v { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.375rem; text-wrap: balance; }
+.tm-ov { font-variant-numeric: tabular-nums; }
+/* leyenda de utilización: los mismos estados que la columna, con su umbral; pie de la tabla, pegada a ella */
+.tm-ulegend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; margin-top: -0.5rem; }
+.tm-ulegend > span { display: inline-flex; align-items: center; gap: 0.375rem; white-space: nowrap; }
+.tm-ulegend .state { font-size: inherit; }
+.tm-kpis .stat-foot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-util { display: grid; grid-template-columns: minmax(3.5rem, 5rem) 2.5rem 4.5rem; align-items: center; gap: 0.5rem; }
+.tm-util > .money { text-align: right; }
+.tm-util-h { min-width: 8rem; }
 .field .input.tm-num { width: 6rem; flex-shrink: 0; }
 .tm-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .tm-cur { max-width: 12rem; }
@@ -53,22 +74,35 @@
   .tbl.rows-stack.tm-people tbody tr { position: relative; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.5rem 0.75rem; }
   .tbl.rows-stack.tm-people td[data-label] { grid-column: auto; font-size: 0.8125rem; }
   .tbl.rows-stack.tm-people td.c-main { grid-column: 1 / -1; padding-right: 2.5rem; }
+  /* el nombre es el título de la tarjeta: más grande que sus datos, que bajan a 500 */
+  .tbl.rows-stack.tm-people td.c-main .t-title > .key { font-size: 0.9375rem; }
+  .tbl.rows-stack.tm-people td[data-label]:not(.ctx), .tbl.rows-stack.tm-people td[data-label] .money { font-weight: 500; }
+  .tbl.rows-stack.tm-people td.tm-role-c { min-width: 0; }
+  /* «puesto · email»: el email en su propio renglón, entero */
+  .tbl.rows-stack.tm-people .t-sub.cut { display: flex; flex-wrap: wrap; white-space: normal; overflow: visible; }
+  .tbl.rows-stack.tm-people .t-sub.cut > .tm-sep { display: none; }
+  .tbl.rows-stack.tm-people .t-sub.cut > .tm-email { flex-basis: 100%; overflow-wrap: anywhere; }
+  /* el segmentado reparte el riel entre sus tres botones */
+  .tm-people-bar .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .tbl.rows-stack.tm-people td.tm-util-c { grid-column: 1 / -1; }
   .tbl.rows-stack.tm-people td.actions { position: absolute; top: 0.625rem; right: 0.5rem; }
-  .tm-util { grid-template-columns: minmax(0, 1fr) auto; }
+  .tm-util { grid-template-columns: minmax(0, 1fr) auto auto; }
   .tm-perm { flex-wrap: wrap; padding-block: 0.25rem; }
   .tm-perm .select { width: 100%; }
 }
 
 /* ---------- Configuración ---------- */
 .ag-root, .ag-layout { grid-template-columns: minmax(0, 1fr); }
-.ag-layout { display: grid; gap: 1.5rem; max-width: 52rem; }
+.ag-layout { display: grid; gap: 1.25rem; max-width: 52rem; }
+.ag-root { row-gap: 1.5rem; }   /* pestañas → contenido con el aire del page-head; entre tarjetas, 1.25rem */
+.ag-root > .page-tabs { max-width: 52rem; }   /* el filete de las pestañas termina con las tarjetas (no un borde derecho doble) */
+.ag-card .label { font-size: 0.875rem; }   /* el rótulo, un escalón abajo del h2 de la tarjeta (15/600) */
 .ag-layout > *, .ag-card > * { min-width: 0; }
 .ag-head-text { flex: 1 1 18rem; }
 .ag-card { border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); padding: 1.25rem; display: grid; gap: 1rem; }
-.ag-card > header { display: grid; gap: 0.25rem; }
+.ag-card > header { display: grid; gap: 0.25rem; margin-bottom: 0.25rem; }   /* título + bajada juntos, y algo más de aire hasta el primer campo */
 .ag-card > header.row { display: flex; align-items: flex-start; gap: 0.75rem; }
-.ag-card > header h2 { margin: 0; font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; }
+.ag-card > header h2 { margin: 0; font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); }
 .ag-logo { height: 2.5rem; max-width: 8rem; object-fit: contain; border-radius: var(--radius); border: 1px solid var(--border); padding: 0.125rem; background: #fff; }
 .field .input.ag-num, .input.ag-num { width: 6.5rem; flex-shrink: 0; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
@@ -91,24 +125,26 @@
 @media (max-width: 40rem) {
   .grid3 { grid-template-columns: minmax(0, 1fr); }
   .ag-card { padding: 1rem; }
+  .ag-check { padding-inline: 1rem; }
 }
 .ag-unit { width: 6.5rem; }
 
 /* Configuración › sello de la agencia, lista de pendientes y vista previa «Así lo ve tu cliente» */
-.ag-check { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.5rem; padding: 0.625rem 0.875rem; border: 1px solid var(--border); border-radius: var(--radius); background: color-mix(in oklch, var(--muted) 40%, transparent); }
-.ag-check-item { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.125rem 0.5rem; border-radius: 999px; border: 1px solid var(--border); background: var(--card); font-size: 0.8125rem; cursor: pointer; color: inherit; }
+.ag-check { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.5rem; padding: 0.625rem 1.25rem; border: 1px solid var(--border); border-radius: var(--card-radius); background: color-mix(in oklch, var(--muted) 40%, transparent); }
+.ag-check-item { display: inline-flex; align-items: center; gap: 0.3125rem; padding: 0.125rem 0.5rem; border-radius: 999px; border: 1px solid var(--border); background: var(--card); font-size: 0.8125rem; font-weight: 500; cursor: pointer; color: inherit; }
+.ag-check-item svg.i { width: 12px; height: 12px; }
 .ag-check-item.ok { color: var(--success, var(--foreground)); }
-.ag-check-item.todo { color: var(--warning, var(--foreground)); border-style: dashed; }
+.ag-check-item.todo { color: var(--muted-foreground); border-style: dashed; }   /* el ámbar queda para los avisos; lo pendiente lo dice el borde punteado */
 .ag-check-item:hover { background: var(--muted); }
 .ag-mark { width: 2rem; height: 2rem; flex-shrink: 0; border-radius: var(--radius); display: grid; place-items: center; overflow: hidden; background: #fff; border: 1px solid var(--border); color: #fff; font-size: 0.75rem; letter-spacing: 0.02em; }
 .ag-mark img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
 .ag-seal-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.75rem; }
-.ag-doc { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); align-content: start; }
+.ag-doc { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: color-mix(in oklch, var(--muted) 35%, var(--card)); align-content: start; }
 .ag-doc-head { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
 .ag-doc-head .grow { display: grid; min-width: 0; }
 .ag-doc-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ag-doc-kind { text-transform: uppercase; letter-spacing: 0.04em; }
-.ag-doc-line { height: 0.4rem; border-radius: 999px; background: var(--muted); }
+.ag-doc-kind { text-transform: uppercase; font-size: var(--eyebrow-size); font-weight: var(--eyebrow-weight); letter-spacing: var(--eyebrow-track); }
+.ag-doc-line { height: 0.4rem; border-radius: 999px; background: color-mix(in oklch, var(--muted-foreground) 25%, transparent); }
 .ag-doc-line.w70 { width: 70%; } .ag-doc-line.w50 { width: 50%; }
 .ag-preview { display: grid; gap: 0.75rem; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); }
 .ag-prev-block { display: grid; gap: 0.25rem; padding: 0.625rem 0.75rem; border-radius: var(--radius); background: var(--muted); }
@@ -126,3 +162,8 @@
 /* Configuración → Horas */
 .ag-check-row { align-items: flex-start; }
 .ag-check-row > input { margin-top: 0.1875rem; flex-shrink: 0; }
+/* Pestañas de Configuración: el aviso es un triángulo (forma + color), no solo un punto de color */
+.tab-flag { margin-left: 0.25rem; vertical-align: -0.0625rem; }
+.tab-flag.warning { color: var(--warning-on-soft); }
+.tab-flag.danger { color: var(--danger-on-soft); }
+@media (max-width: 40rem) { .ag-check { padding-inline: 1rem; } }   /* después de la regla base, que antes le ganaba */

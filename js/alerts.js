@@ -47,7 +47,7 @@ const TARGETS = {
 };
 const ICONS = { burn_warn: 'clock', burn_over: 'clock', budget_over: 'gauge', invoice_overdue: 'receipt-due', period_unbilled: 'receipt',
   contract_ending: 'calendar', fee_adjust_due: 'trending-up', task_overdue: 'tasks', timesheet_missing: 'timer', onboarding_stuck: 'building',
-  deal_stale: 'funnel', deal_close_overdue: 'funnel', proposal_expiring: 'file-text', proposal_viewed: 'eye', proposal_accepted: 'thumbs-up', proposal_changes: 'message', content_waiting_client: 'calendar-check',
+  deal_stale: 'funnel', deal_close_overdue: 'funnel', proposal_expiring: 'file-text', proposal_viewed: 'eye', proposal_accepted: 'circle-check', proposal_changes: 'message', content_waiting_client: 'calendar-check',
   content_changes: 'message', content_due: 'calendar', overallocated: 'users',
   timesheet_review: 'calendar-check', timesheet_rejected: 'timer', task_mention: 'message' };
 const RULE_LABELS = { burn_warn: 'Consumo de horas', burn_over: 'Horas superadas', budget_over: 'Presupuesto de horas', invoice_overdue: 'Cobranza',

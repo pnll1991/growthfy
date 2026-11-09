@@ -3,9 +3,9 @@
   <div class="page-head cap-pagehead">
     <div>
       <h1>Capacidad</h1>
-      <p class="muted small">Quién está ocupado y quién tiene lugar, semana por semana. <span class="hide-sm">Atajos: <kbd class="kbd">[</kbd> <kbd class="kbd">]</kbd> semana anterior y siguiente.</span></p>
+      <p class="muted small">Quién está ocupado y quién tiene lugar, semana por semana. <span class="kbd-hint">Atajos: <kbd class="kbd">[</kbd> <kbd class="kbd">]</kbd> semana anterior y siguiente.</span></p>
     </div>
-    <div class="cap-head-actions">
+    <div class="page-actions cap-head-actions">
       <template x-if="canManage">
         <div class="cap-tools">
           <div class="dropdown-menu">
@@ -35,24 +35,24 @@
   <template x-if="loaded && !loading && !loadError">
   <div class="stack">
     <!-- Resumen de la semana -->
-    <p class="cap-band xs muted"><span x-text="(kpi.week === thisWeek ? 'Esta semana' : 'Primera semana de la grilla') + ' · del ' + fmtShort(kpi.week) + ' (la grilla de abajo muestra ' + plural(span, 'semana', 'semanas') + ')'"></span>
-      <template x-if="$store.app.canSeeUtilization"><span> · <button type="button" class="link-btn link-u" @click="$store.app.openUtilization('week_todate')">Lo cargado (utilización real), en Horas › Equipo</button></span></template></p>
+    <p class="cap-band xs muted"><span x-text="(kpi.week === thisWeek ? 'Esta semana, del ' : 'Semana del ') + fmtShort(kpi.week)"></span>
+      <template x-if="$store.app.canSeeUtilization"><span class="cap-band-link"><span class="cap-band-sep" aria-hidden="true">&nbsp;·&nbsp;</span><button type="button" class="link-btn link-u" @click="$store.app.openUtilization('week_todate')">Ver las horas cargadas, en Horas › Equipo</button></span></template></p>
     <div class="stats cap-stats" role="group" :aria-label="'Resumen de la semana del ' + fmtShort(kpi.week)">
-      <div class="stat"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#users"/></svg>Capacidad del equipo</span>
-        <span class="stat-value" x-text="hText(kpi.capacity) + ' h'"></span><span class="stat-foot" x-text="'Semana del ' + fmtShort(kpi.week)"></span></div>
+      <div class="stat"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#users"/></svg><span>Capacidad<span class="hide-sm"> del equipo</span></span></span>
+        <span class="stat-value" ><span x-text="hText(kpi.capacity)"></span><span class="unit">&nbsp;h</span></span><span class="stat-foot" x-text="plural(rows.length, 'persona', 'personas')"></span></div>
       <div class="stat"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg>Planificado</span>
-        <span class="stat-value" x-text="hText(kpi.planned) + ' h'"></span><span class="stat-foot" x-text="pctText(kpi.pct, 0) + ' de la capacidad (planificado, no cargado)'"></span></div>
+        <span class="stat-value" ><span x-text="hText(kpi.planned)"></span><span class="unit">&nbsp;h</span></span><span class="stat-foot" x-text="pctText(kpi.pct, 0) + ' de la capacidad'"></span></div>
       <div class="stat"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#gauge"/></svg>Libre</span>
-        <span class="stat-value" :class="{ danger: kpi.free < 0 }" x-text="hText(kpi.free) + ' h'"></span><span class="stat-foot">Para tomar trabajo nuevo</span></div>
-      <div class="stat"><span class="stat-label"><svg class="i sm" :class="{ warn: kpi.over }"><use href="/ui/icons.svg#alert"/></svg>Sobreasignadas</span>
-        <span class="stat-value" :class="{ danger: kpi.over }" x-text="kpi.over"></span><span class="stat-foot" x-text="kpi.over ? 'Personas con más horas que su capacidad' : 'Nadie pasa su capacidad'"></span></div>
+        <span class="stat-value" :class="{ danger: kpi.free < 0 }" ><span x-text="hText(kpi.free)"></span><span class="unit">&nbsp;h</span></span><span class="stat-foot">Para trabajo nuevo</span></div>
+      <div class="stat"><span class="stat-label"><svg class="i sm" :class="{ risk: kpi.over }"><use href="/ui/icons.svg#alert"/></svg>Sobreasignadas</span>
+        <span class="stat-value" :class="{ danger: kpi.over }" x-text="kpi.over"></span><span class="stat-foot" x-text="kpi.over ? 'Pasan su capacidad' : 'Nadie pasa su capacidad'"></span></div>
     </div>
 
     <div class="toolbar cap-toolbar">
       <div class="segmented" role="group" aria-label="Vista">
         <button type="button" :aria-pressed="tab === 'team'" @click="tab = 'team'"><svg class="i sm"><use href="/ui/icons.svg#users"/></svg>Equipo</button>
         <button type="button" :aria-pressed="tab === 'projects'" @click="tab = 'projects'"><svg class="i sm"><use href="/ui/icons.svg#folder"/></svg>Proyectos
-          <span class="cap-n" x-show="overRetainers" x-text="overRetainers" :title="plural(overRetainers, 'proyecto mensual', 'proyectos mensuales') + ' con más horas planificadas que las incluidas'"></span></button>
+          <span class="cap-n" x-show="overRetainers" :title="plural(overRetainers, 'proyecto mensual', 'proyectos mensuales') + ' con más horas planificadas que las incluidas'"><svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#alert"/></svg><span x-text="overRetainers"></span><span class="sr-only" x-text="overRetainers === 1 ? ' excedido en horas' : ' excedidos en horas'"></span></span></button>
       </div>
       <div class="week-nav">
         <button type="button" class="btn" data-variant="outline" data-size="icon-sm" aria-label="Semana anterior" title="Semana anterior ([)" @click="goWeek(-1)"><svg class="i rot-180"><use href="/ui/icons.svg#chevron-right"/></svg></button>
@@ -64,8 +64,8 @@
       <div class="segmented hide-sm" role="group" aria-label="Cantidad de semanas">
         <template x-for="n in SPANS" :key="n"><button type="button" :aria-pressed="span === n" @click="span = n" x-text="n + ' sem'"></button></template>
       </div>
-      <label class="cap-switch" x-show="tab === 'team' && real" title="Marca lo cargado en Horas sobre lo planificado (semanas pasadas y actual)">
-        <input type="checkbox" class="input" role="switch" x-model="showReal"> <span class="small">Ver lo real</span></label>
+      <label class="cap-switch" x-show="tab === 'team' && real" title="Real: marca lo cargado en Horas sobre lo planificado (semanas pasadas y actual)">
+        <input type="checkbox" class="input" role="switch" x-model="showReal"> <span class="small">Ver real</span></label>
     </div>
 
     <p class="xs muted cap-own" x-show="onlyOwn"><svg class="i sm"><use href="/ui/icons.svg#eye"/></svg> Ves solo tu planificación: para ver la del equipo hace falta el permiso «Ver el equipo».</p>
@@ -74,8 +74,8 @@
     <div class="week-strip show-sm" role="group" aria-label="Semana">
       <template x-for="(w, i) in weeks" :key="w">
         <button type="button" :aria-pressed="mWeek === i" :class="{ today: w === thisWeek }" @click="mWeek = i">
-          <span class="xs" x-text="w === thisWeek ? 'Hoy' : 'Sem'"></span><b x-text="fmtShort(w)"></b>
-          <span class="cap-dot" :class="{ over: tab === 'team' && overCount(w) }" aria-hidden="true"></span></button>
+          <span class="xs cap-wk-top"><span x-text="w === thisWeek ? 'Hoy' : '\u00a0'"></span><span class="cap-dot" x-show="tab === 'team' && overCount(w)" :title="overCount(w) + (overCount(w) === 1 ? ' sobreasignada' : ' sobreasignadas')" aria-hidden="true"><svg class="i xs"><use href="/ui/icons.svg#alert"/></svg><span x-text="overCount(w)"></span></span></span><b x-text="fmtShort(w)"></b>
+          <span class="sr-only" x-show="tab === 'team' && overCount(w)" x-text="', ' + overCount(w) + (overCount(w) === 1 ? ' sobreasignada' : ' sobreasignadas')"></span></button>
       </template>
     </div>
 
@@ -103,17 +103,20 @@
                   <button type="button" class="cap-person" @click="toggle(m.id)" :aria-expanded="!!expanded[m.id]" :aria-label="(expanded[m.id] ? 'Ocultar' : 'Ver') + ' los proyectos de ' + m.name">
                     <svg class="i sm chev" aria-hidden="true"><use href="/ui/icons.svg#chevron-right"/></svg>
                     <span class="av lg" :style="'--h:' + hue(m.id)" x-text="initials(m.name)" aria-hidden="true"></span>
-                    <span class="minw-0"><span class="t-title" x-text="m.id === meId ? m.name + ' (vos)' : m.name"></span><span class="t-sub" x-text="(m.title || 'Sin puesto') + ' · ' + hText(m.weekly_capacity_minutes) + ' h/sem'"></span></span>
+                    <span class="minw-0"><span class="t-title" x-text="m.id === meId ? m.name + ' (vos)' : m.name"></span><span class="t-sub cap-role"><span x-text="m.title || 'Sin puesto'"></span><span class="tnum" x-text="'\u00a0· ' + hText(m.weekly_capacity_minutes) + '\u00a0h/sem.'"></span></span></span>
                   </button>
                 </th>
                 <template x-for="w in weeks" :key="w">
-                  <td class="cap-cell" :class="['st-' + st(m.id, w), { today: w === thisWeek }]" :title="cellTitle(m.id, w)">
+                  <td class="cap-cell" :class="'st-' + st(m.id, w) + (w === thisWeek ? ' today' : '')" :title="cellTitle(m.id, w)">
                     <div class="cap-meter" role="meter" :aria-label="cellTitle(m.id, w)" aria-valuemin="0" :aria-valuemax="c(m.id, w).capacity" :aria-valuenow="c(m.id, w).planned">
-                      <div class="cap-bar"><span :style="'width:' + fill(m.id, w) + '%'"></span>
+                      <div class="cap-bar"><span :class="{ some: c(m.id, w).planned > 0 }" :style="'width:' + fill(m.id, w) + '%'"></span>
                         <i class="real" x-show="hasReal(m.id, w)" :style="{ left: realPos(m.id, w) + '%' }"></i></div>
-                      <div class="cap-fig"><svg class="i sm" x-show="c(m.id, w).over" aria-hidden="true"><use href="/ui/icons.svg#alert"/></svg>
+                      <div class="cap-fig"><svg class="i sm cap-ic" aria-hidden="true"><use :href="'/ui/icons.svg#' + CAP_ICON[st(m.id, w)]"/></svg>
                         <b x-text="hText(c(m.id, w).planned)"></b><span class="muted" x-text="'/ ' + hText(c(m.id, w).capacity) + ' h'"></span></div>
-                      <div class="cap-real xs" x-show="hasReal(m.id, w)"><span class="tick" aria-hidden="true"></span><span x-text="'real ' + hText(realMin(m.id, w)) + ' h'"></span></div>
+                      <div class="cap-note">
+                        <span class="state" :data-tone="STATE_TONE[st(m.id, w)]" x-text="STATE_TEXT[st(m.id, w)]"></span>
+                        <span class="xs" :class="c(m.id, w).over ? 'cap-excess' : 'muted'" x-text="freeText(m.id, w)"></span>
+                        <span class="cap-real xs" x-show="hasReal(m.id, w)"><span class="tick" aria-hidden="true"></span><span x-text="'real ' + hText(realMin(m.id, w)) + ' h'"></span></span></div>
                     </div>
                   </td>
                 </template>
@@ -130,7 +133,7 @@
                   </th>
                   <template x-for="w in weeks" :key="w">
                     <td class="cap-edit" :class="{ today: w === thisWeek }">
-                      <input class="cap-in mono" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" placeholder="–" :value="cellVal(m.id, p.id, w)"
+                      <input class="cap-in tnum" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" placeholder="—" :value="cellVal(m.id, p.id, w)"
                         :data-m="m.id" :data-p="p.id" :data-w="w" :disabled="!canManage" :aria-label="cellAria(m.id, p.id, w)" :class="{ saving: savingKey === m.id + '|' + p.id + '|' + w }"
                         @focus="$event.target.dataset.orig = $event.target.value; $event.target.select()" @change="editCell(m.id, p.id, w, $event.target)" @keydown="cellKey($event)">
                     </td>
@@ -158,9 +161,9 @@
             </tbody>
           </template>
           <tfoot>
-            <tr><th scope="row">Capacidad del equipo</th><template x-for="w in weeks" :key="w"><td :class="{ today: w === thisWeek }" x-text="hText(total(w).capacity) + ' h'"></td></template></tr>
-            <tr><th scope="row">Planificado</th><template x-for="w in weeks" :key="w"><td :class="{ today: w === thisWeek }"><span x-text="hText(total(w).planned) + ' h'"></span> <span class="xs muted" x-text="total(w).pct + ' %'"></span></td></template></tr>
-            <tr><th scope="row">Libre</th><template x-for="w in weeks" :key="w"><td :class="{ today: w === thisWeek, danger: total(w).free < 0 }" x-text="hText(total(w).free) + ' h'"></td></template></tr>
+            <tr><th scope="row">Capacidad del equipo</th><template x-for="w in weeks" :key="w"><td :class="{ today: w === thisWeek }"><b x-text="hText(total(w).capacity)"></b><span class="muted">&nbsp;h</span></td></template></tr>
+            <tr><th scope="row">Planificado</th><template x-for="w in weeks" :key="w"><td :class="{ today: w === thisWeek }"><b x-text="hText(total(w).planned)"></b><span class="muted">&nbsp;h</span><span class="xs muted" x-text="' · ' + total(w).pct + '\u00a0%'"></span></td></template></tr>
+            <tr><th scope="row">Libre</th><template x-for="w in weeks" :key="w"><td :class="{ today: w === thisWeek, danger: total(w).free < 0 }"><b x-text="hText(total(w).free)"></b><span class="muted">&nbsp;h</span></td></template></tr>
           </tfoot>
         </table>
       </div>
@@ -168,7 +171,7 @@
       <!-- Móvil: personas como tarjetas -->
       <div class="show-sm cap-cards" data-grid="m" x-show="rows.length">
         <template x-for="m in rows" :key="m.id">
-          <article class="cap-card" :data-member="m.id" :class="['st-' + st(m.id, mW), { flash: flash === m.id }]">
+          <article class="cap-card" :data-member="m.id" :class="'st-' + st(m.id, mW) + (flash === m.id ? ' flash' : '')">
             <button type="button" class="cap-person" @click="toggle(m.id)" :aria-expanded="!!expanded[m.id]">
               <span class="av lg" :style="'--h:' + hue(m.id)" x-text="initials(m.name)" aria-hidden="true"></span>
               <span class="minw-0 grow"><span class="t-title" x-text="m.id === meId ? m.name + ' (vos)' : m.name"></span><span class="t-sub" x-text="m.title || 'Sin puesto'"></span></span>
@@ -176,13 +179,13 @@
               <svg class="i sm chev" aria-hidden="true"><use href="/ui/icons.svg#chevron-down"/></svg>
             </button>
             <div class="cap-bar" role="meter" :aria-label="cellTitle(m.id, mW)" aria-valuemin="0" :aria-valuemax="c(m.id, mW).capacity" :aria-valuenow="c(m.id, mW).planned">
-              <span :style="'width:' + fill(m.id, mW) + '%'"></span><i class="real" x-show="hasReal(m.id, mW)" :style="{ left: realPos(m.id, mW) + '%' }"></i></div>
-            <div class="cap-card-foot xs"><span class="cap-state" x-text="STATE_TEXT[st(m.id, mW)]"></span><span class="muted" x-text="freeText(m.id, mW)"></span>
+              <span :class="{ some: c(m.id, mW).planned > 0 }" :style="'width:' + fill(m.id, mW) + '%'"></span><i class="real" x-show="hasReal(m.id, mW)" :style="{ left: realPos(m.id, mW) + '%' }"></i></div>
+            <div class="cap-card-foot xs"><span class="cap-state" x-text="STATE_TEXT[st(m.id, mW)]"></span><span :class="c(m.id, mW).over ? 'cap-excess' : 'muted'" x-text="freeText(m.id, mW)"></span>
               <span class="cap-real" x-show="hasReal(m.id, mW)"><span class="tick" aria-hidden="true"></span><span x-text="'real ' + hText(realMin(m.id, mW)) + ' h'"></span></span></div>
             <div class="cap-card-body" x-show="expanded[m.id]">
               <template x-for="p in memberProjects(m.id)" :key="p.id">
                 <div class="m-row"><div class="grow minw-0"><div class="t-title" x-text="p.name"></div><div class="t-sub" x-text="clientLabel(p.id)"></div></div>
-                  <input class="cap-in mono" type="text" inputmode="decimal" autocomplete="off" placeholder="–" :value="cellVal(m.id, p.id, mW)" :data-m="m.id" :data-p="p.id" :data-w="mW"
+                  <input class="cap-in tnum" type="text" inputmode="decimal" autocomplete="off" placeholder="—" :value="cellVal(m.id, p.id, mW)" :data-m="m.id" :data-p="p.id" :data-w="mW"
                     :disabled="!canManage" :aria-label="cellAria(m.id, p.id, mW)" @focus="$event.target.dataset.orig = $event.target.value; $event.target.select()"
                     @change="editCell(m.id, p.id, mW, $event.target)" @keydown="cellKey($event)"></div>
               </template>
@@ -205,8 +208,8 @@
       </div>
 
       <div class="cap-legend xs muted" aria-hidden="true" x-show="rows.length">
-        <span><i class="sw st-free"></i>Con lugar</span><span><i class="sw st-ok"></i>Bien ocupada (≥ 70 %)</span><span><i class="sw st-full"></i>Completa</span><span><i class="sw st-over"></i>Sobreasignada</span>
-        <span x-show="real && showReal"><i class="tick"></i>Lo cargado en Horas</span>
+        <span class="st-free"><svg class="i xs cap-ic"><use href="/ui/icons.svg#circle-dashed"/></svg>Con lugar (menos del 70 %)</span><span class="st-ok"><svg class="i xs cap-ic"><use href="/ui/icons.svg#circle-check"/></svg>Bien ocupada (70 a 94 %)</span><span class="st-full"><svg class="i xs cap-ic"><use :href="'/ui/icons.svg#' + CAP_ICON.full"/></svg>Completa (95 a 100 %)</span><span class="st-over"><svg class="i xs cap-ic"><use href="/ui/icons.svg#alert"/></svg>Sobreasignada (más del 100 %)</span>
+        <span x-show="real && showReal"><i class="tick"></i>Real: lo cargado en Horas</span>
       </div>
       <p class="xs muted hide-sm" x-show="canManage && rows.length">Elegí una persona para ver sus proyectos. Escribí las horas de la semana (8, 7:30 o 12,5) y apretá Enter; vaciá la celda para borrar.</p>
     </div>
@@ -233,7 +236,7 @@
               <tr :class="{ internal: isInternal(p) }">
                 <th scope="row" class="cap-proj"><div class="t-title" x-text="p.name"></div>
                   <div class="t-sub"><span x-text="clientLabel(p.id)"></span> · <span x-text="lbl('projectKind', p.kind)"></span></div></th>
-                <template x-for="w in weeks" :key="w"><td class="num tnum" :class="{ today: w === thisWeek, muted: !pw(p.id, w) }" :title="peopleOn(p.id, w)" x-text="pw(p.id, w) ? hText(pw(p.id, w)) + ' h' : '–'"></td></template>
+                <template x-for="w in weeks" :key="w"><td class="num tnum" :class="{ today: w === thisWeek, muted: !pw(p.id, w) }" :title="peopleOn(p.id, w)" x-text="pw(p.id, w) ? hText(pw(p.id, w)) + ' h' : '—'"></td></template>
                 <td class="cap-month">
                   <template x-for="x in monthChecks(p)" :key="x.period">
                     <span class="mchk" :class="{ over: x.over }" :title="x.over ? 'Riesgo de sobreservicio: hay más horas planificadas que las incluidas en el proyecto' : 'Dentro de las horas incluidas'">
@@ -256,7 +259,7 @@
               <template x-for="x in monthChecks(p).filter(x => x.period === mW.slice(0, 7) + '-01')" :key="x.period">
                 <span class="mchk xs" :class="{ over: x.over }"><svg class="i sm" x-show="x.over" aria-hidden="true"><use href="/ui/icons.svg#alert"/></svg><span x-text="'Mes: ' + hText(x.planned) + ' / ' + hText(x.included) + ' h'"></span></span>
               </template></div>
-            <b class="tnum" :class="{ muted: !pw(p.id, mW) }" x-text="pw(p.id, mW) ? hText(pw(p.id, mW)) + ' h' : '–'"></b>
+            <b class="tnum" :class="{ muted: !pw(p.id, mW) }" x-text="pw(p.id, mW) ? hText(pw(p.id, mW)) + ' h' : '—'"></b>
           </div>
         </template>
       </div>
@@ -313,7 +316,7 @@
               <select class="select" x-model="tool.project_id" :aria-invalid="tool.errs.project_id ? 'true' : null" aria-describedby="cap-e-rproject"><option value="">Elegí…</option>
                 <template x-for="g in projectGroups" :key="g.label"><optgroup :label="g.label"><template x-for="p in g.projects" :key="p.id"><option :value="p.id" :selected="p.id === tool.project_id" x-text="p.name"></option></template></optgroup></template></select>
               <p class="field-error" id="cap-e-rproject" x-show="tool.errs.project_id" x-text="tool.errs.project_id" role="alert"></p></label>
-            <label class="field" :data-invalid="tool.errs.hours ? 'true' : null"><span class="label">Horas por semana</span><input class="input mono" type="text" inputmode="decimal" placeholder="8 o 7:30" x-model="tool.hours" :aria-invalid="tool.errs.hours ? 'true' : null" aria-describedby="cap-e-rhours">
+            <label class="field" :data-invalid="tool.errs.hours ? 'true' : null"><span class="label">Horas por semana</span><input class="input tnum" type="text" inputmode="decimal" placeholder="8 o 7:30" x-model="tool.hours" :aria-invalid="tool.errs.hours ? 'true' : null" aria-describedby="cap-e-rhours">
               <p class="field-error" id="cap-e-rhours" x-show="tool.errs.hours" x-text="tool.errs.hours" role="alert"></p></label>
             <div class="cap-two">
               <label class="field"><span class="label">Desde</span>
@@ -335,26 +338,26 @@
             <div class="cap-two" x-show="retainers.length">
               <label class="field"><span class="label">Mes</span>
                 <select class="select" x-model="tool.period" @change="fillRetainer()"><template x-for="per in toolPeriods" :key="per"><option :value="per" :selected="per === tool.period" x-text="periodLabel(per)"></option></template></select></label>
-              <label class="field" :data-invalid="tool.errs.hours ? 'true' : null"><span class="label">Horas a repartir</span><input class="input mono" type="text" inputmode="decimal" x-model="tool.hours" placeholder="40" :aria-invalid="tool.errs.hours ? 'true' : null" aria-describedby="cap-e-mhours">
+              <label class="field" :data-invalid="tool.errs.hours ? 'true' : null"><span class="label">Horas a repartir</span><input class="input tnum" type="text" inputmode="decimal" x-model="tool.hours" placeholder="40" :aria-invalid="tool.errs.hours ? 'true' : null" aria-describedby="cap-e-mhours">
                 <p class="field-error" id="cap-e-mhours" x-show="tool.errs.hours" x-text="tool.errs.hours" role="alert"></p></label>
             </div>
             <fieldset class="field cap-people" x-show="retainers.length" :data-invalid="tool.errs.people ? 'true' : null" :aria-invalid="tool.errs.people ? 'true' : null"><legend class="label">Personas</legend>
               <template x-for="m in rows" :key="m.id">
                 <label class="cap-person-opt"><input type="checkbox" class="input" :checked="tool.people.includes(m.id)" @change="togglePerson(m.id)">
                   <span class="av" :style="'--h:' + hue(m.id)" x-text="initials(m.name)" aria-hidden="true"></span><span class="grow" x-text="m.name"></span>
-                  <span class="xs mono muted" x-show="retainerPreview.per && retainerPreview.per[m.id]" x-text="hText(retainerPreview.per?.[m.id] || 0) + ' h'"></span></label>
+                  <span class="xs tnum muted" x-show="retainerPreview.per && retainerPreview.per[m.id]" x-text="hText(retainerPreview.per?.[m.id] || 0) + ' h'"></span></label>
               </template>
               <p class="field-error" x-show="tool.errs.people" x-text="tool.errs.people" role="alert"></p>
             </fieldset>
             <div class="mini-list" x-show="retainerPreview.rows.length">
               <template x-for="w in retainerPreview.weeks" :key="w">
                 <div class="mini-row"><span class="grow" x-text="'Semana del ' + fmtShort(w)"></span>
-                  <span class="mono" x-text="hText(retainerPreview.rows.filter(r => r.week_start === w).reduce((s, r) => s + r.minutes, 0)) + ' h'"></span></div>
+                  <span class="tnum" x-text="hText(retainerPreview.rows.filter(r => r.week_start === w).reduce((s, r) => s + r.minutes, 0)) + ' h'"></span></div>
               </template>
             </div>
             <p class="xs muted" x-show="retainers.length" x-text="'Incluidas en el proyecto: ' + hText(projectById(tool.project_id)?.hours_budget_minutes || 0) + ' h por mes.' + (retainerPreview.others ? ' Otras personas ya tienen ' + hText(retainerPreview.others) + ' h planificadas ese mes.' : '') + ' A quienes elijas se les reemplaza lo planificado en este proyecto ese mes.'"></p>
             <div class="alert" data-variant="warning" x-show="retainerPreview.rows.length && retainerPreview.min + retainerPreview.others > (projectById(tool.project_id)?.hours_budget_minutes || 0)" role="status">
-              <svg class="i"><use href="/ui/icons.svg#alert"/></svg><section>Con esto el mes queda con más horas planificadas que las incluidas: riesgo de sobreservicio.</section></div>
+              <svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p>Con esto el mes queda con más horas planificadas que las incluidas: riesgo de sobreservicio.</p></section></div>
           </div>
         </template>
 

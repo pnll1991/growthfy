@@ -1,10 +1,11 @@
 // Punto de entrada: registra los módulos, monta sus vistas y arranca Alpine.
 import { modules } from './core.js';
 import './devlog.js';   // primero: así registra también los errores del arranque
-import { createShell } from './shell.js';
+import { createShell, watchPageTitle } from './shell.js';
 import { createAlerts } from './alerts.js';
 import { trackVisit, screenOf } from './track.js';
 import { startMotion } from './motion.js';
+import { startScrollFade } from './scroll-fade.js';
 import './modules/home.js';
 import './modules/crm.js';
 import './modules/proposals.js';
@@ -51,6 +52,8 @@ live.forEach((m, i) => {
 });
 
 Alpine.start();
+watchPageTitle();   // teléfono: la miga no repite el h1 mientras se ve (js/shell.js)
+startScrollFade();   // fundido en las tiras que se desplazan de costado (js/scroll-fade.js)
 startMotion();   // «Guardando…» con indicador giratorio (js/motion.js)
 // Visitas del producto (backoffice → Visitas): ingreso, alta y cada pantalla que abre una persona con sesión.
 Alpine.effect(() => { const app = Alpine.store('app'); const screen = screenOf(app.view, app.page); if (screen != null) trackVisit(screen); });

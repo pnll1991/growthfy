@@ -216,7 +216,13 @@ function teamPage() {
     },
     effectiveOf(m) { return permsOf(m, this.roles); },
     roleEffective(r) { return effective({ role: r?.perms || [] }); },
-    ovText(m) { return [(m.grants || []).length ? '+' + m.grants.length : '', (m.denies || []).length ? '−' + m.denies.length : ''].filter(Boolean).join(' '); },
+    ovText(m) {
+      const g = (m.grants || []).length, d = (m.denies || []).length;
+      if (!g && !d) return '';
+      return [g ? '+' + g : '', d ? '−' + d : ''].filter(Boolean).join(' ') + (g + d === 1 ? ' permiso' : ' permisos');
+    },
+    /** Tarifa por hora: sin «,00» cuando es un monto entero; con centavos solo si los tiene. */
+    rateText(cents, currency) { return cents != null && Number(cents) % 100 === 0 ? this.fmtCentsShort(cents, currency) : this.fmtCents(cents, currency); },
     pending(m) { return !!m && this.pendingIds.includes(m.id); },
     utilOf(m) { return this.util[m.id] || null; },
     utilVisible(m) { return m.active !== false && (this.canSeeUtil || m.id === this.meId) && !!this.utilOf(m); },

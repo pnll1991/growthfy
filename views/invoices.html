@@ -6,8 +6,8 @@
       <p class="muted small">Facturas de fees y re-facturación de gastos, cobros con tipo de cambio y saldos por cliente.</p>
     </div>
     <div class="row wrap" x-show="canManage">
-      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="$dispatch('gf:import', { kind: 'invoices' })"><svg class="i"><use href="/ui/icons.svg#arrow-in"/></svg>Importar</button>
-      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openEntities()"><svg class="i"><use href="/ui/icons.svg#building"/></svg>Entidades<span class="muted xs" x-show="activeEntities.length" x-text="'· ' + activeEntities.length"></span></button>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="$dispatch('gf:import', { kind: 'invoices' })"><svg class="i"><use href="/ui/icons.svg#import"/></svg>Importar</button>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openEntities()"><svg class="i"><use href="/ui/icons.svg#landmark"/></svg>Entidades<span class="muted xs" x-show="activeEntities.length" x-text="'· ' + activeEntities.length"></span></button>
       <button type="button" class="btn" data-size="sm" @click="openCreate()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nueva factura <kbd class="kbd ml-xs">C</kbd></button>
     </div>
   </div>
@@ -27,28 +27,28 @@
     <div class="stats inv-stats" x-show="!loadError">
       <button type="button" class="stat" data-tone="info" :aria-pressed="seg === 'open'" @click="seg = 'open'">
         <span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#coins"/></svg>Por cobrar</span>
-        <span class="stat-value sm money-stack">
-          <template x-for="g in kpi.receivable" :key="g.currency"><span class="money" x-text="fmtCentsShort(g.cents, g.currency)"></span></template>
+        <span class="stat-value money-stack">
+          <template x-for="g in kpi.receivable" :key="g.currency"><span class="money"><span class="cur" x-text="figParts(fmtCentsShort(g.cents, g.currency))[0]"></span><span x-text="figParts(fmtCentsShort(g.cents, g.currency))[1]"></span></span></template>
           <span class="muted" x-show="!kpi.receivable.length && !loading">—</span>
           <span class="skeleton line" x-show="loading && !invoices.length"></span>
         </span>
-        <span class="stat-foot" x-text="kpi.open ? plural(kpi.open, 'factura', 'facturas') + (showTotal(kpi.receivable, kpi.receivableTotal) ? ' · ' + totalFoot(kpi.receivableTotal) : '') : 'Nada pendiente'"></span>
+        <span class="stat-foot"><span x-text="kpi.open ? plural(kpi.open, 'factura', 'facturas') : 'Nada pendiente'"></span><span class="nowrap" x-show="kpi.open && showTotal(kpi.receivable, kpi.receivableTotal)" x-text="'\u00a0· ' + totalFoot(kpi.receivableTotal, true)"></span></span>
       </button>
       <button type="button" class="stat" data-tone="danger" :aria-pressed="seg === 'overdue'" @click="seg = seg === 'overdue' ? 'open' : 'overdue'">
         <span class="stat-label"><svg class="i sm" :class="kpi.late ? 'danger' : ''"><use href="/ui/icons.svg#alert"/></svg>Vencido</span>
-        <span class="stat-value sm money-stack" :class="{ danger: kpi.late }">
-          <template x-for="g in kpi.overdue" :key="g.currency"><span class="money" x-text="fmtCentsShort(g.cents, g.currency)"></span></template>
+        <span class="stat-value money-stack" :class="{ danger: kpi.late }">
+          <template x-for="g in kpi.overdue" :key="g.currency"><span class="money"><span class="cur" x-text="figParts(fmtCentsShort(g.cents, g.currency))[0]"></span><span x-text="figParts(fmtCentsShort(g.cents, g.currency))[1]"></span></span></template>
           <span class="muted" x-show="!kpi.overdue.length && !loading">—</span>
         </span>
-        <span class="stat-foot" x-text="kpi.late ? plural(kpi.late, 'factura vencida', 'facturas vencidas') + (showTotal(kpi.overdue, kpi.overdueTotal) ? ' · ' + totalFoot(kpi.overdueTotal) : '') : 'Nada vencido'"></span>
+        <span class="stat-foot"><span x-text="kpi.late ? plural(kpi.late, 'factura vencida', 'facturas vencidas') : 'Nada vencido'"></span><span class="nowrap" x-show="kpi.late && showTotal(kpi.overdue, kpi.overdueTotal)" x-text="'\u00a0· ' + totalFoot(kpi.overdueTotal, true)"></span></span>
       </button>
       <button type="button" class="stat" data-tone="income" :aria-pressed="seg === 'paid'" @click="seg = seg === 'paid' ? 'open' : 'paid'">
         <span class="stat-label"><svg class="i sm success"><use href="/ui/icons.svg#check"/></svg>Cobrado este mes</span>
-        <span class="stat-value sm money-stack">
-          <template x-for="g in kpi.collected" :key="g.currency"><span class="money pos" x-text="fmtCentsShort(g.cents, g.currency)"></span></template>
+        <span class="stat-value money-stack">
+          <template x-for="g in kpi.collected" :key="g.currency"><span class="money pos"><span class="cur" x-text="figParts(fmtCentsShort(g.cents, g.currency))[0]"></span><span x-text="figParts(fmtCentsShort(g.cents, g.currency))[1]"></span></span></template>
           <span class="muted" x-show="!kpi.collected.length && !loading">—</span>
         </span>
-        <span class="stat-foot" x-text="kpi.paidCount ? plural(kpi.paidCount, 'cobro', 'cobros') + (showTotal(kpi.collected, kpi.collectedTotal) ? ' · ' + totalFoot(kpi.collectedTotal) : '') : 'Sin cobros todavía'"></span>
+        <span class="stat-foot"><span x-text="kpi.paidCount ? plural(kpi.paidCount, 'cobro', 'cobros') : 'Sin cobros todavía'"></span><span class="nowrap" x-show="kpi.paidCount && showTotal(kpi.collected, kpi.collectedTotal)" x-text="'\u00a0· ' + totalFoot(kpi.collectedTotal, true)"></span></span>
       </button>
       <button type="button" class="stat" data-tone="neutral" :aria-pressed="seg === 'draft'" @click="seg = seg === 'draft' ? 'open' : 'draft'">
         <span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg>Borradores</span>
@@ -62,30 +62,30 @@
       <header class="bill-todo-head">
         <button type="button" class="link-btn row gap-sm" :aria-expanded="showTodo" aria-controls="bill-todo-body" @click="showTodo = !showTodo">
           <svg class="i sm" :class="showTodo ? '' : 'rot-m90'"><use href="/ui/icons.svg#chevron-down"/></svg>
-          <strong id="todo-title">Por facturar</strong><span class="badge" data-variant="secondary" x-text="todoCount"></span>
+          <strong class="bill-todo-title" id="todo-title">Por facturar</strong><span class="badge" data-variant="secondary" x-text="todoCount"></span>
         </button>
         <span class="muted xs hide-sm">Meses de fee mensual sin factura y gastos que se le cobran al cliente. «Crear borrador» no emite nada.</span>
       </header>
       <div id="bill-todo-body" class="bill-todo-body" x-show="showTodo">
         <template x-for="t in todo" :key="t.project_id + t.period">
           <div class="bill-todo-row">
-            <span class="logo-mark sm tint" :style="'--h:' + hue(t.client_id)"><svg class="i"><use href="/ui/icons.svg#repeat"/></svg></span>
+            <span class="logo-mark sm neutral"><svg class="i"><use href="/ui/icons.svg#repeat"/></svg></span>
             <div class="grow minw-0">
               <div class="t-title" x-text="t.client_name + ' · ' + t.name"></div>
               <div class="muted xs"><span x-text="periodLabel(t.period)"></span> · <span class="money" x-text="fmtCents(t.fee_cents, t.currency)"></span>
                 <span class="warning" x-show="t.period < $store.app.today.slice(0, 8) + '01'"> · mes anterior</span></div>
             </div>
-            <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="busy" @click="createFromPeriod(t)"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Crear borrador</button>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="busy" @click="createFromPeriod(t)" :aria-label="'Crear borrador: ' + t.client_name + ' · ' + t.name"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg><span class="hide-sm">Crear borrador</span></button>
           </div>
         </template>
         <template x-for="g in todoExpenses" :key="g.key">
           <div class="bill-todo-row">
-            <span class="logo-mark sm tint" :style="'--h:' + hue(g.client_id)"><svg class="i"><use href="/ui/icons.svg#megaphone"/></svg></span>
+            <span class="logo-mark sm neutral"><svg class="i"><use href="/ui/icons.svg#wallet"/></svg></span>
             <div class="grow minw-0">
               <div class="t-title" x-text="g.client_name + ' · gastos para re-facturar'"></div>
               <div class="muted xs"><span x-text="plural(g.items.length, 'gasto', 'gastos')"></span> · <span class="money" x-text="fmtCents(g.total_cents, g.currency)"></span> · al costo</div>
             </div>
-            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="billExpenses(g)"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Crear borrador</button>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="billExpenses(g)" :aria-label="'Crear borrador: ' + g.client_name + ', gastos para re-facturar'"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg><span class="hide-sm">Crear borrador</span></button>
           </div>
         </template>
       </div>
@@ -95,8 +95,8 @@
       <div class="toolbar">
         <div class="segmented seg-scroll" role="group" aria-label="Estado">
           <template x-for="s in SEGMENTS" :key="s.key">
-            <button type="button" :data-tone="s.tone || null" :aria-pressed="seg === s.key" @click="seg = s.key">
-              <span x-text="s.label"></span><span class="seg-n" x-show="s.key !== 'all' && segCount(s.key)" x-text="segCount(s.key)"></span></button>
+            <button type="button" :aria-pressed="seg === s.key" @click="seg = s.key">
+              <span x-text="s.label"></span><span class="seg-n" :data-zero="!segCount(s.key) || null" x-text="segCount(s.key)"></span></button>
           </template>
         </div>
       </div>
@@ -144,31 +144,32 @@
             <template x-for="r in shown" :key="r.id">
               <tr tabindex="0" :aria-label="'Abrir ' + numText(r) + ' de ' + r.client_name" @click="openInvoice(r.id)" @keydown.enter.prevent="openInvoice(r.id)" @keydown.space.prevent="openInvoice(r.id)"
                   :class="{ 'is-void': r.st === 'void' }">
-                <td class="c-num mono hide-sm" x-text="numText(r)"></td>
+                <td class="c-num tnum hide-sm" x-text="numText(r)"></td>
                 <td class="c-client"><div class="t-title" x-text="r.client_name"></div>
-                  <div class="t-sub show-sm" x-text="numText(r) + (r.fiscal_number ? ' · ' + fiscalText(r) : '')"></div></td>
+                  <div class="t-sub show-sm"><span x-text="numText(r)"></span><span x-show="r.fiscal_number" x-text="'\u00a0· Factura ' + r.fiscal_type + ' '"></span><span class="mono" x-show="r.fiscal_number" x-text="r.fiscal_number || ''"></span></div></td>
                 <td class="c-fiscal hide-md"><span x-text="r.fiscal_type === 'none' ? '—' : 'Factura ' + r.fiscal_type"></span>
                   <div class="t-sub mono" x-text="r.fiscal_number || (r.st === 'draft' || r.fiscal_type === 'none' ? '' : 'Sin número fiscal')"></div>
                   <div class="t-sub" x-show="['pending', 'rejected', 'error', 'authorized'].includes(arcaOf(r).key)" :class="{ danger: ['rejected', 'error'].includes(arcaOf(r).key) }" x-text="arcaOf(r).label"></div></td>
                 <td class="c-issue hide-sm" x-text="r.issue_date ? fmtShort(r.issue_date) : '—'"></td>
-                <td class="c-due"><span class="show-sm-inline muted" x-show="r.issue_date" x-text="'Emitida ' + fmtShort(r.issue_date) + (dueText(r) ? ' · ' : '')"></span>
+                <td class="c-due"><span class="show-sm-inline muted" x-show="r.issue_date" x-text="'Emisión ' + fmtShort(r.issue_date) + (dueText(r) ? '\u00a0· ' : '')"></span>
                   <span class="hide-sm" x-text="r.due_date ? fmtShort(r.due_date) : '—'"></span>
-                  <div class="t-sub" :class="{ danger: r.st === 'overdue' }" x-text="dueText(r)"></div></td>
-                <td class="c-total num"><span class="money" x-text="fmtCents(r.total_cents, r.currency)"></span>
-                  <div class="t-sub show-sm" x-show="r.balance && r.balance !== r.total_cents && r.st !== 'void'" x-text="'Saldo ' + fmtCents(r.balance, r.currency)"></div></td>
-                <td class="c-balance num hide-sm" x-show="seg !== 'paid'"><span class="money" :class="{ danger: r.st === 'overdue' }" x-text="['draft', 'void'].includes(r.st) ? '—' : r.balance ? fmtCents(r.balance, r.currency) : '—'"></span></td>
+                  <div class="t-sub" x-text="dueText(r)"></div></td>
+                <td class="c-total num ctx"><span class="money hide-sm" x-text="fmtCents(r.total_cents, r.currency)"></span>
+                  <svg class="i xs danger show-sm-inline" x-show="r.st === 'overdue'" aria-hidden="true"><use href="/ui/icons.svg#alert"/></svg><span class="money show-sm-inline c-main" :class="{ danger: r.st === 'overdue' }" x-text="fmtCents(phoneMain(r), r.currency)"></span>
+                  <div class="t-sub show-sm" x-show="phoneSub(r)" x-text="phoneSub(r)"></div></td>
+                <td class="c-balance num hide-sm key" x-show="seg !== 'paid'"><svg class="i xs danger" x-show="r.st === 'overdue'" aria-hidden="true"><use href="/ui/icons.svg#alert"/></svg><span class="nil" x-show="['draft', 'void'].includes(r.st) || !r.balance">—</span><span class="money" x-show="!(['draft', 'void'].includes(r.st) || !r.balance)" :class="{ danger: r.st === 'overdue' }" x-text="r.balance ? fmtCents(r.balance, r.currency) : ''"></span></td>
                 <td class="c-status"><span class="badge" data-variant="outline" :class="statusCls(r.st)" x-text="lbl('invoiceStatus', r.st)"></span></td>
               </tr>
             </template>
           </tbody>
           <tfoot x-show="listTotals.n > 1">
-            <tr>
+            <tr :data-bal="footBalance || null">
               <td class="hide-sm"></td>
-              <th scope="row" colspan="1"><span x-text="'Total de ' + plural(listTotals.n, 'factura', 'facturas')"></span><span class="t-sub muted" x-show="shown.some(r => r.st === 'void')">Sin contar las anuladas</span></th>
+              <th scope="row" colspan="1"><span class="hide-sm">Total</span><span class="show-sm-inline" x-text="footBalance ? 'Saldo' : 'Total'"></span><span x-text="' de ' + plural(listTotals.n, 'factura', 'facturas')"></span><span class="t-sub muted" x-show="shown.some(r => r.st === 'void')">Sin contar las anuladas</span></th>
               <td class="hide-md"></td><td class="hide-sm"></td><td></td>
-              <td class="num"><div class="money-stack"><template x-for="g in listTotals.total" :key="g.currency"><span class="money" x-text="fmtCents(g.cents, g.currency)"></span></template></div>
+              <td class="num c-ftot"><div class="money-stack"><template x-for="g in listTotals.total" :key="g.currency"><span class="money" x-text="fmtCents(g.cents, g.currency)"></span></template></div>
                 <div class="t-sub" x-show="showTotal(listTotals.total, listTotals.converted)" x-text="totalFoot(listTotals.converted)"></div></td>
-              <td class="num hide-sm" x-show="seg !== 'paid'"><div class="money-stack"><template x-for="g in listTotals.balance" :key="g.currency"><span class="money" x-text="fmtCents(g.cents, g.currency)"></span></template></div>
+              <td class="num c-fbal" x-show="seg !== 'paid'"><div class="money-stack"><template x-for="g in listTotals.balance" :key="g.currency"><span class="money" x-text="fmtCents(g.cents, g.currency)"></span></template></div>
                 <div class="t-sub" x-show="showTotal(listTotals.balance, listTotals.convertedBalance)" x-text="totalFoot(listTotals.convertedBalance)"></div></td>
               <td></td>
             </tr>
@@ -206,7 +207,7 @@
     </template>
     <template x-if="form">
     <section class="drawer-body stack">
-      <div class="alert" role="note" x-show="lockedReason"><svg class="i"><use href="/ui/icons.svg#lock"/></svg><section x-text="lockedReason"></section></div>
+      <div class="alert" role="note" x-show="lockedReason"><svg class="i"><use href="/ui/icons.svg#lock"/></svg><section><p x-text="lockedReason"></p></section></div>
 
       <!-- Solo lectura: vista de documento, no un formulario deshabilitado -->
       <template x-if="!canManage">
@@ -249,7 +250,7 @@
           <select class="select" id="inv-type" :value="form.fiscal_type" @change="onFiscalType($event.target.value)" :disabled="!editable">
             <template x-for="(label, k) in LABELS.fiscalType" :key="k"><option :value="k" x-text="label" :selected="k === form.fiscal_type"></option></template></select></div>
         <div class="field"><label class="label" for="inv-tax">IVA (%)</label>
-          <input class="input mono" id="inv-tax" type="number" inputmode="decimal" min="0" max="100" step="0.5" x-model.number="form.tax_pct" :disabled="!editable" :aria-invalid="!!errs.tax" aria-describedby="inv-tax-err">
+          <input class="input tnum" id="inv-tax" type="number" inputmode="decimal" min="0" max="100" step="0.5" x-model.number="form.tax_pct" :disabled="!editable" :aria-invalid="!!errs.tax" aria-describedby="inv-tax-err">
           <p class="field-error" id="inv-tax-err" role="alert" x-show="errs.tax" x-text="errs.tax"></p></div>
       </div>
       <div class="grid2">
@@ -282,10 +283,10 @@
                       <option value="fee" :selected="l.kind === 'fee'">Fee mensual</option><option value="hours" :selected="l.kind === 'hours'">Horas</option>
                       <option value="expense" :selected="l.kind === 'expense'" :disabled="!l.expense_id">Gasto</option><option value="other" :selected="l.kind === 'other'">Otro</option></select></div>
                   <div class="field"><label class="label xs" :for="'il-q-' + l.key">Cantidad</label>
-                    <input class="input mono" :id="'il-q-' + l.key" inputmode="decimal" x-model="l.qty" :disabled="!!l.expense_id" :aria-invalid="!!errs['l' + i + '_qty']"></div>
+                    <input class="input tnum" :id="'il-q-' + l.key" inputmode="decimal" x-model="l.qty" :disabled="!!l.expense_id" :aria-invalid="!!errs['l' + i + '_qty']"></div>
                   <div class="field"><label class="label xs" :for="'il-u-' + l.key" x-text="'Precio (' + curLabel(form.currency) + ')'"></label>
-                    <input class="input mono" :id="'il-u-' + l.key" inputmode="decimal" placeholder="0,00" x-model="l.unit" :disabled="!!l.expense_id" :aria-invalid="!!errs['l' + i + '_unit'] || (i === 0 && !!errs.total)"></div>
-                  <div class="field inv-line-amount"><span class="label xs">Importe</span><span class="money mono" x-text="fmtCents(lineAmountOf(l), form.currency)"></span></div>
+                    <input class="input tnum" :id="'il-u-' + l.key" inputmode="decimal" placeholder="0,00" x-model="l.unit" :disabled="!!l.expense_id" :aria-invalid="!!errs['l' + i + '_unit'] || (i === 0 && !!errs.total)"></div>
+                  <div class="field inv-line-amount"><span class="label xs">Importe</span><span class="money tnum" x-text="fmtCents(lineAmountOf(l), form.currency)"></span></div>
                 </div>
                 <div class="inv-line-grid two" x-show="!l.expense_id && (l.kind === 'fee' || l.kind === 'hours' || l.project_id)">
                   <div class="field"><label class="label xs" :for="'il-p-' + l.key">Proyecto <span class="muted" x-show="l.kind !== 'fee'">(opcional)</span></label>
@@ -303,7 +304,7 @@
             <div class="row wrap">
               <button type="button" class="btn" data-variant="outline" data-size="sm" @click="addLine()" :aria-invalid="!!errs.lines"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Agregar línea</button>
               <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="formExpenses.length" @click="addAllExpenses()">
-                <svg class="i sm"><use href="/ui/icons.svg#megaphone"/></svg><span x-text="'Sumar ' + plural(formExpenses.length, 'gasto re-facturable', 'gastos re-facturables')"></span></button>
+                <svg class="i sm"><use href="/ui/icons.svg#wallet"/></svg><span x-text="'Sumar ' + plural(formExpenses.length, 'gasto re-facturable', 'gastos re-facturables')"></span></button>
             </div>
             <p class="field-error" role="alert" x-show="errs.lines || errs.total || errs.dup" x-text="errs.lines || errs.total || errs.dup"></p>
           </div>
@@ -314,7 +315,7 @@
               <div class="mini-row items-start">
                 <div class="grow minw-0 wrap-text"><div x-text="l.description"></div>
                   <div class="muted xs" x-text="[l.quantity !== 1 ? num(l.quantity, 2) + ' × ' + fmtCents(l.unit_cents, form.currency) : '', l.kind === 'fee' && l.period ? 'Mes ' + periodLabel(l.period) : '', l.kind === 'expense' ? 'Gasto re-facturado' : ''].filter(Boolean).join(' · ')"></div></div>
-                <span class="money mono" x-text="fmtCents(l.amount_cents, form.currency)"></span>
+                <span class="money tnum" x-text="fmtCents(l.amount_cents, form.currency)"></span>
               </div>
             </template>
             <div class="empty-state compact bare" x-show="!formLines.length"><strong>Sin líneas</strong></div>
@@ -331,7 +332,7 @@
         <template x-if="current && ['issued', 'paid'].includes(current.status)">
           <div class="total"><dt>Saldo</dt><dd class="money" :class="{ danger: current.st === 'overdue' }" x-text="fmtCents(current.balance, form.currency)"></dd></div></template>
         <template x-if="current?.fx_rate && current.currency !== cfg.CURRENCY && current.status !== 'draft'">
-          <div class="xs"><dt>Tipo de cambio de emisión</dt><dd class="mono" x-text="curLabel(cfg.CURRENCY) + ' ' + num(current.fx_rate, 4) + ' por cada ' + curLabel(current.currency) + ' 1'"></dd></div></template>
+          <div class="xs"><dt>Tipo de cambio de emisión</dt><dd class="tnum" x-text="curLabel(cfg.CURRENCY) + ' ' + num(current.fx_rate, 4) + ' por cada ' + curLabel(current.currency) + ' 1'"></dd></div></template>
       </dl>
 
       <!-- Factura electrónica de ARCA: emitir y ver el estado fiscal (docs/ARCA.md) -->
@@ -388,7 +389,7 @@
             <div class="mini-row">
               <div class="grow minw-0"><div><span x-text="fmtShort(p.date, true)"></span> · <span x-text="lbl('payMethod', p.method)"></span><span class="muted" x-show="p.reference" x-text="' · ' + p.reference"></span></div>
                 <div class="muted xs" x-show="p.currency !== cfg.CURRENCY" x-text="'TC ' + num(p.fx_rate, 4) + (fxDifference(p.amount_cents, p.fx_rate, current?.fx_rate) ? ' · diferencia de cambio ' + diffText(fxDifference(p.amount_cents, p.fx_rate, current?.fx_rate)) : '')"></div></div>
-              <span class="money mono pos" x-text="fmtCents(p.amount_cents, p.currency)"></span>
+              <span class="money tnum pos" x-text="fmtCents(p.amount_cents, p.currency)"></span>
               <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" aria-label="Imprimir recibo" title="Imprimir recibo" @click="printDoc(p.id)"><svg class="i sm"><use href="/ui/icons.svg#file"/></svg></button>
               <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage" aria-label="Eliminar cobro" title="Eliminar cobro" @click="askDeletePayment(p)" :disabled="busy"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
             </div>
@@ -427,13 +428,13 @@
     <button type="button" aria-label="Cerrar" @click="closePay()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
     <header>
       <h2 id="pay-title"><span class="tone-chip" aria-hidden="true"><svg class="i"><use href="/ui/icons.svg#arrow-in"/></svg></span><span x-text="'Registrar cobro · ' + (pay ? numText(pay.invoice) : '')"></span></h2>
-      <p id="pay-desc" x-show="pay"><span x-text="pay ? clientName(pay.invoice.client_id) : ''"></span> · saldo <strong class="mono" x-text="pay ? fmtCents(pay.invoice.balance, pay.invoice.currency) : ''"></strong></p>
+      <p id="pay-desc" x-show="pay"><span x-text="pay ? clientName(pay.invoice.client_id) : ''"></span> · saldo <strong class="tnum" x-text="pay ? fmtCents(pay.invoice.balance, pay.invoice.currency) : ''"></strong></p>
     </header>
     <template x-if="pay">
     <section class="stack">
       <div class="grid2">
         <div class="field" :data-invalid="!!payErrs.amount"><label class="label" for="pay-amount" x-text="'Importe (' + curLabel(pay.invoice.currency) + ')'"></label>
-          <input class="input mono" id="pay-amount" inputmode="decimal" x-model="pay.amount" :aria-invalid="!!payErrs.amount" aria-describedby="pay-live">
+          <input class="input tnum" id="pay-amount" inputmode="decimal" x-model="pay.amount" :aria-invalid="!!payErrs.amount" aria-describedby="pay-live">
           <p class="field-error" id="pay-live" role="alert" x-show="payErrs.amount" x-text="payErrs.amount"></p>
           <button type="button" class="link-btn xs" x-show="payOver" @click="useBalance()">Usar el saldo</button></div>
         <div class="field" :data-invalid="!!payErrs.date"><label class="label" for="pay-date">Fecha</label>
@@ -448,7 +449,7 @@
           <input class="input" id="pay-ref" maxlength="120" x-model="pay.reference" placeholder="N.º de operación, cheque…"></div>
       </div>
       <div class="field" x-show="payIsFx" :data-invalid="!!payErrs.fx"><label class="label" for="pay-fx" x-text="'Tipo de cambio (' + curLabel(cfg.CURRENCY) + ' por ' + curLabel(pay.invoice.currency) + ')'"></label>
-        <input class="input mono" id="pay-fx" inputmode="decimal" x-model="pay.fx" @input="pay.fxTouched = true" :aria-invalid="!!payErrs.fx" aria-describedby="pay-fx-err">
+        <input class="input tnum" id="pay-fx" inputmode="decimal" x-model="pay.fx" @input="pay.fxTouched = true" :aria-invalid="!!payErrs.fx" aria-describedby="pay-fx-err">
         <p class="field-error" id="pay-fx-err" role="alert" x-show="payErrs.fx" x-text="payErrs.fx"></p>
         <span class="muted xs" x-text="'Al emitir: ' + num(pay.invoice.fx_rate, 4) + '. Se propone la última cotización cargada al día del cobro.'"></span>
         <span class="xs" x-show="payDiff" :class="payDiff > 0 ? 'success' : 'danger'" x-text="'Diferencia de cambio: ' + diffText(payDiff)"></span></div>
@@ -513,7 +514,7 @@
           <div class="muted xs" x-text="(arcaForm.issuer.cuit ? 'CUIT ' + cuitText(arcaForm.issuer.cuit) : 'Sin CUIT: cargalo en sus datos fiscales') + (arcaForm.issuer.tax_condition ? ' · ' + lbl('taxCondition', arcaForm.issuer.tax_condition) : '')"></div></div>
         <div class="grid2">
           <div class="field" :data-invalid="!!arcaErr('point_of_sale')"><label class="label" for="arca-pos">Punto de venta</label>
-            <input class="input mono" id="arca-pos" inputmode="numeric" maxlength="5" x-model="arcaForm.point_of_sale" placeholder="3" :aria-invalid="!!arcaErr('point_of_sale')" aria-describedby="arca-pos-err">
+            <input class="input tnum" id="arca-pos" inputmode="numeric" maxlength="5" x-model="arcaForm.point_of_sale" placeholder="3" :aria-invalid="!!arcaErr('point_of_sale')" aria-describedby="arca-pos-err">
             <p class="field-error" id="arca-pos-err" role="alert" x-show="arcaErr('point_of_sale')" x-text="arcaErr('point_of_sale')"></p>
             <span class="muted xs">El de «Factura electrónica - Web Services» en ARCA.</span></div>
           <div class="field"><label class="label" for="arca-env">Ambiente</label>
@@ -569,7 +570,7 @@
           <input class="input" id="ent-legal" maxlength="200" x-model="entForm.legal_name" placeholder="Norte Comunicación S.R.L."></div>
         <div class="grid2">
           <div class="field" :data-invalid="!!entErr('cuit')"><label class="label" for="ent-cuit">CUIT</label>
-            <input class="input mono" id="ent-cuit" inputmode="numeric" maxlength="13" x-model="entForm.cuit" @blur="if (A.validCuit(entForm.cuit)) entForm.cuit = A.fmtCuit(entForm.cuit)" placeholder="30-12345678-9" :aria-invalid="!!entErr('cuit')">
+            <input class="input tnum" id="ent-cuit" inputmode="numeric" maxlength="13" x-model="entForm.cuit" @blur="if (A.validCuit(entForm.cuit)) entForm.cuit = A.fmtCuit(entForm.cuit)" placeholder="30-12345678-9" :aria-invalid="!!entErr('cuit')">
             <p class="field-error" role="alert" x-show="entErr('cuit')" x-text="entErr('cuit')"></p></div>
           <div class="field"><label class="label" for="ent-tax">Condición frente al IVA</label>
             <select class="select" id="ent-tax" x-model="entForm.tax_condition"><option value="">Sin definir</option>

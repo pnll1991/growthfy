@@ -7,7 +7,7 @@
     </div>
   </div>
 
-  <div class="alert" data-variant="destructive" x-show="error" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section x-text="error"></section></div>
+  <div class="alert" data-variant="destructive" x-show="error" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="error"></p></section></div>
 
   <div class="stats" x-show="loaded && !error">
     <button type="button" class="stat" :aria-pressed="tab === 'reports' && status === 'new'" @click="tab = 'reports'; status = 'new'">
@@ -22,8 +22,8 @@
   </div>
 
   <div class="cl-tabs page-tabs" role="tablist" aria-label="Secciones de la consola">
-    <button type="button" role="tab" :aria-selected="tab === 'reports'" @click="tab = 'reports'">Reportes <span class="tab-count" x-show="loaded" x-text="reports.length"></span></button>
-    <button type="button" role="tab" :aria-selected="tab === 'logs'" @click="tab = 'logs'">Logs <span class="tab-count" x-show="loaded" x-text="logs.length"></span></button>
+    <button type="button" role="tab" :aria-selected="tab === 'reports'" @click="tab = 'reports'">Reportes <span class="tab-count" x-show="loaded && reports.length" x-text="reports.length"></span></button>
+    <button type="button" role="tab" :aria-selected="tab === 'logs'" @click="tab = 'logs'">Logs <span class="tab-count" x-show="loaded && logs.length" x-text="logs.length"></span></button>
   </div>
 
   <div class="grid-cards" x-show="loading && !loaded"><template x-for="k in 3"><div class="skeleton h4"></div></template></div>
