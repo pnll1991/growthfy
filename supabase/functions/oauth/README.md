@@ -23,7 +23,7 @@ Cliente MCP (Grok Bot / Claude / ChatGPT)          Growthfy
   |  (a la hora) POST <oauth>/token grant_type=refresh_token -> par nuevo (el anterior queda invalidado)
 ```
 
-Endpoints: `GET /.well-known/oauth-authorization-server` (y `openid-configuration`), `POST /register`, `POST /token` (form o JSON), `POST /revoke`, `GET /authorize` (respaldo: redirige a la pantalla de consentimiento con la consulta intacta). Funcionan con y sin el prefijo `/functions/v1/oauth`.
+Endpoints: `GET /.well-known/oauth-authorization-server` (y `openid-configuration`), `POST /register`, `POST /token` (form o JSON), `POST /revoke`, `GET /jwks` (conjunto vacío: los tokens son opacos; existe porque los clientes que leen `openid-configuration` exigen `jwks_uri`), `GET /authorize` (respaldo: redirige a la pantalla de consentimiento con la consulta intacta). Funcionan con y sin el prefijo `/functions/v1/oauth`.
 
 ## Desplegar
 

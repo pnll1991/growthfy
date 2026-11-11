@@ -53,6 +53,7 @@ export function normalizePath(path) {
 const ROUTES = {
     '/.well-known/oauth-authorization-server': ['GET', 'HEAD'],
     '/.well-known/openid-configuration': ['GET', 'HEAD'],
+    '/jwks': ['GET', 'HEAD'],
     '/register': ['POST'],
     '/token': ['POST'],
     '/revoke': ['POST'],
@@ -120,6 +121,11 @@ export function authorizationServerMetadata(config) {
         token_endpoint: `${issuer}/token`,
         registration_endpoint: `${issuer}/register`,
         revocation_endpoint: `${issuer}/revoke`,
+        // Los tokens son opacos (gf_o*), no hay id_token; pero algunos clientes validan el documento como OpenID Provider
+        // y exigen estos tres campos. jwks_uri apunta a un conjunto de claves vacío.
+        jwks_uri: `${issuer}/jwks`,
+        subject_types_supported: ['public'],
+        id_token_signing_alg_values_supported: ['RS256'],
         response_types_supported: ['code'],
         grant_types_supported: ['authorization_code', 'refresh_token'],
         code_challenge_methods_supported: ['S256'],
@@ -301,6 +307,8 @@ export async function handleOauth(req, { rpc, config, now = Date.now, log = () =
             case '/.well-known/oauth-authorization-server':
             case '/.well-known/openid-configuration':
                 return { status: 200, headers: { ...CORS, ...JSON_CT, 'Cache-Control': 'public, max-age=300' }, body: method === 'HEAD' ? '' : JSON.stringify(authorizationServerMetadata(config)) };
+            case '/jwks':
+                return { status: 200, headers: { ...CORS, ...JSON_CT, 'Cache-Control': 'public, max-age=300' }, body: method === 'HEAD' ? '' : JSON.stringify({ keys: [] }) };
             case '/register': return await register(req, ctx);
             case '/token': return await token(req, ctx, config);
             case '/revoke': return await revoke(req, ctx);

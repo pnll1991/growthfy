@@ -45,6 +45,9 @@ test('metadatos RFC 8414 en /.well-known/oauth-authorization-server y openid-con
             token_endpoint: `${CONFIG.issuer}/token`,
             registration_endpoint: `${CONFIG.issuer}/register`,
             revocation_endpoint: `${CONFIG.issuer}/revoke`,
+            jwks_uri: `${CONFIG.issuer}/jwks`,
+            subject_types_supported: ['public'],
+            id_token_signing_alg_values_supported: ['RS256'],
             response_types_supported: ['code'],
             grant_types_supported: ['authorization_code', 'refresh_token'],
             code_challenge_methods_supported: ['S256'],
@@ -292,4 +295,10 @@ test('limitador por IP: 429 al pasar el tope en una ventana, se libera después'
     assert.equal(last.headers['Retry-After'], '60');
     t += 61_000;
     assert.equal((await reg()).status, 201);
+});
+
+test('/jwks devuelve un conjunto de claves vacío', async () => {
+    const r = await call(fake(), { method: 'GET', path: '/functions/v1/oauth/jwks' });
+    assert.equal(r.status, 200);
+    assert.deepEqual(j(r), { keys: [] });
 });
