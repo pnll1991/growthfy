@@ -54,7 +54,6 @@
       <div class="cl-tabs page-tabs" role="tablist" aria-label="Asistente con IA">
         <button type="button" role="tab" :aria-selected="tab === 'tokens'" @click="tab = 'tokens'">Tus tokens<span class="tab-count" x-text="tokens.length" x-show="tokens.length"></span></button>
         <button type="button" role="tab" :aria-selected="tab === 'connect'" @click="tab = 'connect'">Conectar tu IA</button>
-        <button type="button" role="tab" :aria-selected="tab === 'apps'" @click="tab = 'apps'">Apps conectadas<span class="tab-count" x-text="grants.length" x-show="grants.length"></span></button>
         <button type="button" role="tab" :aria-selected="tab === 'activity'" @click="tab = 'activity'">Actividad<span class="tab-count" x-text="audit.length" x-show="audit.length"></span></button>
       </div>
 
@@ -132,9 +131,9 @@
           </div>
         </div>
 
-        <p class="as-warn" x-show="kit !== 'grokbot'"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span><strong>No compartas tu token.</strong> Da acceso de lectura a los datos de tu agencia con tus permisos. Si lo perdés o lo viste de más, revocalo en «Tus tokens»: el acceso se corta en el momento.</span></p>
-        <p class="muted small" x-show="!reveal && kit !== 'grokbot'">En los ejemplos aparece <code>&lt;TU_TOKEN&gt;</code>: reemplazalo por el token que copiaste al crearlo. Growthfy no lo guarda y no se puede volver a ver.</p>
-        <p class="muted small" x-show="reveal && kit !== 'grokbot'">Los ejemplos ya llevan tu token nuevo. Cuando cierres este panel o toques «Ya lo guardé», vuelve a aparecer <code>&lt;TU_TOKEN&gt;</code>.</p>
+        <p class="as-warn" ><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span><strong>No compartas tu token.</strong> Da acceso de lectura a los datos de tu agencia con tus permisos. Si lo perdés o lo viste de más, revocalo en «Tus tokens»: el acceso se corta en el momento.</span></p>
+        <p class="muted small" x-show="!reveal">En los ejemplos aparece <code>&lt;TU_TOKEN&gt;</code>: reemplazalo por el token que copiaste al crearlo. Growthfy no lo guarda y no se puede volver a ver.</p>
+        <p class="muted small" x-show="reveal">Los ejemplos ya llevan tu token nuevo. Cuando cierres este panel o toques «Ya lo guardé», vuelve a aparecer <code>&lt;TU_TOKEN&gt;</code>.</p>
 
         <div class="cl-tabs" role="tablist" aria-label="Qué IA vas a conectar">
           <button type="button" role="tab" :aria-selected="kit === 'grokbot'" @click="kit = 'grokbot'">Grok Bot</button>
@@ -144,19 +143,20 @@
         </div>
 
         <div class="stack" x-show="kit === 'grokbot'" role="tabpanel">
-          <p class="small">Grok Bot se conecta con tu inicio de sesión de Growthfy: <strong>no necesitás pegar ningún token</strong>.</p>
+          <p class="small">Grok Bot se conecta con un token de Growthfy, que se pega en su <strong>bóveda segura</strong>, nunca en el chat.</p>
           <ol class="as-steps">
             <template x-for="st in grokSteps" :key="st.n">
               <li><span class="as-step-n" aria-hidden="true" x-text="st.n"></span>
                 <div class="as-step-body"><span x-text="st.text"></span>
-                  <template x-if="st.copy"><button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="st.n === 2 && !url" @click="copy(st.copy, 'gb' + st.n, st.n === 2 ? 'El pedido para Grok Bot está en el portapapeles.' : 'La pregunta está en el portapapeles.')">
+                  <template x-if="st.action === 'tokens'"><button type="button" class="as-link" @click="tab = 'tokens'">Ir a Tus tokens</button></template>
+                  <template x-if="st.copy"><button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="st.n === 3 && !url" @click="copy(st.copy, 'gb' + st.n, st.n === 3 ? 'El pedido para Grok Bot está en el portapapeles.' : 'La pregunta está en el portapapeles.')">
                     <svg class="i"><use :href="'/ui/icons.svg#' + (copiedKey === 'gb' + st.n ? 'check' : 'copy')"/></svg><span x-text="copiedKey === 'gb' + st.n ? 'Copiado' : 'Copiar'"></span></button></template>
                 </div></li>
             </template>
           </ol>
           <p class="muted small">Grok Bot corre en la nube de Cursor. Los datos que le devuelve Growthfy pasan por esos servicios, además de por el de xAI.</p>
-          <div class="alert" data-variant="warning"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p>La conexión de Grok Bot depende de la versión de la app y xAI no documenta todavía todo el paso de agregar el servidor. Si no te deja, usá la pestaña «API de xAI».</p></section></div>
-          <p class="small">Al terminar, la conexión aparece en la pestaña <button type="button" class="as-link" @click="tab = 'apps'">Apps conectadas</button> y desde ahí la podés desconectar.</p>
+          <div class="alert" data-variant="warning"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p>Si Grok Bot te pide el token en el chat en vez de abrir la bóveda segura, no lo pegues: pedile de nuevo que abra la bóveda, o usá la pestaña «API de xAI».</p></section></div>
+          <p class="small">Para cortar el acceso, revocá el token en <button type="button" class="as-link" @click="tab = 'tokens'">Tus tokens</button>. Lo que hace queda en <button type="button" class="as-link" @click="tab = 'activity'">Actividad</button>.</p>
         </div>
 
         <div class="stack" x-show="kit === 'grok'" role="tabpanel">
@@ -185,37 +185,6 @@
           <p class="small">O, sin instalar nada, listá las herramientas con curl:</p>
           <div class="as-code"><button type="button" class="btn" data-variant="outline" data-size="xs" @click="copy(testText, 'test', 'Comando copiado.')"><svg class="i"><use :href="'/ui/icons.svg#' + (copiedKey === 'test' ? 'check' : 'copy')"/></svg><span x-text="copiedKey === 'test' ? 'Copiado' : 'Copiar'"></span></button>
             <pre tabindex="0"><code x-text="testText"></code></pre></div>
-        </div>
-      </div>
-
-      <!-- Apps conectadas (OAuth) -->
-      <div class="stack" x-show="tab === 'apps'" role="tabpanel">
-        <div class="row wrap as-bar">
-          <p class="muted small grow" x-text="'Apps que autorizaste con tu inicio de sesión' + (all ? ' (de toda la agencia)' : '') + '. Solo leen, con tus permisos, y las podés desconectar cuando quieras.'"></p>
-          <label class="row small check" x-show="canAll"><input class="input" type="checkbox" role="switch" :checked="scope === 'all'" @change="setScope($event.target.checked ? 'all' : 'mine')"><span>Ver las de toda la agencia</span></label>
-        </div>
-        <div class="alert" data-variant="destructive" role="alert" x-show="grantsError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="grantsError"></p></section></div>
-        <div class="empty-state compact" data-kind="never" x-show="!loading && !grantsError && !grants.length">
-          <svg class="i"><use href="/ui/icons.svg#link"/></svg>
-          <strong>Todavía no conectaste ninguna app</strong>
-          <span>Cuando autorices a Grok Bot, Claude o ChatGPT desde su pantalla de inicio de sesión, aparece acá.</span>
-          <button type="button" class="btn" data-variant="outline" data-size="sm" @click="goGrokBot()">Cómo conectar Grok Bot</button>
-        </div>
-        <div class="as-table" x-show="grants.length">
-          <table class="tbl static as-grants">
-            <thead><tr><th>App</th><th x-show="all">Persona</th><th>Conectada</th><th>Último uso</th><th><span class="sr-only">Acciones</span></th></tr></thead>
-            <tbody>
-              <template x-for="g in grants" :key="g.id">
-                <tr>
-                  <td><div class="t-title" x-text="g.app"></div><div class="t-sub">Solo lectura</div></td>
-                  <td x-show="all" x-text="appPerson(g)"></td>
-                  <td x-text="g.created_at ? fmtShort(dayIn(g.created_at), true) : ''"></td>
-                  <td x-text="g.last_used_at ? relTime(g.last_used_at) : 'Nunca'"></td>
-                  <td class="actions"><button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="canDisconnect(g)" @click="askDisconnect(g)" :aria-label="'Desconectar ' + g.app">Desconectar</button></td>
-                </tr>
-              </template>
-            </tbody>
-          </table>
         </div>
       </div>
 
@@ -269,14 +238,5 @@
       <p id="as-rv-desc">La IA que use este token deja de poder leer los datos de la agencia en el momento. No se puede deshacer: si más adelante la querés conectar de nuevo, vas a crear un token nuevo.</p></header>
     <footer><button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
       <button type="button" class="btn" data-variant="destructive" @click="confirmRevoke()" :disabled="revoking" x-text="revoking ? 'Revocando…' : 'Revocar token'"></button></footer>
-  </div>
-</dialog>
-
-<dialog class="alert-dialog" x-ref="gconfirm" aria-labelledby="as-dc-title" aria-describedby="as-dc-desc">
-  <div>
-    <header><h2 id="as-dc-title" x-text="'¿Desconectar «' + (gTarget?.app || '') + '»?'"></h2>
-      <p id="as-dc-desc">Esta app deja de poder leer los datos de la agencia en el momento. Si más adelante la querés usar de nuevo, vas a tener que autorizarla otra vez.</p></header>
-    <footer><button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
-      <button type="button" class="btn" data-variant="destructive" @click="confirmDisconnect()" :disabled="gRevoking" x-text="gRevoking ? 'Desconectando…' : 'Desconectar'"></button></footer>
   </div>
 </dialog>

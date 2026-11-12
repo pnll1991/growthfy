@@ -42,7 +42,7 @@
   --eyebrow-weight: 500;
   /* Escala de títulos y cifras: el h1 (26 px) siempre por encima de la cifra de KPI (22 px; 20 px en el teléfono), con aire suficiente para que la entrada
      de la pantalla se marque; la cifra destacada de una tarjeta (proyectos) un escalón abajo (20 px) y el título de tarjeta otro más */
-  /* Superficies: un solo inset, radio y separación entre tarjetas para la app, el portal, el backoffice y OAuth */
+  /* Superficies: un solo inset, radio y separación entre tarjetas para la app, el portal y el backoffice */
   --card-pad: 1.125rem 1.25rem;
   --card-radius: 0.875rem;
   --gutter: 1rem;

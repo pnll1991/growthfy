@@ -18,7 +18,6 @@ export const SCREENS = [
   ['agencia', '/?demo', '#/agencia'], ['comercial', '/?demo', '#/comercial'], ['propuestas', '/?demo', '#/propuestas'], ['contenidos', '/?demo', '#/contenidos'],
   ['capacidad', '/?demo', '#/capacidad'], ['reportes', '/?demo', '#/reportes'], ['estrategia', '/?demo', '#/estrategia'], ['importar', '/?demo', '#/importar'],
   ['portal', '/portal.html?demo', '#t=demo-portal-4-k7Qx2pLm9VnR4sTz'], ['admin', '/admin.html?demo', ''],
-  ['oauth', '/oauth-consent.html?demo&response_type=code&client_id=gfc_demo&redirect_uri=https%3A%2F%2Fexample.com%2Fcallback%3Ffrom%3Dgrok&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&state=xyz&scope=read', ''], ['login', '/', ''],
 ];
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

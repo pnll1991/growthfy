@@ -76,32 +76,18 @@ test('las 18 herramientas (10 de lectura y 8 de escritura) tienen nombre en espa
   assert.equal(S.errorLabel(null), 'Error');
 });
 
-test('Grok Bot: los pasos llevan la dirección del MCP y nunca un token', () => {
+test('Grok Bot: se conecta con token por la bóveda segura, y el token nunca va en lo que se copia', () => {
   const url = S.mcpUrl('https://abc.supabase.co');
   const steps = S.grokBotSteps({ url });
-  assert.deepEqual(steps.map(s => s.n), [1, 2, 3, 4]);
-  assert.equal(S.grokBotPrompt(url), `Agregá este servidor MCP: ${url}`);
-  assert.equal(steps[1].copy, S.grokBotPrompt(url));
-  assert.ok(steps[1].text.includes(url));
-  assert.ok(steps[0].text.includes('@bot') && steps[2].text.includes('Autorizar'));
-  assert.equal(steps[3].copy, S.EXAMPLES[0]);
-  const all = JSON.stringify(steps);
-  assert.ok(!/gf_(pat|oat|ort)_|Bearer|TU_TOKEN/.test(all));
-  assert.ok(S.grokBotSteps({}).every(s => !s.text.includes('undefined')) && S.grokBotSteps()[1].text.includes('<URL_DEL_SERVIDOR>'));
-});
-
-test('apps conectadas: solo las vigentes, más nueva primero, con nombre por defecto', () => {
-  const rows = S.activeGrants([
-    { id: 'a', client_name: 'Claude', member_id: 'm1', created_at: '2026-10-01T00:00:00Z', last_used_at: null, revoked_at: null },
-    { id: 'b', client_name: 'Grok Bot', member_id: 'm2', created_at: '2026-10-20T00:00:00Z', last_used_at: '2026-11-03T00:00:00Z', revoked_at: null },
-    { id: 'c', client_name: 'ChatGPT', created_at: '2026-10-25T00:00:00Z', revoked_at: '2026-10-26T00:00:00Z' },
-    { id: 'd', client_name: '  ', created_at: '2026-09-01T00:00:00Z' },
-  ]);
-  assert.deepEqual(rows.map(r => r.id), ['b', 'a', 'd']);
-  assert.equal(rows[0].app, 'Grok Bot'); assert.equal(rows[0].last_used_at, '2026-11-03T00:00:00Z'); assert.equal(rows[1].last_used_at, null);
-  assert.equal(rows[2].app, 'Aplicación sin nombre');
-  assert.deepEqual(S.activeGrants(null), []);
-  assert.equal(S.grantRow({ id: 'x', revoked_at: 'z' }).revoked, true);
+  assert.deepEqual(steps.map(s => s.n), [1, 2, 3, 4, 5]);
+  assert.equal(steps[0].action, 'tokens');
+  assert.ok(S.grokBotPrompt(url).startsWith(`Agregá este servidor MCP: ${url}`));
+  assert.ok(/bóveda segura/.test(S.grokBotPrompt(url)) && /Bearer/.test(S.grokBotPrompt(url)));
+  assert.equal(steps[2].copy, S.grokBotPrompt(url));
+  assert.ok(steps[2].text.includes(url) && steps[1].text.includes('@bot') && steps[3].text.includes('bóveda'));
+  assert.equal(steps[4].copy, S.EXAMPLES[0]);
+  assert.ok(!/gf_(pat|oat|ort)_|TU_TOKEN/.test(JSON.stringify(steps)));
+  assert.ok(S.grokBotSteps({}).every(s => !s.text.includes('undefined')) && S.grokBotSteps()[2].text.includes('<URL_DEL_SERVIDOR>'));
 });
 
 test('alcance del token: lee y edita, o solo lectura', () => {

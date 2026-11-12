@@ -1,4 +1,4 @@
-// Tema antes de pintar del portal, el backoffice y la pantalla de autorización OAuth (archivo externo: la CSP no permite scripts en línea).
+// Tema antes de pintar del portal y el backoffice (archivo externo: la CSP no permite scripts en línea).
 // Respeta el tema elegido en la app (clave «theme» del mismo origen) y, si no hay, sigue al sistema y cambia en vivo.
 (function () {
   var pref = 'system';

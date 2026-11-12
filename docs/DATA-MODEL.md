@@ -776,53 +776,11 @@ Las respuestas son **datos**, nunca instrucciones: textos libres de clientes (co
 
 ---
 
-# OAuth para clientes MCP interactivos (Grok Bot, Claude, ChatGPT)
-
-**Por qué:** Grok Bot corre en la nube de Cursor y, según la evidencia disponible, conecta servidores MCP propios **solo con OAuth** (no acepta un token fijo en un encabezado). La API de xAI sigue usando el token personal `gf_pat_…`; las dos formas conviven. Claude y ChatGPT también pueden conectarse por OAuth.
-Diseño: Growthfy actúa como **su propio servidor de autorización OAuth 2.1** (público, PKCE S256, registro dinámico de clientes). El usuario se identifica con su sesión de Growthfy en una pantalla de consentimiento; el token de acceso que se emite es un `assistant_token` más, así que todo lo demás (permisos como la persona, solo lectura, auditoría, límites, revocación) sigue igual.
-
-## Endpoints (Edge Function `oauth`, y metadatos del recurso en `mcp`)
-Base pública: `OAUTH_URL` = `<SUPABASE_URL>/functions/v1/oauth`; el MCP está en `<SUPABASE_URL>/functions/v1/mcp`; la pantalla de consentimiento es una página estática de la app: `<APP_URL>/oauth-consent.html`.
-
-| Endpoint | Qué hace |
-|---|---|
-| `GET <MCP>/.well-known/oauth-protected-resource` | RFC 9728: `{ resource: <MCP url>, authorization_servers: [<OAUTH_URL>], scopes_supported: ['read'], bearer_methods_supported: ['header'], resource_name: 'Growthfy' }` |
-| `GET <OAUTH>/.well-known/oauth-authorization-server` (y `…/openid-configuration` con lo mismo) | RFC 8414: `issuer`, `authorization_endpoint` (= la página de consentimiento), `token_endpoint`, `registration_endpoint`, `revocation_endpoint`, `response_types_supported ['code']`, `grant_types_supported ['authorization_code','refresh_token']`, `code_challenge_methods_supported ['S256']`, `token_endpoint_auth_methods_supported ['none']`, `scopes_supported ['read']` |
-| `POST <OAUTH>/register` | RFC 7591 (registro dinámico, cliente público): `client_name` (1–80), `redirect_uris` (1–5). Cada URI: `https://…`, `http://localhost[:puerto]/…` o `http://127.0.0.1[:puerto]/…`, o un esquema propio permitido (`cursor://`); nada de fragmentos, `javascript:`, `data:`, `file:`, ni comodines. Devuelve 201 `{ client_id, client_id_issued_at, client_name, redirect_uris, grant_types, response_types, token_endpoint_auth_method: 'none' }`. Límite: 60 registros por hora en total. |
-| autorización (en la app) | La pantalla de consentimiento recibe `response_type=code`, `client_id`, `redirect_uri`, `code_challenge`, `code_challenge_method=S256`, `state`, `scope`, `resource`; exige sesión iniciada; muestra el nombre del cliente y el host de retorno y qué podrá hacer («leer los datos de tu agencia con tus permisos, solo lectura; lo podés revocar cuando quieras»); **Autorizar** → `oauth_approve` → redirige a `redirect_uri?code=…&state=…`; **Cancelar** → `redirect_uri?error=access_denied&state=…`. `redirect_uri` debe coincidir exacto con uno registrado; PKCE S256 obligatorio; `resource`, si viene, debe ser el URL del MCP. |
-| `POST <OAUTH>/token` (form o JSON) | `authorization_code` (`code`, `code_verifier`, `client_id`, `redirect_uri`, `resource?`) o `refresh_token` (`refresh_token`, `client_id`). Respuesta `{ access_token, token_type: 'Bearer', expires_in: 3600, refresh_token, scope: 'read' }`, siempre con `Cache-Control: no-store`. Errores RFC 6749 (`invalid_request`, `invalid_client`, `invalid_grant`, `unsupported_grant_type`) con status 400. |
-| `POST <OAUTH>/revoke` | RFC 7009: revoca un access o refresh token; responde 200 siempre. |
-
-El MCP, ante un token ausente o inválido, responde 401 con `WWW-Authenticate: Bearer realm="growthfy", resource_metadata="<MCP>/.well-known/oauth-protected-resource"` (conserva `error="invalid_token"` cuando corresponde). CORS abierto para los metadatos y `OPTIONS`.
-
-## Tablas
-- **oauth_client**: `client_id text` PK (`gfc_` + 22 base64url), `client_name`, `redirect_uris text[]`, `created_at`, `last_used_at`. Sin secretos (clientes públicos).
-- **oauth_grant** (una «app conectada» por persona y cliente): `id`, `tenant_id`, `member_id`, `client_id`, `scopes text[]` (`{read}`), `created_at`, `last_used_at`, `revoked_at`. Revocar un grant revoca de inmediato todos sus tokens.
-- **oauth_code**: `code_hash` (SHA-256), `grant_id`, `client_id`, `redirect_uri`, `code_challenge`, `expires_at` (5 min), `used_at`. Un código se usa **una sola vez**; si se intenta reutilizar, se revoca el grant (reutilización = posible robo).
-- **oauth_refresh**: `token_hash`, `grant_id`, `expires_at` (30 días), `used_at`, `replaced_by`. **Rotación:** cada refresh emite uno nuevo e invalida el anterior; usar uno ya usado revoca el grant entero.
-- `assistant_token`: nueva columna `grant_id uuid null` y `kind = 'oauth'` (token de acceso, formato `gf_oat_<43>`, vence a la hora). Refresh: `gf_ort_<43>`. Solo se guardan hashes.
-
-## RPC (las llaman las Edge Functions con la clave anónima; la identidad sale del código/token, nunca de un parámetro)
-| función | quién | qué hace |
-|---|---|---|
-| `oauth_register_client(p_name text, p_redirect_uris text[]) → jsonb` | anon | valida y crea el cliente (reglas de `/register`), aplica el límite global |
-| `oauth_client_info(p_client_id text) → jsonb { client_name, redirect_uris }` | anon | para mostrar el consentimiento; `null` si no existe |
-| `oauth_approve(p_client_id, p_redirect_uri, p_code_challenge, p_scope default 'read', p_resource default null) → text` | `authenticated` (la persona con sesión en la app) | verifica `redirect_uri` exacto, PKCE, scope; crea o reactiva el grant de esa persona y devuelve un `code` de un solo uso (5 min). Una persona inactiva o con la invitación pendiente no puede autorizar. |
-| `oauth_exchange_code(p_client_id, p_code, p_code_verifier, p_redirect_uri) → jsonb` | anon | verifica `SHA256(code_verifier) == code_challenge` (base64url), código vigente y sin usar, mismo `redirect_uri`; emite access + refresh |
-| `oauth_refresh(p_client_id, p_refresh_token) → jsonb` | anon | rotación y detección de reutilización |
-| `oauth_revoke(p_token text)` | anon | revoca access o refresh token (no dice si existía) |
-| `list_oauth_grants() → setof jsonb` | `authenticated` | las apps conectadas de la persona (con `equipo:manage`, de toda la agencia): cliente, creado, último uso |
-| `revoke_oauth_grant(p_id uuid)` | `authenticated` | la persona revoca la suya; `equipo:manage` cualquiera de la agencia |
-
-Errores de `oauth_*` hacia las Edge Functions: códigos `invalid_request`, `invalid_client`, `invalid_grant` (los traduce el endpoint a RFC 6749). Los eventos de OAuth (alta de cliente, aprobación, canje, refresh, revocación, reutilización detectada) quedan en `ai_audit` con `tool = 'oauth:<evento>'` cuando hay persona identificada.
-
-## Seguridad (lo que no se negocia)
-Solo PKCE S256 · `redirect_uri` exacto y de los esquemas permitidos · códigos de un solo uso y de 5 min · refresh con rotación y detección de reutilización · tokens guardados solo como hash · consentimiento siempre explícito con el nombre del cliente y el host de retorno visibles (evita la «aprobación ciega») · scope `read` únicamente · revocación inmediata desde «Conectar con IA» · el access token es un `assistant_token`: mismos límites de uso, permisos de la persona y auditoría.
-
-### Aclaraciones de la implementación (OAuth)
-- Las RPC anónimas de OAuth devuelven `{ error, error_description }` **como valor**, no como excepción (una excepción desharía la revocación del grant al detectar reutilización de un código o de un refresh). `oauth_register_client` puede devolver `rate_limited` (el endpoint lo traduce a 429). `oauth_approve` sí lanza: `message` = código RFC, `detail` = descripción en español, y `42501` si no hay sesión o la persona está inactiva o con la invitación pendiente.
-- Los access tokens `oauth` no aparecen en `assistant_token_public`: las apps conectadas se listan con `list_oauth_grants()`. Tras un refresh, el access token anterior vale hasta su vencimiento (1 hora); revocar el grant los mata a todos. `oauth_revoke` no devuelve nada: revocar un access token mata solo ese token; revocar un refresh token mata el grant entero.
-- `oauth_client` no tiene `tenant_id` (se registra sin sesión).
+# Sin OAuth: el MCP se conecta solo con tokens (migración 20261124000100)
+OAuth (migración 20261111000100: `oauth_client`, `oauth_grant`, `oauth_code`, `oauth_refresh`, tokens `gf_oat_` / `gf_ort_`, Edge Function `oauth` y pantalla de consentimiento) se sacó en `20261124000100_drop_oauth.sql`.
+Toda IA (Grok Bot, API de xAI, Claude, ChatGPT) se conecta con un token personal `gf_pat_` creado en «Conectar con IA»; Grok Bot lo recibe por su bóveda segura, nunca por el chat.
+El MCP acepta solo `gf_pat_` y `gf_ses_`; ante un token ausente o inválido responde 401 con `WWW-Authenticate: Bearer realm="growthfy"` (más `error="invalid_token"` si se envió uno), sin `resource_metadata`.
+`assistant_token` vuelve a `kind IN ('personal', 'session')` y sin `grant_id`.
 
 # Notificaciones fuera de la app: email y WhatsApp (migración 20261116000100)
 

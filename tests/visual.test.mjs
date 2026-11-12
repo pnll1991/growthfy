@@ -1,5 +1,5 @@
 // Vara visual (docs/STYLE-GUIDE.md §10): los criterios V1…V25 que se pueden mirar sin abrir el navegador.
-// Lee el CSS (ui/*.css, ui/modules/*.css) y las vistas HTML (views/*.html, portal.html, admin.html, index.html, oauth-consent.html)
+// Lee el CSS (ui/*.css, ui/modules/*.css) y las vistas HTML (views/*.html, portal.html, admin.html, index.html)
 // con un parser mínimo, sin dependencias. El HTML que arma el JS (charts.js, alertas) no se mira acá: queda para las capturas.
 // Cada excepción va en la lista de su test con el motivo. `lint-allow` en un comentario de la misma línea también deja pasar un caso.
 import { test } from 'node:test';
@@ -12,7 +12,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = f => readFileSync(path.join(ROOT, f), 'utf8');
 const list = (dir, ext) => readdirSync(path.join(ROOT, dir)).filter(f => f.endsWith(ext)).sort().map(f => path.join(dir, f));
 const CSS = [...list('ui', '.css'), ...list('ui/modules', '.css')];
-const HTML = [...list('views', '.html'), 'portal.html', 'admin.html', 'index.html', 'oauth-consent.html'];
+const HTML = [...list('views', '.html'), 'portal.html', 'admin.html', 'index.html'];
 const fail = (bad, title) => assert.equal(bad.length, 0, `${title} (docs/STYLE-GUIDE.md §10):\n` + bad.slice(0, 60).join('\n'));
 
 /* ───────────────────────── CSS: reglas hoja con su selector, declaraciones, línea y @media ───────────────────────── */

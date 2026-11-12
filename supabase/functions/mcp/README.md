@@ -11,10 +11,10 @@ Deja que una IA (Grok por la API de xAI, Claude, ChatGPT, Cursor) consulte Growt
 3. A la base se llega con la clave anónima; el token viaja solo como argumento `p_token` y en la base se guarda su hash.
 4. El token **no se escribe en logs ni se devuelve en respuestas**; se rechazan los de más de 80 caracteres sin tocar la base.
 5. Límites: 120 llamadas/hora por token (60 de escritura), 2000/día por agencia, salida máxima de 100 filas y 60 KB; cada llamada queda en `ai_audit`.
-5b. **Escritura opt-in**: solo con un token creado con escritura (`gf_pat_…`, «Permitir que la IA cree y edite» en *Conectar con IA*); los tokens de bot (`gf_ses_`) y OAuth (`gf_oat_`) son de solo lectura. Corre con los permisos de la persona (la IA no puede más que ella), no borra nada, no emite facturas (quedan en borrador) ni registra cobros. Un token de solo lectura que intenta escribir recibe `write_not_allowed`.
+5b. **Escritura opt-in**: solo con un token creado con escritura (`gf_pat_…`, «Permitir que la IA cree y edite» en *Conectar con IA*); los tokens de bot (`gf_ses_`) es de solo lectura. Corre con los permisos de la persona (la IA no puede más que ella), no borra nada, no emite facturas (quedan en borrador) ni registra cobros. Un token de solo lectura que intenta escribir recibe `write_not_allowed`.
 6. Los textos libres (`*_text`) son contenido no confiable: las `instructions` del servidor le piden a la IA no obedecerlos.
 
-`initialize`, `ping` y las notificaciones no piden token; `tools/list`, `tools/call` y todo lo demás sí (un token con formato válido; si falta o está mal formado: 401 con `WWW-Authenticate: Bearer realm="growthfy", resource_metadata="<MCP>/.well-known/oauth-protected-resource"`, más `error="invalid_token"` si se envió un token). También acepta los tokens OAuth `gf_oat_…` y sirve `GET /.well-known/oauth-protected-resource` (RFC 9728, sin token); ver `../oauth/README.md`.
+`initialize`, `ping` y las notificaciones no piden token; `tools/list`, `tools/call` y todo lo demás sí (un token con formato válido; si falta o está mal formado: 401 con `WWW-Authenticate: Bearer realm="growthfy"`, más `error="invalid_token"` si se envió un token). Solo acepta tokens de Growthfy (`gf_pat_…`, `gf_ses_…`): no hay OAuth.
 
 ## Desplegar
 1. Aplicar las migraciones primero (`supabase db push`): crean `assistant_token`, `ai_audit`, `assistant_tools()` y `assistant_call()`.
@@ -41,7 +41,7 @@ curl https://api.x.ai/v1/responses -H "Authorization: Bearer $XAI_API_KEY" -H "C
 ```
 O con el script: `XAI_API_KEY=… node scripts/grok-mcp-smoke.mjs <url> <token> "pregunta"`.
 
-**b) Claude / ChatGPT (conector remoto):** agregar un conector personalizado con la URL `https://<ref>.supabase.co/functions/v1/mcp` y la cabecera `Authorization: Bearer <token>` (si el cliente solo ofrece OAuth, este servidor todavía no lo soporta).
+**b) Claude / ChatGPT (conector remoto):** agregar un conector personalizado con la URL `https://<ref>.supabase.co/functions/v1/mcp` y la cabecera `Authorization: Bearer <token>` (si el cliente solo ofrece OAuth, no sirve: este servidor solo acepta tokens).
 
 **c) MCP Inspector:** `npx @modelcontextprotocol/inspector`, transporte *Streamable HTTP*, la URL y la cabecera `Authorization: Bearer <token>`.
 

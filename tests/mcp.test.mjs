@@ -147,43 +147,17 @@ test('token ausente o inválido: 401 con WWW-Authenticate y sin tocar la base', 
     assert.equal(r.headers['WWW-Authenticate'], 'Bearer realm="growthfy", error="invalid_token"');
 });
 
-const CONFIG = { mcpUrl: 'https://x.test/functions/v1/mcp', issuer: 'https://x.test/functions/v1/oauth' };
-const PRM = `${CONFIG.mcpUrl}/.well-known/oauth-protected-resource`;
-
-test('401 con config: resource_metadata siempre; error=invalid_token solo si se envió un token', async () => {
-    const f = fake({ assistant_call: () => ({ ok: false, error: { code: 'invalid_token' } }) });
-    const ctx = { ...f.ctx, config: CONFIG };
-    const none = await post(rq(1, 'tools/list'), ctx, {});
+test('sin OAuth: el 401 no anuncia servidor de autorización, los gf_oat_ no valen y no hay metadatos del recurso', async () => {
+    const f = fake();
+    const none = await post(rq(1, 'tools/list'), f.ctx, {});
     assert.equal(none.status, 401);
-    assert.equal(none.headers['WWW-Authenticate'], `Bearer realm="growthfy", resource_metadata="${PRM}"`);
-    const bad = await post(rq(1, 'tools/list'), ctx, { authorization: 'Bearer nada' });
-    assert.equal(bad.headers['WWW-Authenticate'], `Bearer realm="growthfy", resource_metadata="${PRM}", error="invalid_token"`);
-    const rev = await post(rq(1, 'tools/call', { name: 'list_alerts' }), ctx);
-    assert.match(rev.headers['WWW-Authenticate'], /resource_metadata=.*error="invalid_token"/);
-});
-
-test('metadatos del recurso (RFC 9728): sin auth, con CORS, OPTIONS y 405', async () => {
-    const f = fake();
-    const ctx = { ...f.ctx, config: CONFIG };
-    const r = await handleMcp({ method: 'GET', headers: {}, body: '', path: '/functions/v1/mcp/.well-known/oauth-protected-resource' }, ctx);
-    assert.equal(r.status, 200);
-    assert.equal(r.headers['Access-Control-Allow-Origin'], '*');
-    assert.deepEqual(JSON.parse(r.body), { resource: CONFIG.mcpUrl, authorization_servers: [CONFIG.issuer], scopes_supported: ['read'], bearer_methods_supported: ['header'], resource_name: 'Growthfy' });
-    const o = await handleMcp({ method: 'OPTIONS', headers: {}, body: '', path: '/mcp/.well-known/oauth-protected-resource' }, ctx);
-    assert.equal(o.status, 204);
-    assert.match(o.headers['Access-Control-Allow-Methods'], /GET/);
-    const p = await handleMcp({ method: 'POST', headers: {}, body: '{}', path: '/mcp/.well-known/oauth-protected-resource' }, ctx);
-    assert.equal(p.status, 405);
+    assert.equal(none.headers['WWW-Authenticate'], 'Bearer realm="growthfy"');
+    const oat = await post(rq(1, 'tools/list'), f.ctx, { authorization: 'Bearer gf_oat_' + 'Zz9-_'.repeat(8) + 'abc' });
+    assert.equal(oat.status, 401);
+    assert.equal(oat.headers['WWW-Authenticate'], 'Bearer realm="growthfy", error="invalid_token"');
+    const prm = await handleMcp({ method: 'GET', headers: {}, body: '', path: '/functions/v1/mcp/.well-known/oauth-protected-resource' }, f.ctx);
+    assert.equal(prm.status, 405);
     assert.equal(f.calls.length, 0);
-});
-
-test('acepta tokens de acceso OAuth gf_oat_ y los pasa intactos a assistant_call', async () => {
-    const oat = 'gf_oat_' + 'Zz9-_'.repeat(8) + 'abc';
-    const f = fake();
-    const r = await post(rq(1, 'tools/call', { name: 'list_alerts', arguments: {} }), f.ctx, { authorization: `Bearer ${oat}` });
-    assert.equal(r.status, 200);
-    assert.equal(f.calls.find((c) => c.name === 'assistant_call').args.p_token, oat);
-    assert.ok(!JSON.stringify(f.logs).includes(oat));
 });
 
 test('GET 405 con Allow; OPTIONS 204 con CORS', async () => {

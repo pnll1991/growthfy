@@ -110,28 +110,22 @@ export function listToolsCurl({ url, token } = {}) {
   return `curl ${url || '<URL_DEL_SERVIDOR>'} \\\n  -H "Authorization: Bearer ${tok(token)}" \\\n  -H "Content-Type: application/json" \\\n  -H "Accept: application/json, text/event-stream" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`;
 }
 
-// ---------------------------------------------------------------- Grok Bot (OAuth) y apps conectadas
-/** Lo que se le pide a Grok Bot para que agregue el servidor. Lleva solo la dirección pública: nunca un token. */
-export function grokBotPrompt(url) { return `Agregá este servidor MCP: ${url || '<URL_DEL_SERVIDOR>'}`; }
-/** Los pasos para conectar Grok Bot, numerados: [{ n, text, copy? }]. `copy` es lo que va al portapapeles en ese paso. */
+// ---------------------------------------------------------------- Grok Bot (token por la bóveda segura)
+/**
+ * Lo que se le pide a Grok Bot para que agregue el servidor con token. Lleva solo la dirección pública: el token nunca va en el chat,
+ * Grok Bot tiene que abrir su bóveda segura para que la persona lo pegue ahí.
+ */
+export function grokBotPrompt(url) {
+  return `Agregá este servidor MCP: ${url || '<URL_DEL_SERVIDOR>'}. Se autentica con un token Bearer en el encabezado Authorization. `
+    + 'Abrí tu bóveda segura para que pegue el token ahí; no me lo pidas en el chat.';
+}
+/** Los pasos para conectar Grok Bot, numerados: [{ n, text, copy?, action? }]. `copy` es lo que va al portapapeles en ese paso. */
 export function grokBotSteps({ url } = {}) {
   return [
-    { n: 1, text: 'Abrí Grok Bot: en la app de escritorio o móvil, o con @bot en X.' },
-    { n: 2, text: 'Pedile: «' + grokBotPrompt(url) + '»', copy: grokBotPrompt(url) },
-    { n: 3, text: 'Cuando te lo pida, iniciá sesión en Growthfy y tocá Autorizar.' },
-    { n: 4, text: 'Probá: «' + EXAMPLES[0] + '»', copy: EXAMPLES[0] },
+    { n: 1, text: 'Creá un token en la pestaña «Tus tokens» y copialo.', action: 'tokens' },
+    { n: 2, text: 'Abrí Grok Bot: en la app de escritorio o móvil, o con @bot en X.' },
+    { n: 3, text: 'Pedile: «' + grokBotPrompt(url) + '»', copy: grokBotPrompt(url) },
+    { n: 4, text: 'Cuando Grok Bot abra la bóveda segura, pegá tu token ahí. Nunca lo pegues en el chat.' },
+    { n: 5, text: 'Probá: «' + EXAMPLES[0] + '»', copy: EXAMPLES[0] },
   ];
 }
-
-/**
- * Una app conectada (fila de `list_oauth_grants()`: id, member_id, client_id, client_name, scopes, created_at, last_used_at, revoked_at)
- * lista para mostrar. Tolera `client_name` ausente.
- */
-export function grantRow(g = {}) {
-  return {
-    id: g.id, member_id: g.member_id || null, app: String(g.client_name || '').trim() || 'Aplicación sin nombre',
-    created_at: g.created_at || null, last_used_at: g.last_used_at || null, revoked: !!g.revoked_at,
-  };
-}
-/** Las apps vigentes (sin revocar), la más reciente primero. */
-export const activeGrants = list => (list || []).filter(g => !g.revoked_at).map(grantRow).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));

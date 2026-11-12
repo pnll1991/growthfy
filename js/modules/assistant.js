@@ -6,14 +6,13 @@ import { app, cfg, demo, db, check, helpers, register, instanceOf, guardDialog, 
 import { delay, fail, clone, table, demoMeId, demoHas, requirePerm, uid, minutesAgo } from '../demo/db.js';
 import {
   EXPIRY_OPTIONS, DEFAULT_EXPIRY_DAYS, EXAMPLES, MAX_ACTIVE_TOKENS, LABEL_MAX, TOOL_LABELS, STATUS_TEXT, STATUS_TONE,
-  toolLabel, errorLabel, maskToken, scopeText, canWrite, grokBotSteps, activeGrants, tokenStatus, activeCount, tokenErrors, daysLeft, mcpUrl, grokCurl, connectorFields, inspectorCommand, listToolsCurl,
+  toolLabel, errorLabel, maskToken, scopeText, canWrite, grokBotSteps, tokenStatus, activeCount, tokenErrors, daysLeft, mcpUrl, grokCurl, connectorFields, inspectorCommand, listToolsCurl,
 } from '../data/assistant.js';
 
 const MIGRATION = '(migración del asistente con IA: tablas assistant_token y ai_audit)';
 const TOKEN_COLS = 'id, member_id, kind, label, token_prefix, scopes, expires_at, revoked_at, last_used_at, use_count, created_at';
 const AUDIT_COLS = 'id, member_id, token_id, tool, ok, error_code, duration_ms, rows, created_at';
 const AUDIT_LIMIT = 50;
-const MIGRATION_OAUTH = '(migración de OAuth para clientes MCP: tablas oauth_client y oauth_grant)';
 
 // ---------------------------------------------------------------- datos reales
 const realApi = {
@@ -30,8 +29,6 @@ const realApi = {
   async people(tid) { return check(await db.from('member_public').select('id, name').eq('tenant_id', tid)); },
   async create(label, days, write = false) { return check(await db.rpc('create_assistant_token', { p_label: label, p_expires_in_days: days, p_write: !!write })); },
   async revoke(id) { check(await db.rpc('revoke_assistant_token', { p_id: id })); },
-  async grants() { return check(await db.rpc('list_oauth_grants')) || []; },
-  async revokeGrant(id) { check(await db.rpc('revoke_oauth_grant', { p_id: id })); },
 };
 
 // ---------------------------------------------------------------- demo (tablas en memoria de este módulo; no hay servidor MCP real)
@@ -44,10 +41,6 @@ const demoState = () => dm ||= {
     { id: 'at3', member_id: 'm1', kind: 'personal', label: 'ChatGPT de prueba', token_prefix: 'gf_pat_Qw2', scopes: ['read'], expires_at: inDays(40), revoked_at: minutesAgo(60 * 24 * 3), last_used_at: minutesAgo(60 * 24 * 4), use_count: 6, created_at: minutesAgo(60 * 24 * 50) },
     { id: 'at4', member_id: 'm3', kind: 'personal', label: 'Claude de Valentina', token_prefix: 'gf_pat_m7B', scopes: ['read'], expires_at: inDays(200), revoked_at: null, last_used_at: minutesAgo(60 * 5), use_count: 21, created_at: minutesAgo(60 * 24 * 12) },
     { id: 'at5', member_id: 'm2', kind: 'personal', label: 'Grok de Tomás', token_prefix: 'gf_pat_c4L', scopes: ['read'], expires_at: inDays(75), revoked_at: null, last_used_at: null, use_count: 0, created_at: minutesAgo(60 * 24 * 2) },
-  ],
-  grants: [
-    { id: 'og1', member_id: 'm1', client_id: 'gfc_demo', client_name: 'Grok Bot (demo)', scopes: ['read'], created_at: minutesAgo(60 * 24 * 6), last_used_at: minutesAgo(95), revoked_at: null },
-    { id: 'og2', member_id: 'm3', client_id: 'gfc_demo2', client_name: 'Claude (demo)', scopes: ['read'], created_at: minutesAgo(60 * 24 * 15), last_used_at: minutesAgo(60 * 30), revoked_at: null },
   ],
   audit: [
     ['m1', 'at1', 'list_retainers_at_risk', true, null, 412, 7, 42], ['m1', 'at1', 'list_overdue_invoices', true, null, 188, 4, 44], ['m1', 'at1', 'get_agency_summary', true, null, 530, 1, 49],
@@ -88,16 +81,6 @@ const demoApi = {
     if (t.member_id !== demoMeId()) requirePerm('equipo:manage', 'Solo podés revocar tus propios tokens.');
     if (!t.revoked_at) t.revoked_at = new Date().toISOString();
   },
-  async grants() {
-    await delay(); const mine = demoMeId();
-    return clone(demoState().grants.filter(g => !g.revoked_at && (demoAll() || g.member_id === mine)));
-  },
-  async revokeGrant(id) {
-    await delay(); const g = demoState().grants.find(x => x.id === id);
-    if (!g) fail('No existe o no tenés acceso.', 'P0002');
-    if (g.member_id !== demoMeId()) requirePerm('equipo:manage', 'Solo podés desconectar tus propias apps.');
-    if (!g.revoked_at) g.revoked_at = new Date().toISOString();
-  },
 };
 const api = () => (demo ? demoApi : realApi);
 
@@ -106,7 +89,7 @@ const api = () => (demo ? demoApi : realApi);
 function assistantDialog() {
   return {
     ...helpers, demo, EXPIRY_OPTIONS, EXAMPLES, MAX_ACTIVE_TOKENS, LABEL_MAX, TOOL_LABELS, STATUS_TEXT, STATUS_TONE, toolLabel, maskToken, scopeText, canWrite,
-    open: false, loading: false, loadError: '', tokens: [], audit: [], grants: [], grantsError: '', gTarget: null, gRevoking: false, names: {}, scope: 'mine', who: '',
+    open: false, loading: false, loadError: '', tokens: [], audit: [], names: {}, scope: 'mine', who: '',
     tab: 'tokens', kit: 'grokbot', showForm: false, form: { label: '', days: DEFAULT_EXPIRY_DAYS, write: false }, tried: false, busy: false, formError: '',
     reveal: null,                // { id, label, token, expires_at, copied } — el único lugar donde vive el token en claro
     target: null, revoking: false, copiedKey: '', gen: 0,
@@ -163,16 +146,14 @@ function assistantDialog() {
         const [tokens, audit] = await Promise.all([api().tokens(this.meId, this.all), api().audit(this.meId, this.all)]);
         let names = {};
         if (this.canAll) { try { names = Object.fromEntries((await api().people(app().tenant?.id)).map(m => [m.id, m.name])); } catch (_) {} }
-        let grants = [], grantsError = '';
-        try { grants = activeGrants(await api().grants()).filter(g => this.all || !g.member_id || g.member_id === this.meId); } catch (e) { grantsError = this.missingFeature(e, MIGRATION_OAUTH) || this.msg(e); }
         if (gen !== this.gen) return;
         names[this.meId] ||= app().me?.name || 'Vos';
-        Object.assign(this, { tokens, audit, names, grants, grantsError });
+        Object.assign(this, { tokens, audit, names });
       } catch (e) { if (gen === this.gen) this.loadError = this.explain(e); }
       if (gen === this.gen) this.loading = false;
     },
     async setScope(s) { this.scope = s; this.who = ''; await this.load(); },
-    onClose() { this.open = false; this.clearReveal(); this.target = null; this.gTarget = null; this.showForm = false; this.form = { label: '', days: DEFAULT_EXPIRY_DAYS }; this.tried = false; this.formError = ''; },
+    onClose() { this.open = false; this.clearReveal(); this.target = null; this.showForm = false; this.form = { label: '', days: DEFAULT_EXPIRY_DAYS }; this.tried = false; this.formError = ''; },
     clearReveal() { this.reveal = null; },
     close() { return closeGuarded(this.$refs.dlg); },
 
@@ -223,21 +204,6 @@ function assistantDialog() {
     },
     canRevoke(t) { return this.status(t) !== 'revoked' && (t.member_id === this.meId || this.canAll); },
 
-    // ---- apps conectadas (OAuth: Grok Bot, Claude, ChatGPT)
-    appPerson(g) { return this.person(g.member_id); },
-    askDisconnect(g) { this.gTarget = g; this.$refs.gconfirm.showModal(); },
-    canDisconnect(g) { return g.member_id === this.meId || this.canAll; },
-    async confirmDisconnect() {
-      const g = this.gTarget; if (!g) return; this.gRevoking = true;
-      try {
-        await api().revokeGrant(g.id);
-        this.$refs.gconfirm.close(); this.gTarget = null;
-        app().toast('success', 'App desconectada', g.app + ' ya no puede leer los datos de la agencia.');
-        await this.load();
-      } catch (e) { this.$refs.gconfirm.close(); app().toast('error', 'No se pudo desconectar', this.explain(e)); }
-      this.gRevoking = false;
-    },
-    goGrokBot() { this.tab = 'connect'; this.kit = 'grokbot'; },
     get grokSteps() { return grokBotSteps({ url: this.url }); },
 
     // ---- kit de conexión (el token real solo aparece mientras el cuadro de «copialo ahora» está abierto)

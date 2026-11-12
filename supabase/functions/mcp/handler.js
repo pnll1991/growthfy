@@ -15,7 +15,7 @@ export const FALLBACK_VERSION = '2025-06-18';
 export const MAX_BODY_BYTES = 64 * 1024;
 export const MAX_TOKEN_LENGTH = 80;
 export const TOOLS_TTL_MS = 60_000;
-const TOKEN_RE = /^gf_(pat|ses|oat)_[A-Za-z0-9_-]{20,}$/;
+const TOKEN_RE = /^gf_(pat|ses)_[A-Za-z0-9_-]{20,}$/;
 const PUBLIC_METHODS = new Set(['initialize', 'ping']);
 
 export const INSTRUCTIONS = [
@@ -47,15 +47,13 @@ const reply = (status, body, headers = {}) => ({
     headers: { ...JSON_HEADERS, ...headers },
     body: body === undefined ? '' : JSON.stringify(body),
 });
-// RFC 9728: el 401 apunta a los metadatos del recurso para que los clientes OAuth descubran el servidor de autorización.
-// Sin token: solo realm + resource_metadata. Con token rechazado: además error="invalid_token".
-const unauthorized = (config, tokenSent = true) => ({
+// Solo tokens de Growthfy (no hay OAuth): el 401 no anuncia ningún servidor de autorización.
+// Sin token: solo realm. Con token rechazado: además error="invalid_token".
+const unauthorized = (tokenSent = true) => ({
     status: 401,
     headers: {
         ...JSON_HEADERS,
-        'WWW-Authenticate': ['Bearer realm="growthfy"',
-            config?.mcpUrl ? `resource_metadata="${config.mcpUrl}/.well-known/oauth-protected-resource"` : null,
-            tokenSent ? 'error="invalid_token"' : null].filter(Boolean).join(', '),
+        'WWW-Authenticate': ['Bearer realm="growthfy"', tokenSent ? 'error="invalid_token"' : null].filter(Boolean).join(', '),
     },
     body: JSON.stringify(rpcError(null, -32001, 'Falta el token o no es válido.')),
 });
@@ -162,22 +160,8 @@ async function dispatch(msg, token, ctx) {
     }
 }
 
-const PRM_SUFFIX = '/.well-known/oauth-protected-resource';
-const PRM_CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': CORS['Access-Control-Allow-Headers'], 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Max-Age': '86400' };
-
-// config: { mcpUrl, issuer } (opcional; sin él no hay metadatos del recurso ni resource_metadata en el 401).
-export async function handleMcp({ method, headers, body, path }, { rpc, now = Date.now, log = () => {}, config = {} } = {}) {
-    const isPrm = typeof path === 'string' && path.replace(/\/+$/, '').endsWith(PRM_SUFFIX);
-    if (method === 'OPTIONS') return { status: 204, headers: isPrm ? { ...PRM_CORS } : { ...CORS }, body: '' };
-    if (isPrm) {
-        if (method !== 'GET' && method !== 'HEAD') return { status: 405, headers: { ...PRM_CORS, Allow: 'GET, OPTIONS', 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'method_not_allowed' }) };
-        if (!config.mcpUrl || !config.issuer) return { status: 404, headers: { ...PRM_CORS, 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'not_configured' }) };
-        return {
-            status: 200,
-            headers: { ...PRM_CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' },
-            body: JSON.stringify({ resource: config.mcpUrl, authorization_servers: [config.issuer], scopes_supported: ['read'], bearer_methods_supported: ['header'], resource_name: 'Growthfy' }),
-        };
-    }
+export async function handleMcp({ method, headers, body }, { rpc, now = Date.now, log = () => {} } = {}) {
+    if (method === 'OPTIONS') return { status: 204, headers: { ...CORS }, body: '' };
     if (method !== 'POST') {
         return { status: 405, headers: { ...JSON_HEADERS, Allow: 'POST' }, body: JSON.stringify(rpcError(null, E.INVALID, 'Usá POST con un mensaje JSON-RPC.')) };
     }
@@ -203,7 +187,7 @@ export async function handleMcp({ method, headers, body, path }, { rpc, now = Da
 
     const isMsg = (m) => isObj(m) && m.jsonrpc === '2.0';
     const needsAuth = (m) => isMsg(m) && typeof m.method === 'string' && !PUBLIC_METHODS.has(m.method) && !m.method.startsWith('notifications/');
-    if ((items.some(needsAuth) || (sentAuth && !token)) && !token) return unauthorized(config, sentAuth);
+    if ((items.some(needsAuth) || (sentAuth && !token)) && !token) return unauthorized(sentAuth);
 
     const out = [];
     for (const m of items) {
@@ -218,10 +202,10 @@ export async function handleMcp({ method, headers, body, path }, { rpc, now = Da
         if (isNotification) continue; // notificaciones: sin respuesta
         try {
             const r = await dispatch(m, token, { rpc, now, log });
-            if (r === AUTH_FAIL) return unauthorized(config, true);
+            if (r === AUTH_FAIL) return unauthorized(true);
             out.push(r);
         } catch (e) {
-            const why = String(e?.message ?? e).split(token ?? '\u0000').join('[token]').replace(/gf_(pat|ses|oat)_\S+/g, '[token]');
+            const why = String(e?.message ?? e).split(token ?? '\u0000').join('[token]').replace(/gf_(pat|ses)_\S+/g, '[token]');
             log('rpc_failure', { method: m.method, error: why.slice(0, 120) });
             out.push(rpcError(m.id, E.INTERNAL, 'Error interno del servidor. Probá de nuevo en un momento.'));
         }
