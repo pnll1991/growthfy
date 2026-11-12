@@ -134,7 +134,7 @@
 .home-ret .ret-wrap { margin-inline: -1.25rem; margin-bottom: -1.25rem; }
 .home-ret .ret-list { border: 0; border-top: 1px solid var(--border); border-radius: 0; }
 .home-ret :is(.ret-head, .ret-row) { padding-inline: 1.25rem; column-gap: 1.25rem; }
-.home-ret .ret-head { white-space: nowrap; font-size: var(--eyebrow-size); font-weight: var(--eyebrow-weight); letter-spacing: var(--eyebrow-track); text-transform: uppercase; background: transparent; }
+.home-ret .ret-head { white-space: nowrap; font-size: 0.75rem; font-weight: 600; background: var(--subtle); }
 .home-ret .ret-pace { padding-left: 0.5rem; }
 /* jerarquía de la fila: cliente y horas en 500, el % de ritmo en 600; el fee y el arrastre son contexto */
 .home-ret .ret-fee { font-weight: 400; color: var(--muted-foreground); }

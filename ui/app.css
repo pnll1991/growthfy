@@ -1158,10 +1158,10 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
    ===================================================================== */
 [data-tone="income"]   { --tone: var(--income);   --tone-solid: var(--income-solid); }
 [data-tone="expense"]  { --tone: var(--expense);  --tone-solid: var(--expense-solid); }
-[data-tone="transfer"], [data-tone="info"] { --tone: var(--brand); --tone-solid: var(--brand-solid); }
+[data-tone="transfer"], [data-tone="info"] { --tone: var(--transfer); --tone-solid: oklch(0.53 0.2 259); }
 [data-tone="warning"]  { --tone: var(--warning);  --tone-solid: oklch(0.5 0.13 65); }
 [data-tone="danger"]   { --tone: var(--danger);   --tone-solid: var(--expense-solid); }
-[data-tone="accent"]   { --tone: var(--accent-2); --tone-solid: oklch(0.5 0.18 300); }
+[data-tone="accent"]   { --tone: var(--accent-2); --tone-solid: oklch(0.5 0.2 328); }
 [data-tone="neutral"]  { --tone: var(--muted-foreground); --tone-solid: var(--foreground); }
 
 /* Segmentados: la opción elegida toma el color de su tono; las demás muestran un punto tenue */

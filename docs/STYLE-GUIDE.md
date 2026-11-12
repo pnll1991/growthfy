@@ -120,14 +120,15 @@ Campos con `<label>`; botones de ícono con `aria-label`; errores con `aria-inva
 - **Tipografía e íconos:** fuente **Inter** (la de shadcn/ui, con eje óptico) con `cv05` (l con cola) y `cv11` (a de un piso) para que no se confundan l / I / 1; Geist Mono para lo monoespaciado. Íconos **Lucide** (`ui/icons.svg`) con trazo **1,75**, más fino y prolijo que el 2 por defecto.
 
 ## 8. Terminación visual (noviembre 2026)
-Vive en `ui/refine.css`, que se carga **después** del CSS de cada módulo; los tokens nuevos están en `ui/theme.css`. Sigue siendo Basecoat: solo se ajustan tokens, superficies y tipografía.
-- **Lienzo y tarjetas:** la app va sobre `--canvas` (gris muy claro; casi negro en oscuro) y las superficies (`.card`, `.viz-panel`, `.kpi`, `.list-wrap`, `.stats`, `.proj`…) en blanco, con borde fino (`--border`) y `--shadow-card`. Paneles, diálogos y menús siguen en `--background`. La barra lateral y la superior tienen el color del lienzo y no llevan borde.
-- **Azul de acción:** `--primary` y `--brand` son azules (texto blanco ≥ 4,5:1). El botón principal lleva un brillo arriba y un borde apenas más oscuro. El verde queda para el logo, el dinero y «Va bien».
-- **Botones secundarios:** `data-variant="outline"` y `"secondary"` son grises (`--secondary`), sin borde ni sombra. Los chips de filtro, igual; el filtro activo toma un tinte azul.
-- **Rótulos en mayúsculas espaciadas:** grupos del menú, `.section-title` y la cabecera de las tablas (`.tbl thead th`, nunca los encabezados de fila). El nombre de la agencia en el menú también.
-- **Pestañas:** subrayado en tinta (`--foreground`), no en color; contadores en un círculo con borde fino (`.cl-tab-n`, `.tab-count`, números del menú).
-- **Segmentado:** riel gris y la opción elegida en blanco, levantada.
-- **Badges:** píldoras. Las de tono (`.ok`, `.warn`, `.danger`, `.info`, `.accent`) sin borde y con fondo suave.
+Vive en `ui/refine.css`, que se carga **después** del CSS de cada módulo; los tokens están en `ui/theme.css`. Sigue siendo Basecoat: solo se ajustan tokens, superficies y tipografía. El lenguaje visual es el de Untitled UI (github.com/untitleduico/react, MIT): se tomaron sus tokens (violeta de marca, grises neutros, radios y sombras), no sus componentes React.
+- **Lienzo y tarjetas:** la app va sobre `--canvas` (blanco; casi negro en oscuro) y las superficies (`.card`, `.viz-panel`, `.kpi`, `.list-wrap`, `.stats`, `.proj`…) se separan con borde fino (`--border`) y `--shadow-card` (sombra xs). Radio de 12 px en tarjetas (`--card-radius`) y de 8 px en botones, campos y chips. La barra lateral y la superior son blancas y llevan borde (`--border`).
+- **Violeta de acción:** `--primary` y `--brand` son el violeta de marca (`--brand-600`, texto blanco 4,96:1); la escala completa es `--brand-25` … `--brand-900`. El botón principal lleva borde interior oscuro, un hilo de luz y el filo inferior (`--skeu`). El verde queda para el logo, el dinero y «Va bien». Info y transferencias siguen en azul (`--transfer`); «Pagado por cuenta del cliente» y «En revisión» van en fucsia (`--accent-2`, `--status-review`) para no confundirse con la marca.
+- **Botones secundarios:** `data-variant="outline"` y `"secondary"` son blancos con borde (`--border-strong`), sombra xs y el filo inferior. Los chips de filtro, igual; el filtro activo toma el tinte de marca (`--brand-tint`, `--brand-edge`, `--brand-text`). Todos los botones van en semibold.
+- **Bordes de campo:** siguen en `--input` (≥ 3:1, V21), más oscuros que los de Untitled UI.
+- **Rótulos en mayúsculas espaciadas:** grupos del menú y `.section-title`. El nombre de la agencia en el menú también. La cabecera de las tablas (`.tbl thead th`) **no**: va en 12 px semibold sobre `--subtle`, sin mayúsculas.
+- **Pestañas:** semibold; la elegida en violeta (`--brand-text`) con subrayado `--brand`; contadores en un círculo con borde fino (`.cl-tab-n`, `.tab-count`, números del menú).
+- **Segmentado:** riel gris muy claro (`--subtle`) con borde y la opción elegida en blanco, levantada.
+- **Badges:** píldoras. Las de tono (`.ok`, `.warn`, `.danger`, `.info`, `.accent`) con fondo suave y borde del mismo tono.
 
 ## 9. Movimiento (noviembre 2026)
 Vive en `ui/motion.css` (se carga último en la app, el backoffice, el portal y la pantalla de OAuth) y `js/motion.js`. El movimiento confirma, orienta o da continuidad; nunca decora.

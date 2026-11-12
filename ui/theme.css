@@ -1,19 +1,40 @@
 /* Tema de Growthfy: lo único que hay que cambiar para otra marca.
-   Basecoat usa los mismos tokens que shadcn/ui; acá se agregan los de estado y prioridad. */
+   Basecoat usa los mismos tokens que shadcn/ui; acá se agregan los de estado y prioridad.
+   Los valores de marca, grises, radios y sombras siguen a Untitled UI (github.com/untitleduico/react, MIT): violeta de marca
+   (brand-25…900), grises neutros, radio de 8 px en controles y 12 px en tarjetas, y sus sombras xs…lg. */
 :root {
-  --radius: 0.75rem;                     /* más redondeado (premium): botones, campos y tarjetas */
+  --radius: 0.625rem;                    /* Basecoat deriva de acá: 8 px en botones y campos (radius-md de Untitled UI) */
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;   /* la fuente de shadcn/ui; con cv05/cv11 (l con cola, a de un piso) para leer mejor */
   --font-mono: "Geist Mono", ui-monospace, monospace;
 
-  --brand: oklch(0.55 0.2 259);          /* acento de interacción (azul): links, foco, selección. El verde queda para el logo, el dinero y «va bien» */
-  --canvas: oklch(0.984 0 0);            /* lienzo de la app (barra lateral y fondo); las tarjetas van en blanco encima */
-  --border: oklch(0.925 0 0);            /* bordes de tarjetas y separadores: finos y suaves */
-  --secondary: oklch(0.958 0 0);         /* botones grises sin borde («Importar», filtros) */
+  /* Violeta de marca de Untitled UI (brand-25 … brand-900) */
+  --brand-25: oklch(0.988 0.007 304.2);
+  --brand-50: oklch(0.976 0.014 304.1);
+  --brand-100: oklch(0.953 0.028 306.1);
+  --brand-200: oklch(0.906 0.056 306.1);
+  --brand-300: oklch(0.837 0.092 303.7);
+  --brand-400: oklch(0.732 0.145 299.4);
+  --brand-500: oklch(0.659 0.172 296.7);
+  --brand-600: oklch(0.565 0.192 293.8);
+  --brand-700: oklch(0.498 0.195 291.5);
+  --brand-800: oklch(0.431 0.157 290.4);
+  --brand-900: oklch(0.374 0.125 289.8);
+  --brand: var(--brand-600);             /* acento de interacción (violeta): links, foco, selección. El verde queda para el logo, el dinero y «va bien» */
+  --brand-text: var(--brand-700);        /* texto de marca sobre blanco o sobre --brand-50 (pestaña elegida, filtro activo) */
+  --brand-tint: var(--brand-50);         /* fondo de lo elegido */
+  --brand-edge: var(--brand-300);        /* borde de lo elegido */
+  --foreground: oklch(0.205 0 0);        /* texto principal (neutral-900) */
+  --canvas: oklch(1 0 0);                /* lienzo de la app (barra lateral y fondo): blanco, las tarjetas se separan con borde y sombra xs */
+  --subtle: oklch(0.985 0 0);            /* fondo apenas gris (neutral-50): cabecera de tabla, riel del segmentado, hover de fila */
+  --border: oklch(0.922 0 0);            /* bordes de tarjetas y separadores (neutral-200) */
+  --border-strong: oklch(0.87 0 0);      /* borde de botones secundarios y chips (neutral-300) */
+  --secondary: oklch(0.97 0 0);          /* gris de relleno (neutral-100): hover y presionado */
+  --skeu: inset 0 -2px 0 rgb(10 13 18 / 5%);   /* el filo de abajo de los botones de Untitled UI */
   --sidebar: var(--canvas);
   --status-pending: oklch(0.6 0 0);
   --status-in_progress: oklch(0.55 0.12 225);   /* azul verdoso, no ámbar: el ámbar es «atención» (--warning) en todo el sistema (STYLE-GUIDE §3); 4,6:1 sobre blanco */
   --status-done: oklch(0.55 0.15 155);
-  --status-review: oklch(0.55 0.18 300);
+  --status-review: oklch(0.55 0.2 328);            /* fucsia: el violeta ahora es la marca */
   --priority-urgent: oklch(0.55 0.2 40);
   --priority-high: var(--foreground);
   --priority-normal: oklch(0.6 0 0);
@@ -30,10 +51,10 @@
   --warning-on-soft: oklch(0.48 0.13 65);
   --success-on-soft: oklch(0.46 0.13 155);
   /* Info (azul) y violeta («Pagado por cuenta del cliente»): el mismo par fondo suave / texto */
-  --info-soft: color-mix(in oklch, var(--brand) 12%, transparent);
+  --info-soft: color-mix(in oklch, var(--transfer) 12%, transparent);   /* info sigue en azul: el violeta de marca no es un estado */
   --info-on-soft: oklch(0.48 0.2 259);
   --accent-2-soft: color-mix(in oklch, var(--accent-2) 12%, transparent);
-  --accent-2-on-soft: oklch(0.49 0.18 300);
+  --accent-2-on-soft: oklch(0.48 0.19 328);
   --burn-track: color-mix(in oklch, var(--muted-foreground) 22%, transparent);   /* riel vacío de las barras de consumo: se ve dónde está el 100 % */
   --danger-included: color-mix(in oklch, var(--danger) 30%, var(--muted-foreground));   /* barra de consumo superada: la parte dentro de lo incluido */
   /* Etiquetas en versalitas (secciones del menú, cabeceras de tabla) */
@@ -44,20 +65,20 @@
      de la pantalla se marque; la cifra destacada de una tarjeta (proyectos) un escalón abajo (20 px) y el título de tarjeta otro más */
   /* Superficies: un solo inset, radio y separación entre tarjetas para la app, el portal y el backoffice */
   --card-pad: 1.125rem 1.25rem;
-  --card-radius: 0.875rem;
+  --card-radius: 0.75rem;                /* radius-xl de Untitled UI (12 px) */
   --gutter: 1rem;
   /* Altura única de los controles de filtro (buscador, selects, chips, segmentado y botones de ícono de la toolbar): 36 px */
   --control-h: 2.25rem;
-  --h1-size: 1.625rem;
+  --h1-size: 1.5rem;                     /* display-xs de Untitled UI: 24 / 32, semibold */
   --h1-weight: 600;
-  --h1-track: -0.022em;
+  --h1-track: -0.012em;
   --kpi-size: 1.375rem;
   --kpi-weight: 600;
   --figure-card-size: 1.25rem;
   --title-card-size: 0.9375rem;
   --title-card-weight: 600;
   --title-card-track: -0.012em;
-  --muted-foreground: oklch(0.5 0 0);    /* 5,5:1 sobre blanco; 5,0:1 sobre --muted */
+  --muted-foreground: oklch(0.439 0 0);  /* texto terciario (neutral-600): 7,9:1 sobre blanco */
   --input: oklch(0.65 0 0);              /* borde de campos: ≥ 3:1 sobre blanco (WCAG 1.4.11) */
 
   /* Color con significado: dinero que entra (verde), que sale (rojo), que se mueve (azul). Ritmo de consumo: ok / warn / over.
@@ -65,25 +86,26 @@
   --income: var(--success);
   --expense: var(--danger);
   --transfer: oklch(0.55 0.2 262);
-  --accent-2: oklch(0.55 0.18 300);      /* violeta: pass-through y re-facturación */
+  --accent-2: oklch(0.55 0.2 328);       /* fucsia: pass-through y re-facturación (era violeta; el violeta ahora es la marca) */
   --pace-ok: var(--success);
   --pace-warn: var(--warning);
   --pace-over: var(--danger);
-  --brand-solid: oklch(0.53 0.2 259);
+  --brand-solid: var(--brand-600);
   --income-solid: oklch(0.5 0.13 155);
   --expense-solid: oklch(0.52 0.2 27);
 
-  /* Acción principal en azul (Basecoat trae negro / blanco): texto blanco ≥ 4,5:1 */
-  --primary: oklch(0.56 0.2 259);
-  --primary-foreground: oklch(0.99 0 0);
-  --ring: oklch(0.6 0.17 259);
+  /* Acción principal en violeta de marca (Basecoat trae negro / blanco): texto blanco 4,96:1 */
+  --primary: var(--brand-600);
+  --primary-hover: var(--brand-700);
+  --primary-foreground: oklch(1 0 0);
+  --ring: var(--brand-500);
 
   /* Sombras (las usan tarjetas, segmentados y la barra de guardado) */
-  --shadow-xs: 0 1px 2px rgb(0 0 0 / 4%);
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 8%);
-  --shadow-md: 0 4px 12px rgb(0 0 0 / 6%);
-  --shadow-lg: 0 8px 24px rgb(0 0 0 / 14%);
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 3%), 0 2px 6px -2px rgb(0 0 0 / 4%);   /* tarjetas: apenas despegadas del lienzo */
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 5%);
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 10%), 0 1px 2px -1px rgb(0 0 0 / 10%);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 10%), 0 2px 4px -2px rgb(0 0 0 / 6%);
+  --shadow-lg: 0 12px 16px -4px rgb(0 0 0 / 8%), 0 4px 6px -2px rgb(0 0 0 / 3%), 0 2px 2px -1px rgb(0 0 0 / 4%);
+  --shadow-card: var(--shadow-xs);       /* tarjetas: borde fino y sombra xs */
 }
 
 .dark {
@@ -97,28 +119,36 @@
   --border: oklch(1 0 0 / 13%);         /* al 9 % (≈ 1,3:1) las tarjetas, la tabla y los badges outline flotaban */
   --input: oklch(1 0 0 / 36%);           /* borde de campos: ≥ 3:1 sobre el fondo y sobre el relleno del campo (el relleno es 30 % de este mismo color) */
   --sidebar: var(--canvas);
-  --brand: oklch(0.72 0.14 259);
-  --brand-solid: oklch(0.56 0.2 259);
+  --brand: var(--brand-400);
+  --brand-solid: var(--brand-600);
+  --brand-text: oklch(0.87 0 0);         /* en oscuro Untitled UI escribe la marca en gris claro (neutral-300) */
+  --brand-tint: color-mix(in oklch, var(--brand-500) 16%, transparent);
+  --brand-edge: color-mix(in oklch, var(--brand-400) 45%, transparent);
+  --foreground: oklch(0.985 0 0);
+  --subtle: oklch(1 0 0 / 4%);
+  --border-strong: oklch(1 0 0 / 22%);
+  --skeu: inset 0 -2px 0 rgb(0 0 0 / 20%);
   --status-done: oklch(0.68 0.15 155);
-  --status-review: oklch(0.72 0.14 300);
+  --status-review: oklch(0.74 0.15 328);
   --muted-foreground: oklch(0.708 0 0);
   --status-in_progress: oklch(0.74 0.11 225);
   --priority-urgent: oklch(0.65 0.2 40);
   --warning: oklch(0.68 0.16 65);
   --success: oklch(0.6 0.15 155);
-  --accent-2: oklch(0.72 0.14 300);
-  --primary: oklch(0.53 0.2 259);        /* con 0.56 el texto blanco quedaba en 4,43:1 sobre el fondo oscuro */
-  --primary-foreground: oklch(0.99 0 0);
+  --accent-2: oklch(0.74 0.15 328);
+  --primary: var(--brand-600);
+  --primary-hover: var(--brand-500);
+  --primary-foreground: oklch(1 0 0);
   --color-border: var(--border);         /* Basecoat lee estos: si no, .auth.dark heredaba el borde claro de :root */
   --color-input: var(--input);
-  --ring: oklch(0.68 0.15 259);
+  --ring: var(--brand-400);
   /* texto chico de estado: menos croma que el color del estado, para que no brille más que el título de la fila (≥ 4,5:1 sobre el fondo suave) */
   --danger-on-soft: oklch(0.72 0.15 25);
   --warning-on-soft: oklch(0.72 0.12 68);
   --success-on-soft: oklch(0.72 0.15 155);
   --info-on-soft: oklch(0.73 0.11 259);
   --accent-2-on-soft: var(--accent-2);
-  --info-soft: color-mix(in oklch, var(--brand) 16%, transparent);
+  --info-soft: color-mix(in oklch, var(--transfer) 22%, transparent);
   --accent-2-soft: color-mix(in oklch, var(--accent-2) 16%, transparent);
   /* en oscuro el 14 % casi no se separa de la tarjeta */
   --danger-soft: color-mix(in oklch, var(--danger) 20%, transparent);
@@ -130,5 +160,5 @@
 }
 
 @media (max-width: 40rem) {
-  :root { --h1-size: 1.5rem; --kpi-size: 1.25rem; }
+  :root { --h1-size: 1.375rem; --kpi-size: 1.25rem; }
 }
