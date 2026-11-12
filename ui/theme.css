@@ -109,13 +109,14 @@
 }
 
 .dark {
-  --background: oklch(0.13 0 0);
-  --canvas: oklch(0.11 0 0);
-  --secondary: oklch(0.22 0 0);
+  /* Grises del modo oscuro de Untitled UI: fondo neutral-950, superficies apenas más claras, relleno neutral-800 */
+  --background: oklch(0.145 0 0);
+  --canvas: oklch(0.145 0 0);
+  --secondary: oklch(0.269 0 0);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 30%);
-  --card: oklch(0.16 0 0);
-  --popover: oklch(0.17 0 0);
-  --muted: oklch(0.2 0 0);
+  --card: oklch(0.178 0 0);
+  --popover: oklch(0.205 0 0);
+  --muted: oklch(0.225 0 0);
   --border: oklch(1 0 0 / 13%);         /* al 9 % (≈ 1,3:1) las tarjetas, la tabla y los badges outline flotaban */
   --input: oklch(1 0 0 / 36%);           /* borde de campos: ≥ 3:1 sobre el fondo y sobre el relleno del campo (el relleno es 30 % de este mismo color) */
   --sidebar: var(--canvas);
@@ -125,7 +126,7 @@
   --brand-tint: color-mix(in oklch, var(--brand-500) 16%, transparent);
   --brand-edge: color-mix(in oklch, var(--brand-400) 45%, transparent);
   --foreground: oklch(0.985 0 0);
-  --subtle: oklch(1 0 0 / 4%);
+  --subtle: oklch(1 0 0 / 5%);
   --border-strong: oklch(1 0 0 / 22%);
   --skeu: inset 0 -2px 0 rgb(0 0 0 / 20%);
   --status-done: oklch(0.68 0.15 155);

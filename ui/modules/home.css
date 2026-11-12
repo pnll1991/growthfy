@@ -97,6 +97,10 @@
 .home-grid > [aria-labelledby="h-coll"] .home-card-more { margin-top: auto; }
 .home-grid > [aria-labelledby="h-coll"] .coll-total + .home-card-more { margin-top: 0; }   /* con total, el total va al fondo y el pie lo sigue */   /* pie al fondo: comparte línea con «Ver las N alertas» de la tarjeta vecina */
 .home-grid:not(:has(> [aria-labelledby="h-coll"])) > .home-alerts { grid-row: 1; }
+/* Pocas alertas y muchas tareas: Cobranzas pasa debajo de las alertas y «Mis tareas» ocupa toda la columna derecha (si no, queda un hueco a la izquierda) */
+.home-grid.coll-left > .home-alerts { grid-row: 1; }
+.home-grid.coll-left > .home-day { grid-row: 1 / span 2; }
+.home-grid.coll-left > [aria-labelledby="h-coll"] { grid-column: 1; grid-row: 2; }
 .home-day { align-content: start; }
 
 /* Tarjetas de lista (Mis tareas, Necesitan atención, Cobranzas): título de tarjeta con contador, filas de borde a borde */

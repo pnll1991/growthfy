@@ -207,7 +207,7 @@
   </template>
 
   <!-- ============================================================ para hoy: mis tareas · alertas · cobranzas (tarjetas de lista, mismo alto) -->
-  <div class="home-grid" :class="{ 'no-fin': !canFin }">
+  <div class="home-grid" :class="{ 'no-fin': !canFin, 'coll-left': dayTasksShown.length > topGroups.length + 2 }">
     <section class="viz-panel home-card home-day" aria-labelledby="h-day">
       <header class="home-card-head"><h2 id="h-day">Mis tareas</h2><span class="home-n" x-show="dayTasks.length" x-text="dayTasks.length"></span>
         <span class="grow"></span><span class="muted xs" x-show="day.groups.overdue.length" x-text="plural(day.groups.overdue.length, 'vencida', 'vencidas')"></span></header>

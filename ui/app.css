@@ -118,7 +118,7 @@ body { margin: 0; min-height: 100dvh; background: var(--background); color: var(
 .dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger);
   box-shadow: 0 0 0 2px var(--background); }
 
-.page { padding: 1.5rem 1.5rem 3rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; max-width: 96rem; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.page { padding: 1.5rem 1.5rem 3rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; max-width: 120rem; width: 100%; margin: 0 auto; box-sizing: border-box; }
 .page-head { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; justify-content: space-between; }   /* acciones arriba, a la altura del título */
 .page-head h1 { font-size: var(--h1-size); font-weight: var(--h1-weight); letter-spacing: var(--h1-track); line-height: 1.2; margin: 0; }
 .page-head p { margin: 0.25rem 0 0; max-width: 80ch; text-wrap: pretty; }   /* medida de lectura (~95 caracteres en .small): sin líneas de 120 ni viudas */

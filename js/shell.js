@@ -404,7 +404,7 @@ export function createShell() {
       const dark = this.theme === 'dark' || (this.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.classList.toggle('dark', dark);
       // Barra del navegador con el mismo fondo (las dos <meta theme-color> de index.html, por si el tema elegido no es el del sistema).
-      for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = dark ? '#040404' : '#ffffff';
+      for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = dark ? '#0a0a0a' : '#ffffff';
     },
 
     // ---- paleta de comandos y atajos
