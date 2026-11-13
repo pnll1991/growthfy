@@ -17,8 +17,10 @@ test('la Edge Function usa una copia idéntica de las reglas', () => {
   assert.equal(readFileSync(new URL('../js/data/connections.js', import.meta.url), 'utf8'), readFileSync(new URL('../supabase/functions/connections/connections.js', import.meta.url), 'utf8'));
 });
 
-test('catálogo: hoy solo se conecta un servidor MCP', () => {
-  assert.deepEqual(D.PROVIDERS.filter(p => p.available).map(p => p.id), ['mcp']);
+test('catálogo: se conectan un servidor MCP (token) y Search Console (inicio de sesión); el resto, próximamente', () => {
+  assert.deepEqual(D.PROVIDERS.filter(p => p.available).map(p => [p.id, p.auth]), [['mcp', 'token'], ['search_console', 'oauth']]);
+  assert.deepEqual(D.PROVIDERS.filter(p => !p.available).map(p => p.id), ['ga4', 'google_ads', 'meta_ads']);
+  assert.deepEqual(D.PROVIDERS.filter(p => p.syncs).map(p => p.id), ['search_console'], 'solo Search Console trae datos');
   assert.equal(D.providerOf('ga4').label, 'Google Analytics 4');
   assert.equal(D.providerOf('otro'), null);
   for (const p of D.PROVIDERS) assert.ok(p.label && p.hint && p.icon && p.accountLabel && p.accountHint, p.id);
@@ -52,8 +54,13 @@ test('connectionErrors: proveedor, nombre y dirección por campo', () => {
   assert.match(e.name, /Ponele un nombre/); assert.match(e.endpoint_url, /https/); assert.equal(e.provider, undefined);
   assert.match(D.connectionErrors({ provider: 'mcp', name: 'x'.repeat(81), endpoint_url: 'https://a.com' }).name, /hasta 80/);
   assert.match(D.connectionErrors({ provider: 'nada', name: 'x' }).provider, /Elegí qué querés conectar/);
-  assert.match(D.connectionErrors({ provider: 'ga4', name: 'GA' }).provider, /todavía no se puede conectar/);
+  assert.match(D.connectionErrors({ id: 'x', provider: 'ga4', name: 'GA' }).provider, /Google Analytics 4 todavía no se puede conectar/);
+  assert.match(D.connectionErrors({ provider: 'ga4', name: 'GA' }).provider, /Google Analytics 4 todavía no se puede conectar/);
   assert.equal(D.connectionErrors({ provider: 'ga4', name: 'GA' }).endpoint_url, undefined, 'la dirección solo se pide para MCP');
+  // Search Console: no se crea por formulario, pero la que ya existe se puede renombrar (sin dirección)
+  assert.deepEqual(D.connectionErrors({ provider: 'search_console', name: 'SC' }), { provider: 'Google Search Console se conecta iniciando sesión, no con un formulario.' });
+  assert.deepEqual(D.connectionErrors({ id: 'cn3', provider: 'search_console', name: 'SC', endpoint_url: '' }), {});
+  assert.match(D.connectionErrors({ id: 'cn3', provider: 'search_console', name: ' ' }).name, /Ponele un nombre/);
   assert.ok(D.connectionErrors(null).provider && D.connectionErrors(undefined).name);
 });
 
@@ -83,6 +90,9 @@ test('connectionStatus: cada estado tiene palabra y tono', () => {
   assert.equal(D.connectionStatus({ secret_set_at: 't', last_check_ok: true }), 'ok');
   assert.equal(D.connectionStatus({ secret_set_at: 't', last_check_ok: false }), 'error');
   for (const s of ['needs_secret', 'untested', 'ok', 'error']) assert.ok(D.STATUS_TEXT[s] && D.STATUS_TONE[s], s);
+  assert.equal(D.statusText({ provider: 'mcp' }), 'Falta el token');
+  assert.equal(D.statusText({ provider: 'search_console' }), 'Falta conectar la cuenta');
+  assert.equal(D.statusText({ provider: 'search_console', secret_set_at: 't', last_check_ok: true }), 'Conectada');
 });
 
 test('parseMcpResponse: JSON, SSE y errores', () => {
@@ -168,6 +178,76 @@ test('connectionSummary: estado con palabra y tono, host y contadores', () => {
   const n = M.connectionSummary({ id: 'b', provider: 'raro', endpoint_url: null, tools: null });
   assert.deepEqual([n.status, n.statusText, n.tone, n.provider, n.host, n.tools, n.accounts, n.counts], ['needs_secret', 'Falta el token', 'warn', 'raro', '', 0, 0, 'Sin cuentas']);
   assert.equal(M.connectionSummary({ ...c, last_check_ok: false }).statusText, 'Con error');
+});
+
+// ---------------------------------------------------------------- Search Console
+const SC = { id: 's', provider: 'search_console', name: 'Search Console · a@b.com', slug: 'search_console_a', assistant_enabled: false, assistant_write: false, endpoint_url: null,
+  account_label: 'a@b.com', secret_set_at: 't', last_check_ok: true, tools: [], last_sync_at: '2026-11-10T08:00:00Z', last_sync_ok: true, last_sync_message: '2 sitios · 26 meses guardados' };
+
+test('googleReturn: el resultado de la vuelta de Google se lee de la ruta', () => {
+  assert.deepEqual(M.googleReturn('#/conexiones?google=ok&id=abc-123'), { result: 'ok', id: 'abc-123' });
+  assert.deepEqual(M.googleReturn('#conexiones?id=x&google=ok'), { result: 'ok', id: 'x' });
+  assert.deepEqual(M.googleReturn('#/conexiones?google=ok'), { result: 'ok', id: null }, 'sin id igual es un ok');
+  assert.deepEqual(M.googleReturn('#/conexiones?google=cancelada&id=x'), { result: 'cancelada', id: null }, 'el id solo acompaña a ok');
+  assert.deepEqual(M.googleReturn('#/conexiones?google=error'), { result: 'error', id: null });
+  assert.deepEqual(M.googleReturn('#/conexiones?google=otra-cosa'), { result: 'error', id: null }, 'un valor desconocido es un error');
+  assert.deepEqual(M.googleReturn('#/conexiones?google='), { result: 'error', id: null });
+  for (const h of ['', '#/conexiones', '#/conexiones?otra=1', '#/clientes?google=ok&id=x', '#/conexiones-viejas?google=ok', '#access_token=x&google=ok', null, undefined]) assert.equal(M.googleReturn(h), null, String(h));
+});
+
+test('withoutGoogleReturn: limpia el resultado de la dirección y conserva lo demás', () => {
+  assert.equal(M.withoutGoogleReturn('#/conexiones?google=ok&id=abc'), '#/conexiones');
+  assert.equal(M.withoutGoogleReturn('#/conexiones?google=error'), '#/conexiones');
+  assert.equal(M.withoutGoogleReturn('#/conexiones?x=1&google=cancelada'), '#/conexiones?x=1');
+  assert.equal(M.withoutGoogleReturn('#/conexiones'), '#/conexiones');
+  assert.equal(M.googleReturn(M.withoutGoogleReturn('#/conexiones?google=ok&id=abc')), null, 'refrescar no lo repite');
+});
+
+test('connectionSummary de Search Console: cuenta, sitios y última sincronización en vez de dirección y herramientas', () => {
+  const s = M.connectionSummary(SC, { s: { total: 3, unassigned: 1 } });
+  assert.deepEqual({ oauth: s.oauth, status: s.status, statusText: s.statusText, tone: s.tone, provider: s.provider, account: s.account, host: s.host, tools: s.tools, counts: s.counts, assistant: s.assistant, sync: s.sync, syncAt: s.syncAt },
+    { oauth: true, status: 'ok', statusText: 'Conectada', tone: 'ok', provider: 'Google Search Console', account: 'a@b.com', host: '', tools: 0, counts: '3 sitios\u00a0· 1 sin asignar', assistant: '',
+      sync: '2 sitios · 26 meses guardados', syncAt: '2026-11-10T08:00:00Z' });
+  assert.equal(M.connectionSummary(SC, { s: { total: 1, unassigned: 0 } }).counts, '1 sitio');
+  assert.equal(M.connectionSummary(SC).counts, 'Sin sitios');
+  const failed = M.connectionSummary({ ...SC, last_sync_ok: false, last_sync_message: 'Google pidió esperar.' });
+  assert.equal(failed.sync, 'La última sincronización falló: Google pidió esperar.', 'el resultado va con palabras, no solo con color');
+  const never = M.connectionSummary({ ...SC, last_sync_at: null, last_sync_ok: null, last_sync_message: null });
+  assert.deepEqual([never.sync, never.syncAt], ['Todavía no se sincronizó.', null]);
+  const off = M.connectionSummary({ ...SC, secret_set_at: null });
+  assert.deepEqual([off.status, off.statusText, off.tone], ['needs_secret', 'Falta conectar la cuenta', 'warn'], 'no habla de un token');
+  assert.match(off.sync, /Conectá la cuenta de Google/);
+  assert.equal(M.connectionSummary({ ...SC, assistant_enabled: true, slug: 'x' }).assistant, '', 'el asistente no aplica');
+  const mcp = M.connectionSummary({ id: 'a', provider: 'mcp', endpoint_url: 'https://a.com/x', account_label: 'no@va.com' });
+  assert.deepEqual([mcp.oauth, mcp.account, mcp.sync, mcp.syncAt, mcp.host], [false, '', '', null, 'a.com'], 'un servidor MCP se sigue mostrando igual');
+  assert.equal(M.isOauth(SC), true); assert.equal(M.isOauth({ provider: 'mcp' }), false); assert.equal(M.isOauth(null), false);
+});
+
+test('syncState y lastSync: cuándo se puede sincronizar (con el motivo) y cómo salió la última', () => {
+  const acc = [{ connection_id: 's', client_id: 'c1' }, { connection_id: 's', client_id: null }, { connection_id: 'otra', client_id: 'c2' }];
+  assert.deepEqual(M.syncState(SC, acc), { can: true, reason: '', assigned: 1 });
+  assert.deepEqual(M.syncState(SC, [acc[1], acc[2]]), { can: false, reason: 'Asigná al menos un sitio a un cliente para traer sus datos.', assigned: 0 }, 'las cuentas de otra conexión no cuentan');
+  assert.deepEqual(M.syncState(SC), { can: false, reason: 'Asigná al menos un sitio a un cliente para traer sus datos.', assigned: 0 });
+  assert.deepEqual(M.syncState({ ...SC, secret_set_at: null }, acc), { can: false, reason: 'Falta conectar la cuenta de Google.', assigned: 1 }, 'primero la cuenta');
+  assert.equal(M.syncState(SC, acc, [{ id: 'c1', archived_at: '2026-01-01' }]).can, false, 'un cliente archivado no trae datos');
+  assert.equal(M.syncState(SC, acc, [{ id: 'c1', archived_at: null }]).can, true);
+  assert.equal(M.syncState(null, acc).can, false);
+  assert.deepEqual(M.lastSync(SC), { ok: true, label: 'Sincronizó bien', message: '2 sitios · 26 meses guardados', at: SC.last_sync_at });
+  assert.deepEqual(M.lastSync({ ...SC, last_sync_ok: false, last_sync_message: 'Falta conectar la cuenta de Google.' }), { ok: false, label: 'Falló', message: 'Falta conectar la cuenta de Google.', at: SC.last_sync_at });
+  assert.ok(M.lastSync({ last_sync_at: 't', last_sync_ok: false }).message && M.lastSync({ last_sync_at: 't', last_sync_ok: true }).message, 'sin mensaje guardado igual dice algo');
+  assert.equal(M.lastSync({ ...SC, last_sync_at: null }), null); assert.equal(M.lastSync(null), null);
+});
+
+test('sitesText y demoTotals', () => {
+  assert.equal(M.sitesText({ accounts: 2, unassigned: 2 }), '2 sitios\u00a0· 2 sin asignar');
+  assert.equal(M.sitesText(), 'Sin sitios');
+  const a = M.demoTotals('sc-domain:a.com', '2026-10-01');
+  assert.deepEqual(a, M.demoTotals('sc-domain:a.com', '2026-10-01'), 'deterministas');
+  assert.notDeepEqual(a, M.demoTotals('sc-domain:a.com', '2026-09-01'));
+  for (const site of ['sc-domain:a.com', 'https://www.b.com.ar/', 'ñ']) for (let m = 1; m <= 12; m++) {
+    const t = M.demoTotals(site, `2026-${String(m).padStart(2, '0')}-01`);
+    assert.ok(Number.isInteger(t.clicks) && Number.isInteger(t.impressions) && t.clicks > 0 && t.clicks <= t.impressions, JSON.stringify(t));
+  }
 });
 
 // ---------------------------------------------------------------- asistente de IA
@@ -273,9 +353,12 @@ test('nameTaken, writeError y sortAccounts', () => {
 test('demo: alta, nombres únicos y cambio de dirección', async () => {
   const api = M.demoApi, seed = (await api.load()).connections;
   assert.ok(seed.length >= 2 && (await api.load()).clients.length);
+  await assert.rejects(api.createConnection({ provider: 'search_console', name: 'SC a mano', endpoint_url: '' }), /Google Search Console se conecta iniciando sesión, no con un formulario/);
+  await assert.rejects(api.createConnection({ provider: 'nada', name: 'x', endpoint_url: '' }), /Elegí qué querés conectar/);
+  assert.equal((await api.load()).connections.length, seed.length, 'un alta rechazada no deja nada');
   await assert.rejects(api.createConnection({ provider: 'mcp', name: ' ' + seed[0].name.toUpperCase(), endpoint_url: 'https://mcp.ejemplo.com/mcp' }), e => e.code === '23505' && /Ya hay una conexión/.test(e.message));
   await assert.rejects(api.createConnection({ provider: 'mcp', name: 'Local', endpoint_url: 'https://localhost/mcp' }), /servidor público/);
-  await assert.rejects(api.createConnection({ provider: 'ga4', name: 'GA', endpoint_url: '' }), /todavía no se puede conectar/);
+  await assert.rejects(api.createConnection({ provider: 'ga4', name: 'GA', endpoint_url: '' }), /Google Analytics 4 todavía no se puede conectar/);
   const c = await api.createConnection({ provider: 'mcp', name: '  Propio ', endpoint_url: ' https://mcp.ejemplo.com/mcp ' });
   assert.deepEqual([c.name, c.endpoint_url, c.secret_set_at, c.last_check_ok, c.tools], ['Propio', 'https://mcp.ejemplo.com/mcp', null, null, []]);
   assert.deepEqual([c.slug, c.assistant_enabled, c.assistant_write], ['propio', false, false]);
@@ -338,4 +421,114 @@ test('demo: topes de conexiones y de cuentas', async () => {
   await assert.rejects(api.addAccount({ connection_id: id, external_id: 'otra' }), /máximo de 200 cuentas/);
   for (const a of acc.list(a => made.includes(a.connection_id))) acc.remove(a.id);
   for (const m of made) table('connection').remove(m);
+});
+
+test('demo: Search Console se conecta iniciando sesión, lee sus sitios y solo deja cambiar el nombre', async () => {
+  const api = M.demoApi, before = await api.load();
+  await assert.rejects(api.oauthStart('ga4'), /todavía no se puede conectar/);
+  const r = await api.oauthStart('search_console'), c = r.connection;
+  assert.equal(r.demo, true);
+  assert.deepEqual([c.provider, c.endpoint_url, c.account_label, c.name, c.last_check_ok, c.last_check_message, c.last_sync_at, c.tools],
+    ['search_console', null, M.DEMO_GOOGLE.account, 'Search Console · ' + M.DEMO_GOOGLE.account, true, 'Conectó con Google: 3 sitios.', null, []]);
+  assert.ok(c.secret_set_at && M.hasAssistant(c) && c.assistant_enabled === false);
+  assert.match(c.slug, /^[a-z0-9]+(_[a-z0-9]+)*$/); assert.ok(c.slug.length <= D.SLUG_MAX);
+  assert.equal(before.connections.some(x => x.slug === c.slug), false, 'slug único en la agencia');
+  assert.equal(D.statusText(c), 'Conectada');
+  const sites = (await api.load()).accounts.filter(a => a.connection_id === c.id);
+  assert.deepEqual(sites.map(a => a.external_id), M.DEMO_GOOGLE.sites);
+  assert.ok(sites.every(a => a.client_id === null && a.name && !/^sc-domain:|^https?:/.test(a.name)), 'tres sitios sin asignar, con nombre legible');
+
+  // volver a conectar con la misma cuenta reutiliza la conexión y no duplica ni desasigna sitios
+  const client = before.clients.find(x => !x.is_internal && !x.archived_at);
+  await api.setAccountClient(sites[0].id, client.id);
+  table('connection').update(c.id, { secret_set_at: null });
+  assert.equal(D.statusText(table('connection').get(c.id)), 'Falta conectar la cuenta');
+  assert.deepEqual(await api.test(c.id), { ok: false, message: 'Falta conectar la cuenta de Google.', sites: 0 }, 'sin cuenta, actualizar sitios no es un error: ok false');
+  const again = await api.oauthStart('search_console');
+  assert.equal(again.connection.id, c.id); assert.ok(again.connection.secret_set_at);
+  const after = await api.load();
+  assert.equal(after.connections.length, before.connections.length + 1);
+  assert.equal(after.accounts.filter(a => a.connection_id === c.id).length, 3);
+  assert.equal(after.accounts.find(a => a.id === sites[0].id).client_id, client.id);
+
+  // «Actualizar sitios»
+  const t = await api.test(c.id);
+  assert.deepEqual([t.ok, t.message, t.sites, t.connection.last_check_ok, t.connection.last_check_message, t.connection.tools], [true, 'Conectó con Google: 3 sitios.', 3, true, 'Conectó con Google: 3 sitios.', []]);
+  for (const a of after.accounts.filter(a => a.connection_id === c.id)) await api.removeAccount(a.id);
+  const one = await api.test(c.id);
+  assert.deepEqual([one.ok, one.message, one.sites], [true, 'Conectó con Google: 1 sitio.', 1], 'sin ninguno, suma un sitio de ejemplo');
+  assert.equal((await api.load()).accounts.filter(a => a.connection_id === c.id).length, 1);
+
+  // solo el nombre
+  await assert.rejects(api.updateConnection(c.id, { name: ' ', endpoint_url: '' }), /Ponele un nombre/);
+  await assert.rejects(api.updateConnection(c.id, { name: before.connections[0].name, endpoint_url: '' }), e => e.code === '23505');
+  const renamed = await api.updateConnection(c.id, { name: ' SEO de la agencia ', endpoint_url: 'https://no-se-guarda.com/mcp' });
+  assert.deepEqual([renamed.name, renamed.endpoint_url, renamed.slug, renamed.account_label], ['SEO de la agencia', null, c.slug, M.DEMO_GOOGLE.account]);
+  assert.ok(renamed.secret_set_at && renamed.last_check_ok, 'renombrar no desconecta la cuenta');
+
+  // con ese nombre libre, otra cuenta igual llamada no choca: el nombre nuevo se numera
+  table('connection').update(c.id, { account_label: 'otra@cuenta.com', name: 'Search Console · ' + M.DEMO_GOOGLE.account });
+  const second = (await api.oauthStart('search_console')).connection;
+  assert.notEqual(second.id, c.id); assert.equal(second.name, 'Search Console · ' + M.DEMO_GOOGLE.account + ' (2)'); assert.notEqual(second.slug, c.slug);
+  await api.removeConnection(c.id); await api.removeConnection(second.id);
+  assert.equal((await api.load()).accounts.some(a => [c.id, second.id].includes(a.connection_id)), false);
+});
+
+test('demo: sincronizar guarda los KPIs de SEO de los sitios asignados y no pisa lo cargado a mano', async () => {
+  const api = M.demoApi, kpi = table('kpi_snapshot'), seo = id => kpi.rows().filter(k => k.channel === 'seo' && k.client_id === id);
+  const mcp = (await api.load()).connections.find(c => c.provider === 'mcp');
+  await assert.rejects(api.sync(mcp.id), /no trae datos a Growthfy/);
+  await assert.rejects(api.sync('no-existe'), e => e.code === 'P0002');
+  const c = (await api.oauthStart('search_console')).connection, kpisBefore = kpi.rows().length;
+
+  // sin sitios asignados: no es un error, queda anotado como sincronización fallida
+  const none = await api.sync(c.id);
+  assert.deepEqual([none.ok, none.message, none.written, none.skipped], [false, 'Asigná al menos un sitio a un cliente para traer sus datos.', 0, 0]);
+  assert.deepEqual([none.connection.last_sync_ok, none.connection.last_sync_message, !!none.connection.last_sync_at], [false, none.message, true]);
+  assert.equal(kpi.rows().length, kpisBefore);
+
+  const clients = (await api.load()).clients.filter(x => !x.is_internal && !x.archived_at && !seo(x.id).length).slice(0, 2);
+  const sites = (await api.load()).accounts.filter(a => a.connection_id === c.id);
+  await api.setAccountClient(sites[0].id, clients[0].id); await api.setAccountClient(sites[1].id, clients[1].id);
+
+  table('connection').update(c.id, { secret_set_at: null });
+  const off = await api.sync(c.id);
+  assert.deepEqual([off.ok, off.message], [false, 'Falta conectar la cuenta de Google.']);
+  assert.equal(kpi.rows().length, kpisBefore);
+  table('connection').update(c.id, { secret_set_at: 't' });
+
+  const first = await api.sync(c.id);
+  assert.deepEqual([first.ok, first.message, first.written, first.skipped], [true, '2 sitios · 26 meses guardados', 26, 0]);
+  assert.deepEqual([first.connection.last_sync_ok, first.connection.last_sync_message], [true, first.message]);
+  for (const cl of clients) {
+    const rows = seo(cl.id);
+    assert.equal(rows.length, 13, '12 meses + el mes en curso');
+    assert.equal(new Set(rows.map(k => k.period)).size, 13);
+    for (const k of rows) {
+      assert.ok(/^\d{4}-\d{2}-01$/.test(k.period) && k.source === 'search_console' && k.synced_at && k.currency, k.period);
+      assert.ok(Number.isInteger(k.clicks) && k.clicks >= 0 && k.clicks <= k.impressions, 'clics ≤ impresiones');
+      assert.deepEqual([k.spend_cents, k.leads, k.conversions, k.revenue_cents], [null, null, null, null], 'solo clics e impresiones');
+    }
+  }
+  // un mes marcado 'manual' y otro sin `source` (como las filas de siempre): los dos cuentan como cargados a mano
+  const rows = seo(clients[0].id).sort((a, b) => a.period.localeCompare(b.period));
+  kpi.update(rows[0].id, { clicks: 7, impressions: 70, source: 'manual', synced_at: null });
+  const legacy = { ...rows[1] }; delete legacy.source; kpi.remove(rows[1].id); kpi.insert({ ...legacy, clicks: 9, impressions: 90 });
+  const second = await api.sync(c.id);
+  assert.deepEqual([second.ok, second.message, second.written, second.skipped], [true, '2 sitios · 24 meses guardados · 2 meses cargados a mano no se tocaron', 24, 2]);
+  const kept = seo(clients[0].id).sort((a, b) => a.period.localeCompare(b.period));
+  assert.deepEqual([kept[0].clicks, kept[0].impressions, kept[0].source], [7, 70, 'manual']);
+  assert.deepEqual([kept[1].clicks, kept[1].impressions, kept[1].source], [9, 90, undefined]);
+  assert.equal(kept.length, 13, 'no duplica meses');
+  assert.deepEqual(seo(clients[1].id).map(k => [k.period, k.clicks, k.impressions]).sort(), M.DEMO_GOOGLE.sites.slice(1, 2).flatMap(site => seo(clients[1].id).map(k => [k.period, ...Object.values(M.demoTotals(site, k.period))])).sort(), 'los números salen del sitio y del mes');
+
+  // dos sitios del mismo cliente se suman en la misma fila
+  await api.setAccountClient(sites[2].id, clients[1].id);
+  const third = await api.sync(c.id);
+  assert.deepEqual([third.message, third.written, third.skipped], ['3 sitios · 24 meses guardados · 2 meses cargados a mano no se tocaron', 24, 2]);
+  const k = seo(clients[1].id)[0], sum = [sites[1], sites[2]].map(a => M.demoTotals(a.external_id, k.period));
+  assert.deepEqual([k.clicks, k.impressions], [sum[0].clicks + sum[1].clicks, sum[0].impressions + sum[1].impressions]);
+
+  for (const cl of clients) for (const row of seo(cl.id)) kpi.remove(row.id);
+  await api.removeConnection(c.id);
 });

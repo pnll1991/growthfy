@@ -4,6 +4,7 @@
 |---|---|---|
 | `arca` | Factura electrónica: emite en ARCA (WSAA + WSFEv1), nota de crédito al anular, certificados cifrados por emisor | Facturación (`js/modules/invoices.js`), quien tiene `facturacion:manage` (o `agencia:manage` para configurar) |
 | `connections` | Conexiones con servicios externos: cifra y guarda el token de una conexión y la prueba contra el servidor MCP (`initialize` + `tools/list`) | Módulo Conexiones (`js/modules/connections.js`), quien tiene `agencia:manage` |
+| `connections-hook` | La vuelta de Google al conectar Search Console (GET) y la sincronización diaria de sus datos (POST con secreto) | Google (redirección del navegador) y `pg_cron` |
 | `fx-sync` | Baja las cotizaciones del día (dolarapi.com: BNA, MEP, EUR, BRL) y las guarda en `fx_rate` de cada agencia con tipos de cambio automáticos | `pg_cron`, con la clave de servicio |
 | `calendar-events` | Eventos del calendario de la persona (Google Calendar, Outlook…) para «Del calendario» y «Proponer mi semana» en Horas | Módulo Horas (`js/modules/time.js`), con el JWT de la persona |
 | `invite-member` | Invita a una persona por email: crea su cuenta de Supabase Auth y su fila en `member` juntas (si falla la fila, borra la cuenta) | Módulo Equipo (`js/modules/team.js`), quien tiene `equipo:manage` |
@@ -195,4 +196,40 @@ supabase functions deploy mcp --project-ref <ref> --use-api --no-verify-jwt
 - Usa `SUPABASE_SERVICE_ROLE_KEY` solo para `assistant_external_begin` / `assistant_external_end` (que validan el token de la persona y auditan) y `CONNECTIONS_SECRET_KEY` para descifrar el token de la conexión. Sin alguno de los dos, ofrece solo las herramientas propias.
 - `connections.js`, `mcp-client.js` y `crypto.js` son copias idénticas de las de `js/data/` y de la función `connections` (lo verifica `tests/assistant-external.test.mjs`).
 - Pruebas: `node --test tests/assistant-external.test.mjs tests/mcp.test.mjs` y `supabase/tests/40_assistant_external.test.sql`.
+
+## Search Console (`connections` + `connections-hook`)
+
+Hace falta un proyecto de Google Cloud de la plataforma (uno solo para todas las agencias):
+
+1. En Google Cloud Console: crear un proyecto, habilitar **Google Search Console API** y configurar la pantalla de consentimiento de OAuth con el scope `https://www.googleapis.com/auth/webmasters.readonly` (además de `openid` y `email`).
+2. Crear una credencial **ID de cliente de OAuth** de tipo «Aplicación web» con este URI de redirección autorizado: `https://<ref>.supabase.co/functions/v1/connections-hook`.
+3. Cargar los secretos y desplegar:
+
+```bash
+supabase secrets set GOOGLE_OAUTH_CLIENT_ID=<id> GOOGLE_OAUTH_CLIENT_SECRET=<secreto> --project-ref <ref>
+supabase secrets set APP_URLS=https://<dominio-de-la-app> --project-ref <ref>            # orígenes a los que se puede volver después de Google, separados por coma
+supabase secrets set CONNECTIONS_SYNC_SECRET=$(openssl rand -hex 32) --project-ref <ref>  # para la sincronización diaria
+supabase functions deploy connections --project-ref <ref> --use-api
+supabase functions deploy connections-hook --project-ref <ref> --use-api --no-verify-jwt   # la llama Google (GET) y pg_cron (POST con el secreto)
+```
+
+- `connections-hook` usa también `CONNECTIONS_SECRET_KEY` (el mismo de `connections`) para cifrar el refresh token.
+- **Modo «Prueba» de Google**: mientras la pantalla de consentimiento no esté publicada, solo pueden conectar las cuentas cargadas como usuarios de prueba y Google vence el acceso a los 7 días (hay que «Volver a conectar»). Para uso real hay que publicarla y pasar la verificación de Google por el scope sensible.
+- El acceso es de solo lectura. El refresh token se guarda cifrado y nunca vuelve al navegador; el access token dura una hora y no se guarda.
+
+Sincronización diaria (pg_cron + pg_net; las 9:00 UTC son las 6:00 en Argentina), con el mismo secreto guardado en Vault:
+
+```sql
+create extension if not exists pg_cron; create extension if not exists pg_net;
+select vault.create_secret('<el valor de CONNECTIONS_SYNC_SECRET>', 'connections_sync_secret');
+select cron.schedule('connections-sync', '0 9 * * *', $$
+  select net.http_post(
+    url := 'https://<ref>.supabase.co/functions/v1/connections-hook',
+    headers := jsonb_build_object('Content-Type', 'application/json',
+      'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'connections_sync_secret')),
+    body := '{}'::jsonb, timeout_milliseconds := 120000);
+$$);
+```
+
+- Pruebas: `node --test tests/search-console.test.mjs` y `supabase/tests/43_search_console.test.sql`.
 

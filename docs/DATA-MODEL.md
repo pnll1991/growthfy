@@ -1087,8 +1087,7 @@ Dice a qué cliente pertenece cada cuenta del servicio externo: es lo que va a u
 - `test { connection_id }` → `{ ok, message, connection }`: `initialize` + `tools/list` contra el servidor MCP (Streamable HTTP, respuesta JSON o SSE). Una prueba que falla no es un error HTTP. Solo llama a servidores públicos por https, sin seguir redirecciones, con tope de tiempo y de tamaño.
 
 ### Pendiente
-- Conectores con OAuth (Search Console, GA4, Google Ads, Meta Ads): están en el catálogo como «Próximamente».
-- Nadie usa todavía las conexiones para traer datos a Growthfy (`kpi_snapshot`): eso es el primer conector. El asistente ya las usa (ver «Herramientas externas del asistente»).
+- GA4, Google Ads y Meta Ads: están en el catálogo como «Próximamente». Search Console ya se conecta y trae datos (ver «Search Console»).
 
 ## Herramientas externas del asistente (migración 20261128000100)
 
@@ -1106,4 +1105,15 @@ Llamada (`tools/call` con un nombre `<slug>__<herramienta>`; solo la Edge Functi
 3. `assistant_external_end(p_audit_id, p_ok, p_error_code)` cierra la auditoría (`remote_error`: falló el servicio; `remote_tool_error`: la herramienta respondió con error).
 
 Lo que vuelve de un servicio externo es contenido no confiable: las instrucciones del servidor (`handler.js` → `INSTRUCTIONS`) se lo dicen a la IA, y las herramientas que modifican llevan `destructiveHint` para que el cliente pida confirmación. Sin `SUPABASE_SERVICE_ROLE_KEY` o `CONNECTIONS_SECRET_KEY` en la función `mcp`, o sin esta migración, el servidor ofrece solo las herramientas propias.
+
+## Search Console (migración 20261201000100)
+
+Primer conector que trae datos a Growthfy. Reglas puras y cliente de Google en `js/data/search-console.js` (copias idénticas en las funciones `connections` y `connections-hook`).
+
+- **Conectar** (OAuth 2.0 con PKCE, solo lectura: `webmasters.readonly` + `openid email`): `connections` → `oauth_start { provider, return_to }` guarda un `state` de un solo uso (`private.connection_oauth_state`, 10 minutos, uno por persona) y devuelve la dirección de Google. Google vuelve a `connections-hook` (GET), que consume el `state` (`connection_oauth_take`), cambia el código por un refresh token, lo guarda **cifrado** (`connection_service` → `oauth_finish`) y devuelve a la persona a `#/conexiones?google=ok&id=…` (`cancelada` / `error` si no). `return_to` solo puede ser un origen de `APP_URLS`.
+- **La conexión**: `provider = 'search_console'`, sin `endpoint_url`, con `account_label` (el email de Google). Una por cuenta de Google y agencia: volver a conectar la misma cuenta renueva el token. El navegador no la crea ni escribe `account_label` / `last_sync_*`; sí la renombra y la borra.
+- **Sitios**: `connection_account` con `external_id` = la propiedad (`sc-domain:cliente.com` o la URL). Se leen de Google al conectar y con `test` (`put_accounts`: suma los nuevos, no toca la asignación a clientes). Solo las propiedades verificadas.
+- **Datos**: `sync` (a pedido: 12 meses + el mes en curso) y `connections-hook` por POST (diaria: 2 meses + el mes en curso). Un pedido por sitio y mes a `searchanalytics.query`; se suma por cliente y mes y se guarda en `kpi_snapshot` canal `seo` (`clicks`, `impressions`) con `put_kpis`. Si un sitio de un cliente falla, ese cliente no se guarda en esa corrida (el total quedaría incompleto).
+- **`kpi_snapshot.source`** (`manual` | `search_console`) y `synced_at`: la sincronización solo actualiza filas `search_console`; **nunca pisa un mes cargado a mano**, y un mes sincronizado que alguien edita desde la app pasa a `manual`.
+- `connection.last_sync_at`, `last_sync_ok`, `last_sync_message`: resultado de la última sincronización. Quitar la conexión borra el token y los sitios; los KPIs ya guardados quedan.
 

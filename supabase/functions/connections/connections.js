@@ -8,14 +8,16 @@
 /**
  * Catálogo de proveedores. `auth`: cómo se conecta ('token' = la agencia pega una credencial; 'oauth' = inicia sesión en el proveedor).
  * `available: false` = todavía no se puede conectar desde Growthfy (se muestra como «Próximamente»).
+ * `syncs: true` = además trae datos a Growthfy (KPIs del cliente) de las cuentas asignadas.
  * `accountLabel` / `accountHint`: cómo se llama una cuenta externa de ese proveedor y de dónde se saca su identificador.
  */
 export const PROVIDERS = [
   { id: 'mcp', label: 'Servidor MCP', auth: 'token', available: true, icon: 'link',
     hint: 'Cualquier servidor MCP remoto (HTTPS) con token: el oficial de Meta Ads, Windsor.ai, Porter Metrics, Supermetrics o uno propio.',
     accountLabel: 'Cuenta', accountHint: 'El identificador de la cuenta en ese servicio (por ejemplo, el id de la cuenta publicitaria).' },
-  { id: 'search_console', label: 'Google Search Console', auth: 'oauth', available: false, icon: 'search',
-    hint: 'Clics, impresiones y posición por sitio.', accountLabel: 'Propiedad', accountHint: 'La propiedad, tal como figura en Search Console (por ejemplo, sc-domain:cliente.com).' },
+  { id: 'search_console', label: 'Google Search Console', auth: 'oauth', available: true, icon: 'search', syncs: true,
+    hint: 'Iniciás sesión con Google (solo lectura), asignás cada sitio a un cliente y Growthfy guarda sus clics e impresiones de cada mes en los KPIs del cliente (canal SEO).',
+    accountLabel: 'Sitio', accountHint: 'Los sitios se leen solos de la cuenta de Google que conectaste.' },
   { id: 'ga4', label: 'Google Analytics 4', auth: 'oauth', available: false, icon: 'chart',
     hint: 'Sesiones, conversiones e ingresos por propiedad.', accountLabel: 'Propiedad', accountHint: 'El id numérico de la propiedad de GA4.' },
   { id: 'google_ads', label: 'Google Ads', auth: 'oauth', available: false, icon: 'megaphone',
@@ -61,6 +63,7 @@ export function connectionErrors(c) {
   if (!name) e.name = 'Ponele un nombre a la conexión.';
   else if (name.length > NAME_MAX) e.name = `El nombre puede tener hasta ${NAME_MAX} caracteres.`;
   if (p?.id === 'mcp') { const u = endpointError(c.endpoint_url); if (u) e.endpoint_url = u; }
+  else if (p?.available && p.auth === 'oauth' && !c?.id) e.provider = p.label + ' se conecta iniciando sesión, no con un formulario.';
   return e;
 }
 /** '' o el error del token que pega la persona. */
@@ -89,6 +92,8 @@ export function connectionStatus(c) {
   return c.last_check_ok ? 'ok' : 'error';
 }
 export const STATUS_TEXT = { needs_secret: 'Falta el token', untested: 'Sin probar', ok: 'Conectada', error: 'Con error' };
+/** En una conexión que se autoriza iniciando sesión (OAuth) no hay token que pegar: lo que falta es conectar la cuenta. */
+export const statusText = c => (connectionStatus(c) === 'needs_secret' && providerOf(c?.provider)?.auth === 'oauth' ? 'Falta conectar la cuenta' : STATUS_TEXT[connectionStatus(c)]);
 export const STATUS_TONE = { needs_secret: 'warn', untested: 'muted', ok: 'ok', error: 'danger' };
 
 // ---------------------------------------------------------------- MCP (JSON-RPC sobre Streamable HTTP)

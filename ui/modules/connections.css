@@ -59,3 +59,8 @@
   .cn-acc-main { grid-column: 1 / -1; }
 }
 code.cn-code { font-size: 0.8125rem; }
+/* Search Console: la cuenta de Google conectada y las acciones del estado vacío */
+.cn-account { font-size: 0.8125rem; overflow-wrap: anywhere; min-width: 0; }
+.cn-empty-actions { justify-content: center; gap: 0.5rem; }
+.cn-card .alert { margin: 0; }
+.cn-acc-main code.cn-code { justify-self: start; max-width: 100%; }

@@ -3,10 +3,19 @@
   <div class="page-head">
     <div>
       <h1>Conexiones</h1>
-      <p class="muted small">Conectá los servicios externos de la agencia y decí a qué cliente pertenece cada cuenta. El token se guarda cifrado y no se vuelve a mostrar.</p>
+      <p class="muted small">Conectá los servicios externos de la agencia y decí a qué cliente pertenece cada cuenta. Las credenciales se guardan cifradas y no se vuelven a mostrar.</p>
     </div>
     <div class="row wrap" x-show="canManage && !missing">
-      <button type="button" class="btn" data-size="sm" @click="openCreate()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Conectar <kbd class="kbd ml-xs">C</kbd></button>
+      <div class="dropdown-menu">
+        <button type="button" class="btn" data-size="sm" id="cn-new-trigger" aria-haspopup="menu" aria-controls="cn-new-list" aria-expanded="false" :disabled="!!oauthBusy">
+          <svg class="i"><use href="/ui/icons.svg#plus"/></svg><span x-text="oauthBusy && oauthFrom === 'catalog' ? 'Abriendo Google…' : 'Conectar'"></span> <kbd class="kbd ml-xs">C</kbd><svg class="i sm"><use href="/ui/icons.svg#chevron-down"/></svg></button>
+        <div data-popover aria-hidden="true" data-align="end">
+          <div role="menu" id="cn-new-list" aria-labelledby="cn-new-trigger">
+            <div role="menuitem" @click="openCreate('mcp')"><svg class="i"><use href="/ui/icons.svg#link"/></svg>Servidor MCP</div>
+            <div role="menuitem" @click="connectGoogle('search_console')"><svg class="i"><use href="/ui/icons.svg#search"/></svg>Google Search Console</div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -38,9 +47,10 @@
               <span class="cn-ic" aria-hidden="true"><svg class="i"><use :href="'/ui/icons.svg#' + (providerOf(c.provider)?.icon || 'link')"/></svg></span>
               <span class="cn-main">
                 <strong class="cn-name" x-text="c.name"></strong>
-                <span class="cn-sub"><span x-text="c.s.provider + (c.s.host ? '\u00a0· ' : '')"></span><span class="mono" x-show="c.s.host" x-text="hostOf(c.endpoint_url)"></span></span>
-                <span class="cn-check" x-show="c.last_check_at"><span x-text="lastCheck(c)"></span> <span class="nowrap" x-text="'Probada el ' + when(c.last_check_at)"></span></span>
-                <span class="cn-check" x-show="!c.last_check_at" x-text="c.s.status === 'needs_secret' ? 'Cargá el token para poder probarla.' : 'Todavía no se probó.'"></span>
+                <span class="cn-sub"><span x-text="c.s.provider + (c.s.host || c.s.account ? '\u00a0· ' : '')"></span><span class="mono" x-show="c.s.host" x-text="hostOf(c.endpoint_url)"></span><span x-show="c.s.account" x-text="c.s.account"></span></span>
+                <span class="cn-check" x-show="!c.s.oauth && c.last_check_at"><span x-text="lastCheck(c)"></span> <span class="nowrap" x-text="'Probada el ' + when(c.last_check_at)"></span></span>
+                <span class="cn-check" x-show="!c.s.oauth && !c.last_check_at" x-text="c.s.status === 'needs_secret' ? 'Cargá el token para poder probarla.' : 'Todavía no se probó.'"></span>
+                <span class="cn-check" x-show="c.s.oauth"><span x-text="c.s.sync + (c.s.syncAt ? '\u00a0·' : '')"></span> <span class="nowrap" x-show="c.s.syncAt" x-text="'Última sincronización: ' + when(c.s.syncAt)"></span></span>
               </span>
               <span class="cn-side">
                 <span class="badge" data-variant="outline" :class="c.s.tone"><svg class="i xs"><use :href="'/ui/icons.svg#' + STATUS_ICON[c.s.status]"/></svg><span x-text="c.s.statusText"></span></span>
@@ -56,8 +66,11 @@
       <div class="empty-state" data-kind="never" x-show="!loading && !rows.length">
         <span class="ic"><svg class="i"><use href="/ui/icons.svg#link"/></svg></span>
         <strong>Todavía no hay conexiones</strong>
-        <span class="small">Conectá un servidor MCP con su dirección y su token, y asigná cada cuenta a un cliente.</span>
-        <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openCreate()">Conectar un servidor MCP</button>
+        <span class="small">Conectá Google Search Console iniciando sesión, o un servidor MCP con su dirección y su token, y asigná cada cuenta a un cliente.</span>
+        <div class="row wrap cn-empty-actions">
+          <button type="button" class="btn" data-variant="outline" data-size="sm" @click="connectGoogle('search_console')" :disabled="!!oauthBusy" x-text="oauthBusy ? 'Abriendo Google…' : 'Conectar con Google'"></button>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openCreate('mcp')">Conectar un servidor MCP</button>
+        </div>
       </div>
     </section>
 
@@ -73,7 +86,11 @@
               <span class="badge" data-variant="secondary" x-show="!p.available">Próximamente</span>
             </div>
             <p class="muted small" x-text="p.hint"></p>
-            <div x-show="p.available"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="openCreate(p.id)" :disabled="!!loadError">Conectar</button></div>
+            <div x-show="p.available && p.auth !== 'oauth'"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="openCreate(p.id)" :disabled="!!loadError">Conectar</button></div>
+            <div x-show="p.available && p.auth === 'oauth'"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="connectGoogle(p.id)" :disabled="!!loadError || !!oauthBusy" :aria-busy="oauthBusy === p.id">
+              <svg class="i"><use href="/ui/icons.svg#external"/></svg><span x-text="oauthBusy === p.id ? 'Abriendo Google…' : 'Conectar con Google'"></span></button></div>
+            <div class="alert" data-variant="destructive" role="alert" x-show="p.auth === 'oauth' && oauthError && oauthFrom === 'catalog'"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+              <section><p x-text="oauthError"></p></section></div>
           </li>
         </template>
       </ul>
@@ -110,17 +127,91 @@
         <div class="field" :data-invalid="!!errs.name"><label class="label" for="cn-name">Nombre</label>
           <input class="input" id="cn-name" maxlength="80" x-model="draft.name" placeholder="Meta Ads de la agencia" autocomplete="off" :aria-invalid="!!errs.name" aria-describedby="cn-name-err">
           <p class="field-error" id="cn-name-err" role="alert" x-show="errs.name" x-text="errs.name"></p></div>
-        <div class="field" :data-invalid="!!errs.endpoint_url"><label class="label" for="cn-url">Dirección del servidor</label>
+        <div class="field" x-show="!oauth" :data-invalid="!!errs.endpoint_url"><label class="label" for="cn-url">Dirección del servidor</label>
           <input class="input mono" id="cn-url" type="url" inputmode="url" maxlength="500" x-model="draft.endpoint_url" placeholder="https://mcp.ejemplo.com/mcp" autocomplete="off" spellcheck="false"
             :aria-invalid="!!errs.endpoint_url" aria-describedby="cn-url-err cn-url-help">
           <p class="field-error" id="cn-url-err" role="alert" x-show="errs.endpoint_url" x-text="errs.endpoint_url"></p>
           <span class="field-help" id="cn-url-help">Tiene que empezar con https://. El token se carga aparte, no va en la dirección.</span></div>
-        <div class="alert" data-variant="warning" x-show="willLoseToken"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+        <div class="alert" data-variant="warning" x-show="!oauth && willLoseToken"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
           <section><p>Si cambiás la dirección, se borran el token guardado y la última prueba: vas a tener que cargar el token de nuevo.</p></section></div>
         <p class="muted small" x-show="!draft.id">Después de crearla cargás el token y la probás.</p>
       </form>
 
-      <template x-if="draft.id && cur">
+      <template x-if="draft.id && cur && oauth">
+      <div class="stack-lg">
+        <!-- Cuenta de Google -->
+        <section class="cn-sec" aria-labelledby="cn-g-t">
+          <h3 class="section-title" id="cn-g-t">Cuenta de Google</h3>
+          <div class="cn-token-set">
+            <span class="state" :data-tone="hasToken ? 'ok' : 'warn'"><svg class="i sm"><use :href="'/ui/icons.svg#' + (hasToken ? 'check' : 'alert')"/></svg><span x-text="hasToken ? 'Cuenta conectada' : 'Falta conectar la cuenta'"></span></span>
+            <span class="cn-account" x-show="cur.account_label" x-text="cur.account_label"></span>
+            <span class="grow"></span>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="connectGoogle(cur.provider, 'panel')" :disabled="!!oauthBusy || formDirty" :aria-busy="!!oauthBusy">
+              <svg class="i"><use href="/ui/icons.svg#external"/></svg><span x-text="oauthBusy ? 'Abriendo Google…' : hasToken ? 'Volver a conectar' : 'Conectar con Google'"></span></button>
+          </div>
+          <span class="muted xs" x-show="formDirty">Guardá los cambios antes de volver a conectar.</span>
+          <div class="alert" data-variant="destructive" role="alert" x-show="oauthError && oauthFrom === 'panel'"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <section><p x-text="oauthError"></p></section></div>
+          <p class="muted small">El permiso es de solo lectura. Volvé a conectar si Google dejó de reconocer el acceso (por ejemplo, si lo quitaste desde tu cuenta de Google): iniciá sesión con la misma cuenta y los sitios y sus clientes quedan como están.</p>
+        </section>
+
+        <!-- Sitios -->
+        <section class="cn-sec" aria-labelledby="cn-sites-t">
+          <div class="row wrap">
+            <h3 class="section-title" id="cn-sites-t">Sitios <span class="tab-count" x-show="curAccounts.length" x-text="curAccounts.length"></span></h3>
+            <span class="grow"></span>
+            <span class="muted xs" x-show="!hasToken">Conectá la cuenta para leer sus sitios.</span>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="test()" :disabled="!hasToken || testing"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg><span x-text="testing ? 'Actualizando…' : 'Actualizar sitios'"></span></button>
+          </div>
+          <p class="muted small">Son los sitios de Search Console de esa cuenta: se leen solos. Asigná cada uno a un cliente: solo los sitios asignados traen datos.</p>
+          <div class="alert" data-variant="destructive" role="alert" x-show="testError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <section><p x-text="testError"></p></section></div>
+          <div class="alert" data-variant="destructive" role="alert" x-show="!testError && cur.last_check_at && cur.last_check_ok === false"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <section><p x-text="lastCheck(cur)"></p><p class="xs" x-text="'Se intentó el ' + when(cur.last_check_at)"></p></section></div>
+          <p class="cn-as-state" x-show="curAccounts.length" role="status">
+            <span class="state" :data-tone="curUnassigned ? 'warn' : 'ok'"><svg class="i sm"><use :href="'/ui/icons.svg#' + (curUnassigned ? 'alert' : 'check')"/></svg>
+              <span x-text="curUnassigned ? (curUnassigned === 1 ? '1 sitio sin asignar' : curUnassigned + ' sitios sin asignar') + ' de ' + curAccounts.length + ': todavía no trae datos' : 'Todos los sitios están asignados a un cliente'"></span></span>
+          </p>
+          <ul class="cn-accounts" x-show="curAccounts.length">
+            <template x-for="a in curAccounts" :key="a.id">
+              <li class="cn-acc">
+                <span class="cn-acc-main">
+                  <strong class="small" x-text="a.name || a.external_id"></strong>
+                  <code class="cn-code" x-show="a.name" x-text="a.external_id"></code>
+                </span>
+                <label class="cn-acc-client"><span class="sr-only" x-text="'Cliente del sitio ' + (a.name || a.external_id)"></span>
+                  <select class="select" :value="a.client_id || ''" :disabled="rowBusy === a.id" @change="setAccountClient(a, $event.target.value)">
+                    <option value="" :selected="!a.client_id">Sin asignar</option>
+                    <template x-for="o in choicesFor(a)" :key="o.id"><option :value="o.id" x-text="o.label" :selected="o.id === a.client_id"></option></template>
+                  </select></label>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :aria-label="'Quitar el sitio ' + (a.name || a.external_id)" title="Quitar el sitio de la lista" :disabled="rowBusy === a.id" @click="removeAccount(a)"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
+              </li>
+            </template>
+          </ul>
+          <p class="muted small" x-show="!curAccounts.length" x-text="hasToken ? 'Todavía no hay sitios. Tocá «Actualizar sitios» para leerlos de la cuenta de Google.' : 'Los sitios aparecen acá cuando conectás la cuenta de Google.'"></p>
+        </section>
+
+        <!-- Datos -->
+        <section class="cn-sec" aria-labelledby="cn-data-t">
+          <div class="row wrap">
+            <h3 class="section-title" id="cn-data-t">Datos</h3>
+            <span class="grow"></span>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="sync()" :disabled="!syncInfo.can || syncing" aria-describedby="cn-sync-why"><svg class="i"><use href="/ui/icons.svg#download"/></svg><span x-text="syncing ? 'Sincronizando…' : 'Sincronizar ahora'"></span></button>
+          </div>
+          <span class="muted xs" id="cn-sync-why" x-show="!syncInfo.can" x-text="'No se puede sincronizar todavía. ' + syncInfo.reason"></span>
+          <div class="alert" data-variant="destructive" role="alert" x-show="syncError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <section><p x-text="syncError"></p></section></div>
+          <template x-if="curSync && !syncError">
+            <div class="alert" :data-variant="curSync.ok ? 'success' : 'destructive'" :role="curSync.ok ? 'status' : 'alert'"><svg class="i"><use :href="'/ui/icons.svg#' + (curSync.ok ? 'circle-check' : 'alert')"/></svg>
+              <section><p><strong x-text="curSync.label + ':'"></strong> <span x-text="curSync.message"></span></p><p class="xs" x-text="'Última sincronización: ' + when(curSync.at)"></p></section></div>
+          </template>
+          <p class="muted small" x-show="!curSync && !syncError">Todavía no se sincronizó.</p>
+          <p class="muted small">Guarda los clics y las impresiones de cada mes (los últimos 12 y el mes en curso) en los KPIs del cliente, canal SEO: se ven en Reportes → KPIs y en la ficha del cliente. Nunca pisa un mes que alguien cargó a mano, y se actualiza sola todos los días.</p>
+        </section>
+      </div>
+      </template>
+
+      <template x-if="draft.id && cur && !oauth">
       <div class="stack-lg">
         <!-- Token -->
         <section class="cn-sec" aria-labelledby="cn-token-t">
@@ -274,7 +365,7 @@
   <div>
     <header>
       <h2 id="cn-del-title">¿Quitar esta conexión?</h2>
-      <p id="cn-del-desc"><strong x-text="toDelete?.name"></strong>: se borran su token y sus cuentas<span x-show="toDelete?.accounts" x-text="' (' + plural(toDelete?.accounts || 0, 'cuenta', 'cuentas') + ', con el cliente que tenían asignado)'"></span>. No se puede deshacer.</p>
+      <p id="cn-del-desc"><strong x-text="toDelete?.name"></strong>: <span x-show="!toDelete?.oauth">se borran su token y sus cuentas<span x-show="toDelete?.accounts" x-text="' (' + plural(toDelete?.accounts || 0, 'cuenta', 'cuentas') + ', con el cliente que tenían asignado)'"></span>.</span><span x-show="toDelete?.oauth">se borran el acceso a la cuenta de Google y sus sitios<span x-show="toDelete?.accounts" x-text="' (' + plural(toDelete?.accounts || 0, 'sitio', 'sitios') + ', con el cliente que tenían asignado)'"></span>, y se dejan de traer datos. Los que ya se guardaron en los KPIs de los clientes quedan.</span> No se puede deshacer.</p>
     </header>
     <footer>
       <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>

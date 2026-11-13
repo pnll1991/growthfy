@@ -1,11 +1,15 @@
-// Módulo Conexiones: la agencia conecta servicios externos (hoy, servidores MCP remotos con token) y dice a qué cliente pertenece cada cuenta externa.
+// Módulo Conexiones: la agencia conecta servicios externos (servidores MCP remotos con token y Google Search Console iniciando sesión)
+// y dice a qué cliente pertenece cada cuenta externa.
 // Contrato: supabase/migrations/20261127000100_connections.sql (connection, connection_account) y la Edge Function `connections`
 // (set_secret, test). El token nunca vuelve al navegador: acá vive solo mientras se envía. Reglas y catálogo: js/data/connections.js.
 // Asistente de IA (supabase/migrations/20261128000100_assistant_external.sql): cada conexión se puede habilitar para que la IA conectada al
 // MCP de Growthfy use sus herramientas («<slug>__<herramienta>»); las que modifican datos piden un permiso aparte.
+// Search Console (supabase/migrations/20261201000100_search_console.sql, js/data/search-console.js): se conecta iniciando sesión en Google
+// (oauth_start → Google → vuelve a `#/conexiones?google=…`), sus cuentas son los sitios y `sync` guarda clics e impresiones en los KPIs.
 import { app, emitChange, demo, db, check, helpers, register, instanceOf, guardDialog, closeGuarded, focusFirstError, tid, shortcutBlocked, functionError, isDenied, MISSING_CODES } from '../core.js';
-import { table, requirePerm, delay, fail, nowIso, demoMeId } from '../demo/db.js';
+import { table, requirePerm, delay, fail, nowIso, demoMeId, demoToday, demoSettings } from '../demo/db.js';
 import * as C from '../data/connections.js';
+import * as G from '../data/search-console.js';
 
 const MANAGE = 'agencia:manage';
 const MIGRATION = '20261127000100_connections.sql';
@@ -17,7 +21,11 @@ const MAX_CONN = `Llegaste al máximo de ${C.MAX_CONNECTIONS} conexiones. Quitá
 const MAX_ACC = `Llegaste al máximo de ${C.MAX_ACCOUNTS} cuentas en esta conexión.`;
 const NO_TOKEN = 'Falta cargar el token de esta conexión.';
 const GONE = 'La conexión no existe.';
+const NO_GOOGLE = 'Falta conectar la cuenta de Google.';
+const NO_SITES = 'Asigná al menos un sitio a un cliente para traer sus datos.';
+const NOT_YET = 'Ese servicio todavía no se puede conectar.';
 const SEP = '\u00a0· ';
+const SEP_PLAIN = ' · ';   // el de los nombres que arma la base («Search Console · cuenta»)
 /** Por qué el asistente no ofrece una herramienta (toolRow().why → texto). */
 export const TOOL_WHY = { name: 'el nombre no es compatible', disabled: 'la conexión no está habilitada', write: 'no se permite modificar datos',
   token: 'falta cargar el token', check: 'la última prueba falló' };
@@ -38,6 +46,56 @@ export function accountCounts(accounts = []) {
 export function countsText({ tools = 0, accounts = 0, unassigned = 0 } = {}) {
   const n = (v, one, other) => v + ' ' + (v === 1 ? one : other);
   return [tools ? n(tools, 'herramienta', 'herramientas') : '', accounts ? n(accounts, 'cuenta', 'cuentas') : 'Sin cuentas', unassigned ? unassigned + ' sin asignar' : ''].filter(Boolean).join(SEP);
+}
+/** «3 sitios · 1 sin asignar»; sin sitios lo dice. */
+export function sitesText({ accounts = 0, unassigned = 0 } = {}) {
+  return [accounts ? accounts + (accounts === 1 ? ' sitio' : ' sitios') : 'Sin sitios', unassigned ? unassigned + ' sin asignar' : ''].filter(Boolean).join(SEP);
+}
+/** ¿La conexión se autoriza iniciando sesión en el proveedor (sin dirección ni token)? */
+export const isOauth = c => C.providerOf(c?.provider)?.auth === 'oauth';
+/**
+ * Resultado de la vuelta de Google leído de la ruta («#/conexiones?google=ok&id=…»): { result: 'ok' | 'cancelada' | 'error', id } o null si la
+ * ruta no trae ninguno. Un valor desconocido cuenta como error; el `id` solo acompaña a `ok`.
+ */
+export function googleReturn(hash) {
+  const [path, query = ''] = String(hash ?? '').replace(/^#\/?/, '').split('?');
+  if (path.split('/')[0] !== 'conexiones') return null;
+  const q = new URLSearchParams(query);
+  if (!q.has('google')) return null;
+  const result = ['ok', 'cancelada'].includes(q.get('google')) ? q.get('google') : 'error';
+  return { result, id: result === 'ok' ? q.get('id') || null : null };
+}
+/** La misma ruta sin el resultado de Google (para que no se repita al refrescar); lo demás de la dirección se conserva. */
+export function withoutGoogleReturn(hash) {
+  const [path, query = ''] = String(hash ?? '').split('?');
+  const q = new URLSearchParams(query); q.delete('google'); q.delete('id');
+  const rest = q.toString();
+  return path + (rest ? '?' + rest : '');
+}
+/**
+ * Última sincronización para mostrar: { ok, label, message, at } con la palabra del resultado («Sincronizó bien» / «Falló»); null si nunca corrió.
+ */
+export function lastSync(c) {
+  if (!c?.last_sync_at) return null;
+  const ok = c.last_sync_ok === true;
+  return { ok, label: ok ? 'Sincronizó bien' : 'Falló', message: c.last_sync_message || (ok ? 'Se guardaron los datos.' : 'No se pudieron traer los datos.'), at: c.last_sync_at };
+}
+/**
+ * ¿Se puede sincronizar? { can, reason, assigned }: hace falta la cuenta conectada y al menos un sitio asignado a un cliente sin archivar
+ * (las mismas reglas y textos que syncConnection). `clients` es opcional: sin la lista, todo cliente asignado cuenta.
+ */
+export function syncState(conn, accounts = [], clients = null) {
+  const archived = new Set((clients || []).filter(c => c.archived_at).map(c => c.id));
+  const assigned = accounts.filter(a => a.connection_id === conn?.id && a.client_id && !archived.has(a.client_id)).length;
+  const reason = !conn?.secret_set_at ? NO_GOOGLE : !assigned ? NO_SITES : '';
+  return { can: !reason, reason, assigned };
+}
+/** Clics e impresiones de ejemplo de un sitio en un mes: deterministas (salen del sitio y del mes) y con clics ≤ impresiones. */
+export function demoTotals(siteId, period) {
+  let h = 2166136261;
+  for (const ch of siteId + '|' + period) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0;
+  const impressions = 4000 + (h % 36000), clicks = Math.min(impressions, Math.round(impressions * (0.02 + ((h >>> 8) % 40) / 1000)));
+  return { clicks, impressions };
 }
 /** ¿La fila trae las columnas del asistente? (false = la base todavía no tiene la migración 20261128000100_assistant_external). */
 export const hasAssistant = c => typeof c?.slug === 'string' && !!c.slug && typeof c.assistant_enabled === 'boolean';
@@ -76,11 +134,20 @@ export function assistantPatch(cur, x = {}) {
   const enabled = !!(x.assistant_enabled ?? cur?.assistant_enabled);
   return { assistant_enabled: enabled, assistant_write: enabled && !!(x.assistant_write ?? cur?.assistant_write) };
 }
-/** Lo que muestra la lista de una conexión: estado (palabra + tono), proveedor, host, contadores y el renglón del asistente. */
+/**
+ * Lo que muestra la lista de una conexión: estado (palabra + tono), proveedor, host, contadores y el renglón del asistente.
+ * Una conexión con inicio de sesión (`oauth: true`, Search Console) muestra la cuenta (`account`), sus sitios y la última sincronización
+ * (`sync`, con la palabra del resultado adelante si falló) en vez de dirección y herramientas; el asistente no aplica.
+ */
 export function connectionSummary(c, counts = {}) {
   const status = C.connectionStatus(c), k = counts[c.id] || { total: 0, unassigned: 0 }, tools = Array.isArray(c.tools) ? c.tools.length : 0;
-  return { status, statusText: C.STATUS_TEXT[status], tone: C.STATUS_TONE[status], provider: C.providerOf(c.provider)?.label || c.provider, host: hostOf(c.endpoint_url),
-    tools, accounts: k.total, unassigned: k.unassigned, counts: countsText({ tools, accounts: k.total, unassigned: k.unassigned }), assistant: assistantSummary(c) };
+  const base = { status, statusText: C.statusText(c), tone: C.STATUS_TONE[status], provider: C.providerOf(c.provider)?.label || c.provider, accounts: k.total, unassigned: k.unassigned };
+  if (isOauth(c)) {
+    const s = lastSync(c);
+    return { ...base, oauth: true, account: c.account_label || '', host: '', tools: 0, counts: sitesText({ accounts: k.total, unassigned: k.unassigned }), assistant: '',
+      sync: status === 'needs_secret' ? 'Conectá la cuenta de Google para traer sus sitios.' : !s ? 'Todavía no se sincronizó.' : (s.ok ? '' : 'La última sincronización falló: ') + s.message, syncAt: s?.at || null };
+  }
+  return { ...base, oauth: false, account: '', host: hostOf(c.endpoint_url), tools, counts: countsText({ tools, accounts: k.total, unassigned: k.unassigned }), assistant: assistantSummary(c), sync: '', syncAt: null };
 }
 /** Clientes a los que se puede asignar una cuenta: ni internos ni archivados, por nombre. El ya asignado se conserva aunque esté archivado. */
 export function clientChoices(clients = [], currentId = null) {
@@ -130,13 +197,20 @@ const realApi = {
     return { connections, accounts, clients };
   },
   async createConnection(x) { return check(await db.from('connection').insert({ provider: x.provider, name: x.name.trim(), endpoint_url: x.endpoint_url.trim() }).select().single()); },
-  async updateConnection(id, x) { return check(await db.from('connection').update({ name: x.name.trim(), endpoint_url: x.endpoint_url.trim() }).eq('tenant_id', tid()).eq('id', id).select().single()); },
+  /** De una conexión con inicio de sesión solo se puede cambiar el nombre. */
+  async updateConnection(id, x) {
+    const patch = isOauth(x) ? { name: x.name.trim() } : { name: x.name.trim(), endpoint_url: x.endpoint_url.trim() };
+    return check(await db.from('connection').update(patch).eq('tenant_id', tid()).eq('id', id).select().single());
+  },
   async setAssistant(id, x) {
     return check(await db.from('connection').update({ assistant_enabled: !!x.assistant_enabled, assistant_write: !!x.assistant_enabled && !!x.assistant_write }).eq('tenant_id', tid()).eq('id', id).select().single());
   },
   async removeConnection(id) { check(await db.from('connection').delete().eq('tenant_id', tid()).eq('id', id).select('id').single()); },
   async setSecret(id, token) { return (await fnCall('set_secret', { connection_id: id, token })).connection; },
   async test(id) { return fnCall('test', { connection_id: id }); },
+  /** Devuelve { url }: la dirección de Google donde la persona autoriza. Google la devuelve a esta misma página (`#/conexiones?google=…`). */
+  async oauthStart(provider) { return fnCall('oauth_start', { provider, return_to: location.origin + location.pathname }); },
+  async sync(id) { return fnCall('sync', { connection_id: id }); },
   async addAccount(x) {
     return check(await db.from('connection_account').insert({ connection_id: x.connection_id, external_id: x.external_id.trim(), name: x.name?.trim() || null, client_id: x.client_id || null }).select().single());
   },
@@ -150,6 +224,15 @@ const DEMO_TOOLS = [
   { name: 'get_report', description: 'Métricas de una cuenta en un rango de fechas.', read_only: true,
     input_schema: { type: 'object', properties: { account_id: { type: 'string' }, since: { type: 'string' }, until: { type: 'string' } }, required: ['account_id'] } },
 ];
+/** Cuenta y sitios de ejemplo de la demo al «iniciar sesión» en Google. */
+export const DEMO_GOOGLE = { account: 'marketing@impulso.digital', sites: ['sc-domain:nomadehostels.com', 'https://www.estudiocontablerios.com.ar/', 'sc-domain:modaurbana.com.ar'], extra: 'sc-domain:sitio-de-ejemplo.com.ar' };
+const sitesMessage = n => (n === 1 ? 'Conectó con Google: 1 sitio.' : `Conectó con Google: ${n} sitios.`);
+/** Suma a la conexión los sitios que todavía no tiene (como put_accounts: no toca los que ya están ni su cliente). Devuelve cuántos quedan. */
+function demoPutSites(connectionId, sites) {
+  const t = table('connection_account'), have = new Set(t.rows().filter(a => a.connection_id === connectionId).map(a => a.external_id));
+  for (const s of sites) if (!have.has(s)) t.insert({ connection_id: connectionId, external_id: s, name: G.siteLabel(s), client_id: null });
+  return t.rows().filter(a => a.connection_id === connectionId).length;
+}
 const CLEARED = { secret_set_at: null, secret_hint: null, last_check_at: null, last_check_ok: null, last_check_message: null, tools: [] };
 
 export const demoApi = {
@@ -171,9 +254,10 @@ export const demoApi = {
   async updateConnection(id, x) {
     await delay(); requirePerm(MANAGE, NO_PERM);
     const t = table('connection'), cur = t.get(id); if (!cur) fail(GONE, 'P0002');
-    const next = { provider: cur.provider, name: x.name, endpoint_url: x.endpoint_url };
+    const next = { id, provider: cur.provider, name: x.name, endpoint_url: x.endpoint_url };
     const err = Object.values(C.connectionErrors(next))[0]; if (err) fail(err);
     if (nameTaken(t.rows(), x.name, id)) fail(DUP_NAME, '23505');
+    if (isOauth(cur)) return t.update(id, { name: x.name.trim(), updated_at: nowIso() });   // con inicio de sesión solo cambia el nombre
     const url = x.endpoint_url.trim();
     // Como en la base: si cambia la dirección, el token guardado y la última prueba dejan de valer.
     return t.update(id, { name: x.name.trim(), endpoint_url: url, ...(url !== cur.endpoint_url ? CLEARED : {}), updated_at: nowIso() });
@@ -199,9 +283,63 @@ export const demoApi = {
   async test(id) {
     await delay(600); requirePerm(MANAGE, NO_PERM);
     const cur = table('connection').get(id); if (!cur) fail(GONE, 'P0002');
+    if (cur.provider === 'search_console') {   // «Actualizar sitios», como refreshSites: sin cuenta no es un error, es `ok: false`
+      if (!cur.secret_set_at) return { ok: false, message: NO_GOOGLE, sites: 0 };
+      const had = table('connection_account').rows().some(a => a.connection_id === id);
+      const sites = demoPutSites(id, had ? [] : [DEMO_GOOGLE.extra]), message = sitesMessage(sites);
+      return { ok: true, message, sites, connection: table('connection').update(id, { last_check_at: nowIso(), last_check_ok: true, last_check_message: message }) };
+    }
     if (!cur.secret_set_at) fail(NO_TOKEN);
     const tools = cur.tools?.length ? cur.tools : DEMO_TOOLS, message = C.checkMessage(cur.name, tools);
     return { ok: true, message, connection: table('connection').update(id, { last_check_at: nowIso(), last_check_ok: true, last_check_message: message, tools }) };
+  },
+  /**
+   * Simula el inicio de sesión en Google sin salir de la app: crea la conexión de esa cuenta (o la reutiliza, como oauth_finish) con sus sitios
+   * sin asignar y devuelve { demo: true, connection } para que el módulo la abra como si hubiera vuelto de Google.
+   */
+  async oauthStart(provider) {
+    await delay(600); requirePerm(MANAGE, NO_PERM);
+    if (provider !== 'search_console') fail(NOT_YET);
+    const t = table('connection'), label = DEMO_GOOGLE.account, access = { secret_set_at: nowIso(), secret_hint: null, updated_at: nowIso() };
+    let c = t.rows().find(r => r.provider === provider && r.account_label === label);
+    if (c) c = t.update(c.id, access);
+    else {
+      if (t.rows().length >= C.MAX_CONNECTIONS) fail(MAX_CONN);
+      let name = 'Search Console' + SEP_PLAIN + label;
+      for (let n = 2; nameTaken(t.rows(), name); n++) name = 'Search Console' + SEP_PLAIN + label + ' (' + n + ')';
+      c = t.insert({ provider, name, slug: freeSlug(name, t.rows().map(r => r.slug)), assistant_enabled: false, assistant_write: false, endpoint_url: null, created_by: demoMeId(),
+        account_label: label, ...CLEARED, ...access, last_sync_at: null, last_sync_ok: null, last_sync_message: null });
+    }
+    const message = sitesMessage(demoPutSites(c.id, DEMO_GOOGLE.sites));
+    return { demo: true, connection: t.update(c.id, { last_check_at: nowIso(), last_check_ok: true, last_check_message: message }) };
+  },
+  /**
+   * Como syncConnection: mismas reglas y mensajes. Guarda clics e impresiones de ejemplo (12 meses + el actual) en los KPIs del canal SEO de
+   * cada cliente asignado; un mes que no vino de Search Console está cargado a mano y no se toca.
+   */
+  async sync(id) {
+    await delay(700); requirePerm(MANAGE, NO_PERM);
+    const t = table('connection'), cur = t.get(id); if (!cur) fail(GONE, 'P0002');
+    if (cur.provider !== 'search_console') fail('Esta conexión no trae datos a Growthfy.');
+    const done = (ok, message, extra = {}) => ({ ok, message, written: 0, skipped: 0, ...extra, connection: t.update(id, { last_sync_at: nowIso(), last_sync_ok: ok, last_sync_message: message }) });
+    if (!cur.secret_set_at) return done(false, NO_GOOGLE);
+    const live = new Set(table('client').rows().filter(c => !c.archived_at).map(c => c.id));
+    const targets = table('connection_account').rows().filter(a => a.connection_id === id && a.client_id && live.has(a.client_id));
+    if (!targets.length) return done(false, NO_SITES);
+    const ranges = G.monthsToSync(demoToday(), G.SYNC_MONTHS_MANUAL), rows = [];
+    for (const a of targets) for (const r of ranges) rows.push({ client_id: a.client_id, period: r.period, ...demoTotals(a.external_id, r.period) });
+    const kpi = table('kpi_snapshot'), currency = demoSettings()?.currency || 'ARS'; let written = 0, skipped = 0;
+    for (const r of G.mergeKpis(rows)) {
+      const old = kpi.rows().find(k => k.client_id === r.client_id && k.period === r.period && k.channel === 'seo');
+      if (old && old.source !== 'search_console') { skipped++; continue; }
+      if (old) kpi.update(old.id, { clicks: r.clicks, impressions: r.impressions, synced_at: nowIso() });
+      else kpi.insert({ client_id: r.client_id, period: r.period, channel: 'seo', spend_cents: null, currency, impressions: r.impressions, clicks: r.clicks, leads: null, conversions: null,
+        revenue_cents: null, notes: null, source: 'search_console', synced_at: nowIso() });
+      written++;
+    }
+    const n = targets.length, parts = [`${n === 1 ? '1 sitio' : n + ' sitios'} · ${written === 1 ? '1 mes guardado' : written + ' meses guardados'}`];
+    if (skipped) parts.push(`${skipped === 1 ? '1 mes cargado a mano no se tocó' : skipped + ' meses cargados a mano no se tocaron'}`);
+    return done(true, parts.join(' · '), { written, skipped });
   },
   async addAccount(x) {
     await delay(); requirePerm(MANAGE, NO_PERM);
@@ -229,12 +367,22 @@ function connectionsPage() {
     draft: null, snap: '', tried: false, error: '', busy: false,
     token: '', tokenError: '', tokenBusy: false, replacing: false,
     testing: false, testError: '', asBusy: false, asMissing: '',
+    oauthBusy: '', oauthError: '', oauthFrom: '', syncing: false, syncError: '',
     acc: emptyAccount(), accTried: false, accError: '', accBusy: false, rowBusy: '',
     toDelete: null,
 
     init() {
-      const maybeLoad = () => { if (app().view === 'app' && app().page === 'connections' && this.canManage && !this.loaded) this.load(); };
+      const maybeLoad = () => {
+        if (app().view !== 'app' || app().page !== 'connections') return;
+        // Vuelta de Google: el resultado viene en la ruta y se saca de la dirección antes de atenderlo, para que refrescar no lo repita.
+        const back = googleReturn(location.hash);
+        if (back) history.replaceState(null, '', location.pathname + location.search + withoutGoogleReturn(location.hash));
+        if (!this.canManage) return;
+        if (!this.loaded) this.load(); else if (back?.result === 'ok') this.load(true);
+        if (back) this.afterGoogle(back);
+      };
       this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
+      window.addEventListener('hashchange', maybeLoad);
       window.addEventListener('gf:context', () => {
         this.loaded = false; this.connections = []; this.accounts = []; this.clients = []; this.forget();
         this.$refs.confirm?.open && this.$refs.confirm.close(); this.$refs.confirmWrite?.open && this.$refs.confirmWrite.close(); this.$refs.drawer?.open && this.$refs.drawer.close(); maybeLoad();
@@ -281,6 +429,11 @@ function connectionsPage() {
     get cur() { return this.draft?.id ? this.connections.find(c => c.id === this.draft.id) || null : null; },
     get curSummary() { return this.cur ? connectionSummary(this.cur, this.counts) : null; },
     get provider() { return C.providerOf(this.draft?.provider); },
+    /** La conexión abierta se autoriza iniciando sesión (Search Console): sin dirección, token, herramientas ni asistente. */
+    get oauth() { return isOauth(this.draft); },
+    get curUnassigned() { return this.curAccounts.filter(a => !a.client_id).length; },
+    get curSync() { return lastSync(this.cur); },
+    get syncInfo() { return syncState(this.cur, this.accounts, this.clients); },
     get curAccounts() { return this.draft?.id ? sortAccounts(this.accounts, this.draft.id) : []; },
     /** Herramientas de la conexión abierta con lo que el asistente hace con cada una (toolRow). */
     get curTools() { return toolRows(this.cur); },
@@ -314,6 +467,7 @@ function connectionsPage() {
     /** Borra todo lo escrito en el panel (el token primero). */
     forget() {
       this.token = ''; this.tokenError = ''; this.replacing = false; this.testError = ''; this.error = ''; this.tried = false;
+      this.syncError = ''; if (this.oauthFrom === 'panel') this.oauthError = '';
       this.acc = emptyAccount(); this.accTried = false; this.accError = '';
     },
     onClosed() { this.forget(); },
@@ -324,6 +478,7 @@ function connectionsPage() {
       if (!this.canManage) { app().toast('error', NO_PERM, 'Pedile el acceso a quien administra la agencia.'); return; }
       if (this.missing || this.loadError) return;
       if (!C.providerOf(providerId)?.available) return;
+      if (isOauth({ provider: providerId })) return this.connectGoogle(providerId);
       if (this.atLimit) { app().toast('error', 'No se puede sumar otra conexión', MAX_CONN); return; }
       this.draft = { id: null, provider: providerId, name: '', endpoint_url: '' }; this.asMissing = '';
       this.openDrawer();
@@ -336,7 +491,58 @@ function connectionsPage() {
       this.draft = { id: c.id, provider: c.provider, name: c.name, endpoint_url: c.endpoint_url || '' };
       this.openDrawer();
       // Base sin la migración del asistente: la fila no trae sus columnas y esa sección solo lo avisa.
-      this.asMissing = hasAssistant(c) ? '' : this.missingFeature({ code: MISSING_CODES[0] }, ASSISTANT_MIGRATION);
+      this.asMissing = hasAssistant(c) || isOauth(c) ? '' : this.missingFeature({ code: MISSING_CODES[0] }, ASSISTANT_MIGRATION);
+    },
+
+    // ---- inicio de sesión en Google (Search Console)
+    /**
+     * Inicia la conexión con Google: en real la página se va a Google y vuelve a `#/conexiones?google=…`; la demo lo simula sin salir.
+     * `from`: dónde se muestra el error ('catalog' = tarjeta del catálogo, 'panel' = «Volver a conectar» de la conexión abierta).
+     */
+    async connectGoogle(providerId = 'search_console', from = 'catalog') {
+      await this.ready();
+      if (!this.canManage) { app().toast('error', NO_PERM, 'Pedile el acceso a quien administra la agencia.'); return; }
+      if (this.missing || this.loadError || this.oauthBusy) return;
+      if (from !== 'panel' && this.atLimit) { app().toast('error', 'No se puede sumar otra conexión', MAX_CONN); return; }
+      this.oauthBusy = providerId; this.oauthFrom = from; this.oauthError = '';
+      try {
+        const r = await api().oauthStart(providerId);
+        if (r?.demo) { await this.load(true); this.oauthBusy = ''; emitChange('connection', 'connections'); emitChange('connection_account', 'connections'); return this.afterGoogle({ result: 'ok', id: r.connection.id }); }
+        if (!r?.url) throw new Error('El servidor no devolvió la dirección de Google. Probá de nuevo.');
+        location.assign(r.url);   // el botón sigue en «Abriendo Google…» hasta que la página se va
+        return;
+      } catch (e) {
+        this.oauthError = this.explain(e, 'connection'); app().toast('error', 'No se pudo abrir Google', this.oauthError);
+      }
+      this.oauthBusy = '';
+    },
+    /** Lo que se le dice a la persona al volver de Google (`r` de googleReturn): con `ok` abre la conexión para asignar sus sitios. */
+    async afterGoogle(r) {
+      if (r.result === 'cancelada') { app().toast('info', 'No se conectó con Google', 'Cancelaste el permiso en Google. Podés intentarlo de nuevo cuando quieras.'); return; }
+      if (r.result === 'error') {
+        app().toast('error', 'No se pudo conectar con Google', 'Google no completó la conexión o pasaron más de 10 minutos. Probá de nuevo con «Conectar con Google» y revisá que esa cuenta tenga acceso a Search Console.');
+        return;
+      }
+      await this.loadPromise;
+      if (this.missing || this.loadError) return;
+      const c = this.connections.find(c => c.id === r.id);
+      if (c) await this.openConnection(c.id);
+      const k = (c && this.counts[c.id]) || { total: 0, unassigned: 0 };
+      app().toast('success', 'Cuenta de Google conectada', !c ? 'Abrí la conexión de Search Console y asigná cada sitio a un cliente.'
+        : !k.total ? 'Todavía no se leyeron sus sitios: tocá «Actualizar sitios» y después asigná cada uno a un cliente.'
+        : k.unassigned ? 'Ahora asigná cada sitio a un cliente: solo los sitios asignados traen datos.' : 'Todos sus sitios ya están asignados a un cliente.');
+    },
+    async sync() {
+      if (!this.cur || this.syncing || !this.syncInfo.can) return;
+      const id = this.cur.id;
+      this.syncing = true; this.syncError = '';
+      try {
+        const r = await api().sync(id);
+        if (r?.connection) this.put(r.connection);
+        emitChange('connection', 'connections'); emitChange('kpi_snapshot', 'connections');
+        if (r?.ok) app().toast('success', 'Datos sincronizados', r.message); else app().toast('error', 'La sincronización falló', r?.message || '');
+      } catch (e) { this.syncError = this.explain(e, 'connection'); app().toast('error', 'No se pudo sincronizar', this.syncError); }
+      this.syncing = false;
     },
     /** Reemplaza (o suma) la fila guardada en la lista. */
     put(row) { const i = this.connections.findIndex(c => c.id === row.id); if (i >= 0) this.connections.splice(i, 1, row); else this.connections.push(row); },
@@ -357,7 +563,7 @@ function connectionsPage() {
         if (lost) { this.replacing = false; this.testError = ''; }
         emitChange('connection', 'connections');
         app().toast('success', d.id ? 'Conexión guardada' : 'Conexión creada', d.id ? (lost ? 'Cambió la dirección: cargá el token de nuevo.' : row.name) : 'Ahora cargá el token para poder probarla.');
-        if (!d.id || lost) this.$nextTick(() => document.getElementById('cn-token')?.focus());
+        if ((!d.id || lost) && !isOauth(row)) this.$nextTick(() => document.getElementById('cn-token')?.focus());
       } catch (e) {
         this.error = this.explain(e, 'connection'); app().toast('error', 'No se pudo guardar la conexión', this.error);
       }
@@ -392,7 +598,11 @@ function connectionsPage() {
         const r = await api().test(id);
         if (r?.connection) this.put(r.connection);
         emitChange('connection', 'connections');
-        if (r?.ok) app().toast('success', 'La conexión funciona', r.message); else app().toast('error', 'La prueba falló', r?.message || '');
+        if (this.oauth) {   // «Actualizar sitios»: los sitios los escribe el servidor, así que se vuelven a leer
+          if (r?.ok) { await this.load(true); emitChange('connection_account', 'connections'); }
+          const left = accountCounts(this.accounts)[id]?.unassigned || 0;
+          if (r?.ok) app().toast('success', 'Sitios actualizados', r.message + (left ? ' Hay ' + left + ' sin asignar.' : '')); else app().toast('error', 'No se pudieron leer los sitios', r?.message || '');
+        } else if (r?.ok) app().toast('success', 'La conexión funciona', r.message); else app().toast('error', 'La prueba falló', r?.message || '');
       } catch (e) { this.testError = this.explain(e, 'connection'); app().toast('error', 'No se pudo probar la conexión', this.testError); }
       this.testing = false;
     },
@@ -466,7 +676,7 @@ function connectionsPage() {
     },
 
     // ---- quitar la conexión
-    askDelete() { if (!this.cur) return; this.toDelete = { ...this.cur, accounts: this.curAccounts.length }; this.$refs.confirm.showModal(); },
+    askDelete() { if (!this.cur) return; this.toDelete = { ...this.cur, accounts: this.curAccounts.length, oauth: this.oauth }; this.$refs.confirm.showModal(); },
     async confirmDelete() {
       if (this.busy || !this.toDelete) return;
       const c = this.toDelete;
@@ -487,14 +697,22 @@ function connectionsPage() {
       if (app().page !== 'connections' || !this.canManage) return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && this.$refs.drawer?.open && !this.$refs.confirm?.open && !this.$refs.confirmWrite?.open) { e.preventDefault(); this.save(); return; }
       if (shortcutBlocked(e)) return;
-      if (e.key.toLowerCase() === 'c') { e.preventDefault(); this.openCreate(); }
+      if (e.key.toLowerCase() === 'c') { e.preventDefault(); this.openMenu(); }
+    },
+    /** «Conectar» deja elegir qué: abre su menú con el foco en la primera opción. */
+    openMenu() {
+      const b = document.getElementById('cn-new-trigger'); if (!b || this.missing) return;
+      b.focus(); if (b.getAttribute('aria-expanded') !== 'true') b.click();
     },
     search(q) {
       if (!q || !this.canManage) return [];
-      return this.rows.filter(c => [c.name, c.s.provider, c.s.host].join(' ').toLowerCase().includes(q)).slice(0, 7)
+      return this.rows.filter(c => [c.name, c.s.provider, c.s.host, c.s.account].join(' ').toLowerCase().includes(q)).slice(0, 7)
         .map(c => ({ label: c.name, sub: c.s.provider + SEP + c.s.statusText, icon: 'link', run: async () => { if (await app().go('connections')) this.openConnection(c.id); } }));
     },
-    commands() { return this.canManage ? [{ label: 'Conectar un servidor MCP', icon: 'plus', run: async () => { if (await app().go('connections')) this.openCreate(); } }] : []; },
+    commands() {
+      return this.canManage ? [{ label: 'Conectar un servidor MCP', icon: 'plus', run: async () => { if (await app().go('connections')) this.openCreate(); } },
+        { label: 'Conectar Google Search Console', icon: 'search', run: async () => { if (await app().go('connections')) this.connectGoogle('search_console'); } }] : [];
+    },
   };
 }
 

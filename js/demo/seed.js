@@ -568,10 +568,17 @@ export function buildSeed(today) {
     { ...base, id: 'cn2', provider: 'mcp', name: 'Windsor.ai', slug: 'windsor_ai', assistant_enabled: false, assistant_write: false, endpoint_url: 'https://mcp.windsor.ai/mcp', created_by: 'm1', secret_set_at: null, secret_hint: null,
       last_check_at: null, last_check_ok: null, last_check_message: null, tools: [], created_at: ts(ago(2)), updated_at: ts(ago(2)) },
   ];
+  connection.push({ ...base, id: 'cn3', provider: 'search_console', name: 'Search Console · analitica@impulso.digital', slug: 'search_console_a', assistant_enabled: false, assistant_write: false,
+    endpoint_url: null, created_by: 'm1', account_label: 'analitica@impulso.digital', secret_set_at: ts(ago(20)), secret_hint: null,
+    last_check_at: ts(ago(1)), last_check_ok: true, last_check_message: 'Conectó con Google: 3 sitios.', tools: [],
+    last_sync_at: ts(ago(1)), last_sync_ok: true, last_sync_message: '2 sitios · 26 meses guardados', created_at: ts(ago(20)), updated_at: ts(ago(1)) });
   const connection_account = [
     { ...base, id: 'ca1', connection_id: 'cn1', external_id: 'act_1029384756', name: 'Nómade Hostels', client_id: 'c3', created_at: ts(ago(11)) },
     { ...base, id: 'ca2', connection_id: 'cn1', external_id: 'act_5647382910', name: 'Clínica Sonrisa', client_id: 'c2', created_at: ts(ago(11)) },
     { ...base, id: 'ca3', connection_id: 'cn1', external_id: 'act_7788990011', name: 'Cuenta nueva', client_id: null, created_at: ts(ago(3)) },
+    { ...base, id: 'ca4', connection_id: 'cn3', external_id: 'sc-domain:panaderialopez.com.ar', name: 'panaderialopez.com.ar', client_id: 'c1', created_at: ts(ago(20)) },
+    { ...base, id: 'ca5', connection_id: 'cn3', external_id: 'https://www.clinicasonrisa.com.ar/', name: 'www.clinicasonrisa.com.ar', client_id: 'c2', created_at: ts(ago(20)) },
+    { ...base, id: 'ca6', connection_id: 'cn3', external_id: 'sc-domain:fitboxgimnasios.com', name: 'fitboxgimnasios.com', client_id: null, created_at: ts(ago(20)) },
   ];
 
   return { tenant, settings, roles, members, clients, contacts, client_access, onboarding_item, activity, projects, project_fee, project_deliverable, deliverable_log, connection, connection_account, fx_rate,
