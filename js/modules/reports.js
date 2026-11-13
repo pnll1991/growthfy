@@ -194,6 +194,12 @@ export function dealBreakdowns(deals, from, to, currency, { rates = [], base = '
 }
 
 /**
+ * Filas para un total que mezcla canales. Las conversiones y ventas del canal `web` (Google Analytics) son de todo el sitio e incluyen las que
+ * ya cuenta cada canal: sumarlas las contaría dos veces y falsearía el CPA y el ROAS. Si hay otros canales, del sitio solo suman las sesiones.
+ */
+export const forTotal = rows => (rows.some(r => r.channel !== 'web') ? rows.map(r => (r.channel === 'web' ? { ...r, conversions: null, revenue_cents: null } : r)) : rows);
+
+/**
  * KPIs de un cliente agrupados por mes (más reciente primero). Cada fila trae sus derivados (A.kpiDerived) en su moneda;
  * el total del mes (A.kpiSum) convierte la plata a `currency` (si falta una cotización, missing_fx y ese monto no se suma).
  * Devuelve { periods: [{ period, rows, total }], total, series: [{ period, ...total }] (ascendente), channels, missing_fx, mixed }.
@@ -212,7 +218,7 @@ export function kpiReport(snaps, { currency, rates = [], base = 'ARS', from = '0
     if (c == null) { missing_fx = true; return null; } return c;
   };
   const toCur = k => ({ ...k, spend_cents: money(k.spend_cents, k), revenue_cents: money(k.revenue_cents, k), currency });
-  const totalOf = rows => { const s = A.kpiSum(rows.map(toCur)); return { ...s, ...A.kpiDerived(s), currency }; };
+  const totalOf = rows => { const s = A.kpiSum(forTotal(rows).map(toCur)); return { ...s, ...A.kpiDerived(s), currency }; };
   const byPeriod = new Map();
   for (const k of list) { if (!byPeriod.has(k.period)) byPeriod.set(k.period, []); byPeriod.get(k.period).push(k); }
   const periods = [...byPeriod.keys()].sort().reverse().map(period => {
@@ -229,11 +235,11 @@ export function parseCount(v) {
   if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
   return /^\d+$/.test(s) ? Number(s) : NaN;
 }
-const COUNT_FIELDS = [['impressions', 'las impresiones'], ['clicks', 'los clics'], ['leads', 'los leads'], ['conversions', 'las conversiones']];
+const COUNT_FIELDS = [['impressions', 'las impresiones'], ['clicks', 'los clics'], ['sessions', 'las sesiones'], ['leads', 'los leads'], ['conversions', 'las conversiones']];
 const MONEY_FIELDS = [['spend', 'spend_cents', 'la inversión', 'La inversión no puede ser negativa.'], ['revenue', 'revenue_cents', 'las ventas atribuidas', 'Las ventas atribuidas no pueden ser negativas.']];
 /**
- * Errores de un formulario de KPIs por campo: { client_id, month, channel, currency, spend, revenue, impressions, clicks, leads, conversions }
- * (solo los campos con error, en el orden en que se muestran). draft: { id?, client_id, month ('AAAA-MM'), channel, currency, spend, impressions, clicks, leads,
+ * Errores de un formulario de KPIs por campo: { client_id, month, channel, currency, spend, revenue, impressions, clicks, sessions, leads, conversions }
+ * (solo los campos con error, en el orden en que se muestran). draft: { id?, client_id, month ('AAAA-MM'), channel, currency, spend, impressions, clicks, sessions, leads,
  * conversions, revenue, notes }. Además de formato y signo: clics ≤ impresiones y conversiones ≤ clics (si se cargaron los dos).
  */
 export function kpiDraftErrors(d) {
@@ -256,8 +262,8 @@ export function kpiDraftErrors(d) {
     if (Number.isNaN(n)) e[k] = `Revisá ${name}: tiene que ser un número entero, sin decimales ni signo.`;
     vals[k] = n;
   }
-  if (!Object.keys(e).length && ['spend_cents', 'revenue_cents', 'impressions', 'clicks', 'leads', 'conversions'].every(k => vals[k] == null))
-    e.spend = 'Cargá al menos un dato: inversión, impresiones, clics, leads, conversiones o ventas.';
+  if (!Object.keys(e).length && ['spend_cents', 'revenue_cents', 'impressions', 'clicks', 'sessions', 'leads', 'conversions'].every(k => vals[k] == null))
+    e.spend = 'Cargá al menos un dato: inversión, impresiones, clics, sesiones, leads, conversiones o ventas.';
   if (vals.clicks != null && vals.impressions != null && !Number.isNaN(vals.clicks) && !Number.isNaN(vals.impressions) && vals.clicks > vals.impressions && !e.clicks)
     e.clicks = `Hay más clics (${vals.clicks.toLocaleString('es-AR')}) que impresiones (${vals.impressions.toLocaleString('es-AR')}): revisá los dos números.`;
   if (vals.conversions != null && vals.clicks != null && !Number.isNaN(vals.conversions) && !Number.isNaN(vals.clicks) && vals.conversions > vals.clicks && !e.conversions)
@@ -280,9 +286,36 @@ export function parseKpiDraft(d) {
 export function kpiRowError(r) {
   if (!r || !r.client_id || !/^\d{4}-\d{2}-01$/.test(String(r.period || ''))) return 'Elegí el cliente y el mes.';
   if (!KPI_CHANNELS.includes(r.channel)) return 'Canal desconocido.';
-  for (const k of ['spend_cents', 'revenue_cents', 'impressions', 'clicks', 'leads', 'conversions'])
+  for (const k of ['spend_cents', 'revenue_cents', 'impressions', 'clicks', 'sessions', 'leads', 'conversions'])
     if (r[k] != null && (!Number.isInteger(r[k]) || r[k] < 0)) return 'Los valores tienen que ser números enteros no negativos.';
   return null;
+}
+
+/** Conectores que escriben KPIs solos (kpi_snapshot.source). Lo que no está acá (o no tiene source) es carga manual. */
+export const KPI_SOURCES = { search_console: 'Search Console', ga4: 'Google Analytics' };
+/** Origen de una fila sincronizada: { source, label, synced_at } o null si se cargó a mano. */
+export function kpiOrigin(k) {
+  const label = k ? KPI_SOURCES[k.source] : null;
+  return label ? { source: k.source, label, synced_at: k.synced_at || null } : null;
+}
+/** Columnas opcionales de la tabla de KPIs que tienen algún dato en esas filas (con sus derivados); las vacías se ocultan. */
+export function kpiColumns(rows) {
+  const has = f => (rows || []).some(r => r[f] != null);
+  return { impressions: has('impressions'), clicks: has('clicks'), ctr: has('ctr_pct'), cpc: has('cpc_cents'), sessions: has('sessions'), leads: has('leads'), cpl: has('cpl_cents'),
+    conversions: has('conversions'), cpa: has('cpa_cents'), revenue: has('revenue_cents'), roas: has('roas') };
+}
+/** Resumen del total de un mes: «$ 500 mil invertidos · 12.000 sesiones · 80 leads · 12 conversiones · ROAS 3,20×» (solo lo que tiene dato). `f`: { money, num, roas }. */
+export function kpiTotalText(t, f) {
+  return [t.spend_cents != null ? f.money(t.spend_cents) + ' invertidos' : '', t.sessions != null ? f.num(t.sessions) + ' sesiones' : '', t.leads != null ? f.num(t.leads) + ' leads' : '',
+    t.conversions != null ? f.num(t.conversions) + ' conversiones' : '', t.roas != null ? 'ROAS ' + f.roas(t.roas) : ''].filter(Boolean).join('\u00a0· ');
+}
+/** La base todavía no tiene una columna que se pidió (42703) o que se quiso escribir (PGRST204): falta aplicar una migración. */
+export const isMissingColumn = e => ['42703', 'PGRST204'].includes(e?.code);
+/** CSV de KPIs: { header, rows } a partir de las filas del reporte (con sus derivados). `channelLabel`: texto del canal. */
+export function kpiCsv(rows, { channelLabel = c => c } = {}) {
+  const header = ['Mes', 'Canal', 'Moneda', 'Inversión', 'Impresiones', 'Clics', 'Sesiones', 'Leads', 'Conversiones', 'Ventas atribuidas', 'CTR %', 'CPC', 'CPL', 'CPA', 'ROAS', 'Nota'];
+  return { header, rows: (rows || []).map(k => [k.period.slice(0, 7), channelLabel(k.channel), k.currency, csvMoney(k.spend_cents), k.impressions ?? '', k.clicks ?? '', k.sessions ?? '', k.leads ?? '',
+    k.conversions ?? '', csvMoney(k.revenue_cents), csvNum(k.ctr_pct, 2), csvMoney(k.cpc_cents), csvMoney(k.cpl_cents), csvMoney(k.cpa_cents), csvNum(k.roas, 2), k.notes || '']) };
 }
 
 /** Centavos → «1234,56» (sin separador de miles: planillas). */
@@ -315,7 +348,16 @@ export function clientsCsv(rows, currency, { hours = true, statusLabel = s => s 
 
 // ================================================================ datos
 const reportCurrency = () => cfg.REPORT_CURRENCY || demoDb.settings.report_currency || 'USD';
-const KPI_COLS = 'id, client_id, period, channel, spend_cents, currency, impressions, clicks, leads, conversions, revenue_cents, notes, created_at';
+const KPI_COLS_BASE = 'id, client_id, period, channel, spend_cents, currency, impressions, clicks, leads, conversions, revenue_cents, notes, created_at';
+const KPI_COLS = KPI_COLS_BASE + ', sessions, source, synced_at';
+/** Columnas que se piden: las completas hasta que la base diga que le faltan (migraciones de Search Console / GA4 sin aplicar); desde ahí, las de antes. */
+let kpiCols = KPI_COLS;
+/** Corre una consulta de kpi_snapshot con las columnas vigentes; si la base no tiene las nuevas, reintenta con las de antes (Reportes sigue andando como hasta ahora). */
+async function kpiQuery(run) {
+  try { return check(await run(kpiCols)); }
+  catch (e) { if (kpiCols === KPI_COLS_BASE || !isMissingColumn(e)) throw e; kpiCols = KPI_COLS_BASE; return check(await run(kpiCols)); }
+}
+const noSessionsMsg = 'Todavía no se pueden guardar sesiones: falta actualizar la base de datos (migración de Google Analytics). Borrá ese dato o avisale a quien administra Growthfy.';
 const dupMsg = 'Ya hay KPIs de ese canal para ese mes. Editá ese registro en lugar de crear otro.';
 
 const realApi = {
@@ -328,13 +370,18 @@ const realApi = {
   async kpiClients() {
     return check(await db.from('client').select('id, name, currency, status, is_internal, archived_at').eq('tenant_id', tid()).eq('is_internal', false).is('archived_at', null).order('name')) || [];
   },
-  async kpis(clientId) { return check(await db.from('kpi_snapshot').select(KPI_COLS).eq('tenant_id', tid()).eq('client_id', clientId).order('period', { ascending: false })) || []; },
+  async kpis(clientId) { return (await kpiQuery(cols => db.from('kpi_snapshot').select(cols).eq('tenant_id', tid()).eq('client_id', clientId).order('period', { ascending: false }))) || []; },
+  // El origen no se manda: el trigger de la base deja `source = 'manual'` y `synced_at = null` en todo lo que escribe una persona.
   async saveKpi(row) {
     const { id, ...rest } = row;
-    try {
-      if (id) return check(await db.from('kpi_snapshot').update(rest).eq('id', id).eq('tenant_id', tid()).select(KPI_COLS).single());
-      return check(await db.from('kpi_snapshot').upsert({ ...rest, tenant_id: tid() }, { onConflict: 'client_id,period,channel' }).select(KPI_COLS).single());
-    } catch (e) { if (e?.code === '23505') { const x = new Error(dupMsg); x.code = '23505'; throw x; } throw e; }
+    const write = async (cols) => {
+      const body = { ...rest };
+      if (cols === KPI_COLS_BASE) { if (body.sessions != null) { const x = new Error(noSessionsMsg); x.code = 'PGRST204'; throw x; } delete body.sessions; }   // base sin la columna
+      if (id) return db.from('kpi_snapshot').update(body).eq('id', id).eq('tenant_id', tid()).select(cols).single();
+      return db.from('kpi_snapshot').upsert({ ...body, tenant_id: tid() }, { onConflict: 'client_id,period,channel' }).select(cols).single();
+    };
+    try { return await kpiQuery(write); }
+    catch (e) { if (e?.code === '23505') { const x = new Error(dupMsg); x.code = '23505'; throw x; } throw e; }
   },
   async deleteKpi(id) { check(await db.from('kpi_snapshot').delete().eq('id', id).eq('tenant_id', tid())); },
 };
@@ -361,8 +408,9 @@ const demoApi = {
     const cl = table('client').get(row.client_id); if (!cl || cl.is_internal) fail('No existe o no tenés acceso.', 'P0002');
     const { id, ...rest } = row, t = table('kpi_snapshot');
     const same = t.find(k => k.client_id === rest.client_id && k.period === rest.period && k.channel === rest.channel);
-    if (id) { if (same && same.id !== id) fail(dupMsg, '23505'); return t.update(id, rest); }
-    return same ? t.update(same.id, rest) : t.insert(rest);   // upsert por (client_id, period, channel)
+    const manual = { ...rest, source: 'manual', synced_at: null };   // como el trigger de la base: lo que guarda una persona es manual y la sincronización ya no lo toca
+    if (id) { if (same && same.id !== id) fail(dupMsg, '23505'); return t.update(id, manual); }
+    return same ? t.update(same.id, manual) : t.insert(rest);   // upsert por (client_id, period, channel)
   },
   async deleteKpi(id) { await delay(); requirePerm('clientes:manage', 'No tenés permiso para borrar KPIs.'); table('kpi_snapshot').remove(id); },
 };
@@ -478,7 +526,7 @@ function applyHatch(el) {
 
 function emptyDraft(clientId, currency, today) {
   return { id: null, client_id: clientId, month: A.addMonths(A.periodOf(today), -1).slice(0, 7), channel: 'meta', currency: currency || cfg.CURRENCY || 'ARS',
-    spend: '', impressions: '', clicks: '', leads: '', conversions: '', revenue: '', notes: '' };
+    spend: '', impressions: '', clicks: '', sessions: '', leads: '', conversions: '', revenue: '', notes: '' };
 }
 
 function reportsPage() {
@@ -614,11 +662,7 @@ function reportsPage() {
     /** Mes anterior al primero del rango: el MRR «desde» es el de su cierre. */
     get prevPeriod() { return this.months.length ? A.addMonths(this.months[0].period, -1) : null; },
     /** Columnas del reporte de KPIs que tienen algún dato en el rango (las vacías se ocultan). */
-    get kCols() {
-      const rows = this.kr.periods.flatMap(p => p.rows), has = f => rows.some(r => r[f] != null);
-      return { impressions: has('impressions'), clicks: has('clicks'), ctr: has('ctr_pct'), cpc: has('cpc_cents'), leads: has('leads'), cpl: has('cpl_cents'),
-        conversions: has('conversions'), cpa: has('cpa_cents'), revenue: has('revenue_cents'), roas: has('roas') };
-    },
+    get kCols() { return kpiColumns(this.kr.periods.flatMap(p => p.rows)); },
     get kColspan() { return 2 + Object.values(this.kCols).filter(Boolean).length + (this.canKpiManage ? 1 : 0); },
     pctOr(v, max = 1) { return v == null ? '—' : this.pctText(v, max); },
     hrs(min) { return this.hoursText(min, 0); },
@@ -807,6 +851,10 @@ function reportsPage() {
     kMoney2(c, cur) { return c == null ? '—' : this.fmtCents(Math.round(c), cur || this.kpiCur); },
     kNum(v) { return v == null ? '—' : this.num(v, 0); },
     kRoas(v) { return v == null ? '—' : this.num(v, 2) + '×'; },
+    kTotalText(t) { return kpiTotalText(t, { money: c => this.kMoney(c), num: v => this.kNum(v), roas: v => this.kRoas(v) }); },
+    /** Origen de una fila sincronizada (null si es manual) y su texto para title/aria: «Sincronizado desde Google Analytics · 12 nov · 10:30». */
+    kOrigin(k) { return kpiOrigin(k); },
+    kOriginTip(k) { const o = kpiOrigin(k); return o ? 'Sincronizado desde ' + o.label + (o.synced_at ? '. Última sincronización: ' + this.when(o.synced_at) : '') : ''; },
     drawKpiSpend(el) {
       const s = this.kr.series, cur = this.kpiCur;
       viz.columns(el, {
@@ -855,7 +903,7 @@ function reportsPage() {
     },
     openKpiEdit(k) {
       this.draft = { id: k.id, client_id: k.client_id, month: k.period.slice(0, 7), channel: k.channel, currency: k.currency, spend: A.centsToInput(k.spend_cents),
-        impressions: k.impressions ?? '', clicks: k.clicks ?? '', leads: k.leads ?? '', conversions: k.conversions ?? '', revenue: A.centsToInput(k.revenue_cents), notes: k.notes || '' };
+        impressions: k.impressions ?? '', clicks: k.clicks ?? '', sessions: k.sessions ?? '', leads: k.leads ?? '', conversions: k.conversions ?? '', revenue: A.centsToInput(k.revenue_cents), notes: k.notes || '' };
       this.openKpiDrawer();
     },
     openKpiDrawer() {
@@ -872,6 +920,11 @@ function reportsPage() {
     get draftExisting() {
       const d = this.draft; if (!d) return null;
       return this.kpi.rows.find(k => k.period === d.month + '-01' && k.channel === d.channel && k.id !== d.id) || null;
+    },
+    /** Origen de la fila que se está editando (o de la que se va a reemplazar) si vino de una conexión: al guardar pasa a manual. */
+    get draftOrigin() {
+      const d = this.draft; if (!d) return null;
+      return kpiOrigin(d.id ? this.kpi.rows.find(k => k.id === d.id) : this.draftExisting);
     },
     get draftPreview() {
       const p = this.draft ? parseKpiDraft(this.draft) : null;
@@ -944,9 +997,8 @@ function reportsPage() {
     },
     csvKpis() {
       const name = (this.kpiClient?.name || 'cliente').toLowerCase().normalize('NFD').replace(/[^\w]+/g, '_');
-      this.download('kpis_' + name, ['Mes', 'Canal', 'Moneda', 'Inversión', 'Impresiones', 'Clics', 'Leads', 'Conversiones', 'Ventas atribuidas', 'CTR %', 'CPC', 'CPL', 'CPA', 'ROAS', 'Nota'],
-        this.kr.periods.flatMap(p => p.rows).map(k => [k.period.slice(0, 7), this.lbl('kpiChannel', k.channel), k.currency, csvMoney(k.spend_cents), k.impressions ?? '', k.clicks ?? '', k.leads ?? '',
-          k.conversions ?? '', csvMoney(k.revenue_cents), csvNum(k.ctr_pct, 2), csvMoney(k.cpc_cents), csvMoney(k.cpl_cents), csvMoney(k.cpa_cents), csvNum(k.roas, 2), k.notes || '']));
+      const t = kpiCsv(this.kr.periods.flatMap(p => p.rows), { channelLabel: c => this.lbl('kpiChannel', c) });
+      this.download('kpis_' + name, t.header, t.rows);
     },
 
     // ---- teclado y paleta

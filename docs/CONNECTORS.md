@@ -58,5 +58,6 @@ Ya existe la **capa de conexiones** (docs/DATA-MODEL.md → «Conexiones»): tab
 - **Funciona hoy:** conectar un servidor MCP remoto con token («traé tu propio MCP»: el oficial de Meta, Windsor, Porter, Supermetrics o uno propio), probarlo y ver qué herramientas expone.
 - **También funciona:** el asistente (la IA conectada al MCP de Growthfy) usa las herramientas de las conexiones que la agencia habilite, solo lectura por defecto.
 - **Search Console (integración directa):** inicio de sesión con Google en solo lectura, sitios asignados a clientes y clics e impresiones por mes en `kpi_snapshot` (canal SEO), a pedido y una vez por día. Hace falta un proyecto de Google Cloud propio; mientras la pantalla de consentimiento esté en modo «Prueba», Google vence el acceso a los 7 días y solo entran las cuentas de prueba. Para uso real hay que publicarla y pasar la verificación del scope sensible.
-- **Falta:** GA4, Google Ads y Meta Ads.
+- **Google Analytics 4 (integración directa):** mismo inicio de sesión con Google; cada propiedad se asigna a un cliente y sus sesiones, eventos clave e ingresos de cada mes quedan en `kpi_snapshot` (canal Sitio web). Usa el mismo proyecto de Google Cloud, con la Admin API y la Data API habilitadas y el scope `analytics.readonly`.
+- **Falta:** Google Ads y Meta Ads.
 

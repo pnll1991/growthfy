@@ -378,7 +378,7 @@
           </template>
         </div>
         <div class="alert" role="note"><svg class="i"><use href="/ui/icons.svg#megaphone"/></svg>
-          <section><p><strong>Carga manual:</strong> en la Fase 3 se conectan Meta y Google Ads. Por ahora cargá cada mes la inversión, los resultados y las ventas atribuidas por canal.</p></section></div>
+          <section><p><strong>Carga manual y conexiones:</strong> Search Console y Google Analytics se traen solos desde Conexiones. El resto de los canales se carga cada mes: inversión, resultados y ventas atribuidas. En el total, las conversiones y ventas de «Sitio web» no se suman a las de los canales, porque ya las incluyen.</p></section></div>
         <template x-if="kpi.error">
           <div class="alert" data-variant="destructive" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
             <section><p><strong>No se pudieron cargar los KPIs.</strong> <span x-text="kpi.error"></span></p>
@@ -411,7 +411,7 @@
 
         <template x-if="kr.periods.length">
           <div class="stack-lg" :class="{ 'is-stale': kpi.loading }">
-            <div class="rp-kpis">
+            <div class="rp-kpis" :class="{ 'rp-kpis5': kr.total.sessions != null }">
               <div class="rp-kpi"><span class="rp-kpi-label">Inversión</span><span class="rp-kpi-value money"><span class="cur" x-text="figParts(kMoney(kr.total.spend_cents))[0]"></span><span x-text="figParts(kMoney(kr.total.spend_cents))[1]"></span><span class="unit" x-text="figParts(kMoney(kr.total.spend_cents))[2]"></span></span>
                 <span class="rp-kpi-foot" x-text="'CPC ' + kMoney2(kr.total.cpc_cents) + '\u00a0· CTR ' + (kr.total.ctr_pct == null ? '—' : pctText(kr.total.ctr_pct, 2))"></span></div>
               <div class="rp-kpi"><span class="rp-kpi-label">Leads</span><span class="rp-kpi-value"><span class="cur" x-text="figParts(kNum(kr.total.leads))[0]"></span><span x-text="figParts(kNum(kr.total.leads))[1]"></span><span class="unit" x-text="figParts(kNum(kr.total.leads))[2]"></span></span>
@@ -420,6 +420,10 @@
                 <span class="rp-kpi-foot" x-text="'CPA ' + kMoney2(kr.total.cpa_cents)"></span></div>
               <div class="rp-kpi"><span class="rp-kpi-label">ROAS</span><span class="rp-kpi-value"><span class="cur" x-text="figParts(kRoas(kr.total.roas))[0]"></span><span x-text="figParts(kRoas(kr.total.roas))[1]"></span><span class="unit" x-text="figParts(kRoas(kr.total.roas))[2]"></span></span>
                 <span class="rp-kpi-foot" x-text="'Ventas atribuidas ' + kMoney(kr.total.revenue_cents)"></span></div>
+              <template x-if="kr.total.sessions != null">
+                <div class="rp-kpi"><span class="rp-kpi-label">Sesiones</span><span class="rp-kpi-value"><span class="cur" x-text="figParts(kNum(kr.total.sessions))[0]"></span><span x-text="figParts(kNum(kr.total.sessions))[1]"></span><span class="unit" x-text="figParts(kNum(kr.total.sessions))[2]"></span></span>
+                  <span class="rp-kpi-foot">Visitas al sitio web</span></div>
+              </template>
             </div>
 
             <div class="rp-grid3">
@@ -433,12 +437,12 @@
             </div>
 
             <section class="viz-panel" aria-labelledby="rp-k-t">
-              <div class="viz-head"><div><h2 id="rp-k-t">Mes a mes por canal</h2><p class="muted xs">CTR = clics ÷ impresiones · CPC, CPL y CPA = inversión ÷ clics, leads o conversiones · ROAS = ventas ÷ inversión.</p></div></div>
+              <div class="viz-head"><div><h2 id="rp-k-t">Mes a mes por canal</h2><p class="muted xs">CTR = clics ÷ impresiones · CPC, CPL y CPA = inversión ÷ clics, leads o conversiones · ROAS = ventas ÷ inversión.<span x-show="kCols.sessions"> Sesiones = visitas al sitio web.</span></p></div></div>
               <p class="muted xs" x-show="!kCols.conversions">Sin conversiones cargadas en este rango.</p>
               <div class="list-wrap">
                 <table class="tbl rp-tbl rp-ktbl" :class="{ static: !canKpiManage }">
                   <thead><tr><th scope="col">Canal</th><th scope="col" class="num">Inversión</th><th scope="col" class="num" x-show="kCols.impressions">Impr.</th><th scope="col" class="num" x-show="kCols.clicks">Clics</th><th scope="col" class="num" x-show="kCols.ctr">CTR</th>
-                    <th scope="col" class="num" x-show="kCols.cpc">CPC</th><th scope="col" class="num" x-show="kCols.leads">Leads</th><th scope="col" class="num" x-show="kCols.cpl">CPL</th><th scope="col" class="num" x-show="kCols.conversions">Conv.</th><th scope="col" class="num" x-show="kCols.cpa">CPA</th>
+                    <th scope="col" class="num" x-show="kCols.cpc">CPC</th><th scope="col" class="num" x-show="kCols.sessions">Sesiones</th><th scope="col" class="num" x-show="kCols.leads">Leads</th><th scope="col" class="num" x-show="kCols.cpl">CPL</th><th scope="col" class="num" x-show="kCols.conversions">Conv.</th><th scope="col" class="num" x-show="kCols.cpa">CPA</th>
                     <th scope="col" class="num" x-show="kCols.revenue">Ventas</th><th scope="col" class="num" x-show="kCols.roas">ROAS</th><template x-if="canKpiManage"><th scope="col" class="actions"><span class="sr-only">Acciones</span></th></template></tr></thead>
                   <template x-for="p in kr.periods" :key="p.period">
                     <tbody>
@@ -446,7 +450,7 @@
                         <th scope="rowgroup" :colspan="kColspan">
                           <span class="rp-period-name" x-text="mLong(p.period)"></span>
                           <template x-if="p.rows.length > 1">
-                            <span class="rp-period-sum muted" x-text="'Total: ' + [kMoney(p.total.spend_cents) + ' invertidos', p.total.leads != null ? kNum(p.total.leads) + ' leads' : '', p.total.conversions != null ? kNum(p.total.conversions) + ' conversiones' : '', p.total.roas != null ? 'ROAS ' + kRoas(p.total.roas) : ''].filter(Boolean).join('\u00a0· ')"></span>
+                            <span class="rp-period-sum muted" x-text="'Total: ' + kTotalText(p.total)"></span>
                           </template>
                         </th>
                       </tr>
@@ -454,12 +458,14 @@
                         <tr :tabindex="canKpiManage ? 0 : null" @click="canKpiManage && openKpiEdit(k)" @keydown.enter="canKpiManage && openKpiEdit(k)">
                           <td class="rp-main"><span class="rp-chip" :data-ch="k.channel" x-text="lbl('kpiChannel', k.channel)"></span>
                             <template x-if="k.currency !== kpiCur"><span class="badge" data-variant="outline" x-text="k.currency"></span></template>
+                            <template x-if="kOrigin(k)"><span class="badge rp-origin" data-variant="secondary" :title="kOriginTip(k)" :aria-label="kOriginTip(k)"><svg class="i" aria-hidden="true"><use href="/ui/icons.svg#refresh"/></svg><span x-text="kOrigin(k).label"></span></span></template>
                             <template x-if="k.notes"><span class="t-sub rp-knote" x-text="k.notes"></span></template></td>
                           <td class="num money" data-label="Inversión" x-text="kMoney(k.spend_cents, k.currency)"></td>
                           <td class="num" data-label="Impresiones" x-show="kCols.impressions" x-text="kNum(k.impressions)"></td>
                           <td class="num" data-label="Clics" x-show="kCols.clicks" x-text="kNum(k.clicks)"></td>
                           <td class="num" data-label="CTR" x-show="kCols.ctr" x-text="k.ctr_pct == null ? '—' : pctText(k.ctr_pct, 2)"></td>
                           <td class="num money" data-label="CPC" x-show="kCols.cpc" x-text="kMoney2(k.cpc_cents, k.currency)"></td>
+                          <td class="num" data-label="Sesiones" x-show="kCols.sessions" x-text="kNum(k.sessions)"></td>
                           <td class="num" data-label="Leads" x-show="kCols.leads" x-text="kNum(k.leads)"></td>
                           <td class="num money" data-label="CPL" x-show="kCols.cpl" x-text="kMoney2(k.cpl_cents, k.currency)"></td>
                           <td class="num" data-label="Conversiones" x-show="kCols.conversions" x-text="kNum(k.conversions)"></td>
@@ -514,6 +520,12 @@
           <div class="alert" data-variant="warning" role="status"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
             <section><p>Ya hay KPIs de <span x-text="lbl('kpiChannel', draft.channel)"></span> para ese mes: si guardás, se reemplazan.</p></section></div>
         </template>
+        <template x-if="draftOrigin">
+          <div class="alert" data-variant="warning" role="status"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg>
+            <section><p><strong x-text="'Estos datos vienen de ' + draftOrigin.label + '.'"></strong> Si guardás, pasan a ser una carga manual y la sincronización deja de actualizarlos.
+              Para volver a recibirlos, eliminá esta fila y sincronizá de nuevo desde Conexiones.</p>
+              <p class="muted xs" x-show="draftOrigin.synced_at" x-text="'Última sincronización: ' + when(draftOrigin.synced_at)"></p></section></div>
+        </template>
         <div class="grid2">
           <div class="field"><label class="label" for="rp-k-spend">Inversión <span class="muted">(opcional)</span></label>
             <input class="input tnum" id="rp-k-spend" inputmode="decimal" placeholder="0,00" x-model="draft.spend" autocomplete="off" :aria-invalid="!!kpiErrs.spend" aria-describedby="rp-k-spend-err">
@@ -534,10 +546,15 @@
           <div class="field" :data-invalid="!!kpiErrs.conversions"><label class="label" for="rp-k-conv">Conversiones</label><input class="input tnum" id="rp-k-conv" inputmode="numeric" placeholder="0" x-model="draft.conversions" autocomplete="off" :aria-invalid="!!kpiErrs.conversions" aria-describedby="rp-k-conv-err">
             <p class="field-error" id="rp-k-conv-err" role="alert" x-show="kpiErrs.conversions" x-text="kpiErrs.conversions"></p></div>
         </div>
-        <div class="field"><label class="label" for="rp-k-rev">Ventas atribuidas <span class="muted">(opcional)</span></label>
-          <input class="input tnum" id="rp-k-rev" inputmode="decimal" placeholder="0,00" x-model="draft.revenue" autocomplete="off" :aria-invalid="!!kpiErrs.revenue" aria-describedby="rp-k-rev-err">
-          <p class="field-error" id="rp-k-rev-err" role="alert" x-show="kpiErrs.revenue" x-text="kpiErrs.revenue"></p>
-          <span class="muted xs">En la misma moneda que la inversión. Sirve para el ROAS.</span></div>
+        <div class="grid2">
+          <div class="field" :data-invalid="!!kpiErrs.sessions"><label class="label" for="rp-k-ses">Sesiones</label><input class="input tnum" id="rp-k-ses" inputmode="numeric" placeholder="0" x-model="draft.sessions" autocomplete="off" :aria-invalid="!!kpiErrs.sessions" aria-describedby="rp-k-ses-err">
+            <p class="field-error" id="rp-k-ses-err" role="alert" x-show="kpiErrs.sessions" x-text="kpiErrs.sessions"></p>
+            <span class="muted xs">Visitas al sitio web.</span></div>
+          <div class="field"><label class="label" for="rp-k-rev">Ventas atribuidas <span class="muted">(opcional)</span></label>
+            <input class="input tnum" id="rp-k-rev" inputmode="decimal" placeholder="0,00" x-model="draft.revenue" autocomplete="off" :aria-invalid="!!kpiErrs.revenue" aria-describedby="rp-k-rev-err">
+            <p class="field-error" id="rp-k-rev-err" role="alert" x-show="kpiErrs.revenue" x-text="kpiErrs.revenue"></p>
+            <span class="muted xs">En la misma moneda que la inversión. Sirve para el ROAS.</span></div>
+        </div>
         <div class="field"><label class="label" for="rp-k-notes">Nota <span class="muted">(opcional)</span></label>
           <textarea class="textarea" id="rp-k-notes" rows="2" maxlength="500" x-model="draft.notes" placeholder="Campaña de temporada, cambio de presupuesto…"></textarea></div>
 

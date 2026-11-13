@@ -26,8 +26,8 @@ SELECT t.as_service();
 SELECT t.svc('oauth_begin', jsonb_build_object('provider', 'search_console', 'member_id', t.id('a1'), 'state', repeat('s', 43), 'verifier', repeat('v', 43), 'return_to', 'https://app.example.com/'));
 SELECT t.fails($$SELECT t.svc('oauth_begin', jsonb_build_object('provider', 'search_console', 'member_id', t.id('b1'), 'state', repeat('x', 43), 'verifier', repeat('v', 43), 'return_to', 'https://app.example.com/'))$$,
     'La persona no existe en esta agencia', 'no se inicia a nombre de alguien de otra agencia');
-SELECT t.fails($$SELECT t.svc('oauth_begin', jsonb_build_object('provider', 'ga4', 'member_id', t.id('a1'), 'state', repeat('x', 43), 'verifier', repeat('v', 43), 'return_to', 'https://app.example.com/'))$$,
-    'todavía no se puede conectar', 'solo Search Console');
+SELECT t.fails($$SELECT t.svc('oauth_begin', jsonb_build_object('provider', 'meta_ads', 'member_id', t.id('a1'), 'state', repeat('x', 43), 'verifier', repeat('v', 43), 'return_to', 'https://app.example.com/'))$$,
+    'todavía no se puede conectar', 'solo los servicios que ya se conectan');
 SELECT t.eq('un state que no existe', public.connection_oauth_take(repeat('n', 43)), NULL);
 SELECT t.eq('el state devuelve de quién era', public.connection_oauth_take(repeat('s', 43)) - 'tenant_id' - 'member_id', '{"provider": "search_console", "verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv", "return_to": "https://app.example.com/"}'::jsonb);
 SELECT t.eq('y no sirve dos veces', public.connection_oauth_take(repeat('s', 43)), NULL);
@@ -56,7 +56,7 @@ UPDATE public.connection_account SET client_id = t.id('c1') WHERE external_id = 
 SELECT t.as_service();
 SELECT t.eq('volver a leerlos no pisa la asignación ni duplica', t.svc('put_accounts', jsonb_build_object('connection_id', t.id('g1'), 'accounts', '[{"external_id":"sc-domain:uno.com","name":"uno.com (dominio)"},{"external_id":"sc-domain:tres.com","name":"tres.com"}]'::jsonb)) ->> 'accounts', '3');
 SELECT t.eq('solo los sitios asignados se sincronizan', t.svc('sync_targets', jsonb_build_object('connection_id', t.id('g1'))) -> 'accounts', jsonb_build_array(jsonb_build_object('external_id', 'sc-domain:uno.com', 'client_id', t.id('c1'))));
-SELECT t.eq('la lista diaria trae las conexiones con algún sitio asignado', public.connection_sync_list(), jsonb_build_array(jsonb_build_object('tenant_id', t.id('A'), 'connection_id', t.id('g1'))));
+SELECT t.eq('la lista diaria trae las conexiones con algún sitio asignado', public.connection_sync_list(), jsonb_build_array(jsonb_build_object('tenant_id', t.id('A'), 'connection_id', t.id('g1'), 'provider', 'search_console')));
 
 -- ---------------------------------------------------------------- KPIs: canal seo, sin pisar lo manual
 SELECT t.as_m('a1');

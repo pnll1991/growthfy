@@ -21,8 +21,8 @@ export const randomToken = () => b64url(crypto.getRandomValues(new Uint8Array(32
 /** Desafío S256 de PKCE a partir del verificador. */
 export const challengeOf = async verifier => b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
 /** Dirección de Google donde la persona autoriza. `prompt=consent` + `access_type=offline`: Google devuelve siempre un refresh token. */
-export function authUrl({ clientId, redirectUri, state, challenge }) {
-  const q = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: SCOPES.join(' '), state,
+export function authUrl({ clientId, redirectUri, state, challenge, scopes = SCOPES }) {
+  const q = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: scopes.join(' '), state,
     code_challenge: challenge, code_challenge_method: 'S256', access_type: 'offline', prompt: 'consent', include_granted_scopes: 'false' });
   return AUTH_URL + '?' + q;
 }
@@ -98,20 +98,24 @@ export const REAUTH_TEXT = 'Google ya no reconoce el acceso de esta conexión. V
 /** Texto para una respuesta de error de Google (sin el cuerpo: podría traer datos de la cuenta). */
 export function googleFailure(status, code) {
   if (code === 'invalid_grant' || status === 401) return new GoogleError(REAUTH_TEXT, { reauth: true });
-  if (status === 403) return new GoogleError('Google no dio permiso para leer ese sitio. Revisá que la cuenta siga teniendo acceso en Search Console.');
+  if (status === 403) return new GoogleError('Google no dio permiso para leer esos datos. Revisá que la cuenta siga teniendo acceso.');
   if (status === 429) return new GoogleError('Google pidió esperar: se hicieron demasiadas consultas. Probá de nuevo en unos minutos.');
   if (status >= 500) return new GoogleError('Google no respondió bien (' + status + '). Probá de nuevo más tarde.');
   return new GoogleError('Google respondió ' + status + '.');
 }
-export function createGoogleClient({ fetch, clientId, clientSecret, timeoutMs = 15000 } = {}) {
-  async function send(url, init) {
+/** Un pedido a una API de Google: devuelve el JSON o lanza GoogleError (con tope de tiempo y sin dejar salir el cuerpo de un error). */
+export function googleSend(fetch, timeoutMs = 15000) {
+  return async function send(url, init) {
     let res;
     try { res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) }); }
     catch (e) { throw new GoogleError(e?.name === 'TimeoutError' ? 'Google no respondió a tiempo.' : 'No se pudo llegar a Google. Probá de nuevo en unos minutos.'); }
     let body = null; try { body = await res.json(); } catch { /* sin cuerpo JSON */ }
     if (!res.ok) throw googleFailure(res.status, typeof body?.error === 'string' ? body.error : body?.error?.status);
     return body || {};
-  }
+  };
+}
+export function createGoogleClient({ fetch, clientId, clientSecret, timeoutMs = 15000 } = {}) {
+  const send = googleSend(fetch, timeoutMs);
   const form = body => ({ method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
   const auth = token => ({ Authorization: 'Bearer ' + token });
   return {
@@ -138,50 +142,57 @@ export function createGoogleClient({ fetch, clientId, clientSecret, timeoutMs = 
 // ---------------------------------------------------------------- orquestación (todo el I/O inyectado)
 //   svc(acción, args)   connection_service de la base, ya atado a la agencia y a la conexión
 //   decrypt(caja)       descifra el refresh token
-//   google              createGoogleClient(…)
-const sitesMessage = n => (n === 1 ? 'Conectó con Google: 1 sitio.' : `Conectó con Google: ${n} sitios.`);
-/** Lee los sitios de la cuenta y los deja como cuentas de la conexión. Devuelve { ok, message, sites }. Anota el resultado como «prueba». */
-export async function refreshSites({ svc, decrypt, google }) {
+//   google              cliente de Google (createGoogleClient y, para GA4, además createGa4Client)
+// `driver` dice cómo es cada servicio: cómo se llaman sus cuentas, cómo se listan, qué se lee de cada una por mes y cómo se suma por cliente.
+const plural = (n, [one, many]) => (n === 1 ? '1 ' + one : n + ' ' + many);
+export const SC_DRIVER = {
+  noun: ['sitio', 'sitios'],
+  list: (google, access) => google.sites(access),
+  read: (google, access, account, range) => google.totals(access, account.external_id, range.startDate, range.endDate),
+  merge: rows => mergeKpis(rows),
+};
+/** Lee las cuentas del servicio (sitios, propiedades) y las deja como cuentas de la conexión. Devuelve { ok, message, sites }. Anota el resultado como «prueba». */
+export async function refreshSites({ svc, decrypt, google }, driver = SC_DRIVER) {
   const got = await svc('get', {});
   if (!got.token_enc) return { ok: false, message: 'Falta conectar la cuenta de Google.', sites: 0 };
   let ok = false, message = '', sites = [];
-  try { sites = await google.sites(await google.accessToken(await decrypt(got.token_enc))); ok = true; message = sitesMessage(sites.length); }
-  catch (e) { message = e?.expected ? e.message : 'No se pudieron leer los sitios. Probá de nuevo en unos minutos.'; }
+  try { sites = await driver.list(google, await google.accessToken(await decrypt(got.token_enc))); ok = true; message = 'Conectó con Google: ' + plural(sites.length, driver.noun) + '.'; }
+  catch (e) { message = e?.expected ? e.message : `No se pudieron leer ${driver.noun[1] === 'sitios' ? 'los sitios' : 'las ' + driver.noun[1]}. Probá de nuevo en unos minutos.`; }
   if (ok) await svc('put_accounts', { accounts: sites });
   const saved = await svc('set_check', { ok, message });
   return { ok, message, sites: sites.length, connection: saved?.connection };
 }
 /**
- * Trae clics e impresiones de los sitios asignados a un cliente y los guarda por mes. Devuelve { ok, message, written, skipped }.
- * Un sitio que falla no corta a los demás; si falla el acceso (hay que reconectar), se corta y se avisa.
+ * Trae los datos de las cuentas asignadas a un cliente y los guarda por mes. Devuelve { ok, message, written, skipped }.
+ * Una cuenta que falla no corta a las demás; si falla el acceso (hay que reconectar), se corta y se avisa.
  */
-export async function syncConnection({ svc, decrypt, google }, { today, months }) {
+export async function syncConnection({ svc, decrypt, google }, { today, months }, driver = SC_DRIVER) {
   const t = await svc('sync_targets', {});
   const done = async (ok, message, extra = {}) => ({ ok, message, written: 0, skipped: 0, ...extra, connection: (await svc('set_sync', { ok, message }))?.connection });
   if (!t.token_enc) return done(false, 'Falta conectar la cuenta de Google.');
   const targets = Array.isArray(t.accounts) ? t.accounts : [];
-  if (!targets.length) return done(false, 'Asigná al menos un sitio a un cliente para traer sus datos.');
+  if (!targets.length) return done(false, `Asigná al menos ${driver.noun[0] === 'sitio' ? 'un sitio' : 'una ' + driver.noun[0]} a un cliente para traer sus datos.`);
   let access;
   try { access = await google.accessToken(await decrypt(t.token_enc)); }
   catch (e) { return done(false, e?.expected ? e.message : 'No se pudo entrar a Google. Probá de nuevo en unos minutos.'); }
   const ranges = monthsToSync(today, months), rows = [], broken = new Set(); let failed = 0, lastError = '';
   for (const a of targets) {
     try {
-      const mine = [];   // un sitio que falla a mitad de camino no deja meses a medias: sus filas se suman solo si llegó al final
-      for (const r of ranges) mine.push({ client_id: a.client_id, period: r.period, ...(await google.totals(access, a.external_id, r.startDate, r.endDate)) });
+      const mine = [];   // una cuenta que falla a mitad de camino no deja meses a medias: sus filas se suman solo si llegó al final
+      for (const r of ranges) mine.push({ client_id: a.client_id, period: r.period, ...(await driver.read(google, access, a, r)) });
       rows.push(...mine);
     }
     catch (e) {
       if (e?.reauth) return done(false, e.message);
-      failed++; lastError = e?.expected ? e.message : 'No se pudo leer un sitio.';
-      broken.add(a.client_id);   // con un sitio sin leer, el total de ese cliente quedaría incompleto: no se guarda
+      failed++; lastError = e?.expected ? e.message : `No se pudo leer ${driver.noun[0] === 'sitio' ? 'un sitio' : 'una ' + driver.noun[0]}.`;
+      broken.add(a.client_id);   // con una cuenta sin leer, el total de ese cliente quedaría incompleto: no se guarda
     }
   }
   const good = rows.filter(r => !broken.has(r.client_id));
-  const put = good.length ? await svc('put_kpis', { rows: mergeKpis(good) }) : { written: 0, skipped_manual: 0 };
-  const written = Number(put?.written) || 0, skipped = Number(put?.skipped_manual) || 0, okSites = targets.length - failed;
-  const parts = [`${okSites === 1 ? '1 sitio' : okSites + ' sitios'} · ${written === 1 ? '1 mes guardado' : written + ' meses guardados'}`];
+  const put = good.length ? await svc('put_kpis', { rows: driver.merge(good) }) : { written: 0, skipped_manual: 0 };
+  const written = Number(put?.written) || 0, skipped = Number(put?.skipped_manual) || 0, okN = targets.length - failed;
+  const parts = [`${plural(okN, driver.noun)} · ${written === 1 ? '1 mes guardado' : written + ' meses guardados'}`];
   if (skipped) parts.push(`${skipped === 1 ? '1 mes cargado a mano no se tocó' : skipped + ' meses cargados a mano no se tocaron'}`);
-  if (failed) parts.push(`${failed === 1 ? '1 sitio falló' : failed + ' sitios fallaron'}: ${lastError}`);
+  if (failed) parts.push(`${failed === 1 ? (driver.noun[0] === 'sitio' ? '1 sitio falló' : '1 ' + driver.noun[0] + ' falló') : failed + ' ' + driver.noun[1] + ' fallaron'}: ${lastError}`);
   return done(failed < targets.length, parts.join(' · '), { written, skipped });
 }

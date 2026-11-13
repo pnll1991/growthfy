@@ -44,6 +44,16 @@ test('portal_get de un portal: contenidos, proyectos sin costos, facturas y KPIs
   assert.ok(d.invoices.every(i => ['issued', 'overdue', 'partial', 'paid'].includes(i.status) && demoDb.invoice.find(x => x.id === i.id).client_id === 'c1'));
   assert.ok(d.kpis.length && d.kpis.every(k => k.period < today.slice(0, 7) + '-01'));
   for (const k of keysDeep(d)) assert.ok(!FORBIDDEN.test(k), 'campo interno: ' + k);
+  assert.ok(d.kpis.every(k => 'sessions' in k && k.sessions === null), 'las filas de siempre no tienen sesiones');
+  // una fila sincronizada de Google Analytics: el cliente ve las sesiones, no de dónde salió el dato
+  const ga4 = { id: 'k-ga4-test', tenant_id: demoDb.kpi_snapshot[0].tenant_id, client_id: 'c1', period: d.kpis[d.kpis.length - 1].period, channel: 'web', currency: 'ARS', spend_cents: null, impressions: null, clicks: null,
+    leads: null, sessions: 4200, conversions: 31, revenue_cents: 1250000, notes: null, source: 'ga4', synced_at: today + 'T09:00:00Z' };
+  demoDb.kpi_snapshot.push(ga4);
+  try {
+    const w = (await demoPortalGet(tokFor('portal', 'c1'))).kpis.find(k => k.channel === 'web');
+    assert.equal(w.sessions, 4200); assert.equal(w.conversions, 31); assert.equal(w.revenue_cents, 1250000);
+    assert.ok(!('source' in w) && !('synced_at' in w), 'el origen no viaja al portal');
+  } finally { demoDb.kpi_snapshot.splice(demoDb.kpi_snapshot.indexOf(ga4), 1); }
   const c = await demoPortalGet(tokFor('content', 'c1'));
   assert.equal(c.kind, 'content'); assert.equal(c.projects, undefined); assert.equal(c.kpis, undefined);
 });
@@ -114,6 +124,12 @@ test('validateAction y helpers de vista', () => {
   assert.equal(g.review.length, 1); assert.equal(g.waiting.length, 1); assert.equal(g.done.length, 1);
   const k = kpiByChannel([{ period: '2026-09-01', channel: 'meta', currency: 'ARS', spend_cents: 10000, clicks: 50, impressions: 1000, leads: null, conversions: 5, revenue_cents: 40000 }]);
   assert.equal(k[0].rows[0].ctr_pct, 5); assert.equal(k[0].rows[0].roas, 4); assert.equal(k[0].total.cpl_cents, null);
+  assert.equal(k[0].total.sessions, null, 'un canal sin sesiones no las inventa');
+  // el sitio web (Google Analytics): sesiones, conversiones y ventas; sin inversión no hay CTR, CPC, CPL, CPA ni ROAS que mostrar
+  const web = kpiByChannel(['2026-08-01', '2026-09-01'].map((period, i) => ({ period, channel: 'web', currency: 'ARS', spend_cents: null, impressions: null, clicks: null, leads: null,
+    sessions: 1000 * (i + 1), conversions: 10, revenue_cents: 50000 })))[0];
+  assert.equal(web.channel, 'web'); assert.equal(web.total.sessions, 3000); assert.equal(web.total.conversions, 20); assert.equal(web.total.revenue_cents, 100000);
+  for (const r of [...web.rows, web.total]) for (const d of ['spend_cents', 'impressions', 'clicks', 'ctr_pct', 'cpc_cents', 'leads', 'cpl_cents', 'cpa_cents', 'roas']) assert.equal(r[d] ?? null, null, d);
   assert.ok(!nameKey('demo-token-secreto').includes('secreto'));
 });
 

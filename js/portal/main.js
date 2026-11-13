@@ -43,7 +43,7 @@ const friendly = e => { const m = e?.message || String(e); return /fetch|network
 const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 const KPI_HINT = { ctr_pct: 'CTR (porcentaje de clics): de cada 100 veces que se mostró el anuncio, cuántas personas hicieron clic.', cpc_cents: 'CPC (costo por clic): lo que costó cada clic.',
   cpl_cents: 'CPL (costo por lead): lo que costó cada persona que dejó sus datos para que la contacten.', cpa_cents: 'CPA (costo por conversión): lo que costó cada venta o acción buscada.',
-  roas: 'ROAS (retorno de la inversión publicitaria): por cada $ 1 invertido, cuánto volvió en ventas.', leads: 'Leads: personas interesadas que dejaron sus datos.', conversions: 'Conversiones: ventas o acciones buscadas (por ejemplo, una reserva).' };
+  roas: 'ROAS (retorno de la inversión publicitaria): por cada $ 1 invertido, cuánto volvió en ventas.', sessions: 'Sesiones: visitas al sitio web.', leads: 'Leads: personas interesadas que dejaron sus datos.', conversions: 'Conversiones: ventas o acciones buscadas (por ejemplo, una reserva).' };
 const STATUS_TEXT = { client_review: 'Para revisar', changes_requested: 'Pediste cambios', approved: 'Aprobada', scheduled: 'Programada', published: 'Publicada' };
 const STATUS_CHIP = { client_review: 'warn', changes_requested: 'accent', approved: 'ok', scheduled: 'ok', published: 'ok' };
 const INVOICE_CHIP = { issued: 'warn', partial: 'accent', overdue: 'bad', paid: 'ok' };   // «Pendiente» pide acción: no va en el chip neutro de los tipos (Mensual / Proyecto)
@@ -383,13 +383,13 @@ function portalPage() {
     },
     get kpiGroups() { return kpiByChannel(this.data?.kpis || []); },
     monthShort(per) { try { return new Intl.DateTimeFormat(cfg.LOCALE || 'es-AR', { month: 'short', timeZone: 'UTC' }).format(A.dayNum(per) * 864e5).replace('.', ''); } catch { return per.slice(0, 7); } },
-    /** Métrica del gráfico de un canal: inversión si hay; si no, ventas; si no, clics. */
+    /** Métrica del gráfico de un canal: inversión si hay; si no, sesiones (el sitio web); si no, ventas; si no, clics. */
     chartOf(g) {
       const has = k => g.rows.some(r => r[k] != null);
-      const key = has('spend_cents') ? 'spend_cents' : has('revenue_cents') ? 'revenue_cents' : 'clicks';
-      const label = { spend_cents: 'Inversión por mes', revenue_cents: 'Ventas atribuidas por mes', clicks: 'Clics por mes' }[key];
+      const key = has('spend_cents') ? 'spend_cents' : has('sessions') ? 'sessions' : has('revenue_cents') ? 'revenue_cents' : 'clicks';
+      const label = { spend_cents: 'Inversión por mes', sessions: 'Sesiones por mes', revenue_cents: 'Ventas atribuidas por mes', clicks: 'Clics por mes' }[key];
       const max = Math.max(1, ...g.rows.map(r => Number(r[key]) || 0));
-      const fmt = v => key === 'clicks' ? this.compact(v) : this.compact(v / 100, g.currency);
+      const fmt = v => key === 'clicks' || key === 'sessions' ? this.compact(v) : this.compact(v / 100, g.currency);
       const last = g.rows[g.rows.length - 1];
       return { label, last: last && last[key] != null ? this.monthShort(last.period) + ': ' + fmt(last[key]) : '', bars: g.rows.map(r => ({ period: r.period, pct: Math.max(r[key] ? 2 : 0, Math.round(((Number(r[key]) || 0) / max) * 100)), text: r[key] == null ? '—' : fmt(r[key]) })) };
     },
@@ -397,7 +397,7 @@ function portalPage() {
       const cur = g.currency, fixed = v => (v == null ? '—' : this.moneyFixed(Math.round(v), cur)), whole = v => (v == null ? '—' : this.money(Math.round(v / 100) * 100, cur)), n = v => (v == null ? '—' : this.num(v, 0));
       const cols = [
         { k: 'spend_cents', label: 'Inversión', f: whole }, { k: 'impressions', label: 'Impresiones', f: n }, { k: 'clicks', label: 'Clics', f: n },
-        { k: 'ctr_pct', label: 'CTR', f: v => (v == null ? '—' : this.pctText(v, 2)) }, { k: 'cpc_cents', label: 'CPC', f: fixed },
+        { k: 'ctr_pct', label: 'CTR', f: v => (v == null ? '—' : this.pctText(v, 2)) }, { k: 'cpc_cents', label: 'CPC', f: fixed }, { k: 'sessions', label: 'Sesiones', f: n },
         { k: 'leads', label: 'Leads', f: n }, { k: 'cpl_cents', label: 'CPL', f: fixed }, { k: 'conversions', label: 'Conversiones', f: n }, { k: 'cpa_cents', label: 'CPA', f: fixed },
         { k: 'revenue_cents', label: 'Ventas', f: whole }, { k: 'roas', label: 'ROAS', f: v => (v == null ? '—' : this.num(v, 2) + '×') },
       ];

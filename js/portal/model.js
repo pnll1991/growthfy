@@ -187,7 +187,7 @@ export function buildPortal(link, t, today) {
   out.kpis = t.kpi_snapshot.filter(k => k.client_id === clientId && k.period >= since && k.period < period)
     .sort((a, b) => a.period.localeCompare(b.period) || a.channel.localeCompare(b.channel))
     .map(k => ({ period: k.period, channel: k.channel, spend_cents: k.spend_cents ?? null, currency: k.currency, impressions: k.impressions ?? null, clicks: k.clicks ?? null,
-      leads: k.leads ?? null, conversions: k.conversions ?? null, revenue_cents: k.revenue_cents ?? null }));
+      leads: k.leads ?? null, conversions: k.conversions ?? null, revenue_cents: k.revenue_cents ?? null, sessions: k.sessions ?? null }));
   return out;
 }
 

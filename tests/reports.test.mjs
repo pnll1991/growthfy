@@ -179,7 +179,7 @@ test('formulario de KPIs: dinero con A.toCents, conteos enteros, no negativos', 
   const base = { client_id: 'c1', month: '2026-10', channel: 'meta', currency: 'ARS', spend: '1.250,50', impressions: '120.000', clicks: '3400', leads: '', conversions: '12', revenue: '', notes: ' ok ' };
   const { row } = R.parseKpiDraft(base);
   assert.deepEqual(row, { client_id: 'c1', period: '2026-10-01', channel: 'meta', currency: 'ARS', spend_cents: 125050, revenue_cents: null, impressions: 120000, clicks: 3400,
-    leads: null, conversions: 12, notes: 'ok' });
+    sessions: null, leads: null, conversions: 12, notes: 'ok' });
   assert.equal(R.kpiRowError(row), null);
   assert.match(R.parseKpiDraft({ ...base, spend: '-5' }).error, /negativa/);
   assert.match(R.parseKpiDraft({ ...base, clicks: '3,5' }).error, /entero/);
@@ -195,6 +195,59 @@ test('formulario de KPIs: dinero con A.toCents, conteos enteros, no negativos', 
   assert.match(R.parseKpiDraft({ ...base, spend: '', impressions: '', clicks: '', conversions: '' }).error, /al menos un dato/);
   assert.equal(R.parseCount('12.500'), 12500); assert.ok(Number.isNaN(R.parseCount('1e3')));
   assert.match(R.kpiRowError({ ...row, clicks: 1.5 }), /enteros/);
+});
+
+test('KPIs con sesiones (canal «Sitio web»): formulario, columnas, totales y CSV', () => {
+  assert.ok(R.KPI_CHANNELS.includes('web'), 'el canal web se puede elegir');
+  const empty = { client_id: 'c1', month: '2026-10', channel: 'web', currency: 'ARS', spend: '', impressions: '', clicks: '', sessions: '', leads: '', conversions: '', revenue: '', notes: '' };
+  assert.match(R.parseKpiDraft(empty).error, /al menos un dato.*sesiones/);
+  const { row } = R.parseKpiDraft({ ...empty, sessions: '12.500' });
+  assert.equal(row.sessions, 12500, 'alcanza con las sesiones'); assert.equal(row.spend_cents, null); assert.equal(R.kpiRowError(row), null);
+  assert.equal(R.parseKpiDraft({ ...empty, sessions: '0' }).row.sessions, 0);
+  for (const bad of ['-3', '1,5', 'mil']) { const p = R.parseKpiDraft({ ...empty, sessions: bad }); assert.match(p.error, /sesiones.*entero/); assert.equal(p.field, 'sessions'); }
+  assert.equal(R.parseKpiDraft({ ...empty, sessions: '80', conversions: '5', revenue: '1.000' }).row.conversions, 5, 'conversiones sin clics: no hay con qué comparar');
+  assert.match(R.kpiRowError({ ...row, sessions: -1 }), /enteros/); assert.match(R.kpiRowError({ ...row, sessions: 1.5 }), /enteros/);
+
+  const ga4 = { id: 'k-web', client_id: 'x', period: '2026-09-01', channel: 'web', currency: 'ARS', spend_cents: null, impressions: null, clicks: null, leads: null, sessions: 8000, conversions: 40,
+    revenue_cents: 900000, notes: null, source: 'ga4', synced_at: '2026-10-02T09:30:00Z' };
+  const meta = { id: 'k-meta', client_id: 'x', period: '2026-09-01', channel: 'meta', currency: 'ARS', spend_cents: 100000, impressions: 5000, clicks: 100, leads: 10, conversions: 2, revenue_cents: 300000, notes: 'promo' };
+  const kr = R.kpiReport([ga4, meta], { currency: 'ARS' });
+  assert.deepEqual(kr.channels, ['meta', 'web']);
+  assert.deepEqual(kr.periods[0].rows.map(r => r.channel), ['meta', 'web'], 'en el orden de LABELS.kpiChannel');
+  assert.equal(kr.total.sessions, 8000); assert.equal(kr.periods[0].total.sessions, 8000); assert.equal(kr.series[0].sessions, 8000);
+  assert.equal(kr.total.conversions, 2, 'las conversiones del sitio no se suman a las de los canales'); assert.equal(kr.total.roas, 3, 'ni sus ventas: el ROAS es el de los canales');
+  const web = kr.periods[0].rows[1];
+  assert.equal(web.sessions, 8000); assert.equal(web.source, 'ga4', 'la fila conserva su origen');
+  assert.deepEqual([web.ctr_pct, web.cpc_cents, web.cpl_cents, web.cpa_cents, web.roas], [null, null, null, null, null], 'sin inversión no hay derivados');
+
+  // columnas: las vacías se ocultan; sin sesiones todo queda como antes
+  const all = { impressions: true, clicks: true, ctr: true, cpc: true, sessions: true, leads: true, cpl: true, conversions: true, cpa: true, revenue: true, roas: true };
+  assert.deepEqual(R.kpiColumns(kr.periods[0].rows), all);
+  assert.deepEqual(R.kpiColumns(R.kpiReport([meta], { currency: 'ARS' }).periods[0].rows), { ...all, sessions: false });
+  assert.deepEqual(R.kpiColumns(R.kpiReport([ga4], { currency: 'ARS' }).periods[0].rows),
+    { impressions: false, clicks: false, ctr: false, cpc: false, sessions: true, leads: false, cpl: false, conversions: true, cpa: false, revenue: true, roas: false });
+  assert.equal(R.kpiColumns(demoDb.kpi_snapshot.map(k => ({ ...k, ...A.kpiDerived(k) }))).sessions, false, 'la demo de siempre no tiene sesiones');
+
+  // total del mes: solo lo que tiene dato
+  const f = { money: c => '$' + c / 100, num: v => String(v), roas: v => v + '×' };
+  assert.equal(R.kpiTotalText(kr.periods[0].total, f), '$1000 invertidos\u00a0· 8000 sesiones\u00a0· 10 leads\u00a0· 2 conversiones\u00a0· ROAS 3×');
+  assert.equal(R.kpiTotalText(R.kpiReport([meta], { currency: 'ARS' }).total, f), '$1000 invertidos\u00a0· 10 leads\u00a0· 2 conversiones\u00a0· ROAS 3×', 'sin sesiones, el texto de siempre');
+  assert.equal(R.kpiTotalText(R.kpiReport([ga4], { currency: 'ARS' }).total, f), '8000 sesiones\u00a0· 40 conversiones');
+
+  const csv = R.kpiCsv(kr.periods[0].rows, { channelLabel: c => ({ meta: 'Meta Ads', web: 'Sitio web' })[c] });
+  assert.deepEqual(csv.header, ['Mes', 'Canal', 'Moneda', 'Inversión', 'Impresiones', 'Clics', 'Sesiones', 'Leads', 'Conversiones', 'Ventas atribuidas', 'CTR %', 'CPC', 'CPL', 'CPA', 'ROAS', 'Nota']);
+  assert.deepEqual(csv.rows[0], ['2026-09', 'Meta Ads', 'ARS', '1000,00', 5000, 100, '', 10, 2, '3000,00', '2', '10,00', '100,00', '500,00', '3', 'promo']);
+  assert.deepEqual(csv.rows[1], ['2026-09', 'Sitio web', 'ARS', '', '', '', 8000, '', 40, '9000,00', '', '', '', '', '', '']);
+  assert.ok(csv.rows.every(r => r.length === csv.header.length));
+});
+
+test('origen de los KPIs: insignia de las filas sincronizadas y columnas que faltan en la base', () => {
+  assert.deepEqual(R.kpiOrigin({ source: 'ga4', synced_at: '2026-10-02T09:30:00Z' }), { source: 'ga4', label: 'Google Analytics', synced_at: '2026-10-02T09:30:00Z' });
+  assert.deepEqual(R.kpiOrigin({ source: 'search_console' }), { source: 'search_console', label: 'Search Console', synced_at: null });
+  for (const k of [{ source: 'manual', synced_at: null }, {}, { source: 'otro' }, null, undefined]) assert.equal(R.kpiOrigin(k), null);
+  assert.ok(demoDb.kpi_snapshot.every(k => R.kpiOrigin(k) === null), 'las filas de la demo son manuales: sin insignia');
+  assert.ok(R.isMissingColumn({ code: '42703' })); assert.ok(R.isMissingColumn({ code: 'PGRST204' }));
+  for (const e of [{ code: '23505' }, { code: 'PGRST205' }, {}, null]) assert.ok(!R.isMissingColumn(e));
 });
 
 test('CSV con punto y coma y BOM; orden con null al final', () => {
@@ -223,4 +276,16 @@ test('sin el módulo Horas: no se ofrece «Equipo» y el CSV de clientes no llev
   assert.equal(off.header.length, 9); assert.ok(!off.header.some(h => /sobreservicio|hora/i.test(h)));
   assert.equal(off.rows[0].length, 9); assert.equal(off.rows[0].at(-1), '500,00');
   assert.deepEqual(R.clientsCsv(null, 'USD', { hours: false }).rows, []);
+});
+
+test('totales que mezclan canales: del sitio (GA4) solo suman las sesiones', async () => {
+  const { forTotal } = await import('../js/modules/reports.js');
+  const A2 = await import('../js/data/agency.js');
+  const meta = { channel: 'meta', spend_cents: 100000, conversions: 10, revenue_cents: 300000 }, web = { channel: 'web', sessions: 5000, conversions: 80, revenue_cents: 900000 };
+  const mixed = A2.kpiSum(forTotal([meta, web]));
+  assert.deepEqual([mixed.sessions, mixed.conversions, mixed.revenue_cents], [5000, 10, 300000]);
+  assert.equal(A2.kpiDerived(mixed).roas, 3, 'el ROAS sale de las ventas atribuidas a los canales, no de las de todo el sitio');
+  const only = A2.kpiSum(forTotal([web]));
+  assert.deepEqual([only.sessions, only.conversions, only.revenue_cents], [5000, 80, 900000], 'si solo hay datos del sitio, se muestran');
+  assert.equal(forTotal([meta])[0], meta);
 });

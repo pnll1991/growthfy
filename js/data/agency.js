@@ -386,7 +386,7 @@ export function kpiDerived(k) {
 /** Suma snapshots (mismo período o rango) campo por campo, respetando null (todo null → null). */
 export function kpiSum(list) {
   const f = k => { const v = list.map(x => x[k]).filter(x => x != null); return v.length ? sum(v) : null; };
-  return { spend_cents: f('spend_cents'), impressions: f('impressions'), clicks: f('clicks'), leads: f('leads'), conversions: f('conversions'), revenue_cents: f('revenue_cents') };
+  return { spend_cents: f('spend_cents'), impressions: f('impressions'), clicks: f('clicks'), leads: f('leads'), conversions: f('conversions'), revenue_cents: f('revenue_cents'), sessions: f('sessions') };
 }
 
 /**

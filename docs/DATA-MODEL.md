@@ -1087,7 +1087,7 @@ Dice a qué cliente pertenece cada cuenta del servicio externo: es lo que va a u
 - `test { connection_id }` → `{ ok, message, connection }`: `initialize` + `tools/list` contra el servidor MCP (Streamable HTTP, respuesta JSON o SSE). Una prueba que falla no es un error HTTP. Solo llama a servidores públicos por https, sin seguir redirecciones, con tope de tiempo y de tamaño.
 
 ### Pendiente
-- GA4, Google Ads y Meta Ads: están en el catálogo como «Próximamente». Search Console ya se conecta y trae datos (ver «Search Console»).
+- Google Ads y Meta Ads: están en el catálogo como «Próximamente». Search Console y Google Analytics 4 ya se conectan y traen datos.
 
 ## Herramientas externas del asistente (migración 20261128000100)
 
@@ -1116,4 +1116,15 @@ Primer conector que trae datos a Growthfy. Reglas puras y cliente de Google en `
 - **Datos**: `sync` (a pedido: 12 meses + el mes en curso) y `connections-hook` por POST (diaria: 2 meses + el mes en curso). Un pedido por sitio y mes a `searchanalytics.query`; se suma por cliente y mes y se guarda en `kpi_snapshot` canal `seo` (`clicks`, `impressions`) con `put_kpis`. Si un sitio de un cliente falla, ese cliente no se guarda en esa corrida (el total quedaría incompleto).
 - **`kpi_snapshot.source`** (`manual` | `search_console`) y `synced_at`: la sincronización solo actualiza filas `search_console`; **nunca pisa un mes cargado a mano**, y un mes sincronizado que alguien edita desde la app pasa a `manual`.
 - `connection.last_sync_at`, `last_sync_ok`, `last_sync_message`: resultado de la última sincronización. Quitar la conexión borra el token y los sitios; los KPIs ya guardados quedan.
+
+## Google Analytics 4 (migración 20261202000100)
+
+Segundo conector de Google; comparte con Search Console el inicio de sesión, el `state`, `connections-hook` y las orquestaciones (`refreshSites` / `syncConnection` con un «driver» por servicio: `GOOGLE_PROVIDERS` en `js/data/ga4.js`).
+
+- **Conectar**: `oauth_start { provider: 'ga4' }`, scope `analytics.readonly` (+ `openid email`). La conexión se llama «Google Analytics · email»; una misma cuenta de Google puede tener una de Search Console y otra de GA4.
+- **Propiedades**: `connection_account.external_id` = `properties/<id>` (Admin API `accountSummaries.list`, paginado). Con más de una cuenta de Analytics el nombre dice de cuál es.
+- **Datos**: Data API `runReport` por propiedad y mes, métricas `sessions`, `keyEvents` y `totalRevenue` (se lee la fila de totales por nombre de métrica). Se guardan en `kpi_snapshot` canal **`web`** («Sitio web») con `source = 'ga4'`: `sessions` (columna nueva), `conversions` (eventos clave), `revenue_cents` y `currency` (la moneda de la propiedad; sin moneda no se guardan ingresos). Si las propiedades de un cliente están en monedas distintas, los ingresos de ese mes quedan en null: nunca se mezclan monedas.
+- Mismas reglas que Search Console: no pisa lo cargado a mano, un mes editado en la app pasa a `manual`, y un cliente con una propiedad que falla no se guarda en esa corrida.
+- **Totales en Reportes** (`reports.forTotal`): en un total que mezcla canales, las conversiones y ventas del canal `web` no se suman (son de todo el sitio y ya incluyen las de cada canal); solo suman sus sesiones.
+- `connection_sync_list()` devuelve también `provider`; el portal del cliente recibe `sessions` en cada fila de `kpis`.
 

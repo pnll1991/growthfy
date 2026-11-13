@@ -13,6 +13,7 @@
           <div role="menu" id="cn-new-list" aria-labelledby="cn-new-trigger">
             <div role="menuitem" @click="openCreate('mcp')"><svg class="i"><use href="/ui/icons.svg#link"/></svg>Servidor MCP</div>
             <div role="menuitem" @click="connectGoogle('search_console')"><svg class="i"><use href="/ui/icons.svg#search"/></svg>Google Search Console</div>
+            <div role="menuitem" @click="connectGoogle('ga4')"><svg class="i"><use href="/ui/icons.svg#chart"/></svg>Google Analytics 4</div>
           </div>
         </div>
       </div>
@@ -66,9 +67,11 @@
       <div class="empty-state" data-kind="never" x-show="!loading && !rows.length">
         <span class="ic"><svg class="i"><use href="/ui/icons.svg#link"/></svg></span>
         <strong>Todavía no hay conexiones</strong>
-        <span class="small">Conectá Google Search Console iniciando sesión, o un servidor MCP con su dirección y su token, y asigná cada cuenta a un cliente.</span>
+        <span class="small" x-text="'Conectá ' + OAUTH.map(p => p.label).join(' o ') + ' iniciando sesión, o un servidor MCP con su dirección y su token, y asigná cada cuenta a un cliente.'"></span>
         <div class="row wrap cn-empty-actions">
-          <button type="button" class="btn" data-variant="outline" data-size="sm" @click="connectGoogle('search_console')" :disabled="!!oauthBusy" x-text="oauthBusy ? 'Abriendo Google…' : 'Conectar con Google'"></button>
+          <template x-for="p in OAUTH" :key="p.id">
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="connectGoogle(p.id)" :disabled="!!oauthBusy" x-text="oauthBusy === p.id ? 'Abriendo Google…' : textOf(p.id).connectLabel"></button>
+          </template>
           <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openCreate('mcp')">Conectar un servidor MCP</button>
         </div>
       </div>
@@ -89,7 +92,7 @@
             <div x-show="p.available && p.auth !== 'oauth'"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="openCreate(p.id)" :disabled="!!loadError">Conectar</button></div>
             <div x-show="p.available && p.auth === 'oauth'"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="connectGoogle(p.id)" :disabled="!!loadError || !!oauthBusy" :aria-busy="oauthBusy === p.id">
               <svg class="i"><use href="/ui/icons.svg#external"/></svg><span x-text="oauthBusy === p.id ? 'Abriendo Google…' : 'Conectar con Google'"></span></button></div>
-            <div class="alert" data-variant="destructive" role="alert" x-show="p.auth === 'oauth' && oauthError && oauthFrom === 'catalog'"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <div class="alert" data-variant="destructive" role="alert" x-show="oauthFor === p.id && oauthError && oauthFrom === 'catalog'"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
               <section><p x-text="oauthError"></p></section></div>
           </li>
         </template>
@@ -152,25 +155,25 @@
           <span class="muted xs" x-show="formDirty">Guardá los cambios antes de volver a conectar.</span>
           <div class="alert" data-variant="destructive" role="alert" x-show="oauthError && oauthFrom === 'panel'"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
             <section><p x-text="oauthError"></p></section></div>
-          <p class="muted small">El permiso es de solo lectura. Volvé a conectar si Google dejó de reconocer el acceso (por ejemplo, si lo quitaste desde tu cuenta de Google): iniciá sesión con la misma cuenta y los sitios y sus clientes quedan como están.</p>
+          <p class="muted small" x-text="txt.reconnectHelp"></p>
         </section>
 
-        <!-- Sitios -->
+        <!-- Sitios (Search Console) o propiedades (GA4) -->
         <section class="cn-sec" aria-labelledby="cn-sites-t">
           <div class="row wrap">
-            <h3 class="section-title" id="cn-sites-t">Sitios <span class="tab-count" x-show="curAccounts.length" x-text="curAccounts.length"></span></h3>
+            <h3 class="section-title" id="cn-sites-t"><span x-text="txt.title"></span> <span class="tab-count" x-show="curAccounts.length" x-text="curAccounts.length"></span></h3>
             <span class="grow"></span>
-            <span class="muted xs" x-show="!hasToken">Conectá la cuenta para leer sus sitios.</span>
-            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="test()" :disabled="!hasToken || testing"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg><span x-text="testing ? 'Actualizando…' : 'Actualizar sitios'"></span></button>
+            <span class="muted xs" x-show="!hasToken" x-text="txt.connectFirst"></span>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="test()" :disabled="!hasToken || testing"><svg class="i"><use href="/ui/icons.svg#refresh"/></svg><span x-text="testing ? 'Actualizando…' : txt.refresh"></span></button>
           </div>
-          <p class="muted small">Son los sitios de Search Console de esa cuenta: se leen solos. Asigná cada uno a un cliente: solo los sitios asignados traen datos.</p>
+          <p class="muted small" x-text="txt.listHelp"></p>
           <div class="alert" data-variant="destructive" role="alert" x-show="testError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
             <section><p x-text="testError"></p></section></div>
           <div class="alert" data-variant="destructive" role="alert" x-show="!testError && cur.last_check_at && cur.last_check_ok === false"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
             <section><p x-text="lastCheck(cur)"></p><p class="xs" x-text="'Se intentó el ' + when(cur.last_check_at)"></p></section></div>
           <p class="cn-as-state" x-show="curAccounts.length" role="status">
             <span class="state" :data-tone="curUnassigned ? 'warn' : 'ok'"><svg class="i sm"><use :href="'/ui/icons.svg#' + (curUnassigned ? 'alert' : 'check')"/></svg>
-              <span x-text="curUnassigned ? (curUnassigned === 1 ? '1 sitio sin asignar' : curUnassigned + ' sitios sin asignar') + ' de ' + curAccounts.length + ': todavía no trae datos' : 'Todos los sitios están asignados a un cliente'"></span></span>
+              <span x-text="txt.assignment(curUnassigned, curAccounts.length)"></span></span>
           </p>
           <ul class="cn-accounts" x-show="curAccounts.length">
             <template x-for="a in curAccounts" :key="a.id">
@@ -179,16 +182,16 @@
                   <strong class="small" x-text="a.name || a.external_id"></strong>
                   <code class="cn-code" x-show="a.name" x-text="a.external_id"></code>
                 </span>
-                <label class="cn-acc-client"><span class="sr-only" x-text="'Cliente del sitio ' + (a.name || a.external_id)"></span>
+                <label class="cn-acc-client"><span class="sr-only" x-text="txt.clientOf(a.name || a.external_id)"></span>
                   <select class="select" :value="a.client_id || ''" :disabled="rowBusy === a.id" @change="setAccountClient(a, $event.target.value)">
                     <option value="" :selected="!a.client_id">Sin asignar</option>
                     <template x-for="o in choicesFor(a)" :key="o.id"><option :value="o.id" x-text="o.label" :selected="o.id === a.client_id"></option></template>
                   </select></label>
-                <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :aria-label="'Quitar el sitio ' + (a.name || a.external_id)" title="Quitar el sitio de la lista" :disabled="rowBusy === a.id" @click="removeAccount(a)"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :aria-label="txt.removeLabel(a.name || a.external_id)" :title="txt.removeTitle" :disabled="rowBusy === a.id" @click="removeAccount(a)"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
               </li>
             </template>
           </ul>
-          <p class="muted small" x-show="!curAccounts.length" x-text="hasToken ? 'Todavía no hay sitios. Tocá «Actualizar sitios» para leerlos de la cuenta de Google.' : 'Los sitios aparecen acá cuando conectás la cuenta de Google.'"></p>
+          <p class="muted small" x-show="!curAccounts.length" x-text="hasToken ? txt.listEmpty : txt.listOff"></p>
         </section>
 
         <!-- Datos -->
@@ -206,7 +209,7 @@
               <section><p><strong x-text="curSync.label + ':'"></strong> <span x-text="curSync.message"></span></p><p class="xs" x-text="'Última sincronización: ' + when(curSync.at)"></p></section></div>
           </template>
           <p class="muted small" x-show="!curSync && !syncError">Todavía no se sincronizó.</p>
-          <p class="muted small">Guarda los clics y las impresiones de cada mes (los últimos 12 y el mes en curso) en los KPIs del cliente, canal SEO: se ven en Reportes → KPIs y en la ficha del cliente. Nunca pisa un mes que alguien cargó a mano, y se actualiza sola todos los días.</p>
+          <p class="muted small" x-text="txt.dataHelp"></p>
         </section>
       </div>
       </template>
@@ -365,7 +368,7 @@
   <div>
     <header>
       <h2 id="cn-del-title">¿Quitar esta conexión?</h2>
-      <p id="cn-del-desc"><strong x-text="toDelete?.name"></strong>: <span x-show="!toDelete?.oauth">se borran su token y sus cuentas<span x-show="toDelete?.accounts" x-text="' (' + plural(toDelete?.accounts || 0, 'cuenta', 'cuentas') + ', con el cliente que tenían asignado)'"></span>.</span><span x-show="toDelete?.oauth">se borran el acceso a la cuenta de Google y sus sitios<span x-show="toDelete?.accounts" x-text="' (' + plural(toDelete?.accounts || 0, 'sitio', 'sitios') + ', con el cliente que tenían asignado)'"></span>, y se dejan de traer datos. Los que ya se guardaron en los KPIs de los clientes quedan.</span> No se puede deshacer.</p>
+      <p id="cn-del-desc"><strong x-text="toDelete?.name"></strong>: <span x-show="!toDelete?.oauth">se borran su token y sus cuentas<span x-show="toDelete?.accounts" x-text="' (' + plural(toDelete?.accounts || 0, 'cuenta', 'cuentas') + ', con el cliente que tenían asignado)'"></span>.</span><span x-show="toDelete?.oauth" x-text="toDelete?.text"></span> No se puede deshacer.</p>
     </header>
     <footer>
       <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>

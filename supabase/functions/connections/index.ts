@@ -4,7 +4,7 @@
 // sesión (como arca); después todo pasa por public.connection_service con la clave de servicio, que vuelve a validar la agencia.
 //   set_secret { connection_id, token }   → { connection }               cifra el token (AES-GCM, CONNECTIONS_SECRET_KEY) y lo guarda
 //   test       { connection_id }          → { ok, message, connection }  servidor MCP: initialize + tools/list. Search Console: vuelve a leer los sitios
-//   oauth_start { provider, return_to }   → { url }                      Search Console: dirección de Google donde la persona autoriza (PKCE, solo lectura).
+//   oauth_start { provider, return_to }   → { url }                      Search Console y GA4: dirección de Google donde la persona autoriza (PKCE, solo lectura).
 //                                                                        La vuelta la atiende la función `connections-hook`.
 //   sync       { connection_id }          → { ok, message, written, skipped, connection }   Search Console: trae clics e impresiones de los sitios asignados
 // Solo quien tiene agencia:manage. El token nunca vuelve al navegador ni se escribe en los logs.
@@ -14,6 +14,7 @@ import * as C from './connections.js';
 import { createMcpClient, RemoteError } from './mcp-client.js';
 import { decrypt, encrypt } from './crypto.js';
 import * as G from './search-console.js';
+import { createGa4Client, GOOGLE_PROVIDERS } from './ga4.js';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -49,7 +50,7 @@ Deno.serve(async (req: Request) => {
   if (!['set_secret', 'test', 'oauth_start', 'sync'].includes(action)) return json({ error: 'Acción desconocida.' }, 400);
   if (action !== 'oauth_start' && !UUID.test(id)) return json({ error: 'Falta la conexión.' }, 400);
   const googleId = Deno.env.get('GOOGLE_OAUTH_CLIENT_ID'), googleSecret = Deno.env.get('GOOGLE_OAUTH_CLIENT_SECRET');
-  const NO_GOOGLE = 'Search Console todavía no está habilitado en este servidor: falta configurar el acceso a Google (ver supabase/functions/README.md).';
+  const NO_GOOGLE = 'Los servicios de Google todavía no están habilitados en este servidor: falta configurar el acceso a Google (ver supabase/functions/README.md).';
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const svc = async (a: string, args: Json) => {
@@ -66,21 +67,23 @@ Deno.serve(async (req: Request) => {
       return json({ connection: out.connection });
     }
     if (action === 'oauth_start') {
-      if (body.provider !== 'search_console') return json({ error: 'Ese servicio todavía no se puede conectar.' }, 400);
+      const gp = (GOOGLE_PROVIDERS as Json)[String(body.provider)];
+      if (!gp) return json({ error: 'Ese servicio todavía no se puede conectar.' }, 400);
       if (!googleId || !googleSecret) return json({ error: NO_GOOGLE }, 409);
       const returnTo = String(body.return_to || '');
       if (!G.returnAllowed(returnTo, Deno.env.get('APP_URLS'))) return json({ error: 'Esta dirección de la app no está autorizada para conectar con Google (APP_URLS).' }, 409);
       const state = G.randomToken(), verifier = G.randomToken();
-      await svc('oauth_begin', { provider: 'search_console', member_id: ctx.member.id, state, verifier, return_to: returnTo });
-      return json({ url: G.authUrl({ clientId: googleId, redirectUri: `${url}/functions/v1/connections-hook`, state, challenge: await G.challengeOf(verifier) }) });
+      await svc('oauth_begin', { provider: String(body.provider), member_id: ctx.member.id, state, verifier, return_to: returnTo });
+      return json({ url: G.authUrl({ clientId: googleId, redirectUri: `${url}/functions/v1/connections-hook`, state, challenge: await G.challengeOf(verifier), scopes: gp.scopes }) });
     }
     const got = await svc('get', {});
     const conn = got.connection as Json;
-    if (conn.provider === 'search_console') {
+    const gconn = (GOOGLE_PROVIDERS as Json)[conn.provider];
+    if (gconn) {
       if (!googleId || !googleSecret) return json({ error: NO_GOOGLE }, 409);
-      const deps = { svc, decrypt: (box: string) => decrypt(box, secret), google: G.createGoogleClient({ fetch, clientId: googleId, clientSecret: googleSecret }) };
-      if (action === 'test') return json(await G.refreshSites(deps));
-      if (action === 'sync') return json(await G.syncConnection(deps, { today: new Date().toISOString().slice(0, 10), months: G.SYNC_MONTHS_MANUAL }));
+      const deps = { svc, decrypt: (box: string) => decrypt(box, secret), google: { ...G.createGoogleClient({ fetch, clientId: googleId, clientSecret: googleSecret }), ...createGa4Client({ fetch }) } };
+      if (action === 'test') return json(await G.refreshSites(deps, gconn.driver));
+      if (action === 'sync') return json(await G.syncConnection(deps, { today: new Date().toISOString().slice(0, 10), months: G.SYNC_MONTHS_MANUAL }, gconn.driver));
       return json({ error: 'Esta conexión se conecta iniciando sesión en Google, no con un token.' }, 409);
     }
     if (action === 'sync') return json({ error: 'Esta conexión no trae datos a Growthfy.' }, 409);

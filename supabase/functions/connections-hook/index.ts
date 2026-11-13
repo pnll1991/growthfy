@@ -1,13 +1,14 @@
 // Edge Function connections-hook: lo que las conexiones necesitan recibir sin la sesión de una persona. Ver supabase/functions/README.md.
 // Se despliega con --no-verify-jwt; cada entrada se valida sola.
-//   GET  ?code=…&state=…   La vuelta de Google después de autorizar Search Console. El `state` (un solo uso, 10 minutos) dice de qué agencia
+//   GET  ?code=…&state=…   La vuelta de Google después de autorizar Search Console o Google Analytics 4. El `state` (un solo uso, 10 minutos) dice de qué agencia
 //                          y persona era el pedido. Cambia el código por un refresh token, lo guarda CIFRADO, lee los sitios y devuelve a la
 //                          persona a la app (Conexiones) con el resultado. Nunca pone datos sensibles en la dirección.
-//   POST (Authorization: Bearer CONNECTIONS_SYNC_SECRET)   La sincronización diaria (pg_cron): recorre las conexiones de Search Console con
-//                          sitios asignados y guarda clics e impresiones. Responde { connections, ok, failed }.
+//   POST (Authorization: Bearer CONNECTIONS_SYNC_SECRET)   La sincronización diaria (pg_cron): recorre las conexiones de Search Console y de GA4 con
+//                          cuentas asignadas y guarda sus datos del mes. Responde { connections, ok, failed }.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { decrypt, encrypt } from './crypto.js';
 import * as G from './search-console.js';
+import { createGa4Client, GOOGLE_PROVIDERS } from './ga4.js';
 
 type Json = Record<string, any>;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -22,7 +23,8 @@ Deno.serve(async (req: Request) => {
   const googleId = Deno.env.get('GOOGLE_OAUTH_CLIENT_ID'), googleSecret = Deno.env.get('GOOGLE_OAUTH_CLIENT_SECRET');
   if (!url || !service || !secret || !googleId || !googleSecret) return req.method === 'GET' ? page('El servidor no está configurado para conectar con Google.', 500) : json({ error: 'El servidor no está configurado.' }, 500);
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-  const google = G.createGoogleClient({ fetch, clientId: googleId, clientSecret: googleSecret });
+  const google = { ...G.createGoogleClient({ fetch, clientId: googleId, clientSecret: googleSecret }), ...createGa4Client({ fetch }) };
+  const driverOf = (provider: string) => (GOOGLE_PROVIDERS as Json)[provider]?.driver;
   const svcFor = (tenant: string, connectionId?: string) => async (action: string, args: Json) => {
     const { data, error } = await admin.rpc('connection_service', { p_action: action, p_tenant: tenant, p_args: { ...(connectionId ? { connection_id: connectionId } : {}), ...args } });
     if (error) throw new Error(error.message);
@@ -38,13 +40,14 @@ Deno.serve(async (req: Request) => {
     if (error || !st) return page('Este enlace venció o ya se usó. Volvé a Growthfy y probá conectar de nuevo.');
     const returnTo = String(st.return_to);
     if (!G.returnAllowed(returnTo, Deno.env.get('APP_URLS'))) return page('La dirección de la app no está autorizada.');
+    if (!driverOf(String(st.provider))) return back(returnTo, { google: 'error' });
     if (!code) return back(returnTo, { google: q.get('error') === 'access_denied' ? 'cancelada' : 'error' });
     try {
       const got = await google.exchange(code, String(st.verifier), `${url}/functions/v1/connections-hook`);
       const done = await svcFor(st.tenant_id)('oauth_finish', { provider: st.provider, member_id: st.member_id, account_label: got.email,
         token_enc: await encrypt(got.refreshToken, secret), hint: '' });
       const id = String(done.connection.id);
-      await G.refreshSites({ svc: svcFor(st.tenant_id, id), decrypt: unbox, google }).catch(() => {});   // si falla, la persona los actualiza desde la app
+      await G.refreshSites({ svc: svcFor(st.tenant_id, id), decrypt: unbox, google }, driverOf(String(st.provider))).catch(() => {});   // si falla, la persona los actualiza desde la app
       return back(returnTo, { google: 'ok', id });
     } catch (e) {
       console.error('connections-hook callback:', (e as Error).name);   // sin el mensaje: podría traer datos de la cuenta
@@ -60,7 +63,7 @@ Deno.serve(async (req: Request) => {
   if (error) return json({ error: 'No se pudo leer la lista de conexiones.' }, 500);
   const today = new Date().toISOString().slice(0, 10); let ok = 0, failed = 0;
   for (const c of (list as Json[]) || []) {
-    try { (await G.syncConnection({ svc: svcFor(c.tenant_id, c.connection_id), decrypt: unbox, google }, { today, months: G.SYNC_MONTHS_DAILY })).ok ? ok++ : failed++; }
+    try { (await G.syncConnection({ svc: svcFor(c.tenant_id, c.connection_id), decrypt: unbox, google }, { today, months: G.SYNC_MONTHS_DAILY }, driverOf(String(c.provider)))).ok ? ok++ : failed++; }
     catch { failed++; }   // una conexión que falla no corta a las demás
   }
   return json({ connections: ((list as Json[]) || []).length, ok, failed });

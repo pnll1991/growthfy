@@ -100,7 +100,7 @@ export const LABELS = {
   contentStatus: { idea: 'Idea', in_progress: 'En producción', internal_review: 'Revisión interna', client_review: 'Esperando al cliente', changes_requested: 'Cambios pedidos',
     approved: 'Aprobado', scheduled: 'Programado', published: 'Publicado' },
   shareKind: { proposal: 'Propuesta', content: 'Aprobación de contenidos', portal: 'Portal del cliente' },
-  kpiChannel: { meta: 'Meta Ads', google: 'Google Ads', tiktok: 'TikTok Ads', linkedin: 'LinkedIn Ads', seo: 'SEO', email: 'Email', other: 'Otro' },
+  kpiChannel: { meta: 'Meta Ads', google: 'Google Ads', tiktok: 'TikTok Ads', linkedin: 'LinkedIn Ads', seo: 'SEO', email: 'Email', web: 'Sitio web', other: 'Otro' },
 };
 /** Texto del ritmo de consumo de horas (un solo vocabulario en toda la app). */
 export const PACE_TEXT = { ok: 'Va bien', warn: 'Consume rápido', over: 'Se pasó' };

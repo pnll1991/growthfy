@@ -197,11 +197,11 @@ supabase functions deploy mcp --project-ref <ref> --use-api --no-verify-jwt
 - `connections.js`, `mcp-client.js` y `crypto.js` son copias idénticas de las de `js/data/` y de la función `connections` (lo verifica `tests/assistant-external.test.mjs`).
 - Pruebas: `node --test tests/assistant-external.test.mjs tests/mcp.test.mjs` y `supabase/tests/40_assistant_external.test.sql`.
 
-## Search Console (`connections` + `connections-hook`)
+## Search Console y Google Analytics 4 (`connections` + `connections-hook`)
 
 Hace falta un proyecto de Google Cloud de la plataforma (uno solo para todas las agencias):
 
-1. En Google Cloud Console: crear un proyecto, habilitar **Google Search Console API** y configurar la pantalla de consentimiento de OAuth con el scope `https://www.googleapis.com/auth/webmasters.readonly` (además de `openid` y `email`).
+1. En Google Cloud Console: crear un proyecto, habilitar **Google Search Console API**, **Google Analytics Admin API** y **Google Analytics Data API**, y configurar la pantalla de consentimiento de OAuth con los scopes `https://www.googleapis.com/auth/webmasters.readonly` y `https://www.googleapis.com/auth/analytics.readonly` (además de `openid` y `email`). Los dos servicios usan el mismo cliente de OAuth; cada conexión pide solo el permiso de su servicio.
 2. Crear una credencial **ID de cliente de OAuth** de tipo «Aplicación web» con este URI de redirección autorizado: `https://<ref>.supabase.co/functions/v1/connections-hook`.
 3. Cargar los secretos y desplegar:
 
@@ -231,5 +231,5 @@ select cron.schedule('connections-sync', '0 9 * * *', $$
 $$);
 ```
 
-- Pruebas: `node --test tests/search-console.test.mjs` y `supabase/tests/43_search_console.test.sql`.
+- Pruebas: `node --test tests/search-console.test.mjs tests/ga4.test.mjs`, `supabase/tests/43_search_console.test.sql` y `supabase/tests/44_ga4.test.sql`.
 
