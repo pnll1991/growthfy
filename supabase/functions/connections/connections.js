@@ -24,8 +24,9 @@ export const PROVIDERS = [
   { id: 'google_ads', label: 'Google Ads', auth: 'oauth', available: true, icon: 'megaphone', syncs: true,
     hint: 'Iniciás sesión con Google, asignás cada cuenta publicitaria a un cliente y Growthfy guarda su inversión, impresiones, clics y conversiones de cada mes en los KPIs del cliente (canal Google Ads). Growthfy solo lee: nunca cambia campañas.',
     accountLabel: 'Cuenta', accountHint: 'Las cuentas se leen solas de la cuenta de Google que conectaste.' },
-  { id: 'meta_ads', label: 'Meta Ads', auth: 'oauth', available: false, icon: 'megaphone',
-    hint: 'Inversión y resultados por cuenta publicitaria.', accountLabel: 'Cuenta publicitaria', accountHint: 'El id de la cuenta publicitaria (act_…).' },
+  { id: 'meta_ads', label: 'Meta Ads', auth: 'oauth', available: true, icon: 'megaphone', syncs: true,
+    hint: 'Iniciás sesión con Facebook (solo lectura), asignás cada cuenta publicitaria a un cliente y Growthfy guarda su inversión, impresiones, clics, leads y compras de cada mes en los KPIs del cliente (canal Meta Ads).',
+    accountLabel: 'Cuenta publicitaria', accountHint: 'Las cuentas publicitarias se leen solas de la cuenta de Meta que conectaste.' },
 ];
 export const PROVIDER_IDS = PROVIDERS.map(p => p.id);
 export const providerOf = id => PROVIDERS.find(p => p.id === id) || null;

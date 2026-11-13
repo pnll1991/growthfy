@@ -232,5 +232,23 @@ select cron.schedule('connections-sync', '0 9 * * *', $$
 $$);
 ```
 
-- Pruebas: `node --test tests/search-console.test.mjs tests/ga4.test.mjs tests/google-ads.test.mjs`, `supabase/tests/43_search_console.test.sql`, `44_ga4.test.sql` y `45_google_ads.test.sql`.
+### Meta Ads
+
+Hace falta una app de la plataforma en [Meta for Developers](https://developers.facebook.com/apps) (una sola para todas las agencias):
+
+1. Crear la app, sumarle el producto **Facebook Login** y el de **Marketing API**, y cargar en Facebook Login este URI de redirección de OAuth válido: `https://<ref>.supabase.co/functions/v1/connections-hook`.
+2. Cargar los secretos y volver a desplegar las dos funciones:
+
+```bash
+supabase secrets set META_APP_ID=<id de la app> META_APP_SECRET=<secreto de la app> --project-ref <ref>
+supabase functions deploy connections --project-ref <ref> --use-api
+supabase functions deploy connections-hook --project-ref <ref> --use-api --no-verify-jwt
+```
+
+- **Quién puede conectar**: con la app en desarrollo (acceso estándar a `ads_read`) solo conectan las personas con un rol en la app, y la Marketing API queda con un tope de consultas bajo, pensado para pruebas. Para que conecte cualquier agencia hay que pedir **acceso avanzado a `ads_read`** (revisión de la app) y pasar la **verificación del negocio**.
+- **El acceso vence**: Meta entrega accesos de unos 60 días y no tiene refresh token. La sincronización diaria intenta cambiarlo por uno nuevo cuando faltan 30 días o menos; si Meta no lo renueva, la conexión muestra el aviso y hay que «Volver a conectar». Por eso conviene tener programada la sincronización diaria.
+- La versión de la Graph API es `v27.0`; para pasar a otra, `supabase secrets set META_API_VERSION=v28.0` y volver a desplegar.
+- `APP_URLS`, `CONNECTIONS_SECRET_KEY` y `CONNECTIONS_SYNC_SECRET` son los mismos de arriba. El servidor puede tener solo Google, solo Meta o los dos.
+
+- Pruebas: `node --test tests/meta-ads.test.mjs` y `supabase/tests/46_meta_ads.test.sql`; `node --test tests/search-console.test.mjs tests/ga4.test.mjs tests/google-ads.test.mjs`, `supabase/tests/43_search_console.test.sql`, `44_ga4.test.sql` y `45_google_ads.test.sql`.
 

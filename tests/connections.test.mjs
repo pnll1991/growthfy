@@ -8,6 +8,7 @@ import * as K from '../supabase/functions/connections/crypto.js';
 import * as G from '../js/data/search-console.js';
 import * as G4 from '../js/data/ga4.js';
 import * as GADS from '../js/data/google-ads.js';
+import * as META from '../js/data/meta-ads.js';
 
 // core.js lee window/location al importarse: se simula un navegador mínimo en modo demo.
 globalThis.window ??= globalThis;
@@ -21,9 +22,9 @@ test('la Edge Function usa una copia idéntica de las reglas', () => {
 });
 
 test('catálogo: se conectan un servidor MCP (token), Search Console y Google Analytics 4 (inicio de sesión); el resto, próximamente', () => {
-  assert.deepEqual(D.PROVIDERS.filter(p => p.available).map(p => [p.id, p.auth]), [['mcp', 'token'], ['search_console', 'oauth'], ['ga4', 'oauth'], ['google_ads', 'oauth']]);
-  assert.deepEqual(D.PROVIDERS.filter(p => !p.available).map(p => p.id), ['meta_ads']);
-  assert.deepEqual(D.PROVIDERS.filter(p => p.syncs).map(p => p.id), ['search_console', 'ga4', 'google_ads'], 'Search Console, GA4 y Google Ads traen datos');
+  assert.deepEqual(D.PROVIDERS.filter(p => p.available).map(p => [p.id, p.auth]), [['mcp', 'token'], ['search_console', 'oauth'], ['ga4', 'oauth'], ['google_ads', 'oauth'], ['meta_ads', 'oauth']]);
+  assert.deepEqual(D.PROVIDERS.filter(p => !p.available).map(p => p.id), []);
+  assert.deepEqual(D.PROVIDERS.filter(p => p.syncs).map(p => p.id), ['search_console', 'ga4', 'google_ads', 'meta_ads'], 'todos los que se conectan iniciando sesión traen datos');
   assert.deepEqual([D.providerOf('ga4').label, D.providerOf('ga4').accountLabel], ['Google Analytics 4', 'Propiedad']);
   assert.equal(D.providerOf('otro'), null);
   for (const p of D.PROVIDERS) assert.ok(p.label && p.hint && p.icon && p.accountLabel && p.accountHint, p.id);
@@ -57,9 +58,8 @@ test('connectionErrors: proveedor, nombre y dirección por campo', () => {
   assert.match(e.name, /Ponele un nombre/); assert.match(e.endpoint_url, /https/); assert.equal(e.provider, undefined);
   assert.match(D.connectionErrors({ provider: 'mcp', name: 'x'.repeat(81), endpoint_url: 'https://a.com' }).name, /hasta 80/);
   assert.match(D.connectionErrors({ provider: 'nada', name: 'x' }).provider, /Elegí qué querés conectar/);
-  assert.match(D.connectionErrors({ id: 'x', provider: 'meta_ads', name: 'Meta' }).provider, /Meta Ads todavía no se puede conectar/);
   assert.match(D.connectionErrors({ provider: 'google_ads', name: 'Ads' }).provider, /Google Ads se conecta iniciando sesión, no con un formulario/);
-  assert.match(D.connectionErrors({ provider: 'meta_ads', name: 'Meta' }).provider, /Meta Ads todavía no se puede conectar/);
+  assert.match(D.connectionErrors({ provider: 'meta_ads', name: 'Meta' }).provider, /Meta Ads se conecta iniciando sesión, no con un formulario/);
   assert.equal(D.connectionErrors({ provider: 'meta_ads', name: 'Meta' }).endpoint_url, undefined, 'la dirección solo se pide para MCP');
   // Search Console y GA4: no se crean por formulario, pero la que ya existe se puede renombrar (sin dirección)
   assert.deepEqual(D.connectionErrors({ provider: 'ga4', name: 'GA' }), { provider: 'Google Analytics 4 se conecta iniciando sesión, no con un formulario.' });
@@ -306,9 +306,10 @@ test('providerText: Google Analytics 4 habla de propiedades (femenino), sesiones
 });
 
 test('providerText: los sustantivos son los de los drivers del servidor y todo proveedor con inicio de sesión tiene sus textos', () => {
-  for (const [id, driver] of [['search_console', G.SC_DRIVER], ['ga4', G4.GA4_DRIVER], ['google_ads', GADS.ADS_DRIVER]]) assert.deepEqual([M.providerText(id).one, M.providerText(id).many], driver.noun, id);
-  assert.deepEqual(M.oauthProviders().map(p => p.id), ['search_console', 'ga4', 'google_ads']);
-  assert.deepEqual(Object.keys(G4.GOOGLE_PROVIDERS), M.oauthProviders().map(p => p.id), 'los mismos que conecta el servidor');
+  for (const [id, driver] of [['search_console', G.SC_DRIVER], ['ga4', G4.GA4_DRIVER], ['google_ads', GADS.ADS_DRIVER], ['meta_ads', META.META_DRIVER]]) assert.deepEqual([M.providerText(id).one, M.providerText(id).many], driver.noun, id);
+  assert.deepEqual(M.oauthProviders().map(p => p.id), ['search_console', 'ga4', 'google_ads', 'meta_ads']);
+  assert.deepEqual([...Object.keys(G4.GOOGLE_PROVIDERS), 'meta_ads'], M.oauthProviders().map(p => p.id), 'los mismos que conecta el servidor');
+  assert.deepEqual(M.oauthProviders().map(p => M.brandOf(p.id)), ['Google', 'Google', 'Google', 'Meta']);
   for (const p of M.oauthProviders()) {
     const t = M.providerText(p.id);
     assert.ok((t.one !== 'cuenta' || p.id === 'google_ads') && t.channel && t.prefix && t.service, p.id);
@@ -316,7 +317,7 @@ test('providerText: los sustantivos son los de los drivers del servidor y todo p
     assert.ok(p.hint.includes('canal ' + t.channel), 'el catálogo nombra el mismo canal');
   }
   // sin entrada propia (un servidor MCP, uno desconocido): habla de cuentas y nunca falla
-  for (const id of ['mcp', 'meta_ads', 'otro', null, undefined]) {
+  for (const id of ['mcp', 'otro', null, undefined]) {
     const t = M.providerText(id);
     assert.deepEqual([t.a, t.thePlural, t.count(2), t.none], ['una cuenta', 'las cuentas', '2 cuentas', 'Sin cuentas'], String(id));
     assert.ok(t.dataHelp && t.listHelp && t.deleteText(1) && t.connected(1, 1) && t.connectLabel);
@@ -466,7 +467,7 @@ test('demo: alta, nombres únicos y cambio de dirección', async () => {
   await assert.rejects(api.createConnection({ provider: 'mcp', name: ' ' + seed[0].name.toUpperCase(), endpoint_url: 'https://mcp.ejemplo.com/mcp' }), e => e.code === '23505' && /Ya hay una conexión/.test(e.message));
   await assert.rejects(api.createConnection({ provider: 'mcp', name: 'Local', endpoint_url: 'https://localhost/mcp' }), /servidor público/);
   await assert.rejects(api.createConnection({ provider: 'ga4', name: 'GA', endpoint_url: '' }), /Google Analytics 4 se conecta iniciando sesión, no con un formulario/);
-  await assert.rejects(api.createConnection({ provider: 'meta_ads', name: 'Meta', endpoint_url: '' }), /Meta Ads todavía no se puede conectar/);
+  await assert.rejects(api.createConnection({ provider: 'meta_ads', name: 'Meta', endpoint_url: '' }), /Meta Ads se conecta iniciando sesión, no con un formulario/);
   assert.equal((await api.load()).connections.length, seed.length);
   const c = await api.createConnection({ provider: 'mcp', name: '  Propio ', endpoint_url: ' https://mcp.ejemplo.com/mcp ' });
   assert.deepEqual([c.name, c.endpoint_url, c.secret_set_at, c.last_check_ok, c.tools], ['Propio', 'https://mcp.ejemplo.com/mcp', null, null, []]);
@@ -534,7 +535,7 @@ test('demo: topes de conexiones y de cuentas', async () => {
 
 test('demo: Search Console se conecta iniciando sesión, lee sus sitios y solo deja cambiar el nombre', async () => {
   const api = M.demoApi, before = await api.load();
-  for (const p of ['meta_ads', 'mcp', 'otro']) await assert.rejects(api.oauthStart(p), /todavía no se puede conectar/, p);
+  for (const p of ['mcp', 'otro']) await assert.rejects(api.oauthStart(p), /todavía no se puede conectar/, p);
   assert.equal((await api.load()).connections.length, before.connections.length, 'un inicio de sesión rechazado no deja nada');
   const r = await api.oauthStart('search_console'), c = r.connection;
   assert.equal(r.demo, true);
@@ -805,4 +806,48 @@ test('demo: Google Ads se conecta iniciando sesión y guarda inversión, clics y
   const t = M.demoAdsTotals('4471029385', '2026-10-01', 'USD');
   assert.deepEqual(M.demoAdsTotals('4471029385', '2026-10-01', 'USD'), t, 'determinista');
   assert.equal(R.kpiOrigin({ source: 'google_ads', synced_at: 'x' }).label, 'Google Ads');
+});
+
+test('Meta Ads en la pantalla: textos con Meta, vuelta del inicio de sesión y vencimiento del acceso', () => {
+  const t = M.providerText('meta_ads');
+  assert.deepEqual([t.brand, t.accountTitle, t.connectWith, t.opening, t.title, t.a], ['Meta', 'Cuenta de Meta', 'Conectar con Meta', 'Abriendo Meta…', 'Cuentas publicitarias', 'una cuenta publicitaria']);
+  assert.equal(t.checkMessage(2), 'Conectó con Meta: 2 cuentas publicitarias.');
+  assert.match(t.reconnectHelp, /vence cada 60 días/);
+  assert.ok(!/Google/.test(JSON.stringify([t.listEmpty, t.listOff, t.connectToRead, t.reconnectHelp, t.deleteText(1), t.dataHelp])), 'nada dice Google');
+  assert.deepEqual([M.providerText('ga4').brand, M.providerText('ga4').connectWith, M.providerText('mcp').brand], ['Google', 'Conectar con Google', 'Google']);
+  assert.deepEqual(M.googleReturn('#/conexiones?google=ok&id=abc&via=meta'), { result: 'ok', id: 'abc', via: 'meta' });
+  assert.deepEqual(M.googleReturn('#/conexiones?google=cancelada&via=meta'), { result: 'cancelada', id: null, via: 'meta' });
+  assert.deepEqual(M.googleReturn('#/conexiones?google=ok&id=abc&via=otra'), { result: 'ok', id: 'abc' });
+  assert.equal(M.withoutGoogleReturn('#/conexiones?google=ok&id=abc&via=meta'), '#/conexiones');
+  assert.deepEqual(M.syncState({ id: 'm', provider: 'meta_ads', secret_set_at: null }, []).reason, 'Falta conectar la cuenta de Meta.');
+  const now = Date.parse('2026-11-13T12:00:00Z'), c = days => ({ provider: 'meta_ads', secret_set_at: 'x', secret_expires_at: new Date(now + days * 86400000).toISOString() });
+  assert.deepEqual(M.accessExpiry(c(45), now), { expired: false, soon: false, text: 'El acceso de Meta vence en 45 días; Growthfy intenta renovarlo solo.' });
+  assert.deepEqual(M.accessExpiry(c(5), now), { expired: false, soon: true, text: 'El acceso de Meta vence en 5 días. Volvé a conectar la cuenta para no dejar de traer datos.' });
+  assert.match(M.accessExpiry(c(1), now).text, /vence mañana/);
+  assert.deepEqual(M.accessExpiry(c(-2), now), { expired: true, soon: false, text: 'El acceso de Meta venció. Volvé a conectar la cuenta para seguir trayendo datos.' });
+  for (const x of [null, {}, { provider: 'ga4', secret_set_at: 'x' }, { provider: 'meta_ads', secret_set_at: 'x', secret_expires_at: null }, { ...c(5), secret_set_at: null }]) assert.equal(M.accessExpiry(x, now), null);
+});
+
+test('demo: Meta Ads se conecta, vence a los 60 días y guarda inversión, clics, leads y compras en el canal Meta Ads sin pisar lo cargado a mano', async () => {
+  const api = M.demoApi, rows = () => table('kpi_snapshot').rows(), R = await import('../js/modules/reports.js');
+  const c = (await api.oauthStart('meta_ads')).connection;
+  assert.deepEqual([c.provider, c.name, c.account_label, c.last_check_message], ['meta_ads', 'Meta Ads · ' + M.DEMO_META.account, M.DEMO_META.account, 'Conectó con Meta: 3 cuentas publicitarias.']);
+  assert.ok(M.accessExpiry(c) && !M.accessExpiry(c).soon && /vence en (59|60) días/.test(M.accessExpiry(c).text));
+  assert.equal((await api.oauthStart('ga4')).connection.secret_expires_at, null, 'las de Google no vencen');
+  const accounts = (await api.load()).accounts.filter(a => a.connection_id === c.id);
+  assert.ok(accounts.length === 3 && accounts.every(a => META.isAdAccount(a.external_id) && a.client_id === null));
+  assert.equal((await api.sync(c.id)).message, 'Asigná al menos una cuenta publicitaria a un cliente para traer sus datos.');
+  const client = (await api.load()).clients.find(x => !x.archived_at).id;
+  const before = rows().filter(k => k.client_id === client && k.channel === 'meta').map(k => ({ ...k }));
+  await api.setAccountClient(accounts[0].id, client);
+  const r = await api.sync(c.id), after = rows().filter(k => k.client_id === client && k.channel === 'meta');
+  assert.ok(r.ok && r.written + r.skipped === 13 && r.skipped === before.length, r.message);
+  assert.match(r.message, /^1 cuenta publicitaria · /);
+  for (const old of before) assert.deepEqual(after.find(k => k.id === old.id), old, 'lo cargado a mano no se toca');
+  const synced = after.filter(k => k.source === 'meta_ads');
+  assert.equal(synced.length, r.written);
+  assert.ok(synced.every(k => k.spend_cents > 0 && k.clicks <= k.impressions && k.leads >= 0 && k.conversions >= 0 && k.currency && k.synced_at));
+  assert.equal(R.kpiOrigin({ source: 'meta_ads', synced_at: 'x' }).label, 'Meta Ads');
+  table('connection').update(c.id, { secret_set_at: null });
+  assert.deepEqual(await api.test(c.id), { ok: false, message: 'Falta conectar la cuenta de Meta.', sites: 0 });
 });

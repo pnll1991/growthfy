@@ -1,4 +1,4 @@
-// Módulo Conexiones: la agencia conecta servicios externos (servidores MCP remotos con token y Google Search Console iniciando sesión)
+// Módulo Conexiones: la agencia conecta servicios externos (servidores MCP remotos con token, y Search Console, GA4, Google Ads y Meta Ads iniciando sesión)
 // y dice a qué cliente pertenece cada cuenta externa.
 // Contrato: supabase/migrations/20261127000100_connections.sql (connection, connection_account) y la Edge Function `connections`
 // (set_secret, test). El token nunca vuelve al navegador: acá vive solo mientras se envía. Reglas y catálogo: js/data/connections.js.
@@ -14,6 +14,7 @@ import * as C from '../data/connections.js';
 import * as G from '../data/search-console.js';
 import * as GA from '../data/ga4.js';
 import * as ADS from '../data/google-ads.js';
+import * as META from '../data/meta-ads.js';
 
 const MANAGE = 'agencia:manage';
 const MIGRATION = '20261127000100_connections.sql';
@@ -25,7 +26,9 @@ const MAX_CONN = `Llegaste al máximo de ${C.MAX_CONNECTIONS} conexiones. Quitá
 const MAX_ACC = `Llegaste al máximo de ${C.MAX_ACCOUNTS} cuentas en esta conexión.`;
 const NO_TOKEN = 'Falta cargar el token de esta conexión.';
 const GONE = 'La conexión no existe.';
-const NO_GOOGLE = 'Falta conectar la cuenta de Google.';
+/** Con quién se inicia sesión para ese proveedor («Google» si no dice otra cosa). */
+export const brandOf = providerId => OAUTH_TEXT[providerId]?.brand || 'Google';
+const noAccount = providerId => `Falta conectar la cuenta de ${brandOf(providerId)}.`;
 const NOT_YET = 'Ese servicio todavía no se puede conectar.';
 const SEP = '\u00a0· ';
 const SEP_PLAIN = ' · ';   // el de los nombres que arma la base («Search Console · cuenta»)
@@ -53,13 +56,14 @@ export function countsText({ tools = 0, accounts = 0, unassigned = 0 } = {}) {
 }
 /**
  * Lo propio de cada servicio que se conecta iniciando sesión: cómo se llaman sus cuentas (`one`/`many`, `fem` = género), el servicio
- * (`service`), el nombre que la base le pone a la conexión (`prefix` + « · cuenta de Google»), qué datos trae (`data`) y a qué canal de KPIs. `writeScope`: el permiso que da Google no es de solo lectura.
+ * (`service`), el nombre que la base le pone a la conexión (`prefix` + « · cuenta de Google»), qué datos trae (`data`) y a qué canal de KPIs. `writeScope`: el permiso que da Google no es de solo lectura. `brand`: con quién se inicia sesión («Google» si no lo dice). `expires`: el acceso vence y hay que renovarlo.
  * Los sustantivos son los mismos que usan los mensajes del servidor (SC_DRIVER / GA4_DRIVER).
  */
 const OAUTH_TEXT = {
   search_console: { one: 'sitio', many: 'sitios', fem: false, service: 'Search Console', prefix: 'Search Console', data: 'los clics y las impresiones', channel: 'seo' },
   ga4: { one: 'propiedad', many: 'propiedades', fem: true, service: 'Google Analytics 4', prefix: 'Google Analytics', data: 'las sesiones, los eventos clave y los ingresos', channel: 'web' },
   google_ads: { one: 'cuenta', many: 'cuentas', fem: true, service: 'Google Ads', prefix: 'Google Ads', data: 'la inversión, las impresiones, los clics, las conversiones y su valor', channel: 'google', writeScope: true },
+  meta_ads: { one: 'cuenta publicitaria', many: 'cuentas publicitarias', fem: true, service: 'Meta Ads', prefix: 'Meta Ads', data: 'la inversión, las impresiones, los clics en el enlace, los leads, las compras y su valor', channel: 'meta', brand: 'Meta', expires: true },
 };
 const ACCOUNT_TEXT = { one: 'cuenta', many: 'cuentas', fem: true, service: '', prefix: '', data: 'los datos', channel: '' };
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -71,26 +75,28 @@ export function providerText(providerId) {
   const p = C.providerOf(providerId), b = OAUTH_TEXT[providerId] || ACCOUNT_TEXT, { one, many, fem } = b;
   const service = b.service || p?.label || 'el servicio', channel = LABELS.kpiChannel[b.channel] || '';
   const a = (fem ? 'una ' : 'un ') + one, the = (fem ? 'la ' : 'el ') + one, thePlural = (fem ? 'las ' : 'los ') + many, each = 'cada ' + one, eachOne = fem ? 'cada una' : 'cada uno';
-  const count = n => (n === 1 ? '1 ' + one : n + ' ' + many);
+  const count = n => (n === 1 ? '1 ' + one : n + ' ' + many), brand = b.brand || 'Google';
   return {
+    brand, accountTitle: 'Cuenta de ' + brand, connectWith: 'Conectar con ' + brand, opening: `Abriendo ${brand}…`,
     one, many, fem, a, the, thePlural, each, eachOne, count, service, prefix: b.prefix || p?.label || '', channel,
     title: cap(many), none: 'Sin ' + many,
     /** «1 sitio sin asignar de 3: todavía no trae datos» / «Todas las propiedades están asignadas a un cliente». */
     assignment: (unassigned, total) => (unassigned ? `${count(unassigned)} sin asignar de ${total}: todavía no trae datos`
       : `${fem ? 'Todas' : 'Todos'} ${thePlural} están ${fem ? 'asignadas' : 'asignados'} a un cliente`),
     listHelp: `Son ${thePlural} de ${service} de esa cuenta: se leen ${fem ? 'solas' : 'solos'}. Asigná ${eachOne} a un cliente: solo ${thePlural} ${fem ? 'asignadas' : 'asignados'} traen datos.`,
-    listEmpty: `Todavía no hay ${many}. Tocá «Actualizar ${many}» para ${fem ? 'leerlas' : 'leerlos'} de la cuenta de Google.`,
-    listOff: `${cap(thePlural)} aparecen acá cuando conectás la cuenta de Google.`,
-    connectFirst: `Conectá la cuenta para leer sus ${many}.`, connectToRead: `Conectá la cuenta de Google para traer sus ${many}.`,
+    listEmpty: `Todavía no hay ${many}. Tocá «Actualizar ${many}» para ${fem ? 'leerlas' : 'leerlos'} de la cuenta de ${brand}.`,
+    listOff: `${cap(thePlural)} aparecen acá cuando conectás la cuenta de ${brand}.`,
+    connectFirst: `Conectá la cuenta para leer sus ${many}.`, connectToRead: `Conectá la cuenta de ${brand} para traer sus ${many}.`,
     refresh: 'Actualizar ' + many, refreshed: `${cap(many)} ${fem ? 'actualizadas' : 'actualizados'}`, refreshFailed: `No se pudieron leer ${thePlural}`,
     /** Los mismos mensajes que refreshSites y syncConnection con el driver del servicio. */
-    checkMessage: n => `Conectó con Google: ${count(n)}.`, noAssigned: `Asigná al menos ${a} a un cliente para traer sus datos.`,
-    reconnectHelp: `${b.writeScope ? 'Google no ofrece un permiso de solo lectura para ' + service + ': Growthfy solo consulta datos y nunca cambia campañas.' : 'El permiso es de solo lectura.'} Volvé a conectar si Google dejó de reconocer el acceso (por ejemplo, si lo quitaste desde tu cuenta de Google): iniciá sesión con la misma cuenta y ${thePlural} y sus clientes quedan como están.`,
+    checkMessage: n => `Conectó con ${brand}: ${count(n)}.`, noAssigned: `Asigná al menos ${a} a un cliente para traer sus datos.`,
+    reconnectHelp: b.expires ? `El permiso es de solo lectura. El acceso de ${brand} vence cada 60 días aprox.: Growthfy intenta renovarlo solo todos los días; si no puede, volvé a conectar con la misma cuenta y ${thePlural} y sus clientes quedan como están.`
+      : `${b.writeScope ? 'Google no ofrece un permiso de solo lectura para ' + service + ': Growthfy solo consulta datos y nunca cambia campañas.' : 'El permiso es de solo lectura.'} Volvé a conectar si Google dejó de reconocer el acceso (por ejemplo, si lo quitaste desde tu cuenta de Google): iniciá sesión con la misma cuenta y ${thePlural} y sus clientes quedan como están.`,
     dataHelp: `Guarda ${b.data} de cada mes (los últimos 12 y el mes en curso) en los KPIs del cliente${channel ? ', canal ' + channel : ''}: se ven en Reportes → KPIs y en la ficha del cliente. Nunca pisa un mes que alguien cargó a mano, y se actualiza sola todos los días.`,
     clientOf: name => `Cliente de${fem ? ' la' : 'l'} ${one} ${name}`, removeLabel: name => `Quitar ${the} ${name}`, removeTitle: `Quitar ${the} de la lista`,
     removed: `${cap(one)} ${fem ? 'quitada' : 'quitado'}`,
     /** Lo que se borra al quitar la conexión (va después de «Nombre: »). */
-    deleteText: n => `se borran el acceso a la cuenta de Google y sus ${many}${n ? ` (${count(n)}, con el cliente que tenían asignado)` : ''}, y se dejan de traer datos. Los que ya se guardaron en los KPIs de los clientes quedan.`,
+    deleteText: n => `se borran el acceso a la cuenta de ${brand} y sus ${many}${n ? ` (${count(n)}, con el cliente que tenían asignado)` : ''}, y se dejan de traer datos. Los que ya se guardaron en los KPIs de los clientes quedan.`,
     /** Toast al volver de Google con la cuenta conectada, según cuántas cuentas se leyeron y cuántas faltan asignar. */
     connected: (total, unassigned) => (!total ? `Todavía no se leyeron sus ${many}: tocá «Actualizar ${many}» y después asigná ${eachOne} a un cliente.`
       : unassigned ? `Ahora asigná ${each} a un cliente: solo ${thePlural} ${fem ? 'asignadas' : 'asignados'} traen datos.` : `${fem ? 'Todas' : 'Todos'} sus ${many} ya están ${fem ? 'asignadas' : 'asignados'} a un cliente.`),
@@ -116,12 +122,12 @@ export function googleReturn(hash) {
   const q = new URLSearchParams(query);
   if (!q.has('google')) return null;
   const result = ['ok', 'cancelada'].includes(q.get('google')) ? q.get('google') : 'error';
-  return { result, id: result === 'ok' ? q.get('id') || null : null };
+  return { result, id: result === 'ok' ? q.get('id') || null : null, ...(q.get('via') === 'meta' ? { via: 'meta' } : {}) };   // `via`: la vuelta fue de Meta, no de Google
 }
 /** La misma ruta sin el resultado de Google (para que no se repita al refrescar); lo demás de la dirección se conserva. */
 export function withoutGoogleReturn(hash) {
   const [path, query = ''] = String(hash ?? '').split('?');
-  const q = new URLSearchParams(query); q.delete('google'); q.delete('id');
+  const q = new URLSearchParams(query); q.delete('google'); q.delete('id'); q.delete('via');
   const rest = q.toString();
   return path + (rest ? '?' + rest : '');
 }
@@ -140,7 +146,7 @@ export function lastSync(c) {
 export function syncState(conn, accounts = [], clients = null) {
   const archived = new Set((clients || []).filter(c => c.archived_at).map(c => c.id));
   const assigned = accounts.filter(a => a.connection_id === conn?.id && a.client_id && !archived.has(a.client_id)).length;
-  const reason = !conn?.secret_set_at ? NO_GOOGLE : !assigned ? providerText(conn.provider).noAssigned : '';
+  const reason = !conn?.secret_set_at ? noAccount(conn?.provider) : !assigned ? providerText(conn.provider).noAssigned : '';
   return { can: !reason, reason, assigned };
 }
 /** Clics e impresiones de ejemplo de un sitio en un mes: deterministas (salen del sitio y del mes) y con clics ≤ impresiones. */
@@ -171,6 +177,28 @@ export function demoAdsTotals(accountId, period, currency = 'ARS') {
   const impressions = 30000 + (h % 170000), clicks = Math.round(impressions * (0.015 + ((h >>> 8) % 35) / 1000)), conversions = Math.round(clicks * (0.02 + ((h >>> 14) % 40) / 1000));
   const cpc = currency === 'ARS' ? 90 + ((h >>> 18) % 160) : 0.4 + ((h >>> 18) % 16) / 10, ticket = currency === 'ARS' ? 22000 + ((h >>> 22) % 30000) : 45 + ((h >>> 22) % 90);
   return { spend_cents: Math.round(clicks * cpc * 100), impressions, clicks, conversions, revenue_cents: conversions * ticket * 100, currency };
+}
+/**
+ * Inversión, impresiones, clics en el enlace, leads, compras y valor de ejemplo de una cuenta publicitaria de Meta en un mes, con la forma de
+ * totalsFromInsights: deterministas (salen de la cuenta y del mes), con clics ≤ impresiones, en la moneda que se le pasa.
+ */
+export function demoMetaTotals(accountId, period, currency = 'ARS') {
+  let h = 2166136261;
+  for (const ch of accountId + '|' + period) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0;
+  const impressions = 60000 + (h % 340000), clicks = Math.round(impressions * (0.006 + ((h >>> 8) % 20) / 1000)), leads = Math.round(clicks * (0.01 + ((h >>> 13) % 30) / 1000)), conversions = Math.round(clicks * (0.005 + ((h >>> 17) % 20) / 1000));
+  const cpm = currency === 'ARS' ? 1800 + ((h >>> 20) % 2600) : 3 + ((h >>> 20) % 9), ticket = currency === 'ARS' ? 20000 + ((h >>> 24) % 28000) : 40 + ((h >>> 24) % 80);
+  return { spend_cents: Math.round((impressions / 1000) * cpm * 100), impressions, clicks, leads, conversions, revenue_cents: conversions * ticket * 100, currency };
+}
+/**
+ * Vencimiento del acceso para mostrar: { expired, soon, text } o null si la conexión no vence (Google) o no lo dice.
+ * `soon`: faltan 7 días o menos (la renovación automática ya debería haber pasado: conviene volver a conectar).
+ */
+export function accessExpiry(c, now = Date.now()) {
+  const at = Date.parse(c?.secret_expires_at || ''); if (!c?.secret_set_at || !Number.isFinite(at)) return null;
+  const days = Math.ceil((at - now) / 86400000), brand = brandOf(c.provider);
+  if (days <= 0) return { expired: true, soon: false, text: `El acceso de ${brand} venció. Volvé a conectar la cuenta para seguir trayendo datos.` };
+  return { expired: false, soon: days <= 7, text: days <= 7 ? `El acceso de ${brand} vence ${days === 1 ? 'mañana' : 'en ' + days + ' días'}. Volvé a conectar la cuenta para no dejar de traer datos.`
+    : `El acceso de ${brand} vence en ${days} días; Growthfy intenta renovarlo solo.` };
 }
 /** ¿La fila trae las columnas del asistente? (false = la base todavía no tiene la migración 20261128000100_assistant_external). */
 export const hasAssistant = c => typeof c?.slug === 'string' && !!c.slug && typeof c.assistant_enabled === 'boolean';
@@ -307,6 +335,9 @@ export const DEMO_GA4 = { properties: [{ external_id: 'properties/287654310', na
 /** Cuentas de Google Ads de ejemplo de esa misma cuenta: una directa y dos a través de una cuenta administradora. */
 export const DEMO_ADS = { accounts: [{ external_id: '4471029385', name: 'Moda Urbana · 447-102-9385' }, { external_id: '5820934716@9001234567', name: 'Nómade Hostels · 582-093-4716' },
   { external_id: '6139847205@9001234567', name: 'Sonrisa Dental · 613-984-7205' }], extra: { external_id: '7000000001', name: 'Cuenta de ejemplo · 700-000-0001' } };
+/** Persona y cuentas publicitarias de ejemplo de la demo al «iniciar sesión» en Meta. */
+export const DEMO_META = { account: 'Impulso Digital', accounts: [{ external_id: 'act_1203948571', name: 'Moda Urbana · 1203948571' }, { external_id: 'act_2948175630', name: 'Nómade Hostels · 2948175630' },
+  { external_id: 'act_3371920485', name: 'Sonrisa Dental · 3371920485' }], extra: { external_id: 'act_4000000001', name: 'Cuenta de ejemplo · 4000000001' } };
 const demoSite = s => ({ external_id: s, name: G.siteLabel(s) });
 /**
  * Cómo simula la demo cada servicio de Google: sus cuentas de ejemplo, el canal y las columnas de kpi_snapshot que escribe, los totales de
@@ -319,6 +350,9 @@ const DEMO_OAUTH = {
   ga4: { accounts: () => DEMO_GA4.properties, extra: () => DEMO_GA4.extra, channel: 'web', merge: GA.GA4_DRIVER.merge,
     totals: (id, period, currency) => demoGa4Totals(id, period, currency),
     fields: (r, currency) => ({ sessions: r.sessions, conversions: r.conversions, revenue_cents: r.currency ? r.revenue_cents : null, currency: r.currency || currency }) },
+  meta_ads: { accounts: () => DEMO_META.accounts, extra: () => DEMO_META.extra, channel: 'meta', merge: META.META_DRIVER.merge, label: DEMO_META.account, days: 60,
+    totals: (id, period, currency) => demoMetaTotals(id, period, currency),
+    fields: (r, currency) => ({ spend_cents: r.spend_cents, impressions: r.impressions, clicks: r.clicks, leads: r.leads, conversions: r.conversions, revenue_cents: r.revenue_cents, currency: r.currency || currency }) },
   google_ads: { accounts: () => DEMO_ADS.accounts, extra: () => DEMO_ADS.extra, channel: 'google', merge: ADS.ADS_DRIVER.merge,
     totals: (id, period, currency) => demoAdsTotals(id, period, currency),
     fields: (r, currency) => ({ spend_cents: r.spend_cents, impressions: r.impressions, clicks: r.clicks, conversions: r.conversions, revenue_cents: r.revenue_cents, currency: r.currency || currency }) },
@@ -381,7 +415,7 @@ export const demoApi = {
     const cur = table('connection').get(id); if (!cur) fail(GONE, 'P0002');
     const d = DEMO_OAUTH[cur.provider];
     if (d) {   // «Actualizar sitios» / «Actualizar propiedades», como refreshSites: sin cuenta no es un error, es `ok: false`
-      if (!cur.secret_set_at) return { ok: false, message: NO_GOOGLE, sites: 0 };
+      if (!cur.secret_set_at) return { ok: false, message: noAccount(cur.provider), sites: 0 };
       const had = table('connection_account').rows().some(a => a.connection_id === id);
       const sites = demoPutAccounts(id, had ? [] : [d.extra()]), message = providerText(cur.provider).checkMessage(sites);
       return { ok: true, message, sites, connection: table('connection').update(id, { last_check_at: nowIso(), last_check_ok: true, last_check_message: message }) };
@@ -397,7 +431,8 @@ export const demoApi = {
   async oauthStart(provider) {
     await delay(600); requirePerm(MANAGE, NO_PERM);
     const d = DEMO_OAUTH[provider], txt = providerText(provider); if (!d || !C.providerOf(provider)?.available) fail(NOT_YET);
-    const t = table('connection'), label = DEMO_GOOGLE.account, access = { secret_set_at: nowIso(), secret_hint: null, updated_at: nowIso() };
+    const t = table('connection'), label = d.label || DEMO_GOOGLE.account;
+    const access = { secret_set_at: nowIso(), secret_hint: null, updated_at: nowIso(), secret_expires_at: d.days ? new Date(Date.now() + d.days * 86400000).toISOString() : null };
     let c = t.rows().find(r => r.provider === provider && r.account_label === label);
     if (c) c = t.update(c.id, access);
     else {
@@ -420,7 +455,7 @@ export const demoApi = {
     const t = table('connection'), cur = t.get(id); if (!cur) fail(GONE, 'P0002');
     const d = DEMO_OAUTH[cur.provider], txt = providerText(cur.provider); if (!d) fail(NO_SYNC);
     const done = (ok, message, extra = {}) => ({ ok, message, written: 0, skipped: 0, ...extra, connection: t.update(id, { last_sync_at: nowIso(), last_sync_ok: ok, last_sync_message: message }) });
-    if (!cur.secret_set_at) return done(false, NO_GOOGLE);
+    if (!cur.secret_set_at) return done(false, noAccount(cur.provider));
     const live = new Set(table('client').rows().filter(c => !c.archived_at).map(c => c.id));
     const targets = table('connection_account').rows().filter(a => a.connection_id === id && a.client_id && live.has(a.client_id));
     if (!targets.length) return done(false, txt.noAssigned);
@@ -550,6 +585,8 @@ function connectionsPage() {
     get writeTools() { const w = this.curTools.filter(t => !t.readOnly).map(t => t.name); return w.slice(0, 2).join(', ') + (w.length > 2 ? ' y ' + (w.length - 2) + ' más' : ''); },
     get asOffered() { return this.curTools.filter(t => t.offered).length; },
     get hasToken() { return !!this.cur?.secret_set_at; },
+    /** Vencimiento del acceso de la conexión abierta (Meta); null si no vence. */
+    get expiry() { return accessExpiry(this.cur); },
     get showTokenField() { return !this.hasToken || this.replacing; },
     get atLimit() { return this.connections.length >= C.MAX_CONNECTIONS; },
     choicesFor(a) { return clientChoices(this.clients, a?.client_id || null); },
@@ -609,19 +646,20 @@ function connectionsPage() {
       try {
         const r = await api().oauthStart(providerId);
         if (r?.demo) { await this.load(true); this.oauthBusy = ''; emitChange('connection', 'connections'); emitChange('connection_account', 'connections'); return this.afterGoogle({ result: 'ok', id: r.connection.id }); }
-        if (!r?.url) throw new Error('El servidor no devolvió la dirección de Google. Probá de nuevo.');
+        if (!r?.url) throw new Error(`El servidor no devolvió la dirección de ${brandOf(providerId)}. Probá de nuevo.`);
         location.assign(r.url);   // el botón sigue en «Abriendo Google…» hasta que la página se va
         return;
       } catch (e) {
-        this.oauthError = this.explain(e, 'connection'); app().toast('error', 'No se pudo abrir Google', this.oauthError);
+        this.oauthError = this.explain(e, 'connection'); app().toast('error', 'No se pudo abrir ' + brandOf(providerId), this.oauthError);
       }
       this.oauthBusy = '';
     },
     /** Lo que se le dice a la persona al volver de Google (`r` de googleReturn): con `ok` abre la conexión para asignar sus sitios o propiedades. */
     async afterGoogle(r) {
-      if (r.result === 'cancelada') { app().toast('info', 'No se conectó con Google', 'Cancelaste el permiso en Google. Podés intentarlo de nuevo cuando quieras.'); return; }
+      const brand = r.via === 'meta' ? 'Meta' : 'Google';
+      if (r.result === 'cancelada') { app().toast('info', 'No se conectó con ' + brand, `Cancelaste el permiso en ${brand}. Podés intentarlo de nuevo cuando quieras.`); return; }
       if (r.result === 'error') {
-        app().toast('error', 'No se pudo conectar con Google', 'Google no completó la conexión o pasaron más de 10 minutos. Probá de nuevo con «Conectar con Google» y revisá que esa cuenta tenga acceso al servicio que querés conectar (' + oauthProviders().map(p => providerText(p.id).service).join(', ') + ').');
+        app().toast('error', 'No se pudo conectar con ' + brand, `${brand} no completó la conexión o pasaron más de 10 minutos. Probá de nuevo con «Conectar con ${brand}» y revisá que esa cuenta tenga acceso al servicio que querés conectar (` + oauthProviders().filter(p => brandOf(p.id) === brand).map(p => providerText(p.id).service).join(', ') + ').');
         return;
       }
       await this.loadPromise;
@@ -629,7 +667,7 @@ function connectionsPage() {
       const c = this.connections.find(c => c.id === r.id);
       if (c) await this.openConnection(c.id);
       const k = (c && this.counts[c.id]) || { total: 0, unassigned: 0 };
-      app().toast('success', 'Cuenta de Google conectada', !c ? 'Abrí la conexión y asigná cada cuenta a un cliente.' : providerText(c.provider).connected(k.total, k.unassigned));
+      app().toast('success', `Cuenta de ${c ? brandOf(c.provider) : brand} conectada`, !c ? 'Abrí la conexión y asigná cada cuenta a un cliente.' : providerText(c.provider).connected(k.total, k.unassigned));
     },
     async sync() {
       if (!this.cur || this.syncing || !this.syncInfo.can) return;

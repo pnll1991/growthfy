@@ -1068,7 +1068,7 @@ Con Horas apagado el servidor MCP no ofrece ni ejecuta `get_hours`, `log_hours` 
 Conexiones de la **agencia** con servicios externos. Módulo `connections` (base: viene encendido). Todo con `agencia:manage`. Reglas puras y catálogo de proveedores en `js/data/connections.js` (copia idéntica en `supabase/functions/connections/connections.js`).
 
 ### connection
-`id`, `tenant_id`, `provider` (`mcp` | `search_console` | `ga4` | `google_ads` | `meta_ads`; `meta_ads` todavía no se puede conectar), `name` (1–80, único por agencia sin distinguir mayúsculas), `endpoint_url` (https, sin usuario ni contraseña; obligatorio en `mcp`), `created_by`, `created_at`, `updated_at`.
+`id`, `tenant_id`, `provider` (`mcp` | `search_console` | `ga4` | `google_ads` | `meta_ads`), `name` (1–80, único por agencia sin distinguir mayúsculas), `endpoint_url` (https, sin usuario ni contraseña; obligatorio en `mcp`), `created_by`, `created_at`, `updated_at`.
 Solo las escribe la Edge Function: `secret_set_at`, `secret_hint` («…a1b2»), `last_check_at`, `last_check_ok`, `last_check_message`, `tools` (jsonb `[{ name, description }]`, lo que el servidor MCP expone).
 - El navegador inserta `provider`, `name`, `endpoint_url` y actualiza `name`, `endpoint_url`. Tope: 20 por agencia. No se cambia el `provider`.
 - **Cambiar `endpoint_url` borra el token y la última prueba**: quien edita no puede mandar a otro servidor un token que cargó otra persona.
@@ -1087,7 +1087,7 @@ Dice a qué cliente pertenece cada cuenta del servicio externo: es lo que va a u
 - `test { connection_id }` → `{ ok, message, connection }`: `initialize` + `tools/list` contra el servidor MCP (Streamable HTTP, respuesta JSON o SSE). Una prueba que falla no es un error HTTP. Solo llama a servidores públicos por https, sin seguir redirecciones, con tope de tiempo y de tamaño.
 
 ### Pendiente
-- Meta Ads: está en el catálogo como «Próximamente». Search Console, Google Analytics 4 y Google Ads ya se conectan y traen datos.
+- Search Console, Google Analytics 4, Google Ads y Meta Ads se conectan iniciando sesión y traen datos.
 
 ## Herramientas externas del asistente (migración 20261128000100)
 
@@ -1138,4 +1138,15 @@ Tercer conector de Google, con el mismo inicio de sesión, `state`, `connections
 - **Datos**: una consulta por cuenta y mes (`FROM customer` con `segments.date BETWEEN`), métricas `cost_micros`, `impressions`, `clicks`, `conversions` y `conversions_value`. Se guardan en `kpi_snapshot` canal **`google`** con `source = 'google_ads'`: `spend_cents`, `impressions`, `clicks` (nunca más que las impresiones), `conversions` (redondeadas), `revenue_cents` y `currency` (la de la cuenta publicitaria). Cuentas de un mismo cliente en monedas distintas: la inversión y el valor de ese mes quedan en null (nunca se mezclan monedas); una cuenta sin actividad no cuenta para esa regla.
 - Mismas reglas que los otros dos: no pisa lo cargado a mano, un mes editado en la app pasa a `manual`, y un cliente con una cuenta que falla no se guarda en esa corrida.
 - Vuelta atrás: las conexiones de Google Ads se borran y sus KPIs quedan como `manual` (el canal `google` ya existía).
+
+## Meta Ads (migración 20261204000100)
+
+Primer conector que no es de Google. Usa el mismo `state` de un solo uso, la misma función `connections-hook` y las mismas orquestaciones (`refreshSites` / `syncConnection`), con su driver (`META_DRIVER` en `js/data/meta-ads.js`, `brand: 'Meta'` para que los mensajes nombren a Meta).
+
+- **Conectar**: `oauth_start { provider: 'meta_ads' }` → diálogo de Facebook (`https://www.facebook.com/v27.0/dialog/oauth`), permiso **`ads_read`** (solo lectura). El flujo manual de Facebook no tiene PKCE: protegen el `state` y el secreto de la app. La vuelta suma `via=meta` a la ruta para que la app nombre a Meta. La conexión se llama «Meta Ads · nombre de la persona» (Meta no da el email sin otro permiso).
+- **Acceso**: el código se cambia por un acceso corto y este por uno de larga duración (**unos 60 días; Meta no entrega refresh token**). Se guarda cifrado y su vencimiento queda en **`connection.secret_expires_at`** (columna nueva; solo la escribe el servidor). La sincronización diaria intenta renovarlo cuando faltan 30 días o menos (`renewAccess` → acción `renew_secret`, que no toca la última prueba); si Meta no lo renueva, la app avisa y hay que «Volver a conectar». Cada pedido lleva `appsecret_proof`.
+- **Cuentas**: `/me/adaccounts` (paginado por cursor). `connection_account.external_id` = `act_<id>`; las cerradas lo dicen en el nombre.
+- **Datos**: `/act_<id>/insights` con `level=account` por cuenta y mes. Se guardan en `kpi_snapshot` canal **`meta`** con `source = 'meta_ads'`: `spend_cents`, `impressions`, `clicks` (**clics en el enlace**, `inline_link_clicks`, no «todos los clics»), `leads`, `conversions` (compras), `revenue_cents` (valor de las compras) y `currency` (la de la cuenta). Meta informa la misma compra o lead bajo varios tipos de acción: se toma uno solo, el primero que venga de `PURCHASE_TYPES` / `LEAD_TYPES`. Monedas distintas en un mismo cliente: inversión y valor en null.
+- **Errores**: se traducen por el código de Meta (190 = acceso vencido → reconectar; 10/200 = sin permiso; 4/17/613/80000/80004 = demasiadas consultas), nunca por su texto.
+- Mismas reglas que los demás: no pisa lo cargado a mano, un mes editado pasa a `manual`, y la vuelta atrás borra las conexiones y deja sus KPIs como `manual`.
 

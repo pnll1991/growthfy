@@ -146,7 +146,7 @@ export function createGoogleClient({ fetch, clientId, clientSecret, timeoutMs = 
 //   svc(acción, args)   connection_service de la base, ya atado a la agencia y a la conexión
 //   decrypt(caja)       descifra el refresh token
 //   google              cliente de Google (createGoogleClient y, además, createGa4Client y createAdsClient)
-// `driver` dice cómo es cada servicio: cómo se llaman sus cuentas, cómo se listan, qué se lee de cada una por mes y cómo se suma por cliente.
+// `driver` dice cómo es cada servicio (`brand`: con quién se conecta, «Google» si no lo dice): cómo se llaman sus cuentas, cómo se listan, qué se lee de cada una por mes y cómo se suma por cliente.
 const plural = (n, [one, many]) => (n === 1 ? '1 ' + one : n + ' ' + many);
 export const SC_DRIVER = {
   noun: ['sitio', 'sitios'],
@@ -157,9 +157,10 @@ export const SC_DRIVER = {
 /** Lee las cuentas del servicio (sitios, propiedades) y las deja como cuentas de la conexión. Devuelve { ok, message, sites }. Anota el resultado como «prueba». */
 export async function refreshSites({ svc, decrypt, google }, driver = SC_DRIVER) {
   const got = await svc('get', {});
-  if (!got.token_enc) return { ok: false, message: 'Falta conectar la cuenta de Google.', sites: 0 };
+  const brand = driver.brand || 'Google';
+  if (!got.token_enc) return { ok: false, message: `Falta conectar la cuenta de ${brand}.`, sites: 0 };
   let ok = false, message = '', sites = [];
-  try { sites = await driver.list(google, await google.accessToken(await decrypt(got.token_enc))); ok = true; message = 'Conectó con Google: ' + plural(sites.length, driver.noun) + '.'; }
+  try { sites = await driver.list(google, await google.accessToken(await decrypt(got.token_enc))); ok = true; message = `Conectó con ${brand}: ` + plural(sites.length, driver.noun) + '.'; }
   catch (e) { message = e?.expected ? e.message : `No se pudieron leer ${driver.noun[1] === 'sitios' ? 'los sitios' : 'las ' + driver.noun[1]}. Probá de nuevo en unos minutos.`; }
   if (ok) await svc('put_accounts', { accounts: sites });
   const saved = await svc('set_check', { ok, message });
@@ -172,12 +173,13 @@ export async function refreshSites({ svc, decrypt, google }, driver = SC_DRIVER)
 export async function syncConnection({ svc, decrypt, google }, { today, months }, driver = SC_DRIVER) {
   const t = await svc('sync_targets', {});
   const done = async (ok, message, extra = {}) => ({ ok, message, written: 0, skipped: 0, ...extra, connection: (await svc('set_sync', { ok, message }))?.connection });
-  if (!t.token_enc) return done(false, 'Falta conectar la cuenta de Google.');
+  const brand = driver.brand || 'Google';
+  if (!t.token_enc) return done(false, `Falta conectar la cuenta de ${brand}.`);
   const targets = Array.isArray(t.accounts) ? t.accounts : [];
   if (!targets.length) return done(false, `Asigná al menos ${driver.noun[0] === 'sitio' ? 'un sitio' : 'una ' + driver.noun[0]} a un cliente para traer sus datos.`);
   let access;
   try { access = await google.accessToken(await decrypt(t.token_enc)); }
-  catch (e) { return done(false, e?.expected ? e.message : 'No se pudo entrar a Google. Probá de nuevo en unos minutos.'); }
+  catch (e) { return done(false, e?.expected ? e.message : `No se pudo entrar a ${brand}. Probá de nuevo en unos minutos.`); }
   const ranges = monthsToSync(today, months), rows = [], broken = new Set(); let failed = 0, lastError = '';
   for (const a of targets) {
     try {

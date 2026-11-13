@@ -8,13 +8,14 @@
     <div class="row wrap" x-show="canManage && !missing">
       <div class="dropdown-menu">
         <button type="button" class="btn" data-size="sm" id="cn-new-trigger" aria-haspopup="menu" aria-controls="cn-new-list" aria-expanded="false" :disabled="!!oauthBusy">
-          <svg class="i"><use href="/ui/icons.svg#plus"/></svg><span x-text="oauthBusy && oauthFrom === 'catalog' ? 'Abriendo Google…' : 'Conectar'"></span> <kbd class="kbd ml-xs">C</kbd><svg class="i sm"><use href="/ui/icons.svg#chevron-down"/></svg></button>
+          <svg class="i"><use href="/ui/icons.svg#plus"/></svg><span x-text="oauthBusy && oauthFrom === 'catalog' ? textOf(oauthBusy).opening : 'Conectar'"></span> <kbd class="kbd ml-xs">C</kbd><svg class="i sm"><use href="/ui/icons.svg#chevron-down"/></svg></button>
         <div data-popover aria-hidden="true" data-align="end">
           <div role="menu" id="cn-new-list" aria-labelledby="cn-new-trigger">
             <div role="menuitem" @click="openCreate('mcp')"><svg class="i"><use href="/ui/icons.svg#link"/></svg>Servidor MCP</div>
             <div role="menuitem" @click="connectGoogle('search_console')"><svg class="i"><use href="/ui/icons.svg#search"/></svg>Google Search Console</div>
             <div role="menuitem" @click="connectGoogle('ga4')"><svg class="i"><use href="/ui/icons.svg#chart"/></svg>Google Analytics 4</div>
             <div role="menuitem" @click="connectGoogle('google_ads')"><svg class="i"><use href="/ui/icons.svg#megaphone"/></svg>Google Ads</div>
+            <div role="menuitem" @click="connectGoogle('meta_ads')"><svg class="i"><use href="/ui/icons.svg#megaphone"/></svg>Meta Ads</div>
           </div>
         </div>
       </div>
@@ -71,7 +72,7 @@
         <span class="small" x-text="'Conectá ' + OAUTH.map(p => p.label).join(' o ') + ' iniciando sesión, o un servidor MCP con su dirección y su token, y asigná cada cuenta a un cliente.'"></span>
         <div class="row wrap cn-empty-actions">
           <template x-for="p in OAUTH" :key="p.id">
-            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="connectGoogle(p.id)" :disabled="!!oauthBusy" x-text="oauthBusy === p.id ? 'Abriendo Google…' : textOf(p.id).connectLabel"></button>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="connectGoogle(p.id)" :disabled="!!oauthBusy" x-text="oauthBusy === p.id ? textOf(p.id).opening : textOf(p.id).connectLabel"></button>
           </template>
           <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openCreate('mcp')">Conectar un servidor MCP</button>
         </div>
@@ -92,7 +93,7 @@
             <p class="muted small" x-text="p.hint"></p>
             <div x-show="p.available && p.auth !== 'oauth'"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="openCreate(p.id)" :disabled="!!loadError">Conectar</button></div>
             <div x-show="p.available && p.auth === 'oauth'"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="connectGoogle(p.id)" :disabled="!!loadError || !!oauthBusy" :aria-busy="oauthBusy === p.id">
-              <svg class="i"><use href="/ui/icons.svg#external"/></svg><span x-text="oauthBusy === p.id ? 'Abriendo Google…' : 'Conectar con Google'"></span></button></div>
+              <svg class="i"><use href="/ui/icons.svg#external"/></svg><span x-text="oauthBusy === p.id ? textOf(p.id).opening : textOf(p.id).connectWith"></span></button></div>
             <div class="alert" data-variant="destructive" role="alert" x-show="oauthFor === p.id && oauthError && oauthFrom === 'catalog'"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
               <section><p x-text="oauthError"></p></section></div>
           </li>
@@ -143,16 +144,17 @@
 
       <template x-if="draft.id && cur && oauth">
       <div class="stack-lg">
-        <!-- Cuenta de Google -->
+        <!-- Cuenta de Google o de Meta -->
         <section class="cn-sec" aria-labelledby="cn-g-t">
-          <h3 class="section-title" id="cn-g-t">Cuenta de Google</h3>
+          <h3 class="section-title" id="cn-g-t" x-text="txt.accountTitle"></h3>
           <div class="cn-token-set">
             <span class="state" :data-tone="hasToken ? 'ok' : 'warn'"><svg class="i sm"><use :href="'/ui/icons.svg#' + (hasToken ? 'check' : 'alert')"/></svg><span x-text="hasToken ? 'Cuenta conectada' : 'Falta conectar la cuenta'"></span></span>
             <span class="cn-account" x-show="cur.account_label" x-text="cur.account_label"></span>
             <span class="grow"></span>
             <button type="button" class="btn" data-variant="outline" data-size="sm" @click="connectGoogle(cur.provider, 'panel')" :disabled="!!oauthBusy || formDirty" :aria-busy="!!oauthBusy">
-              <svg class="i"><use href="/ui/icons.svg#external"/></svg><span x-text="oauthBusy ? 'Abriendo Google…' : hasToken ? 'Volver a conectar' : 'Conectar con Google'"></span></button>
+              <svg class="i"><use href="/ui/icons.svg#external"/></svg><span x-text="oauthBusy ? txt.opening : hasToken ? 'Volver a conectar' : txt.connectWith"></span></button>
           </div>
+          <span class="state xs" :data-tone="expiry && (expiry.expired || expiry.soon) ? 'warn' : 'muted'" x-show="expiry" x-text="expiry ? expiry.text : ''"></span>
           <span class="muted xs" x-show="formDirty">Guardá los cambios antes de volver a conectar.</span>
           <div class="alert" data-variant="destructive" role="alert" x-show="oauthError && oauthFrom === 'panel'"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
             <section><p x-text="oauthError"></p></section></div>

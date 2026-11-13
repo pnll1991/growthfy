@@ -4,9 +4,9 @@
 // sesión (como arca); después todo pasa por public.connection_service con la clave de servicio, que vuelve a validar la agencia.
 //   set_secret { connection_id, token }   → { connection }               cifra el token (AES-GCM, CONNECTIONS_SECRET_KEY) y lo guarda
 //   test       { connection_id }          → { ok, message, connection }  servidor MCP: initialize + tools/list. Search Console: vuelve a leer los sitios
-//   oauth_start { provider, return_to }   → { url }                      Search Console, GA4 y Google Ads: dirección de Google donde la persona autoriza (PKCE).
+//   oauth_start { provider, return_to }   → { url }                      Search Console, GA4 y Google Ads: dirección de Google donde la persona autoriza (PKCE). Meta Ads: la de Facebook.
 //                                                                        La vuelta la atiende la función `connections-hook`.
-//   sync       { connection_id }          → { ok, message, written, skipped, connection }   trae los datos de las cuentas asignadas (Search Console, GA4, Google Ads)
+//   sync       { connection_id }          → { ok, message, written, skipped, connection }   trae los datos de las cuentas asignadas (Search Console, GA4, Google Ads, Meta Ads)
 // Solo quien tiene agencia:manage. El token nunca vuelve al navegador ni se escribe en los logs.
 // Errores: 400/401/403/404/409/500 { error } (textos en español para mostrar tal cual). Una prueba que falla no es un error HTTP: vuelve ok: false.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -16,6 +16,7 @@ import { decrypt, encrypt } from './crypto.js';
 import * as G from './search-console.js';
 import { createGa4Client, GOOGLE_PROVIDERS } from './ga4.js';
 import { createAdsClient } from './google-ads.js';
+import * as M from './meta-ads.js';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -51,6 +52,8 @@ Deno.serve(async (req: Request) => {
   if (!['set_secret', 'test', 'oauth_start', 'sync'].includes(action)) return json({ error: 'Acción desconocida.' }, 400);
   if (action !== 'oauth_start' && !UUID.test(id)) return json({ error: 'Falta la conexión.' }, 400);
   const googleId = Deno.env.get('GOOGLE_OAUTH_CLIENT_ID'), googleSecret = Deno.env.get('GOOGLE_OAUTH_CLIENT_SECRET');
+  const metaId = Deno.env.get('META_APP_ID'), metaSecret = Deno.env.get('META_APP_SECRET'), metaVersion = Deno.env.get('META_API_VERSION');
+  const NO_META = 'Meta Ads todavía no está habilitado en este servidor: falta configurar la app de Meta (ver supabase/functions/README.md).';
   const NO_GOOGLE = 'Los servicios de Google todavía no están habilitados en este servidor: falta configurar el acceso a Google (ver supabase/functions/README.md).';
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -68,23 +71,32 @@ Deno.serve(async (req: Request) => {
       return json({ connection: out.connection });
     }
     if (action === 'oauth_start') {
-      const gp = (GOOGLE_PROVIDERS as Json)[String(body.provider)];
-      if (!gp) return json({ error: 'Ese servicio todavía no se puede conectar.' }, 400);
-      if (!googleId || !googleSecret) return json({ error: NO_GOOGLE }, 409);
+      const isMeta = body.provider === 'meta_ads', gp = (GOOGLE_PROVIDERS as Json)[String(body.provider)];
+      if (!gp && !isMeta) return json({ error: 'Ese servicio todavía no se puede conectar.' }, 400);
+      if (isMeta ? !metaId || !metaSecret : !googleId || !googleSecret) return json({ error: isMeta ? NO_META : NO_GOOGLE }, 409);
       const returnTo = String(body.return_to || '');
-      if (!G.returnAllowed(returnTo, Deno.env.get('APP_URLS'))) return json({ error: 'Esta dirección de la app no está autorizada para conectar con Google (APP_URLS).' }, 409);
+      if (!G.returnAllowed(returnTo, Deno.env.get('APP_URLS'))) return json({ error: 'Esta dirección de la app no está autorizada para conectar (APP_URLS).' }, 409);
       const state = G.randomToken(), verifier = G.randomToken();
       await svc('oauth_begin', { provider: String(body.provider), member_id: ctx.member.id, state, verifier, return_to: returnTo });
+      if (isMeta) return json({ url: M.metaAuthUrl({ appId: metaId, redirectUri: `${url}/functions/v1/connections-hook`, state, version: metaVersion }) });
       return json({ url: G.authUrl({ clientId: googleId, redirectUri: `${url}/functions/v1/connections-hook`, state, challenge: await G.challengeOf(verifier), scopes: gp.scopes }) });
     }
     const got = await svc('get', {});
     const conn = got.connection as Json;
+    const today = new Date().toISOString().slice(0, 10);
+    if (conn.provider === 'meta_ads') {
+      if (!metaId || !metaSecret) return json({ error: NO_META }, 409);
+      const deps = { svc, decrypt: (box: string) => decrypt(box, secret), google: M.createMetaClient({ fetch, appId: metaId, appSecret: metaSecret, version: metaVersion }) };
+      if (action === 'test') return json(await G.refreshSites(deps, M.META_DRIVER));
+      if (action === 'sync') return json(await G.syncConnection(deps, { today, months: G.SYNC_MONTHS_MANUAL }, M.META_DRIVER));
+      return json({ error: 'Esta conexión se conecta iniciando sesión en Meta, no con un token.' }, 409);
+    }
     const gconn = (GOOGLE_PROVIDERS as Json)[conn.provider];
     if (gconn) {
       if (!googleId || !googleSecret) return json({ error: NO_GOOGLE }, 409);
       const deps = { svc, decrypt: (box: string) => decrypt(box, secret), google: { ...G.createGoogleClient({ fetch, clientId: googleId, clientSecret: googleSecret }), ...createGa4Client({ fetch }), ...createAdsClient({ fetch, version: Deno.env.get('GOOGLE_ADS_API_VERSION') }) } };
       if (action === 'test') return json(await G.refreshSites(deps, gconn.driver));
-      if (action === 'sync') return json(await G.syncConnection(deps, { today: new Date().toISOString().slice(0, 10), months: G.SYNC_MONTHS_MANUAL }, gconn.driver));
+      if (action === 'sync') return json(await G.syncConnection(deps, { today, months: G.SYNC_MONTHS_MANUAL }, gconn.driver));
       return json({ error: 'Esta conexión se conecta iniciando sesión en Google, no con un token.' }, 409);
     }
     if (action === 'sync') return json({ error: 'Esta conexión no trae datos a Growthfy.' }, 409);

@@ -292,7 +292,7 @@ export function kpiRowError(r) {
 }
 
 /** Conectores que escriben KPIs solos (kpi_snapshot.source). Lo que no está acá (o no tiene source) es carga manual. */
-export const KPI_SOURCES = { search_console: 'Search Console', ga4: 'Google Analytics', google_ads: 'Google Ads' };
+export const KPI_SOURCES = { search_console: 'Search Console', ga4: 'Google Analytics', google_ads: 'Google Ads', meta_ads: 'Meta Ads' };
 /** Origen de una fila sincronizada: { source, label, synced_at } o null si se cargó a mano. */
 export function kpiOrigin(k) {
   const label = k ? KPI_SOURCES[k.source] : null;

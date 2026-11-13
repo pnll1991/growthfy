@@ -26,7 +26,7 @@ SELECT t.as_service();
 SELECT t.svc('oauth_begin', jsonb_build_object('provider', 'search_console', 'member_id', t.id('a1'), 'state', repeat('s', 43), 'verifier', repeat('v', 43), 'return_to', 'https://app.example.com/'));
 SELECT t.fails($$SELECT t.svc('oauth_begin', jsonb_build_object('provider', 'search_console', 'member_id', t.id('b1'), 'state', repeat('x', 43), 'verifier', repeat('v', 43), 'return_to', 'https://app.example.com/'))$$,
     'La persona no existe en esta agencia', 'no se inicia a nombre de alguien de otra agencia');
-SELECT t.fails($$SELECT t.svc('oauth_begin', jsonb_build_object('provider', 'meta_ads', 'member_id', t.id('a1'), 'state', repeat('x', 43), 'verifier', repeat('v', 43), 'return_to', 'https://app.example.com/'))$$,
+SELECT t.fails($$SELECT t.svc('oauth_begin', jsonb_build_object('provider', 'mcp', 'member_id', t.id('a1'), 'state', repeat('x', 43), 'verifier', repeat('v', 43), 'return_to', 'https://app.example.com/'))$$,
     'todavía no se puede conectar', 'solo los servicios que ya se conectan');
 SELECT t.eq('un state que no existe', public.connection_oauth_take(repeat('n', 43)), NULL);
 SELECT t.eq('el state devuelve de quién era', public.connection_oauth_take(repeat('s', 43)) - 'tenant_id' - 'member_id', '{"provider": "search_console", "verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv", "return_to": "https://app.example.com/"}'::jsonb);
