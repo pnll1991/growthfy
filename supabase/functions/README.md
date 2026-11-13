@@ -184,3 +184,15 @@ supabase functions deploy connections --project-ref <ref> --use-api             
 - El token no se escribe en los logs ni vuelve en ninguna respuesta.
 - Pruebas: `node --test tests/connections.test.mjs` y `supabase/tests/39_connections.test.sql`.
 
+## `mcp` con herramientas externas (el asistente como cliente MCP)
+
+Para que el servidor MCP ofrezca las herramientas de las conexiones que la agencia habilitó para el asistente, la función `mcp` necesita el mismo secreto que `connections` (los secretos de Supabase son del proyecto: alcanza con haberlo creado una vez) y hay que volver a desplegarla:
+
+```bash
+supabase functions deploy mcp --project-ref <ref> --use-api --no-verify-jwt
+```
+
+- Usa `SUPABASE_SERVICE_ROLE_KEY` solo para `assistant_external_begin` / `assistant_external_end` (que validan el token de la persona y auditan) y `CONNECTIONS_SECRET_KEY` para descifrar el token de la conexión. Sin alguno de los dos, ofrece solo las herramientas propias.
+- `connections.js`, `mcp-client.js` y `crypto.js` son copias idénticas de las de `js/data/` y de la función `connections` (lo verifica `tests/assistant-external.test.mjs`).
+- Pruebas: `node --test tests/assistant-external.test.mjs tests/mcp.test.mjs` y `supabase/tests/40_assistant_external.test.sql`.
+

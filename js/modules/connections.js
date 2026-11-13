@@ -1,12 +1,15 @@
 // Módulo Conexiones: la agencia conecta servicios externos (hoy, servidores MCP remotos con token) y dice a qué cliente pertenece cada cuenta externa.
 // Contrato: supabase/migrations/20261127000100_connections.sql (connection, connection_account) y la Edge Function `connections`
 // (set_secret, test). El token nunca vuelve al navegador: acá vive solo mientras se envía. Reglas y catálogo: js/data/connections.js.
-import { app, emitChange, demo, db, check, helpers, register, instanceOf, guardDialog, closeGuarded, focusFirstError, tid, shortcutBlocked, functionError, isDenied } from '../core.js';
+// Asistente de IA (supabase/migrations/20261128000100_assistant_external.sql): cada conexión se puede habilitar para que la IA conectada al
+// MCP de Growthfy use sus herramientas («<slug>__<herramienta>»); las que modifican datos piden un permiso aparte.
+import { app, emitChange, demo, db, check, helpers, register, instanceOf, guardDialog, closeGuarded, focusFirstError, tid, shortcutBlocked, functionError, isDenied, MISSING_CODES } from '../core.js';
 import { table, requirePerm, delay, fail, nowIso, demoMeId } from '../demo/db.js';
 import * as C from '../data/connections.js';
 
 const MANAGE = 'agencia:manage';
 const MIGRATION = '20261127000100_connections.sql';
+const ASSISTANT_MIGRATION = '20261128000100_assistant_external.sql';
 const NO_PERM = 'No tenés permiso para administrar las conexiones.';
 const DUP_NAME = 'Ya hay una conexión con ese nombre.';
 const DUP_ACCOUNT = 'Esa cuenta ya está cargada en esta conexión.';
@@ -15,6 +18,11 @@ const MAX_ACC = `Llegaste al máximo de ${C.MAX_ACCOUNTS} cuentas en esta conexi
 const NO_TOKEN = 'Falta cargar el token de esta conexión.';
 const GONE = 'La conexión no existe.';
 const SEP = '\u00a0· ';
+/** Por qué el asistente no ofrece una herramienta (toolRow().why → texto). */
+export const TOOL_WHY = { name: 'el nombre no es compatible', disabled: 'la conexión no está habilitada', write: 'no se permite modificar datos',
+  token: 'falta cargar el token', check: 'la última prueba falló' };
+/** Por qué el asistente no ve una conexión aunque esté habilitada (assistantBlock() → texto). */
+export const BLOCK_TEXT = { token: 'falta cargar el token', check: 'la última prueba falló' };
 
 // ---------------------------------------------------------------- funciones puras (tests/connections.test.mjs)
 /** Host de una dirección («mcp.windsor.ai»); '' si no se puede leer. */
@@ -31,11 +39,48 @@ export function countsText({ tools = 0, accounts = 0, unassigned = 0 } = {}) {
   const n = (v, one, other) => v + ' ' + (v === 1 ? one : other);
   return [tools ? n(tools, 'herramienta', 'herramientas') : '', accounts ? n(accounts, 'cuenta', 'cuentas') : 'Sin cuentas', unassigned ? unassigned + ' sin asignar' : ''].filter(Boolean).join(SEP);
 }
-/** Lo que muestra la lista de una conexión: estado (palabra + tono), proveedor, host y contadores. */
+/** ¿La fila trae las columnas del asistente? (false = la base todavía no tiene la migración 20261128000100_assistant_external). */
+export const hasAssistant = c => typeof c?.slug === 'string' && !!c.slug && typeof c.assistant_enabled === 'boolean';
+/** ¿El error dice que falta una columna? (Postgres 42703, PostgREST PGRST204): la migración del asistente no está aplicada. */
+export const isMissingColumn = e => ['42703', 'PGRST204'].includes(e?.code);
+/** Por qué el asistente no ve la conexión aunque esté habilitada: 'token' (no tiene) · 'check' (la última prueba falló) · '' (la ve). */
+export const assistantBlock = c => (!c?.secret_set_at ? 'token' : c.last_check_ok === false ? 'check' : '');
+/**
+ * Fila de una herramienta para mostrar: { name, description, readOnly, offered, why, reason, aiName }.
+ * `offered`: el asistente la ofrece hoy (a un token de IA con los permisos que hagan falta). Si no, `why` es la clave del motivo y `reason` su texto.
+ * `aiName`: el nombre con el que la ve la IA; null si no se ofrece.
+ */
+export function toolRow(conn, tool) {
+  const name = String(tool?.name ?? ''), readOnly = tool?.read_only === true, ai = conn?.slug ? C.externalToolName(conn.slug, name) : null;
+  const why = !ai ? 'name' : !conn.assistant_enabled ? 'disabled' : !C.toolOffered(conn, tool) ? 'write' : assistantBlock(conn);
+  return { name, description: tool?.description || '', readOnly, offered: !why, why, reason: why ? TOOL_WHY[why] : '', aiName: why ? null : ai };
+}
+export const toolRows = conn => (Array.isArray(conn?.tools) ? conn.tools : []).map(t => toolRow(conn, t));
+/** Renglón del asistente en la lista: «Asistente: sí · 3 herramientas»; '' si la conexión no está habilitada (o la base no tiene la función). */
+export function assistantSummary(c) {
+  if (!hasAssistant(c) || !c.assistant_enabled) return '';
+  const block = assistantBlock(c);
+  if (block) return 'Asistente: no la ve (' + BLOCK_TEXT[block] + ')';
+  const n = toolRows(c).filter(t => t.offered).length;
+  return 'Asistente: sí' + SEP + (n ? n + (n === 1 ? ' herramienta' : ' herramientas') : 'sin herramientas');
+}
+/** Slug libre para una conexión nueva, como private.connection_slug: el del nombre y, si está tomado, «_2», «_3»… sin pasar de SLUG_MAX. */
+export function freeSlug(name, taken = []) {
+  const base = C.slugFrom(name), used = new Set(taken);
+  let s = base;
+  for (let n = 2; used.has(s); n++) s = base.slice(0, C.SLUG_MAX - ('_' + n).length).replace(/_+$/, '') + '_' + n;
+  return s;
+}
+/** Lo que se guarda al mover un interruptor del asistente: solo esos dos campos, y «modificar» nunca queda encendido con la conexión apagada. */
+export function assistantPatch(cur, x = {}) {
+  const enabled = !!(x.assistant_enabled ?? cur?.assistant_enabled);
+  return { assistant_enabled: enabled, assistant_write: enabled && !!(x.assistant_write ?? cur?.assistant_write) };
+}
+/** Lo que muestra la lista de una conexión: estado (palabra + tono), proveedor, host, contadores y el renglón del asistente. */
 export function connectionSummary(c, counts = {}) {
   const status = C.connectionStatus(c), k = counts[c.id] || { total: 0, unassigned: 0 }, tools = Array.isArray(c.tools) ? c.tools.length : 0;
   return { status, statusText: C.STATUS_TEXT[status], tone: C.STATUS_TONE[status], provider: C.providerOf(c.provider)?.label || c.provider, host: hostOf(c.endpoint_url),
-    tools, accounts: k.total, unassigned: k.unassigned, counts: countsText({ tools, accounts: k.total, unassigned: k.unassigned }) };
+    tools, accounts: k.total, unassigned: k.unassigned, counts: countsText({ tools, accounts: k.total, unassigned: k.unassigned }), assistant: assistantSummary(c) };
 }
 /** Clientes a los que se puede asignar una cuenta: ni internos ni archivados, por nombre. El ya asignado se conserva aunque esté archivado. */
 export function clientChoices(clients = [], currentId = null) {
@@ -86,6 +131,9 @@ const realApi = {
   },
   async createConnection(x) { return check(await db.from('connection').insert({ provider: x.provider, name: x.name.trim(), endpoint_url: x.endpoint_url.trim() }).select().single()); },
   async updateConnection(id, x) { return check(await db.from('connection').update({ name: x.name.trim(), endpoint_url: x.endpoint_url.trim() }).eq('tenant_id', tid()).eq('id', id).select().single()); },
+  async setAssistant(id, x) {
+    return check(await db.from('connection').update({ assistant_enabled: !!x.assistant_enabled, assistant_write: !!x.assistant_enabled && !!x.assistant_write }).eq('tenant_id', tid()).eq('id', id).select().single());
+  },
   async removeConnection(id) { check(await db.from('connection').delete().eq('tenant_id', tid()).eq('id', id).select('id').single()); },
   async setSecret(id, token) { return (await fnCall('set_secret', { connection_id: id, token })).connection; },
   async test(id) { return fnCall('test', { connection_id: id }); },
@@ -97,7 +145,11 @@ const realApi = {
 };
 
 /** Herramientas de ejemplo para la primera prueba de una conexión de la demo. */
-const DEMO_TOOLS = [{ name: 'list_accounts', description: 'Cuentas a las que tiene acceso el token.' }, { name: 'get_report', description: 'Métricas de una cuenta en un rango de fechas.' }];
+const DEMO_TOOLS = [
+  { name: 'list_accounts', description: 'Cuentas a las que tiene acceso el token.', input_schema: { type: 'object' }, read_only: true },
+  { name: 'get_report', description: 'Métricas de una cuenta en un rango de fechas.', read_only: true,
+    input_schema: { type: 'object', properties: { account_id: { type: 'string' }, since: { type: 'string' }, until: { type: 'string' } }, required: ['account_id'] } },
+];
 const CLEARED = { secret_set_at: null, secret_hint: null, last_check_at: null, last_check_ok: null, last_check_message: null, tools: [] };
 
 export const demoApi = {
@@ -112,7 +164,9 @@ export const demoApi = {
     const t = table('connection');
     if (t.rows().length >= C.MAX_CONNECTIONS) fail(MAX_CONN);
     if (nameTaken(t.rows(), x.name)) fail(DUP_NAME, '23505');
-    return t.insert({ provider: x.provider, name: x.name.trim(), endpoint_url: x.endpoint_url.trim(), created_by: demoMeId(), ...CLEARED, updated_at: nowIso() });
+    // Como en la base: el slug sale del nombre al crear, es único en la agencia y no cambia más.
+    return t.insert({ provider: x.provider, name: x.name.trim(), slug: freeSlug(x.name, t.rows().map(c => c.slug)), assistant_enabled: false, assistant_write: false,
+      endpoint_url: x.endpoint_url.trim(), created_by: demoMeId(), ...CLEARED, updated_at: nowIso() });
   },
   async updateConnection(id, x) {
     await delay(); requirePerm(MANAGE, NO_PERM);
@@ -123,6 +177,12 @@ export const demoApi = {
     const url = x.endpoint_url.trim();
     // Como en la base: si cambia la dirección, el token guardado y la última prueba dejan de valer.
     return t.update(id, { name: x.name.trim(), endpoint_url: url, ...(url !== cur.endpoint_url ? CLEARED : {}), updated_at: nowIso() });
+  },
+  /** Solo los dos interruptores del asistente; «modificar» no queda encendido con la conexión apagada. */
+  async setAssistant(id, x) {
+    await delay(120); requirePerm(MANAGE, NO_PERM);
+    const t = table('connection'), cur = t.get(id); if (!cur) fail(GONE, 'P0002');
+    return t.update(id, { ...assistantPatch(cur, x), updated_at: nowIso() });
   },
   async removeConnection(id) {
     await delay(); requirePerm(MANAGE, NO_PERM);
@@ -168,7 +228,7 @@ function connectionsPage() {
     connections: [], accounts: [], clients: [],
     draft: null, snap: '', tried: false, error: '', busy: false,
     token: '', tokenError: '', tokenBusy: false, replacing: false,
-    testing: false, testError: '',
+    testing: false, testError: '', asBusy: false, asMissing: '',
     acc: emptyAccount(), accTried: false, accError: '', accBusy: false, rowBusy: '',
     toDelete: null,
 
@@ -177,7 +237,7 @@ function connectionsPage() {
       this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
       window.addEventListener('gf:context', () => {
         this.loaded = false; this.connections = []; this.accounts = []; this.clients = []; this.forget();
-        this.$refs.confirm?.open && this.$refs.confirm.close(); this.$refs.drawer?.open && this.$refs.drawer.close(); maybeLoad();
+        this.$refs.confirm?.open && this.$refs.confirm.close(); this.$refs.confirmWrite?.open && this.$refs.confirmWrite.close(); this.$refs.drawer?.open && this.$refs.drawer.close(); maybeLoad();
       });
       window.addEventListener('gf:data-changed', e => {
         if (e.detail?.source === 'connections') return;
@@ -222,7 +282,19 @@ function connectionsPage() {
     get curSummary() { return this.cur ? connectionSummary(this.cur, this.counts) : null; },
     get provider() { return C.providerOf(this.draft?.provider); },
     get curAccounts() { return this.draft?.id ? sortAccounts(this.accounts, this.draft.id) : []; },
-    get curTools() { return Array.isArray(this.cur?.tools) ? this.cur.tools : []; },
+    /** Herramientas de la conexión abierta con lo que el asistente hace con cada una (toolRow). */
+    get curTools() { return toolRows(this.cur); },
+    /** 'token' | 'check' | '': por qué el asistente no ve la conexión abierta. */
+    get asBlock() { return this.cur ? assistantBlock(this.cur) : ''; },
+    get asBlockText() {
+      const on = !!this.cur?.assistant_enabled;
+      if (this.asBlock === 'token') return on ? 'Está habilitada, pero el asistente no la ve: falta cargar el token.' : 'Aunque la habilites, el asistente no la va a ver hasta que cargues el token.';
+      if (this.asBlock === 'check') return on ? 'Está habilitada, pero el asistente no la ve: la última prueba falló. Probala de nuevo.' : 'Aunque la habilites, el asistente no la va a ver mientras la última prueba siga fallando.';
+      return '';
+    },
+    /** «update_campaign_status, delete_ad y 2 más»: las herramientas que modifican, para el diálogo de confirmación. */
+    get writeTools() { const w = this.curTools.filter(t => !t.readOnly).map(t => t.name); return w.slice(0, 2).join(', ') + (w.length > 2 ? ' y ' + (w.length - 2) + ' más' : ''); },
+    get asOffered() { return this.curTools.filter(t => t.offered).length; },
     get hasToken() { return !!this.cur?.secret_set_at; },
     get showTokenField() { return !this.hasToken || this.replacing; },
     get atLimit() { return this.connections.length >= C.MAX_CONNECTIONS; },
@@ -253,7 +325,7 @@ function connectionsPage() {
       if (this.missing || this.loadError) return;
       if (!C.providerOf(providerId)?.available) return;
       if (this.atLimit) { app().toast('error', 'No se puede sumar otra conexión', MAX_CONN); return; }
-      this.draft = { id: null, provider: providerId, name: '', endpoint_url: '' };
+      this.draft = { id: null, provider: providerId, name: '', endpoint_url: '' }; this.asMissing = '';
       this.openDrawer();
       this.$nextTick(() => document.getElementById('cn-name')?.focus());
     },
@@ -263,6 +335,8 @@ function connectionsPage() {
       if (!c) { app().toast('error', 'Esa conexión ya no existe', 'Puede que alguien la haya quitado.'); return; }
       this.draft = { id: c.id, provider: c.provider, name: c.name, endpoint_url: c.endpoint_url || '' };
       this.openDrawer();
+      // Base sin la migración del asistente: la fila no trae sus columnas y esa sección solo lo avisa.
+      this.asMissing = hasAssistant(c) ? '' : this.missingFeature({ code: MISSING_CODES[0] }, ASSISTANT_MIGRATION);
     },
     /** Reemplaza (o suma) la fila guardada en la lista. */
     put(row) { const i = this.connections.findIndex(c => c.id === row.id); if (i >= 0) this.connections.splice(i, 1, row); else this.connections.push(row); },
@@ -321,6 +395,32 @@ function connectionsPage() {
         if (r?.ok) app().toast('success', 'La conexión funciona', r.message); else app().toast('error', 'La prueba falló', r?.message || '');
       } catch (e) { this.testError = this.explain(e, 'connection'); app().toast('error', 'No se pudo probar la conexión', this.testError); }
       this.testing = false;
+    },
+
+    // ---- asistente de IA: los interruptores se guardan en el momento
+    /** Encender «modificar» pide confirmación: el interruptor vuelve a su lugar hasta que se confirme. */
+    toggleAssistant(field, el) {
+      const c = this.cur; if (!c || this.asBusy) { if (el && c) el.checked = !!c[field]; return; }
+      const on = !!el.checked;
+      if (field === 'assistant_write' && on) { el.checked = false; this.$refs.confirmWrite.showModal(); return; }
+      return this.saveAssistant({ [field]: on });
+    },
+    confirmWrite() { this.$refs.confirmWrite.close(); return this.saveAssistant({ assistant_write: true }); },
+    async saveAssistant(x) {
+      const c = this.cur; if (!c || this.asBusy) return;
+      const next = assistantPatch(c, x);
+      if (next.assistant_enabled === !!c.assistant_enabled && next.assistant_write === !!c.assistant_write) return;
+      this.asBusy = true;
+      try {
+        this.put(await api().setAssistant(c.id, next));
+        emitChange('connection', 'connections');
+      } catch (e) {
+        const i = this.connections.findIndex(r => r.id === c.id);
+        if (i >= 0) this.connections.splice(i, 1, { ...this.connections[i] });   // los interruptores vuelven a lo que quedó guardado
+        if (isMissingColumn(e)) this.asMissing = this.missingFeature({ code: MISSING_CODES[0] }, ASSISTANT_MIGRATION);
+        app().toast('error', 'No se pudo guardar el cambio', this.asMissing || this.explain(e, 'connection'));
+      }
+      this.asBusy = false;
     },
 
     // ---- cuentas
@@ -385,7 +485,7 @@ function connectionsPage() {
     // ---- atajos, búsqueda y comandos
     onKey(e) {
       if (app().page !== 'connections' || !this.canManage) return;
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && this.$refs.drawer?.open && !this.$refs.confirm?.open) { e.preventDefault(); this.save(); return; }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && this.$refs.drawer?.open && !this.$refs.confirm?.open && !this.$refs.confirmWrite?.open) { e.preventDefault(); this.save(); return; }
       if (shortcutBlocked(e)) return;
       if (e.key.toLowerCase() === 'c') { e.preventDefault(); this.openCreate(); }
     },

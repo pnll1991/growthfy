@@ -121,11 +121,67 @@ export function parseMcpResponse(text, contentType, id) {
   return m.result ?? {};
 }
 const clip = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
-/** Herramientas de un `tools/list` → [{ name, description }] (hasta MAX_TOOLS, textos recortados). */
+export const MAX_SCHEMA_BYTES = 8000;
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+/** Esquema de entrada que se guarda de una herramienta: el del servidor si es un objeto de tamaño razonable; si no, uno abierto. */
+function schemaOf(t) {
+  const s = t.inputSchema;
+  if (!isObj(s) || s.type !== 'object') return { type: 'object' };
+  try { return JSON.stringify(s).length <= MAX_SCHEMA_BYTES ? s : { type: 'object' }; } catch { return { type: 'object' }; }
+}
+/**
+ * Herramientas de un `tools/list` → [{ name, description, input_schema, read_only }] (hasta MAX_TOOLS, textos recortados).
+ * `read_only` solo es true si el servidor lo declara (`annotations.readOnlyHint === true`): ante la duda, la herramienta puede modificar datos.
+ */
 export function toolsFrom(result) {
   const list = Array.isArray(result?.tools) ? result.tools : [];
-  return list.filter(t => t && typeof t.name === 'string' && t.name.trim()).slice(0, MAX_TOOLS).map(t => ({ name: clip(t.name, 120), description: clip(t.description, 240) }));
+  return list.filter(t => t && typeof t.name === 'string' && t.name.trim()).slice(0, MAX_TOOLS)
+    .map(t => ({ name: clip(t.name, 120), description: clip(t.description, 240), input_schema: schemaOf(t), read_only: t.annotations?.readOnlyHint === true }));
 }
+
+// ---------------------------------------------------------------- herramientas externas para el asistente
+// El servidor MCP de Growthfy puede ofrecerle a la IA las herramientas de una conexión, con el nombre «<slug>__<herramienta>».
+// `slug` identifica a la conexión (connection.slug: sale del nombre al crearla y no cambia más, así los nombres son estables).
+export const SLUG_MAX = 16, EXTERNAL_SEP = '__';
+export const EXTERNAL_NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
+/** Slug de una conexión a partir de su nombre: minúsculas, lo que no sea a–z ni 0–9 pasa a «_» (misma regla que private.connection_slug). */
+export function slugFrom(name) {
+  const s = String(name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, SLUG_MAX).replace(/_+$/, '');
+  return s || 'conexion';
+}
+/** Nombre con el que la IA ve una herramienta externa; null si no entra en las reglas de nombres de herramientas (64 caracteres, a–z 0–9 _ -). */
+export function externalToolName(slug, tool) {
+  const n = slug + EXTERNAL_SEP + tool;
+  return EXTERNAL_NAME_RE.test(n) && !String(tool).startsWith('_') ? n : null;
+}
+/** «meta_ads__get_insights» → { slug, tool }; null si no es el nombre de una herramienta externa. */
+export function splitExternalName(name) {
+  const s = String(name ?? ''), i = s.indexOf(EXTERNAL_SEP);
+  return i > 0 && i + EXTERNAL_SEP.length < s.length ? { slug: s.slice(0, i), tool: s.slice(i + EXTERNAL_SEP.length) } : null;
+}
+/** ¿El asistente puede ofrecer esta herramienta? De lectura, siempre que la conexión esté habilitada; las demás, solo si además se permite modificar. */
+export const toolOffered = (conn, tool) => !!conn?.assistant_enabled && (tool.read_only === true || !!conn.assistant_write);
+export const MAX_RESULT_CHARS = 60000;
+/**
+ * Resultado de un `tools/call` remoto → { content: [{ type: 'text', text }], isError }. Solo texto (lo demás se nombra y se omite) y con tope
+ * de tamaño: lo que vuelve de un servicio externo es contenido no confiable y no tiene por qué entrar entero en la conversación.
+ */
+export function toolContent(result) {
+  const items = Array.isArray(result?.content) ? result.content : [];
+  let left = MAX_RESULT_CHARS, truncated = false; const content = [];
+  for (const it of items) {
+    let text = it?.type === 'text' && typeof it.text === 'string' ? it.text : `[contenido de tipo ${clip(it?.type || 'desconocido', 30)} omitido]`;
+    if (text.length > left) { text = text.slice(0, left); truncated = true; }
+    left -= text.length;
+    if (text) content.push({ type: 'text', text });
+    if (truncated) break;
+  }
+  if (!content.length && isObj(result?.structuredContent)) { const t = JSON.stringify(result.structuredContent); truncated = t.length > MAX_RESULT_CHARS; content.push({ type: 'text', text: t.slice(0, MAX_RESULT_CHARS) }); }
+  if (truncated) content.push({ type: 'text', text: '[respuesta recortada: el servicio devolvió más datos de los que se muestran]' });
+  if (!content.length) content.push({ type: 'text', text: '(sin contenido)' });
+  return { content, isError: result?.isError === true };
+}
+export const mcpCallTool = (name, args, id = 3) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args ?? {} } });
 /** Texto de una falla de HTTP al probar la conexión. */
 export function httpFailure(status) {
   if (status === 401 || status === 403) return 'El servidor rechazó el token (' + status + '). Revisá que esté vigente y tenga permisos.';

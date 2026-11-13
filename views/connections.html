@@ -45,6 +45,7 @@
               <span class="cn-side">
                 <span class="badge" data-variant="outline" :class="c.s.tone"><svg class="i xs"><use :href="'/ui/icons.svg#' + STATUS_ICON[c.s.status]"/></svg><span x-text="c.s.statusText"></span></span>
                 <span class="cn-counts" x-text="c.s.counts"></span>
+                <span class="cn-counts" x-show="c.s.assistant" x-text="c.s.assistant"></span>
               </span>
               <svg class="i sm cn-go" aria-hidden="true"><use href="/ui/icons.svg#chevron-right"/></svg>
             </button>
@@ -161,12 +162,44 @@
           <p class="muted small" x-show="!testError && !cur.last_check_at && hasToken">Todavía no se probó con este token.</p>
         </section>
 
+        <!-- Asistente de IA -->
+        <section class="cn-sec" aria-labelledby="cn-as-t">
+          <h3 class="section-title" id="cn-as-t">Asistente de IA</h3>
+          <div class="alert" x-show="asMissing"><svg class="i"><use href="/ui/icons.svg#info"/></svg>
+            <section><p x-text="asMissing"></p></section></div>
+          <div class="stack-sm" x-show="!asMissing">
+            <label class="cn-switch">
+              <input class="input" type="checkbox" role="switch" :checked="!!cur.assistant_enabled" :disabled="asBusy" @change="toggleAssistant('assistant_enabled', $event.target)" aria-describedby="cn-as-on-help">
+              <span><strong>Disponible para el asistente</strong>
+                <span class="muted xs" id="cn-as-on-help">Las personas del equipo que conectaron una IA a Growthfy y pueden ver clientes van a poder consultar este servicio desde su IA. Solo las herramientas de lectura, y cada consulta queda registrada en «Conectar con IA».</span></span>
+            </label>
+            <label class="cn-switch" :class="{ off: !cur.assistant_enabled }">
+              <input class="input" type="checkbox" role="switch" :checked="!!cur.assistant_write" :disabled="asBusy || !cur.assistant_enabled" @change="toggleAssistant('assistant_write', $event.target)" aria-describedby="cn-as-wr-help">
+              <span><strong>Permitir herramientas que modifican datos</strong>
+                <span class="muted xs" id="cn-as-wr-help">La IA va a poder cambiar cosas en este servicio (pausar una campaña, editar un presupuesto). Además hace falta un token de IA con permiso de escritura.</span>
+                <span class="muted xs" x-show="!cur.assistant_enabled">Primero habilitá la conexión para el asistente.</span></span>
+            </label>
+            <div class="alert" data-variant="warning" x-show="asBlock"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+              <section><p x-text="asBlockText"></p></section></div>
+            <p class="cn-as-state" x-show="!asBlock" role="status">
+              <span class="state" :data-tone="cur.assistant_enabled ? 'ok' : null"><svg class="i sm"><use :href="'/ui/icons.svg#' + (cur.assistant_enabled ? 'check' : 'minus')"/></svg>
+                <span x-text="!cur.assistant_enabled ? 'El asistente no ve esta conexión' : asOffered ? 'El asistente ofrece ' + plural(asOffered, 'herramienta', 'herramientas') + ' de ' + curTools.length : curTools.length ? 'Habilitada, pero ninguna herramienta entra en lo permitido' : 'Habilitada: probá la conexión para ver sus herramientas'"></span></span>
+            </p>
+          </div>
+        </section>
+
         <!-- Herramientas -->
         <section class="cn-sec" aria-labelledby="cn-tools-t">
           <h3 class="section-title" id="cn-tools-t">Herramientas del servidor <span class="tab-count" x-show="curTools.length" x-text="curTools.length"></span></h3>
           <ul class="cn-tools" x-show="curTools.length">
             <template x-for="t in curTools" :key="t.name">
-              <li><code class="cn-code" x-text="t.name"></code><span class="muted small" x-show="t.description" x-text="t.description"></span></li>
+              <li>
+                <span class="cn-tool-head"><code class="cn-code" x-text="t.name"></code>
+                  <span class="badge" data-variant="outline" :class="t.readOnly ? 'muted' : 'warn'"><svg class="i xs"><use :href="'/ui/icons.svg#' + (t.readOnly ? 'eye' : 'pencil')"/></svg><span x-text="t.readOnly ? 'Lectura' : 'Modifica datos'"></span></span></span>
+                <span class="muted small" x-show="t.description" x-text="t.description"></span>
+                <span class="cn-tool-ai xs" x-show="!asMissing && t.offered"><span class="state" data-tone="ok"><svg class="i sm"><use href="/ui/icons.svg#check"/></svg><span>El asistente la ofrece como</span></span> <code class="cn-code" x-text="t.aiName"></code></span>
+                <span class="cn-tool-ai xs" x-show="!asMissing && !t.offered"><span class="state"><svg class="i sm"><use href="/ui/icons.svg#minus"/></svg><span x-text="'El asistente no la ofrece: ' + t.reason"></span></span></span>
+              </li>
             </template>
           </ul>
           <p class="muted small" x-show="!curTools.length">Las herramientas que expone el servidor se ven acá después de probar la conexión.</p>
@@ -246,6 +279,19 @@
     <footer>
       <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
       <button type="button" class="btn" data-variant="destructive" @click="confirmDelete()" :disabled="busy" x-text="busy ? 'Quitando…' : 'Quitar conexión'"></button>
+    </footer>
+  </div>
+</dialog>
+
+<dialog class="alert-dialog" x-ref="confirmWrite" aria-labelledby="cn-wr-title" aria-describedby="cn-wr-desc">
+  <div>
+    <header>
+      <h2 id="cn-wr-title">¿Permitir que la IA modifique datos?</h2>
+      <p id="cn-wr-desc">La IA de quien tenga un token con permiso de escritura va a poder usar las herramientas de <strong x-text="cur?.name"></strong> que cambian cosas en ese servicio<span x-show="writeTools" x-text="' (' + writeTools + ')'"></span>. Cada llamada queda registrada, pero lo que cambie afuera no se deshace desde Growthfy.</p>
+    </header>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" @click="confirmWrite()">Permitir</button>
     </footer>
   </div>
 </dialog>

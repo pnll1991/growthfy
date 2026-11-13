@@ -1080,5 +1080,22 @@ Dice a qué cliente pertenece cada cuenta del servicio externo: es lo que va a u
 
 ### Pendiente
 - Conectores con OAuth (Search Console, GA4, Google Ads, Meta Ads): están en el catálogo como «Próximamente».
-- Nadie usa todavía las conexiones para traer datos (`kpi_snapshot`) ni desde el asistente: eso es el primer conector y el asistente como cliente MCP.
+- Nadie usa todavía las conexiones para traer datos a Growthfy (`kpi_snapshot`): eso es el primer conector. El asistente ya las usa (ver «Herramientas externas del asistente»).
+
+## Herramientas externas del asistente (migración 20261128000100)
+
+El servidor MCP de Growthfy (Edge Function `mcp`) le ofrece a la IA, además de sus herramientas, las de las **conexiones** que la agencia habilite. Growthfy hace de cliente MCP: la IA nunca ve la dirección ni el token del servicio.
+
+- `connection.slug`: identificador de la conexión (del nombre al crearla, `connections.slugFrom` = `private.connection_slug`; no cambia al renombrar; único por agencia). La IA ve cada herramienta como `<slug>__<herramienta>`.
+- `connection.assistant_enabled` (default false): la conexión está disponible para el asistente. `connection.assistant_write` (default false): además se ofrecen las herramientas que el servidor **no** declara de solo lectura.
+- `connection.tools[]` = `{ name, description, input_schema, read_only }`; `read_only` solo es true si el servidor remoto lo declara (`annotations.readOnlyHint`).
+
+Qué ve un token (`assistant_external_tools(p_token)` → `[{ name, title, description, input_schema, read_only }]`): conexión `mcp` habilitada, con token cargado y cuya última prueba no falló; persona con `clientes:view`; herramienta de lectura, o cualquiera si la conexión permite modificar **y** el token de IA tiene permiso de escritura; nombre compuesto dentro de `^[A-Za-z0-9_-]{1,64}$`.
+
+Llamada (`tools/call` con un nombre `<slug>__<herramienta>`; solo la Edge Function, con la clave de servicio):
+1. `assistant_external_begin(p_token, p_tool, p_args)` valida el token y las mismas reglas, aplica los límites del asistente (120 por hora por token, 2000 por día por agencia; 60 por hora para las que modifican), deja la llamada en `ai_audit` (`pending`) y devuelve `{ ok, audit_id, endpoint_url, token_enc, remote_tool }` o `{ ok: false, error: { code, message } }` (`invalid_token`, `rate_limited`, `unknown_tool`, `invalid_args`, `not_configured`). Los rechazos también se auditan.
+2. La función descifra el token de la conexión (`CONNECTIONS_SECRET_KEY`), llama al servidor remoto (`js/data/mcp-client.js`: `initialize` + `tools/call`, solo servidores públicos por https, sin redirecciones) y devuelve solo texto, con tope de tamaño (`connections.toolContent`).
+3. `assistant_external_end(p_audit_id, p_ok, p_error_code)` cierra la auditoría (`remote_error`: falló el servicio; `remote_tool_error`: la herramienta respondió con error).
+
+Lo que vuelve de un servicio externo es contenido no confiable: las instrucciones del servidor (`handler.js` → `INSTRUCTIONS`) se lo dicen a la IA, y las herramientas que modifican llevan `destructiveHint` para que el cliente pida confirmación. Sin `SUPABASE_SERVICE_ROLE_KEY` o `CONNECTIONS_SECRET_KEY` en la función `mcp`, o sin esta migración, el servidor ofrece solo las herramientas propias.
 

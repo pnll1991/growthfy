@@ -104,10 +104,10 @@ test('toolsFrom: limpia, recorta y limita', () => {
   assert.deepEqual(D.toolsFrom(null), []);
   assert.deepEqual(D.toolsFrom({ tools: 'no' }), []);
   const t = D.toolsFrom({ tools: [{ name: ' get_insights ', description: 'Métricas\n  de una   cuenta', inputSchema: {} }, null, { name: '' }, { name: 5 }, { description: 'sin nombre' }, { name: 'x'.repeat(300), description: 'y'.repeat(900) }, { name: 'sin_desc' }] });
-  assert.deepEqual(t[0], { name: 'get_insights', description: 'Métricas de una cuenta' });
+  assert.deepEqual(t[0], { name: 'get_insights', description: 'Métricas de una cuenta', input_schema: { type: 'object' }, read_only: false });
   assert.equal(t.length, 3);
   assert.equal(t[1].name.length, 120); assert.ok(t[1].name.endsWith('…')); assert.equal(t[1].description.length, 240);
-  assert.deepEqual(t[2], { name: 'sin_desc', description: '' });
+  assert.deepEqual(t[2], { name: 'sin_desc', description: '', input_schema: { type: 'object' }, read_only: false });
   assert.equal(D.toolsFrom({ tools: Array.from({ length: 250 }, (_, i) => ({ name: 't' + i })) }).length, D.MAX_TOOLS);
 });
 
@@ -170,6 +170,74 @@ test('connectionSummary: estado con palabra y tono, host y contadores', () => {
   assert.equal(M.connectionSummary({ ...c, last_check_ok: false }).statusText, 'Con error');
 });
 
+// ---------------------------------------------------------------- asistente de IA
+const CONN = { id: 'a', provider: 'mcp', name: 'Meta', slug: 'meta', assistant_enabled: true, assistant_write: false, endpoint_url: 'https://mcp.facebook.com/ads', secret_set_at: 't', last_check_ok: true,
+  tools: [{ name: 'get_insights', description: 'Métricas', read_only: true }, { name: 'pause_campaign', description: 'Pausa', read_only: false }, { name: 'sin_declarar' }, { name: 'con espacios', read_only: true }, { name: '_privada', read_only: true }] };
+
+test('hasAssistant, isMissingColumn y assistantBlock', () => {
+  assert.equal(M.hasAssistant(CONN), true);
+  assert.equal(M.hasAssistant({ id: 'a', name: 'Vieja', tools: [] }), false, 'fila de una base sin la migración');
+  assert.equal(M.hasAssistant({ slug: 'x' }), false);
+  assert.equal(M.hasAssistant(null), false);
+  assert.deepEqual(['42703', 'PGRST204', '23505', undefined].map(code => M.isMissingColumn({ code })), [true, true, false, false]);
+  assert.equal(M.isMissingColumn(null), false);
+  assert.equal(M.assistantBlock(CONN), '');
+  assert.equal(M.assistantBlock({ ...CONN, last_check_ok: null }), '', 'sin probar todavía, el asistente la ve');
+  assert.equal(M.assistantBlock({ ...CONN, last_check_ok: false }), 'check');
+  assert.equal(M.assistantBlock({ ...CONN, secret_set_at: null, last_check_ok: false }), 'token');
+});
+
+test('toolRow: lectura o modifica, si el asistente la ofrece, el motivo y el nombre que ve la IA', () => {
+  const rows = M.toolRows(CONN);
+  assert.deepEqual(rows[0], { name: 'get_insights', description: 'Métricas', readOnly: true, offered: true, why: '', reason: '', aiName: 'meta__get_insights' });
+  assert.deepEqual(rows[1], { name: 'pause_campaign', description: 'Pausa', readOnly: false, offered: false, why: 'write', reason: 'no se permite modificar datos', aiName: null });
+  assert.deepEqual([rows[2].readOnly, rows[2].why, rows[2].description], [false, 'write', ''], 'sin read_only declarado, puede modificar');
+  assert.deepEqual([rows[3].offered, rows[3].why, rows[3].reason, rows[3].aiName], [false, 'name', 'el nombre no es compatible', null]);
+  assert.equal(rows[4].why, 'name', 'las que empiezan con «_» no se ofrecen nunca');
+  assert.deepEqual(M.toolRows({ ...CONN, assistant_write: true }).map(r => r.offered), [true, true, true, false, false]);
+  assert.equal(M.toolRow({ ...CONN, assistant_write: true }, CONN.tools[1]).aiName, 'meta__pause_campaign');
+  const off = M.toolRows({ ...CONN, assistant_enabled: false, assistant_write: true });
+  assert.deepEqual(off.map(r => r.why), ['disabled', 'disabled', 'disabled', 'name', 'name']);
+  assert.equal(off[0].reason, 'la conexión no está habilitada');
+  assert.deepEqual(M.toolRows({ ...CONN, secret_set_at: null }).map(r => r.why), ['token', 'write', 'write', 'name', 'name']);
+  assert.deepEqual([M.toolRow({ ...CONN, last_check_ok: false }, CONN.tools[0]).why, M.toolRow({ ...CONN, last_check_ok: false }, CONN.tools[0]).aiName], ['check', null]);
+  assert.equal(M.toolRow({ ...CONN, slug: 'x'.repeat(16) }, { name: 'y'.repeat(47), read_only: true }).why, 'name', 'más de 64 caracteres con el slug');
+  assert.equal(M.toolRow({ id: 'v', tools: [] }, { name: 'x', read_only: true }).offered, false, 'sin slug (base sin la migración) no se ofrece');
+  assert.deepEqual(M.toolRows(null), []); assert.deepEqual(M.toolRows({ tools: null }), []);
+  for (const r of rows) if (!r.offered) assert.ok(M.TOOL_WHY[r.why] === r.reason && r.reason);
+});
+
+test('assistantSummary: el renglón de la lista', () => {
+  assert.equal(M.assistantSummary(CONN), 'Asistente: sí · 1 herramienta');
+  assert.equal(M.assistantSummary({ ...CONN, assistant_write: true }), 'Asistente: sí · 3 herramientas');
+  assert.equal(M.assistantSummary({ ...CONN, tools: [] }), 'Asistente: sí · sin herramientas');
+  assert.equal(M.assistantSummary({ ...CONN, assistant_enabled: false }), '');
+  assert.equal(M.assistantSummary({ ...CONN, secret_set_at: null }), 'Asistente: no la ve (falta cargar el token)');
+  assert.equal(M.assistantSummary({ ...CONN, last_check_ok: false }), 'Asistente: no la ve (la última prueba falló)');
+  assert.equal(M.assistantSummary({ id: 'v', name: 'Vieja', assistant_enabled: true }), '', 'sin slug: la base no tiene la función');
+  assert.equal(M.connectionSummary(CONN).assistant, 'Asistente: sí · 1 herramienta');
+  assert.equal(M.connectionSummary({ id: 'b', provider: 'mcp' }).assistant, '');
+});
+
+test('freeSlug y assistantPatch', () => {
+  assert.equal(M.freeSlug('Meta Ads (oficial)'), 'meta_ads_oficial');
+  assert.equal(M.freeSlug('Meta Ads (oficial)', ['meta_ads_oficial']), 'meta_ads_ofici_2', 'recorta para no pasar de 16');
+  assert.equal(M.freeSlug('Windsor', ['windsor', 'windsor_2']), 'windsor_3');
+  assert.equal(M.freeSlug('ab cd ef gh ij kl', ['ab_cd_ef_gh_ij_k']), 'ab_cd_ef_gh_ij_2', 'sin «_» doble al recortar');
+  assert.equal(M.freeSlug('¡¡!!', ['conexion']), 'conexion_2');
+  const many = Array.from({ length: 12 }, (_, i) => (i ? 'abcdefghijklmnop'.slice(0, 16 - String(i + 1).length - 1) + '_' + (i + 1) : 'abcdefghijklmnop'));
+  const s = M.freeSlug('abcdefghijklmnopqrst', many.slice(0, 10));
+  assert.equal(s, 'abcdefghijklm_11'); assert.ok(s.length <= D.SLUG_MAX);
+  for (const x of ['meta_ads_ofici_2', 'windsor_3', s]) assert.match(x, /^[a-z0-9]+(_[a-z0-9]+)*$/);
+  const cur = { assistant_enabled: true, assistant_write: true };
+  assert.deepEqual(M.assistantPatch(cur, { assistant_enabled: false }), { assistant_enabled: false, assistant_write: false }, 'apagar «disponible» apaga «modificar»');
+  assert.deepEqual(M.assistantPatch({ assistant_enabled: false, assistant_write: false }, { assistant_write: true }), { assistant_enabled: false, assistant_write: false });
+  assert.deepEqual(M.assistantPatch({ assistant_enabled: true, assistant_write: false }, { assistant_write: true }), { assistant_enabled: true, assistant_write: true });
+  assert.deepEqual(M.assistantPatch(cur, {}), cur);
+  assert.deepEqual(M.assistantPatch(cur, { assistant_enabled: true, assistant_write: false, name: 'x', slug: 'y' }), { assistant_enabled: true, assistant_write: false }, 'solo esos dos campos');
+  assert.deepEqual(M.assistantPatch(null), { assistant_enabled: false, assistant_write: false });
+});
+
 test('clientChoices: ni internos ni archivados, por nombre; el asignado se conserva', () => {
   const clients = [{ id: 'c2', name: 'Zeta' }, { id: 'c0', name: 'Agencia', is_internal: true }, { id: 'c1', name: 'ábaco' }, { id: 'c3', name: 'Viejo', archived_at: '2026-01-01' }];
   assert.deepEqual(M.clientChoices(clients), [{ id: 'c1', label: 'ábaco' }, { id: 'c2', label: 'Zeta' }]);
@@ -210,6 +278,7 @@ test('demo: alta, nombres únicos y cambio de dirección', async () => {
   await assert.rejects(api.createConnection({ provider: 'ga4', name: 'GA', endpoint_url: '' }), /todavía no se puede conectar/);
   const c = await api.createConnection({ provider: 'mcp', name: '  Propio ', endpoint_url: ' https://mcp.ejemplo.com/mcp ' });
   assert.deepEqual([c.name, c.endpoint_url, c.secret_set_at, c.last_check_ok, c.tools], ['Propio', 'https://mcp.ejemplo.com/mcp', null, null, []]);
+  assert.deepEqual([c.slug, c.assistant_enabled, c.assistant_write], ['propio', false, false]);
 
   await assert.rejects(api.test(c.id), /Falta cargar el token de esta conexión\./);
   await assert.rejects(api.setSecret(c.id, 'corto'), /demasiado corto/);
@@ -220,9 +289,11 @@ test('demo: alta, nombres únicos y cambio de dirección', async () => {
   const t = await api.test(c.id);
   assert.equal(t.ok, true); assert.match(t.message, /Conectó con Propio: 2 herramientas\./);
   assert.equal(t.connection.last_check_ok, true); assert.equal(t.connection.tools.length, 2);
+  for (const tool of t.connection.tools) assert.ok(tool.input_schema?.type === 'object' && typeof tool.read_only === 'boolean', tool.name);
 
   const same = await api.updateConnection(c.id, { name: 'Propio 2', endpoint_url: 'https://mcp.ejemplo.com/mcp' });
   assert.ok(same.secret_set_at && same.last_check_ok, 'cambiar solo el nombre no toca el token');
+  assert.equal(same.slug, 'propio', 'renombrar no cambia el slug');
   await assert.rejects(api.updateConnection(c.id, { name: seed[1].name, endpoint_url: same.endpoint_url }), e => e.code === '23505');
   const moved = await api.updateConnection(c.id, { name: 'Propio 2', endpoint_url: 'https://otro.ejemplo.com/mcp' });
   assert.deepEqual([moved.secret_set_at, moved.secret_hint, moved.last_check_at, moved.last_check_ok, moved.last_check_message, moved.tools], [null, null, null, null, null, []]);
@@ -239,6 +310,23 @@ test('demo: alta, nombres únicos y cambio de dirección', async () => {
   const after = await api.load();
   assert.equal(after.connections.some(x => x.id === c.id), false);
   assert.equal(after.accounts.some(x => x.connection_id === c.id), false, 'quitar la conexión se lleva sus cuentas');
+});
+
+test('demo: slug único por agencia e interruptores del asistente', async () => {
+  const api = M.demoApi, seed = (await api.load()).connections;
+  assert.ok(seed.every(M.hasAssistant), 'la demo trae slug y los interruptores');
+  const a = await api.createConnection({ provider: 'mcp', name: 'Meta Ads / Oficial', endpoint_url: 'https://mcp.ejemplo.com/a' });
+  const b = await api.createConnection({ provider: 'mcp', name: 'Meta Ads: oficial', endpoint_url: 'https://mcp.ejemplo.com/b' });
+  assert.ok(seed.some(c => c.slug === 'meta_ads_oficial'));
+  assert.deepEqual([a.slug, b.slug], ['meta_ads_ofici_2', 'meta_ads_ofici_3']);
+
+  assert.deepEqual(await api.setAssistant(a.id, { assistant_write: true }).then(r => [r.assistant_enabled, r.assistant_write]), [false, false], '«modificar» no se enciende con la conexión apagada');
+  assert.deepEqual(await api.setAssistant(a.id, { assistant_enabled: true }).then(r => [r.assistant_enabled, r.assistant_write]), [true, false]);
+  const w = await api.setAssistant(a.id, { assistant_enabled: true, assistant_write: true, name: 'Otro nombre', slug: 'otro', secret_set_at: 'x' });
+  assert.deepEqual([w.assistant_enabled, w.assistant_write, w.name, w.slug, w.secret_set_at], [true, true, 'Meta Ads / Oficial', 'meta_ads_ofici_2', null], 'solo toca los dos interruptores');
+  assert.deepEqual(await api.setAssistant(a.id, { assistant_enabled: false }).then(r => [r.assistant_enabled, r.assistant_write]), [false, false], 'apagar «disponible» apaga «modificar»');
+  await assert.rejects(api.setAssistant('no-existe', { assistant_enabled: true }), e => e.code === 'P0002');
+  await api.removeConnection(a.id); await api.removeConnection(b.id);
 });
 
 test('demo: topes de conexiones y de cuentas', async () => {

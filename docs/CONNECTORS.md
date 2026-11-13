@@ -56,5 +56,6 @@ En los tres casos Growthfy tendría que guardar los tokens cifrados, renovarlos 
 Ya existe la **capa de conexiones** (docs/DATA-MODEL.md → «Conexiones»): tabla `connection` por agencia, cuentas externas asignadas a clientes (`connection_account`, el `account_client_map` de arriba), token cifrado fuera de la API y la pantalla «Conexiones». En lugar de Supabase Vault el token se cifra en la Edge Function `connections` con `CONNECTIONS_SECRET_KEY`, el mismo esquema que los certificados de ARCA.
 
 - **Funciona hoy:** conectar un servidor MCP remoto con token («traé tu propio MCP»: el oficial de Meta, Windsor, Porter, Supermetrics o uno propio), probarlo y ver qué herramientas expone.
-- **Falta:** los conectores con OAuth, el sync de KPIs (`sync-kpis` → `kpi_snapshot`) y que el asistente use las conexiones como cliente MCP.
+- **También funciona:** el asistente (la IA conectada al MCP de Growthfy) usa las herramientas de las conexiones que la agencia habilite, solo lectura por defecto.
+- **Falta:** los conectores con OAuth y el sync de KPIs (`sync-kpis` → `kpi_snapshot`).
 

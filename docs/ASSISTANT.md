@@ -154,3 +154,8 @@ Esto relaja el principio 2 de arriba («las escrituras se devuelven como propues
 
 Pendiente: una pantalla de «lo que hizo mi IA» con deshacer.
 Contrato de las 8 herramientas: `docs/DATA-MODEL.md` → «Herramientas de escritura».
+
+## Estado: herramientas de servicios externos (12 de noviembre de 2026)
+
+La puerta A (servidor MCP) ya ofrece también las herramientas de las conexiones de la agencia (módulo Conexiones → «Asistente de IA»): Growthfy hace de cliente MCP hacia el servicio externo, con los permisos de la persona, solo lectura por defecto y cada llamada en `ai_audit`. Contrato en [DATA-MODEL.md](DATA-MODEL.md) → «Herramientas externas del asistente». Las puertas B (chat dentro de la app) y C (bot de chat) siguen sin construirse; cuando existan usan la misma capa.
+

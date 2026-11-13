@@ -558,11 +558,14 @@ export function buildSeed(today) {
 
   // ---------------------------------------------------------------- conexiones: un servidor MCP ya probado y otro al que le falta el token
   const connection = [
-    { ...base, id: 'cn1', provider: 'mcp', name: 'Meta Ads (oficial)', endpoint_url: 'https://mcp.facebook.com/ads', created_by: 'm1', secret_set_at: ts(ago(12)), secret_hint: '…k9Qd',
-      last_check_at: ts(ago(1)), last_check_ok: true, last_check_message: 'Conectó con Meta Ads: 3 herramientas.',
-      tools: [{ name: 'list_ad_accounts', description: 'Cuentas publicitarias a las que tiene acceso el token.' }, { name: 'get_insights', description: 'Inversión, impresiones, clics y resultados de una cuenta en un rango de fechas.' },
-        { name: 'list_campaigns', description: 'Campañas de una cuenta con su estado y presupuesto.' }], created_at: ts(ago(12)), updated_at: ts(ago(1)) },
-    { ...base, id: 'cn2', provider: 'mcp', name: 'Windsor.ai', endpoint_url: 'https://mcp.windsor.ai/mcp', created_by: 'm1', secret_set_at: null, secret_hint: null,
+    { ...base, id: 'cn1', provider: 'mcp', name: 'Meta Ads (oficial)', slug: 'meta_ads_oficial', assistant_enabled: true, assistant_write: false, endpoint_url: 'https://mcp.facebook.com/ads', created_by: 'm1', secret_set_at: ts(ago(12)), secret_hint: '…k9Qd',
+      last_check_at: ts(ago(1)), last_check_ok: true, last_check_message: 'Conectó con Meta Ads: 4 herramientas.',
+      tools: [{ name: 'list_ad_accounts', description: 'Cuentas publicitarias a las que tiene acceso el token.', input_schema: { type: 'object' }, read_only: true },
+        { name: 'get_insights', description: 'Inversión, impresiones, clics y resultados de una cuenta en un rango de fechas.', read_only: true,
+          input_schema: { type: 'object', properties: { account_id: { type: 'string' }, since: { type: 'string' }, until: { type: 'string' } }, required: ['account_id'] } },
+        { name: 'list_campaigns', description: 'Campañas de una cuenta con su estado y presupuesto.', input_schema: { type: 'object', properties: { account_id: { type: 'string' } } }, read_only: true },
+        { name: 'update_campaign_status', description: 'Activa o pausa una campaña.', input_schema: { type: 'object', properties: { campaign_id: { type: 'string' }, status: { type: 'string' } } }, read_only: false }], created_at: ts(ago(12)), updated_at: ts(ago(1)) },
+    { ...base, id: 'cn2', provider: 'mcp', name: 'Windsor.ai', slug: 'windsor_ai', assistant_enabled: false, assistant_write: false, endpoint_url: 'https://mcp.windsor.ai/mcp', created_by: 'm1', secret_set_at: null, secret_hint: null,
       last_check_at: null, last_check_ok: null, last_check_message: null, tools: [], created_at: ts(ago(2)), updated_at: ts(ago(2)) },
   ];
   const connection_account = [
