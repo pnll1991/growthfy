@@ -1054,6 +1054,9 @@ Tres herramientas del servidor MCP, con los permisos de la persona dueña del to
 - `set_deliverable_done { project, deliverable, done, month? }` (escritura): `done` es el total del mes (reemplaza). Pasa por `public.set_deliverable_done`, así que vale la misma regla que en la app (`proyectos:manage` o ser responsable del proyecto). No acepta meses futuros.
 - `create_deliverable { project, name, quantity }` (escritura, `proyectos:manage`).
 
+### El asistente sin horas (migración 20261130000100)
+Con Horas apagado el servidor MCP no ofrece ni ejecuta `get_hours`, `log_hours` ni `list_retainers_at_risk` (`assistant.hours_tools()` = `assistant.HOURS_TOOLS` en JS). `assistant_tools_for(p_token)` devuelve el catálogo de ese token (el servidor lo guarda un minuto por token); `assistant_call` rechaza esas herramientas con `module_off`, auditado, antes de la compuerta de siempre (`assistant.call_base`). `assistant_tools()` sigue devolviendo el catálogo completo.
+
 ### Portal del cliente (migración 20261126000100)
 `portal_get` / `portal_act` suman `agency.hours_enabled` (boolean) y, en cada elemento de `projects`, `deliverables`: `{ planned, done, pct, items: [{ name, quantity, done }] }` o null si el proyecto no tiene entregables (mensual: lo del mes; puntual: lo entregado hasta hoy; sin ritmo ni personas). Con Horas apagado, `included`, `used` y `available` de cada proyecto van en null, igual que `hours_minutes` y `rollover` de los ítems de una propuesta: el cliente no recibe horas. En la base, `private.portal_payload` envuelve a `private.portal_payload_base`; en la demo, `buildPortal` (`js/portal/model.js`). Un portal que no recibe `hours_enabled` (migración sin aplicar) se muestra con horas, como antes.
 

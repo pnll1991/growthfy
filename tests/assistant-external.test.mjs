@@ -183,3 +183,24 @@ test('callExternal: permiso y auditoría en la base, token descifrado solo para 
   assert.equal((await callExternal(e.deps, GF, 'x__y', {})).isError, true);
   assert.deepEqual(e.svcCalls[1][1], { p_audit_id: 'au-1', p_ok: false, p_error_code: 'remote_tool_error' });
 });
+
+test('tools/list pide el catálogo de ese token (sin Horas no trae las de horas) y lo guarda por token; sin la función nueva, el general', async () => {
+  const S = await import('../js/data/assistant.js');
+  const migration = readFileSync(new URL('../supabase/migrations/20261130000100_assistant_hours_off.sql', import.meta.url), 'utf8');
+  assert.ok(migration.includes(`ARRAY[${S.HOURS_TOOLS.map(x => `'${x}'`).join(', ')}]`), 'la base y la app nombran las mismas herramientas de horas');
+  assert.ok(S.HOURS_TOOLS.every(x => S.TOOL_LABELS[x]));
+  const calls = [];
+  const full = [{ name: 'list_clients', read_only: true }, { name: 'get_hours', read_only: true }];
+  const rpc = async (name, args) => { calls.push([name, args]); if (name === 'assistant_tools_for') return args.p_token === GF ? full.slice(0, 1) : full; throw new Error('rpc desconocida'); };
+  const ctx = { rpc, now: () => 5, log: () => {} };
+  const other = 'gf_pat_' + 'Z9y8X7w6V5'.repeat(4) + 'abc';
+  const names = async token => JSON.parse((await handleMcp({ method: 'POST', headers: { authorization: 'Bearer ' + token }, body: JSON.stringify(list) }, ctx)).body).result.tools.map(t => t.name);
+  assert.deepEqual(await names(GF), ['list_clients']);
+  assert.deepEqual(await names(other), ['list_clients', 'get_hours'], 'otra agencia: su propio catálogo, no el que quedó guardado');
+  assert.deepEqual(await names(GF), ['list_clients']);
+  assert.deepEqual(calls, [['assistant_tools_for', { p_token: GF }], ['assistant_tools_for', { p_token: other }]], 'una consulta por token mientras dura la caché');
+  // base sin la migración: cae al catálogo general
+  const old = gf();
+  assert.deepEqual((await post(list, old.ctx)).json.result.tools.map(t => t.name), ['list_clients']);
+  assert.deepEqual(old.calls.map(c => c.name), ['assistant_tools_for', 'assistant_tools']);
+});

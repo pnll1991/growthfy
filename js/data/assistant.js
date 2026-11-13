@@ -31,6 +31,8 @@ export const TOOL_LABELS = {
 };
 /** Las que cambian datos (el resto solo lee). */
 export const WRITE_TOOLS = ['create_client', 'update_client', 'create_project', 'log_hours', 'create_invoice', 'create_retainer_invoice', 'create_task', 'create_deal', 'set_deliverable_done', 'create_deliverable'];
+/** Las que dependen de horas cargadas: el servidor no las ofrece ni las ejecuta si la agencia apagó el módulo Horas (assistant.hours_tools en la base). */
+export const HOURS_TOOLS = ['get_hours', 'log_hours', 'list_retainers_at_risk'];
 export const canWrite = token => Array.isArray(token?.scopes) && token.scopes.includes('write');
 export const scopeText = token => (canWrite(token) ? 'Lee y edita' : 'Solo lectura');
 export const toolLabel = name => TOOL_LABELS[name] || name || '';
@@ -48,6 +50,7 @@ export const ERROR_LABELS = {
   invalid_token: 'Token inválido o vencido', rate_limited: 'Demasiadas consultas', unknown_tool: 'Herramienta desconocida',
   invalid_args: 'Argumentos inválidos', forbidden: 'Sin permiso', write_not_allowed: 'Token de solo lectura',
   conflict: 'Ya existía', not_found: 'No encontrado', ambiguous: 'Nombre ambiguo',
+  module_off: 'Módulo apagado', not_configured: 'Conexión sin token', remote_error: 'Falló el servicio externo', remote_tool_error: 'El servicio respondió con error',
 };
 export const errorLabel = code => ERROR_LABELS[code] || code || 'Error';
 

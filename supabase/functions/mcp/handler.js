@@ -84,17 +84,25 @@ export function extractToken(headers) {
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const byteLength = (s) => (typeof s === 'string' ? new TextEncoder().encode(s).length : 0);
 
-// Caché de tools/list por instancia de `rpc` (así los tests no se pisan entre sí).
+// Caché de tools/list por instancia de `rpc` (así los tests no se pisan entre sí) y, adentro, por token.
 const toolCache = new WeakMap();
 
 // `x-max-bytes` es un dato interno de la base (tamaño máximo de los argumentos): no se le muestra a la IA.
 const withoutInternal = (schema) => Object.fromEntries(Object.entries(schema).filter(([k]) => k !== 'x-max-bytes'));
 
-async function loadTools(rpc, now) {
+const MAX_CACHED_TOKENS = 500;
+// Catálogo para ese token: depende de la agencia (sin el módulo Horas no se ofrecen las herramientas de horas). Si la base todavía no tiene
+// assistant_tools_for (migración sin aplicar) se usa el catálogo general de siempre.
+async function loadTools(rpc, now, token, log = () => {}) {
     const t = now();
-    const hit = toolCache.get(rpc);
+    let byToken = toolCache.get(rpc);
+    if (!byToken) { byToken = new Map(); toolCache.set(rpc, byToken); }
+    const key = token ?? '';
+    const hit = byToken.get(key);
     if (hit && t - hit.at < TOOLS_TTL_MS) return hit.tools;
-    const raw = await rpc('assistant_tools');
+    let raw;
+    try { raw = await rpc('assistant_tools_for', { p_token: token }); }
+    catch { log('tools_for_unavailable', {}); raw = await rpc('assistant_tools'); }
     const list = Array.isArray(raw) ? raw : [];
     const tools = list.map((x) => ({
         name: x.name,
@@ -105,7 +113,8 @@ async function loadTools(rpc, now) {
             ? { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
             : { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     }));
-    toolCache.set(rpc, { at: t, tools });
+    if (byToken.size >= MAX_CACHED_TOKENS) byToken.clear();
+    byToken.set(key, { at: t, tools });
     return tools;
 }
 
@@ -178,7 +187,7 @@ async function dispatch(msg, token, ctx) {
         case 'ping':
             return rpcResult(id, {});
         case 'tools/list': {
-            const own = await loadTools(rpc, now);
+            const own = await loadTools(rpc, now, token, log);
             const ext = external ? await loadExternalTools(rpc, token, new Set(own.map((t) => t.name)), log) : [];
             return rpcResult(id, { tools: [...own, ...ext] });
         }

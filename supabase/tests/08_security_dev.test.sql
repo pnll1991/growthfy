@@ -5,7 +5,7 @@ BEGIN;
 
 SELECT t.eq('anon solo tiene EXECUTE sobre las funciones del portal, del asistente (ninguna otra de public ni private)',
     (SELECT string_agg(n.nspname || '.' || p.proname, ', ' ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-      WHERE n.nspname IN ('public', 'private') AND has_function_privilege('anon', p.oid, 'EXECUTE')), 'public.assistant_call, public.assistant_external_tools, public.assistant_tools, '
+      WHERE n.nspname IN ('public', 'private') AND has_function_privilege('anon', p.oid, 'EXECUTE')), 'public.assistant_call, public.assistant_external_tools, public.assistant_tools, public.assistant_tools_for, '
     'public.portal_act, public.portal_get, public.track_visit');
 SELECT t.eq('PUBLIC no tiene EXECUTE sobre ninguna función de public ni private',
     (SELECT string_agg(p.oid::regprocedure::text, ', ') FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace,
@@ -27,7 +27,7 @@ SELECT t.eq('toda función SECURITY DEFINER fija search_path', (SELECT string_ag
 SELECT t.eq('funciones de public que puede llamar authenticated = las RPC del contrato',
     (SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE n.nspname = 'public' AND has_function_privilege('authenticated', p.oid, 'EXECUTE')),
-    'accept_proposal,agency_metrics,agency_reports,apply_fee_adjustment,assistant_call,assistant_external_tools,assistant_tools,bo_add_admin,bo_admins,bo_agencies,bo_agency,bo_overview,bo_remove_admin,bo_set_note,bo_traffic,bo_users,create_agency,'
+    'accept_proposal,agency_metrics,agency_reports,apply_fee_adjustment,assistant_call,assistant_external_tools,assistant_tools,assistant_tools_for,bo_add_admin,bo_admins,bo_agencies,bo_agency,bo_overview,bo_remove_admin,bo_set_note,bo_traffic,bo_users,create_agency,'
     'create_assistant_token,create_share_link,current_alerts,current_context,delete_payment,dev_clear_logs,dev_update_bug_report,'
     'duplicate_proposal,effective_permissions,import_begin,import_rows,invoice_from_period,is_app_developer,issue_invoice,'
     'load_sample_data,log_client_event,move_deal,portal_act,portal_get,project_usage,record_payment,reject_proposal,remove_sample_data,reopen_timesheet,'
