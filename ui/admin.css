@@ -105,8 +105,8 @@ button.bo-kpi:hover::after { background: var(--foreground); }
 .bo-chart figcaption b { white-space: nowrap; color: var(--foreground); font-weight: 600; font-variant-numeric: tabular-nums; }
 .bo-chart svg { width: 100%; height: 5.5rem; display: block; overflow: visible; }
 .bo-chart .gridline { stroke: var(--border); stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
-.bo-chart .bar { fill: var(--brand); }
-.bo-chart .bar:hover { fill: var(--brand-solid); }
+.bo-chart .bar { fill: var(--chart-accent); }
+.bo-chart .bar:hover { fill: color-mix(in oklab, var(--chart-accent), black 12%); }
 .bo-chart .bar.zero { fill: var(--border); }
 .bo-chart .line { fill: none; stroke: var(--brand); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .bo-chart .area { fill: color-mix(in oklch, var(--brand) 14%, transparent); stroke: none; }

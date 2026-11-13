@@ -1070,10 +1070,10 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 .analysis, .viz { --viz-ink: #1f1f1f; --viz-red: #d6302e; --viz-blue: #2a78d6; --viz-std: #8a8986; --viz-other: #a3a29e;
   --viz-grid: oklch(0.78 0 0); --viz-axis: var(--muted-foreground); --viz-surface: var(--card);
   --viz-pos: #2a78d6; --viz-neg: #d6302e; --viz-mid: oklch(0.94 0 0); --viz-empty: transparent;
-  --viz-c1: #2a78d6; --viz-c2: #eb6834; --viz-c3: #1baf7a; --viz-c4: #eda100; --viz-c5: #e87ba4; --viz-c6: #008300; --viz-c7: #6250d6; --viz-c8: #e34948; }
+  --viz-c1: var(--chart-accent); --viz-c2: #2a78d6; --viz-c3: #1baf7a; --viz-c4: #eda100; --viz-c5: #e87ba4; --viz-c6: #008300; --viz-c7: #6250d6; --viz-c8: #e34948; }
 .dark .analysis, .dark .viz { --viz-ink: #e8e8e6; --viz-red: #e66767; --viz-blue: #3987e5; --viz-std: #8f8e8a; --viz-other: #6f6e6a;
   --viz-grid: oklch(0.42 0 0); --viz-mid: oklch(0.24 0 0); --viz-pos: #3987e5; --viz-neg: #e66767;
-  --viz-c1: #3987e5; --viz-c2: #d95926; --viz-c3: #199e70; --viz-c4: #c98500; --viz-c5: #d55181; --viz-c6: #008300; --viz-c7: #9085e9; --viz-c8: #e66767; }
+  --viz-c1: var(--chart-accent); --viz-c2: #3987e5; --viz-c3: #199e70; --viz-c4: #c98500; --viz-c5: #d55181; --viz-c6: #008300; --viz-c7: #9085e9; --viz-c8: #e66767; }
 .viz { position: relative; min-height: 2rem; font-family: var(--font-sans); }
 .viz svg { display: block; overflow: visible; user-select: none; -webkit-user-select: none; }
 .viz-grid { stroke: var(--viz-grid); stroke-width: 1; stroke-dasharray: 2 4; }
@@ -1161,7 +1161,7 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 [data-tone="transfer"], [data-tone="info"] { --tone: var(--transfer); --tone-solid: oklch(0.53 0.2 259); }
 [data-tone="warning"]  { --tone: var(--warning);  --tone-solid: oklch(0.5 0.13 65); }
 [data-tone="danger"]   { --tone: var(--danger);   --tone-solid: var(--expense-solid); }
-[data-tone="accent"]   { --tone: var(--accent-2); --tone-solid: oklch(0.5 0.2 328); }
+[data-tone="accent"]   { --tone: var(--accent-2); --tone-solid: oklch(0.5 0.18 300); }
 [data-tone="neutral"]  { --tone: var(--muted-foreground); --tone-solid: var(--foreground); }
 
 /* Segmentados: la opción elegida toma el color de su tono; las demás muestran un punto tenue */

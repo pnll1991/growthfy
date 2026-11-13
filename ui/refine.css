@@ -1,6 +1,6 @@
 /* Terminación visual de Growthfy (se carga al final, después del CSS de cada módulo), con el lenguaje de Untitled UI:
-   lienzo blanco, barra lateral con borde, tarjetas de borde fino y sombra xs, acción principal en violeta de marca,
-   botones secundarios blancos con borde y filo inferior, cabecera de tabla gris muy clara y pestañas subrayadas en violeta.
+   lienzo blanco (negro OLED en oscuro), barra lateral con borde, tarjetas de borde fino y sombra xs, acción principal en tinta,
+   botones secundarios blancos con borde y filo inferior, cabecera de tabla gris muy clara y pestañas subrayadas en tinta.
    Todo sobre los componentes de Basecoat: acá solo se ajustan tokens, superficies y tipografía
    (ver docs/STYLE-GUIDE.md → «Terminación visual»). */
 
@@ -54,7 +54,7 @@ body, .app-main { background: var(--canvas); }
 
 /* ---------- Botones: 8 px de radio, semibold y el filo de abajo de Untitled UI ---------- */
 .btn { border-radius: 0.5rem; font-weight: 600; }
-/* Principal: violeta de marca, con borde interior oscuro, un hilo de luz y el filo inferior */
+/* Principal: tinta (blanco en oscuro), con borde interior, un hilo de luz y el filo inferior */
 .btn:not([data-variant]), .btn[data-variant="primary"] {
   background-image: none; border-color: transparent;
   box-shadow: inset 0 0 0 1px rgb(10 13 18 / 18%), inset 0 0 0 2px rgb(255 255 255 / 12%), var(--skeu), var(--shadow-xs); }
@@ -100,7 +100,7 @@ legend.section-title { margin-bottom: 0.25rem; }
 .tbl td { padding-block: 0.75rem; border-color: var(--border); }
 .tbl tbody tr:hover { background: var(--subtle); }
 
-/* ---------- Pestañas: semibold, la elegida en violeta con su subrayado ---------- */
+/* ---------- Pestañas: semibold, la elegida en tinta con su subrayado ---------- */
 .cl-tabs { gap: 0 1.25rem; padding-inline: 1rem; }
 .cl-tabs.page-tabs { gap: 0 1.5rem; }
 .cl-tabs button { height: 2.625rem; padding: 0 0.125rem; font-size: 0.875rem; font-weight: 600; }
