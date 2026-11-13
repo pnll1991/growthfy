@@ -115,15 +115,28 @@ export function visibleContent(item, today) {
  * `t` = { tenant, settings, clients, members, projects, project_fee, time_entry, invoice, proposal, proposal_item, deal, content_item, content_comment, kpi_snapshot }.
  * Nunca incluye costos, márgenes, horas por persona ni datos de otros clientes.
  */
+/** ¿La agencia usa el módulo Horas? (`enabled_modules` null = todos). */
+export const hoursEnabled = settings => !settings?.enabled_modules || settings.enabled_modules.includes('time');
+/**
+ * Entregables de un proyecto para el cliente: { planned, done, pct, items: [{ name, quantity, done }] }; null si no tiene.
+ * Mensual: lo entregado en el mes. Puntual: lo entregado hasta el mes. Sin ritmo ni personas (private.portal_deliverables).
+ */
+export function portalDeliverables(project, period, deliverables, logs) {
+  const mine = deliverables.filter(d => d.project_id === project.id), ids = new Set(mine.map(d => d.id));
+  const d = A.deliverableProgress(project, period, mine, logs.filter(l => ids.has(l.deliverable_id)));
+  return d.planned ? { planned: d.planned, done: d.done, pct: d.pct, items: d.items.map(i => ({ name: i.name, quantity: i.quantity, done: i.done })) } : null;
+}
+
 export function buildPortal(link, t, today) {
   const out = {
     kind: link.kind,
     agency: { name: t.tenant?.name || '', logo_url: t.tenant?.logo_url || null, legal_name: t.settings?.legal_name || null, cuit: t.settings?.cuit || null,
       contact_email: t.settings?.contact_email || null, contact_phone: t.settings?.contact_phone || null, contact_whatsapp: t.settings?.contact_whatsapp || null,
       website: safeUrl(t.settings?.website) || null, payment_instructions: t.settings?.payment_instructions || null, payment_link: safeUrl(t.settings?.payment_link) || null,
-      document_footer: t.settings?.document_footer || null },
+      document_footer: t.settings?.document_footer || null, hours_enabled: hoursEnabled(t.settings) },
     client: null,
   };
+  const hours = out.agency.hours_enabled;
   let clientId = link.client_id;
   if (link.kind === 'proposal') {
     const p = t.proposal.find(x => x.id === link.proposal_id);
@@ -133,7 +146,7 @@ export function buildPortal(link, t, today) {
     out.client = { id: cl?.id || null, name: cl?.name || deal?.company_name || '' };
     const items = t.proposal_item.filter(i => i.proposal_id === p.id).sort((a, b) => a.position - b.position)
       .map(i => ({ kind: i.kind, title: i.title, description: i.description ?? null, quantity: Number(i.quantity ?? 1), unit_cents: i.unit_cents, amount_cents: i.amount_cents,
-        hours_minutes: i.hours_minutes ?? null, duration_months: i.duration_months ?? null, rollover: i.rollover ?? null,
+        hours_minutes: hours ? i.hours_minutes ?? null : null, duration_months: i.duration_months ?? null, rollover: hours ? i.rollover ?? null : null,
         adjust_index: i.adjust_index ?? null, adjust_every_months: i.adjust_every_months ?? null }));
     out.proposal = { id: p.id, number: p.number, title: p.title, status: A.proposalDisplayStatus(p, today), currency: p.currency, valid_until: p.valid_until,
       intro: p.intro ?? null, terms: p.terms ?? null, tax_pct: Number(p.tax_pct) || 0, ...A.proposalTotals(items), items,
@@ -162,7 +175,8 @@ export function buildPortal(link, t, today) {
       }
       const b = A.oneOffBudget(p, t.time_entry);
       return { id: p.id, name: p.name, kind: p.kind, period: null, included: b.budget, used: b.used, available: b.budget, status: p.status };
-    }).sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name, 'es') : a.kind === 'retainer' ? -1 : 1));
+    }).map(row => ({ ...row, ...(hours ? {} : { included: null, used: null, available: null }),   // sin el módulo Horas el cliente no recibe horas
+      deliverables: portalDeliverables(t.projects.find(p => p.id === row.id), period, t.project_deliverable || [], t.deliverable_log || []) })).sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name, 'es') : a.kind === 'retainer' ? -1 : 1));
   const since = A.addMonths(period, -6);
   out.invoices = t.invoice.filter(i => i.client_id === clientId && ['issued', 'paid'].includes(i.status) && i.issue_date && i.issue_date >= since)
     .sort((a, b) => b.issue_date.localeCompare(a.issue_date) || (b.number || 0) - (a.number || 0))

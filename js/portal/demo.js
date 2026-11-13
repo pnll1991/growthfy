@@ -15,6 +15,7 @@ const tables = () => ({
   tenant: demoDb.tenant, settings: demoDb.settings, clients: demoDb.clients, members: demoDb.members, projects: demoDb.projects, project_fee: demoDb.project_fee,
   time_entry: demoDb.time_entry, invoice: demoDb.invoice, invoice_line: demoDb.invoice_line, proposal: demoDb.proposal, proposal_item: demoDb.proposal_item, deal: demoDb.deal,
   content_item: demoDb.content_item, content_comment: demoDb.content_comment, kpi_snapshot: demoDb.kpi_snapshot, client_strategy: demoDb.client_strategy,
+  project_deliverable: demoDb.project_deliverable, deliverable_log: demoDb.deliverable_log,
 });
 
 /** Link vigente por token (comparación exacta) o el error genérico. */

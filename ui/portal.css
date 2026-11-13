@@ -109,6 +109,8 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.25; letter-spacing: -0.01em; }
 @media (min-width: 640px) { .pt-grid { grid-template-columns: 1fr 1fr; } }
 .pt-bar { height: 0.55rem; border-radius: 999px; background: var(--burn-track); overflow: hidden; }
 .pt-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--pace, var(--brand)); }
+.pt-dl { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; font-size: 0.8125rem; }
+.pt-dl li { display: flex; justify-content: space-between; gap: 0.75rem; }
 .pace-ok { --pace: var(--success); } .pace-warn { --pace: var(--warning); } .pace-over { --pace: var(--destructive); }
 
 /* piezas */

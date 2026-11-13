@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { demoDb, demoToday } from '../js/demo/db.js';
 import { demoPortalGet, demoPortalAct, _resetRate } from '../js/portal/demo.js';
-import { GENERIC_ERROR, RATE_LIMIT, simpleMarkdown, validateAction, visibleContent, groupContent, kpiByChannel, linkUsable, nameKey, safeUrl } from '../js/portal/model.js';
+import { buildPortal, hoursEnabled, portalDeliverables, GENERIC_ERROR, RATE_LIMIT, simpleMarkdown, validateAction, visibleContent, groupContent, kpiByChannel, linkUsable, nameKey, safeUrl } from '../js/portal/model.js';
 
 const tok = kind => demoDb.share_link.find(l => l.kind === kind && !l.revoked_at).token;
 const tokFor = (kind, client) => demoDb.share_link.find(l => l.kind === kind && l.client_id === client).token;
@@ -25,7 +25,7 @@ test('portal_get de una propuesta: forma, totales, vista y view_count', async ()
   const link = demoDb.share_link.find(l => l.kind === 'proposal'), before = link.view_count;
   const d = await demoPortalGet(link.token);
   assert.equal(d.kind, 'proposal');
-  assert.deepEqual(Object.keys(d.agency).sort(), ['contact_email', 'contact_phone', 'contact_whatsapp', 'cuit', 'document_footer', 'legal_name', 'logo_url', 'name', 'payment_instructions', 'payment_link', 'website']);
+  assert.deepEqual(Object.keys(d.agency).sort(), ['contact_email', 'contact_phone', 'contact_whatsapp', 'cuit', 'document_footer', 'hours_enabled', 'legal_name', 'logo_url', 'name', 'payment_instructions', 'payment_link', 'website']);
   assert.equal(d.client.name, 'Andes Outdoor');
   assert.equal(d.proposal.monthly_cents, 150000); assert.equal(d.proposal.one_off_cents, 90000);
   assert.equal(d.proposal.items.length, 2);
@@ -129,4 +129,30 @@ test('clientLineText: sin jerga interna para el cliente', async () => {
   assert.equal(clientLineText('Re-facturación: Pauta Meta (Meta Platforms)'), 'Pauta Meta (Meta Platforms) (pagado por cuenta tuya, al costo)');
   assert.equal(clientLineText('Social + contenido — 2026-11'), 'Social + contenido — noviembre 2026');
   assert.equal(clientLineText('Diseño de logo'), 'Diseño de logo');
+});
+
+test('portal sin horas: entregables por proyecto y ninguna hora para el cliente', async () => {
+  const link = demoDb.share_link.find(l => l.kind === 'portal' && !l.revoked_at && demoDb.project_deliverable.some(d => demoDb.projects.find(p => p.id === d.project_id)?.client_id === l.client_id));
+  const on = await demoPortalGet(link.token);
+  assert.equal(on.agency.hours_enabled, true);
+  const withDl = on.projects.find(p => p.deliverables);
+  assert.ok(withDl && withDl.included != null, 'con Horas: horas como siempre y además entregables');
+  assert.deepEqual(Object.keys(withDl.deliverables), ['planned', 'done', 'pct', 'items']);
+  assert.deepEqual(Object.keys(withDl.deliverables.items[0]), ['name', 'quantity', 'done'], 'sin ritmo, ids ni personas');
+  const saved = demoDb.settings.enabled_modules;
+  try {
+    demoDb.settings.enabled_modules = ['home', 'clients', 'projects', 'team', 'agency'];
+    const off = await demoPortalGet(link.token);
+    assert.equal(off.agency.hours_enabled, false);
+    for (const p of off.projects) assert.deepEqual([p.included, p.used, p.available], [null, null, null], p.name);
+    assert.deepEqual(off.projects.find(p => p.id === withDl.id).deliverables, withDl.deliverables);
+    const prop = await demoPortalGet(tok('proposal'));
+    assert.ok(prop.proposal.items.every(i => i.hours_minutes === null && i.rollover === null), 'la propuesta tampoco muestra horas');
+  } finally { demoDb.settings.enabled_modules = saved; }
+  assert.ok(hoursEnabled(null) && hoursEnabled({ enabled_modules: null }) && !hoursEnabled({ enabled_modules: ['home'] }));
+  // mismos números que supabase/tests/38_portal_deliverables.test.sql
+  const p = { id: 'p1', kind: 'retainer' }, dls = [{ id: 'd1', project_id: 'p1', name: 'Posteos', quantity: 12, position: 0 }, { id: 'd2', project_id: 'p1', name: 'Reporte mensual', quantity: 1, position: 1 }];
+  const d = portalDeliverables(p, '2026-11-01', dls, [{ deliverable_id: 'd1', period: '2026-11-01', done: 6 }, { deliverable_id: 'd1', period: '2026-10-01', done: 14 }, { deliverable_id: 'otro', period: '2026-11-01', done: 9 }]);
+  assert.deepEqual([d.planned, d.done, Number(d.pct.toFixed(2))], [13, 6, 46.15]);
+  assert.equal(portalDeliverables({ id: 'sin', kind: 'one_off' }, '2026-11-01', dls, []), null);
 });

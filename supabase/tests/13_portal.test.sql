@@ -103,7 +103,7 @@ SELECT t.eq('KPIs de los 6 meses anteriores (sin el mes en curso ni notas), del 
     '2026-05-01:100000:10,2026-10-01:200000:null');
 SELECT t.eq('campos de facturas, proyectos y KPIs: los del contrato',
     (SELECT string_agg(k, ',' ORDER BY k) FROM (SELECT DISTINCT k FROM gp, jsonb_array_elements((j -> 'invoices') || (j -> 'projects') || (j -> 'kpis')) x, jsonb_object_keys(x) k) z),
-    'available,balance_cents,channel,clicks,conversions,currency,due_date,fiscal_number,fiscal_type,id,impressions,included,issue_date,kind,leads,lines,name,number,paid_at,period,revenue_cents,spend_cents,status,subtotal_cents,tax_cents,tax_pct,total_cents,used');
+    'available,balance_cents,channel,clicks,conversions,currency,deliverables,due_date,fiscal_number,fiscal_type,id,impressions,included,issue_date,kind,leads,lines,name,number,paid_at,period,revenue_cents,spend_cents,status,subtotal_cents,tax_cents,tax_pct,total_cents,used');
 
 -- ---------------------------------------------------------------- portal_get: proposal
 CREATE TEMP TABLE gq AS SELECT public.portal_get(t.tk('pr1')) AS j;

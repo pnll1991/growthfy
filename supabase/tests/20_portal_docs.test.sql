@@ -99,7 +99,7 @@ INSERT INTO t.tok SELECT replace(k, 'l_', ''), l.token FROM t.ids JOIN public.sh
 SELECT t.as_anon();
 CREATE TEMP TABLE gp AS SELECT public.portal_get(t.tk('portal')) AS j;
 SELECT t.eq('agencia: nombre, logo, datos fiscales, contacto, cobros y pie', (SELECT string_agg(k || '=' || coalesce(j #>> ARRAY['agency', k], 'null'), E'\n' ORDER BY k) FROM gp, jsonb_object_keys(j -> 'agency') k),
-    concat_ws(E'\n', 'contact_email=hola@impulso.digital', 'contact_phone=null', 'contact_whatsapp=+5491155550100', 'cuit=null', 'document_footer=null', 'legal_name=null',
+    concat_ws(E'\n', 'contact_email=hola@impulso.digital', 'contact_phone=null', 'contact_whatsapp=+5491155550100', 'cuit=null', 'document_footer=null', 'hours_enabled=true', 'legal_name=null',
               'logo_url=https://impulso.digital/logo.png', 'name=Agencia Norte', 'payment_instructions=Transferencia a Impulso Digital S.R.L.' || E'\n' || 'Alias: IMPULSO.DIGITAL',
               'payment_link=https://pagos.example.com/impulso', 'website=https://impulso.digital'));
 SELECT t.eq('facturas: solo emitidas o cobradas (ni el borrador ni la anulada)', (SELECT jsonb_array_length(j -> 'invoices') FROM gp), 1);

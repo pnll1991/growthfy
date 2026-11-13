@@ -348,6 +348,17 @@ function portalPage() {
     },
     projPct(p) { return p.available ? Math.min(100, Math.round((p.used / p.available) * 100)) : 0; },
     projPace(p) { const pct = p.available ? (p.used / p.available) * 100 : 0; return pct >= 100 ? 'pace-over' : pct >= 80 ? 'pace-warn' : 'pace-ok'; },
+    /** ¿La agencia carga horas? Si no (o si el servidor todavía no lo informa, se asume que sí), el plan se muestra por entregables. */
+    get hoursOn() { return this.data?.agency?.hours_enabled !== false; },
+    get anyDeliverables() { return this.projects.some(p => p.deliverables); },
+    get planIntro() {
+      if (!this.projects.length) return '';
+      if (this.hoursOn) return this.anyDeliverables ? 'Lo entregado y las horas de trabajo del equipo incluidas en tu plan.' : 'Horas de trabajo del equipo incluidas en tu plan.';
+      return this.anyDeliverables ? 'Lo que incluye tu plan y lo que ya te entregamos.' : 'Tus proyectos activos.';
+    },
+    showHours(p) { return this.hoursOn && (p.available != null || p.used != null); },
+    dlPct(p) { return Math.min(100, Math.round(p.deliverables?.pct || 0)); },
+    dlText(p) { const d = p.deliverables; return d ? d.done + ' de ' + d.planned + (d.planned === 1 ? ' entregado' : ' entregados') + (p.kind === 'retainer' ? ' este mes' : '') : ''; },
     /** Fila de horas de un plan: la cifra usada manda (tabular), el resto en gris con el % de avance al final; el estado va aparte, a la derecha. */
     projHtml(p) {
       const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
