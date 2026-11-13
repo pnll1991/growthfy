@@ -37,6 +37,46 @@ test('validateClient: nombre, CUIT obligatorio y válido, web https, baja con fe
   assert.equal(C.validateClient(norm({ ...base, tax_condition: 'XX' })).field, 'tax_condition');
 });
 
+test('domicilio e identificación tributaria en su país (Factura E)', () => {
+  // el domicilio es de cualquier cliente; la identificación tributaria, solo de los del exterior
+  const ar = norm({ ...base, address: '  Av. Siempre Viva 742, CABA ', foreign_tax_id: 'X-1' });
+  assert.equal(ar.address, 'Av. Siempre Viva 742, CABA'); assert.equal(ar.foreign_tax_id, null);
+  assert.equal(norm(base).address, null);
+  const uy = norm({ ...base, cuit: '', tax_condition: 'EXTERIOR', country: 'UY', address: 'Rambla 123, Montevideo', foreign_tax_id: ' 217654320018 ' });
+  assert.equal(uy.foreign_tax_id, '217654320018'); assert.equal(C.validateClient(uy), null);
+  assert.equal(norm({ ...base, country: 'cl', foreign_tax_id: '76.123.456-7' }).foreign_tax_id, '76.123.456-7', 'país distinto de AR también es del exterior');
+  assert.equal(C.isForeign({ tax_condition: 'EXTERIOR', country: 'AR' }), true);
+  assert.equal(C.isForeign({ tax_condition: 'RI', country: 'US' }), true);
+  assert.equal(C.isForeign({ tax_condition: 'RI', country: 'AR' }), false);
+  assert.equal(C.isForeign(null), false);
+  // límites: los de la base (300 y 20) y el de ARCA para la identificación
+  assert.equal(C.validateClient(norm({ ...base, address: 'x'.repeat(300) })), null);
+  const long = C.clientErrors(norm({ ...base, cuit: '', tax_condition: 'EXTERIOR', country: 'UY', address: 'x'.repeat(301), foreign_tax_id: '1'.repeat(21) }));
+  assert.deepEqual(long.map(e => e.field), ['address', 'foreign_tax_id']);
+  assert.match(long[0].message, /hasta 300/); assert.match(long[1].message, /hasta 20/);
+  assert.equal(C.validateClient(norm({ ...base, cuit: '', tax_condition: 'EXTERIOR', country: 'UY', foreign_tax_id: '1'.repeat(20) })), null);
+});
+
+test('aviso del país para la Factura E: sin código de ARCA no se emite desde Growthfy', () => {
+  assert.equal(C.exportCountryHint({ tax_condition: 'RI', country: 'AR' }), '');
+  assert.equal(C.exportCountryHint({ tax_condition: 'EXTERIOR', country: 'UY' }), '');
+  assert.match(C.exportCountryHint({ tax_condition: 'EXTERIOR', country: 'ZW' }), /todavía no tiene el código de ARCA de ese país/);
+  assert.match(C.exportCountryHint({ tax_condition: 'EXTERIOR', country: 'AR' }), /Elegí el país/);
+  // todos los países que ofrece la ficha (salvo Argentina) tienen código de ARCA
+  for (const iso of Object.keys(C.COUNTRIES)) if (iso !== 'AR') assert.equal(C.exportCountryHint({ tax_condition: 'EXTERIOR', country: iso }), '', iso);
+});
+
+test('clientPatch: las columnas de la Factura E solo viajan si cambiaron (la app anda sin la migración)', () => {
+  const row = norm(base);
+  assert.equal('address' in C.clientPatch(row), false); assert.equal('foreign_tax_id' in C.clientPatch(row), false);
+  assert.equal(C.clientPatch(row).name, row.name);
+  assert.equal(C.clientPatch({ ...row, address: 'Calle 1' }).address, 'Calle 1');
+  assert.equal('address' in C.clientPatch({ ...row, address: 'Calle 1' }, { address: 'Calle 1' }), false);
+  assert.equal(C.clientPatch({ ...row, address: null }, { address: 'Calle 1' }).address, null, 'borrar el domicilio sí se manda');
+  assert.equal(C.clientPatch({ ...row, foreign_tax_id: 'A1' }, { foreign_tax_id: null }).foreign_tax_id, 'A1');
+  assert.equal(C.isMissingColumn({ code: 'PGRST204' }), true); assert.equal(C.isMissingColumn({ code: '42703' }), true); assert.equal(C.isMissingColumn({ code: '23514' }), false);
+});
+
 test('contactos: email, teléfono y enlaces', () => {
   assert.equal(C.validateContact(C.normalizeContact({ name: 'Ana', email: 'ana@x.com' })), null);
   assert.equal(C.validateContact(C.normalizeContact({ name: 'Ana', email: 'mal' })).field, 'email');

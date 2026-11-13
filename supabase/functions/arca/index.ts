@@ -2,17 +2,17 @@
 //
 // POST { action, ... } con el JWT de la persona (verify_jwt = true). Quién llama, su agencia y sus permisos salen de current_context con SU
 // sesión (como invite-member); después todo pasa por public.arca_service con la clave de servicio, que vuelve a validar la agencia.
-//   test              { config_id }                        → { ok, message }            (agencia:manage o facturacion:manage)
+//   test              { config_id }                        → { ok, message }            (agencia:manage o facturacion:manage); con punto de venta de exportación prueba también WSFEX
 //   csr               { config_id }                        → { csr }                    genera la clave en el servidor y devuelve el pedido de certificado
 //   save_certificate  { config_id, cert, key? }            → { ok, expires_at }          sin `key` usa la del último CSR
 //   clear_credentials { config_id }                        → { ok }
-//   emit              { invoice_id }                       → { doc }                    (facturacion:manage) pide el CAE de una factura emitida
+//   emit              { invoice_id }                       → { doc }                    (facturacion:manage) pide el CAE de una factura emitida (A, B, C por WSFEv1; E por WSFEXv1)
 //   credit_note       { invoice_id, reason }               → { doc }                    (facturacion:manage) nota de crédito que la anula
 // Errores: 400/401/403/409/500 { error } (textos en español para mostrar tal cual). Un rechazo de ARCA no es un error HTTP: vuelve en doc.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import * as R from './arca.js';
 import { decrypt, encrypt } from './crypto.js';
-import { checkCertificate, newCsr, wsfeProvider, type ArcaProvider, type Ticket } from './wsfe.ts';
+import { checkCertificate, newCsr, wsfeProvider, wsfexProvider, type ArcaProvider, type Ticket } from './wsfe.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -56,18 +56,18 @@ Deno.serve(async (req: Request) => {
     return data as Json;
   };
 
-  /** Proveedor con las credenciales descifradas de una configuración. */
-  async function providerFor(cfg: Json, issuer: Json): Promise<ArcaProvider> {
+  /** Proveedor con las credenciales descifradas de una configuración. `service`: «wsfe» (A, B, C) o «wsfex» (exportación); cada uno tiene su ticket. */
+  async function providerFor(cfg: Json, issuer: Json, service: 'wsfe' | 'wsfex' = 'wsfe'): Promise<ArcaProvider> {
     const c = await svc('credentials', { config_id: cfg.id });
     if (!c.cert_enc || !c.key_enc) throw Object.assign(new Error(`Falta el certificado de ARCA de «${issuer.name || 'la agencia'}».`), { business: true });
-    const t = c.tickets?.wsfe;
+    const t = c.tickets?.[service];
     const ticket = t ? { token: await decrypt(t.token_enc, secret!), sign: await decrypt(t.sign_enc, secret!), expires_at: t.expires_at } : null;
     const creds = { cert: await decrypt(c.cert_enc, secret!), key: await decrypt(c.key_enc, secret!), ticket };
     const save = async (tk: Ticket) => {
-      await svc('put_ticket', { config_id: cfg.id, service: 'wsfe', token_enc: await encrypt(tk.token, secret!), sign_enc: await encrypt(tk.sign, secret!),
+      await svc('put_ticket', { config_id: cfg.id, service, token_enc: await encrypt(tk.token, secret!), sign_enc: await encrypt(tk.sign, secret!),
         expires_at: tk.expires_at || new Date(Date.now() + 11 * 3600e3).toISOString() });
     };
-    if (cfg.provider === 'wsfe') return wsfeProvider(cfg.environment, String(issuer.cuit), creds, save);
+    if (cfg.provider === 'wsfe') return (service === 'wsfex' ? wsfexProvider : wsfeProvider)(cfg.environment, String(issuer.cuit), creds, save);
     throw new Error('Proveedor de ARCA desconocido: ' + cfg.provider);
   }
 
@@ -108,6 +108,13 @@ Deno.serve(async (req: Request) => {
         const p = await providerFor(cfg, issuer);
         const r = await p.test(cfg.point_of_sale, tipo);
         result = r.ok ? { ok: true, message: `Conexión correcta con ARCA (${cfg.environment === 'produccion' ? 'producción' : 'homologación'}). Último ${R.CBTE_NAME[tipo]} del punto de venta ${cfg.point_of_sale}: ${r.last || 'ninguno'}.` } : r;
+        // Con punto de venta de exportación, también se prueba WSFEX (otro servicio asociado al certificado y otro punto de venta)
+        if (result.ok && cfg.export_point_of_sale) {
+          try {
+            const x = await (await providerFor(cfg, issuer, 'wsfex')).test(cfg.export_point_of_sale, 19);
+            result = x.ok ? { ok: true, message: `${result.message} Exportación: última Factura E del punto de venta ${cfg.export_point_of_sale}: ${x.last || 'ninguna'}.` } : x;
+          } catch (e) { result = { ok: false, message: 'Factura E (exportación): ' + (e as Error).message }; }
+        }
       } catch (e) { result = { ok: false, message: (e as Error).message }; }
       await svc('test_result', { config_id: cfg.id, ok: result.ok, message: result.message });
       return json(result);
@@ -128,15 +135,22 @@ Deno.serve(async (req: Request) => {
     const pre: Json = R.buildRequest({ ...input, cbte_nro: 1 });
     if (pre.error) return finish({ status: 'error', message: pre.error });
     try {
-      const p = await providerFor(cfg, issuer);
+      const isExport = pre.cab.export === true;
+      const p = await providerFor(cfg, issuer, isExport ? 'wsfex' : 'wsfe');
       const tipo = pre.cab.CbteTipo, pos = doc.point_of_sale;
+      if (isExport && p.countryName) {
+        // El código de país sale de una tabla fija: antes de pedir el CAE se confirma con ARCA que ese código sigue siendo ese país.
+        const name = await p.countryName(pre.summary.country_code);
+        if (!R.sameCountry(pre.summary.country, name))
+          return finish({ status: 'error', message: `ARCA no reconoce el país de destino como Growthfy lo esperaba (código ${pre.summary.country_code}: esperaba «${pre.summary.country}» y ARCA dice «${name || 'no existe'}»). No se pidió el CAE: emití esta factura en ARCA y cargá el CAE a mano.` });
+      }
       const last = await p.lastAuthorized(pos, tipo);
       let plan = R.planNumber(last, doc.cbte_nro);
       if (plan.action === 'query') {
         // El número que pedimos la vez anterior ya está usado: ¿es nuestro comprobante (se perdió la respuesta) o de otro?
         const q = await p.query(pos, tipo, plan.nro);
         const mine = (R.buildRequest({ ...input, cbte_nro: plan.nro }) as Json).det;
-        if (R.sameDocument(q, { ...mine, CbteFch: R.ymd(doc.cbte_fch || pre.summary.date) })) {
+        if (isExport ? R.sameExportDocument(q, mine) : R.sameDocument(q, { ...mine, CbteFch: R.ymd(doc.cbte_fch || pre.summary.date) })) {
           return finish({ status: 'authorized', cbte_nro: plan.nro, cbte_fch: q.cbte_fch, cae: q.cae, cae_due: q.cae_due,
             qr_url: R.qrUrl(R.qrPayload({ ...pre.summary, date: q.cbte_fch, cuit: issuer.cuit, point_of_sale: pos, cbte_tipo: tipo, cbte_nro: plan.nro, cae: q.cae })),
             message: 'Autorizada por ARCA (recuperada: la respuesta anterior no había llegado).' });

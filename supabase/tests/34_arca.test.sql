@@ -81,7 +81,7 @@ UPDATE public.invoice SET cae = '12345678901234', fiscal_number = '0003-00000099
 
 SELECT t.as_service();
 SELECT t.fails($$SELECT t.svc('begin', jsonb_build_object('invoice_id', t.id('draft')))$$, 'Primero emití la factura', 'un borrador no se emite en ARCA');
-SELECT t.fails($$SELECT t.svc('begin', jsonb_build_object('invoice_id', t.id('i_e')))$$, 'WSFEX', 'la Factura E avisa que usa otro servicio');
+SELECT t.fails($$SELECT t.svc('begin', jsonb_build_object('invoice_id', t.id('i_e')))$$, 'punto de venta de exportación', 'la Factura E pide su propio punto de venta');
 SELECT t.fails($$SELECT t.svc('begin', jsonb_build_object('invoice_id', t.id('i_manual')))$$, 'CAE cargado a mano', 'con CAE manual no se emite de nuevo');
 SELECT t.fails($$SELECT t.svc('begin', jsonb_build_object('invoice_id', t.id('i1')), 'B')$$, 'no existe', 'otra agencia no emite facturas de la primera');
 

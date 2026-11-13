@@ -221,6 +221,8 @@
             <div><dt>Condición fiscal</dt><dd x-text="lbl('taxCondition', current.tax_condition)"></dd></div>
             <div><dt>CUIT</dt><dd class="tnum" x-text="current.cuit ? A_fmtCuit(current.cuit) : '—'"></dd></div>
             <div><dt>País</dt><dd x-text="countryName(current.country)"></dd></div>
+            <div class="wide"><dt>Domicilio</dt><dd x-text="current.address || '—'"></dd></div>
+            <div x-show="isForeign(current)"><dt>Identificación tributaria en su país</dt><dd class="tnum" x-text="current.foreign_tax_id || '—'"></dd></div>
             <div><dt>Moneda de facturación</dt><dd x-text="current.currency"></dd></div>
             <div><dt>Estado</dt><dd x-text="lbl('clientStatus', current.status)"></dd></div>
             <div><dt>Salud</dt><dd><span class="row gap-xs"><span class="pace-dot" :class="healthPace(current.health)" aria-hidden="true"></span><span x-text="lbl('health', current.health)"></span></span></dd></div>
@@ -258,11 +260,20 @@
             <div class="grid2">
               <div class="field" :data-invalid="invalid('country')"><label class="label" for="cl-f-country">País</label>
                 <select class="select" id="cl-f-country" x-model="draft.country" @change="onCountry()" :aria-invalid="invalid('country')">
-                  <template x-for="k in countryOptions" :key="k"><option :value="k" x-text="countryName(k)" :selected="k === draft.country"></option></template></select></div>
+                  <template x-for="k in countryOptions" :key="k"><option :value="k" x-text="countryName(k)" :selected="k === draft.country"></option></template></select>
+                <span class="muted xs" id="cl-f-country-hint" role="note" x-show="countryHint" x-text="countryHint"></span></div>
               <div class="field" :data-invalid="invalid('currency')"><label class="label" for="cl-f-currency">Moneda de facturación</label>
                 <select class="select" id="cl-f-currency" x-model="draft.currency" :aria-invalid="invalid('currency')">
                   <template x-for="k in currencyOptions" :key="k"><option :value="k" x-text="k" :selected="k === draft.currency"></option></template></select></div>
             </div>
+            <div class="field" :data-invalid="invalid('address')"><label class="label" for="cl-f-address">Domicilio</label>
+              <input class="input" id="cl-f-address" maxlength="300" autocomplete="off" placeholder="Calle y número, ciudad, país" x-model="draft.address" :aria-invalid="invalid('address')" aria-describedby="cl-f-address-hint cl-f-address-err">
+              <span class="muted xs" id="cl-f-address-hint">Se imprime en las facturas. Para la Factura E (exportación) ARCA lo exige.</span>
+              <p class="field-error" id="cl-f-address-err" x-show="errMap.address" x-text="errMap.address" role="alert"></p></div>
+            <div class="field" x-show="foreign" :data-invalid="invalid('foreign_tax_id')"><label class="label" for="cl-f-foreign_tax_id">Identificación tributaria en su país</label>
+              <input class="input" id="cl-f-foreign_tax_id" maxlength="20" autocomplete="off" placeholder="Por ejemplo: 217654320018" x-model="draft.foreign_tax_id" :aria-invalid="invalid('foreign_tax_id')" aria-describedby="cl-f-foreign_tax_id-hint cl-f-foreign_tax_id-err">
+              <span class="muted xs" id="cl-f-foreign_tax_id-hint">Tax ID, RUT, NIF… La pide ARCA para la Factura E. Hasta 20 caracteres.</span>
+              <p class="field-error" id="cl-f-foreign_tax_id-err" x-show="errMap.foreign_tax_id" x-text="errMap.foreign_tax_id" role="alert"></p></div>
             <div class="grid2">
               <div class="field" :data-invalid="invalid('status')"><label class="label" for="cl-f-status">Estado</label>
                 <select class="select" id="cl-f-status" x-model="draft.status" :aria-invalid="invalid('status')">

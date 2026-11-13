@@ -2,7 +2,7 @@
 
 | Función | Qué hace | Quién la llama |
 |---|---|---|
-| `arca` | Factura electrónica: emite en ARCA (WSAA + WSFEv1), nota de crédito al anular, certificados cifrados por emisor | Facturación (`js/modules/invoices.js`), quien tiene `facturacion:manage` (o `agencia:manage` para configurar) |
+| `arca` | Factura electrónica: emite en ARCA (WSAA + WSFEv1, y WSFEXv1 para la Factura E), nota de crédito al anular, certificados cifrados por emisor | Facturación (`js/modules/invoices.js`), quien tiene `facturacion:manage` (o `agencia:manage` para configurar) |
 | `connections` | Conexiones con servicios externos: cifra y guarda el token de una conexión y la prueba contra el servidor MCP (`initialize` + `tools/list`) | Módulo Conexiones (`js/modules/connections.js`), quien tiene `agencia:manage` |
 | `connections-hook` | La vuelta de Google al conectar Search Console (GET) y la sincronización diaria de sus datos (POST con secreto) | Google (redirección del navegador) y `pg_cron` |
 | `fx-sync` | Baja las cotizaciones del día (dolarapi.com: BNA, MEP, EUR, BRL) y las guarda en `fx_rate` de cada agencia con tipos de cambio automáticos | `pg_cron`, con la clave de servicio |
@@ -150,7 +150,7 @@ Seguridad:
 
 ## Desplegar `arca` (factura electrónica)
 
-Emite comprobantes en ARCA (WSAA + WSFEv1), guarda certificados cifrados y hace la nota de crédito al anular. Detalle en [docs/ARCA.md](../../docs/ARCA.md).
+Emite comprobantes en ARCA (WSAA + WSFEv1 para A, B y C; WSFEXv1 para la Factura E de exportación de servicios), guarda certificados cifrados y hace la nota de crédito al anular. Detalle en [docs/ARCA.md](../../docs/ARCA.md).
 
 ```bash
 supabase secrets set ARCA_SECRET_KEY=$(openssl rand -base64 32) --project-ref <ref>   # clave AES-256 para cifrar certificados y tickets
@@ -164,11 +164,17 @@ supabase functions deploy arca --project-ref <ref> --use-api                    
   clave de servicio, que valida de nuevo la agencia. Un rechazo de ARCA vuelve como `{ doc }` con `status: 'rejected'` y el detalle (no es un error HTTP).
 - Importa `node-forge@1.3.1` por esm.sh (firma CMS del TRA, CSR y lectura del certificado). Los endpoints de ARCA están en `arca.js` (`ENDPOINTS`).
 - **Homologación**: elegir «Homologación» en la configuración del emisor, descargar el CSR, pedir el certificado en WSASS (autoservicio de
-  homologación, con clave fiscal), asociarle `wsfe`, subirlo y «Probar conexión». Los CAE de homologación no tienen validez fiscal.
+  homologación, con clave fiscal), asociarle `wsfe` (y `wsfex` para la Factura E), subirlo y «Probar conexión». Los CAE de homologación no tienen
+  validez fiscal.
 - **Producción**: cambiar el ambiente (borra el certificado de prueba), generar otro CSR, pedir el certificado en «Administración de Certificados
   Digitales», asociar `wsfe` en «Administrador de Relaciones de Clave Fiscal» y dar de alta en ARCA un punto de venta «Factura electrónica - Web
   Services» (es el que se carga en Growthfy).
-- Pruebas: `node --test tests/arca.test.mjs` (armado de la solicitud, XML, respuestas, reintento, QR, cifrado) y `supabase/tests/34_arca.test.sql`.
+- **Factura E (exportación)**: aplicar la migración `20261206000100_factura_e.sql`, asociar al mismo certificado el servicio `wsfex` (además de
+  `wsfe`) y dar de alta en ARCA otro punto de venta, del tipo «Comprobantes de Exportación - Web Services», que se carga en Growthfy como «Punto de
+  venta de exportación» (Facturación → Entidades → ARCA). Con ese dato cargado, «Probar conexión» prueba también WSFEX. Cada servicio tiene su
+  ticket de WSAA. Nada de WSFEX se probó todavía con un certificado real (docs/ARCA.md → «Pendiente para producción»).
+- Pruebas: `node --test tests/arca.test.mjs tests/billing.test.mjs` (armado de la solicitud, XML, respuestas, reintento, QR, cifrado y la demo
+  emitiendo), `supabase/tests/34_arca.test.sql` y `supabase/tests/48_factura_e.test.sql`.
 
 ## Desplegar `connections` (conexiones con servicios externos)
 

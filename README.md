@@ -19,11 +19,11 @@ Es SaaS multi-agencia: cada agencia es un tenant, aislado por RLS en Supabase. U
 | Módulo | Qué hace |
 |---|---|
 | **Inicio** | MRR, ingresos, margen, cobranzas, utilización y churn; consumo de cada retainer en el mes; «Mi día» con tareas, horas y alertas |
-| **Clientes** | Ficha con datos fiscales (CUIT validado), contactos, registro de accesos a cuentas (sin contraseñas), onboarding, historial, proyectos, rentabilidad y facturación |
+| **Clientes** | Ficha con datos fiscales (CUIT validado, domicilio e identificación tributaria de clientes del exterior), contactos, registro de accesos a cuentas (sin contraseñas), onboarding, historial, proyectos, rentabilidad y facturación |
 | **Proyectos** | Mensuales (retainers: fee, horas incluidas, rollover, ajuste por IPC/dólar) y puntuales (precio fijo, por hora o con tope). Consumo con ritmo del mes, historial de meses y de ajustes. Entregables pactados por proyecto (por mes o en total) con lo entregado y su ritmo; con el módulo Horas apagado el proyecto se mide solo por fee y entregables |
 | **Tareas** | Tablero, lista y Gantt, con marca de «fuera de alcance» para medir el sobreservicio; comentarios con @menciones y «¿Cuánto te llevó?» al terminar |
 | **Horas** (opcional) | Cronómetro, carga rápida («1:30»), planilla semanal, lista con exportación a CSV y utilización del equipo; enviar y aprobar semanas, cierre automático, eventos del calendario (iCal) y «Proponer mi semana» |
-| **Facturación** | Panel «por facturar» (meses de retainer y gastos re-facturables), facturas A/B/C/E con número interno, emisión en ARCA (CAE, QR y nota de crédito) o CAE cargado a mano, cobros idempotentes con tipo de cambio, vista para imprimir |
+| **Facturación** | Panel «por facturar» (meses de retainer y gastos re-facturables), facturas A/B/C/E con número interno, emisión en ARCA (CAE, QR y nota de crédito; la Factura E de exportación de servicios con su propio punto de venta) o CAE cargado a mano, cobros idempotentes con tipo de cambio, vista para imprimir |
 | **Gastos** | Freelancers, herramientas y pauta, con la marca *pass-through* (no cuenta como costo ni ingreso) y re-facturación |
 | **Equipo** | Personas, invitaciones, costo y tarifa por hora, capacidad, roles con matriz de permisos y excepciones por persona |
 | **Configuración** | Datos de la agencia, monedas (base y de reporte), tipos de cambio, umbrales de alertas, plantilla de onboarding y módulos activos |

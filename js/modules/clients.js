@@ -10,6 +10,7 @@ import { shareUrl, newToken } from '../data/share.js';
 import { saveDemoLinks, mergeDemoLinks } from '../portal/demo-links.js';
 import { strategyCompleteness, missingSections, brandGuide } from '../data/strategy.js';
 import { sampleInfo } from '../sample-data.js';
+import { EXPORT_COUNTRIES } from '../data/arca.js';
 
 const MANAGE = 'clientes:manage';
 const NO_EDIT = 'No tenés permiso para editar clientes.';
@@ -23,12 +24,37 @@ export const COUNTRIES = { AR: 'Argentina', UY: 'Uruguay', CL: 'Chile', PY: 'Par
 // ---------------------------------------------------------------- funciones puras (tests/clients.test.mjs)
 /** El CUIT es obligatorio salvo para consumidor final y clientes del exterior. */
 export const cuitRequired = tax => !['EXTERIOR', 'CF'].includes(tax);
+/** Cliente del exterior: condición de IVA «Cliente del exterior» o un país que no es Argentina. Es a quien se le emite la Factura E (docs/ARCA.md). */
+export const isForeign = c => c?.tax_condition === 'EXTERIOR' || (!!c?.country && String(c.country).toUpperCase() !== 'AR');
+/**
+ * Aviso (no frena el guardado) sobre el país de un cliente del exterior: sin país del exterior, o con uno del que Growthfy no tiene el código de
+ * ARCA, la Factura E no se puede emitir desde Growthfy. '' si no hay nada que avisar.
+ */
+export function exportCountryHint(c) {
+  if (!isForeign(c)) return '';
+  const iso = String(c.country || '').toUpperCase();
+  if (!iso || iso === 'AR') return 'Elegí el país del cliente: ARCA lo pide para la Factura E.';
+  return EXPORT_COUNTRIES[iso] ? '' : 'Growthfy todavía no tiene el código de ARCA de ese país: la Factura E habrá que emitirla en ARCA.';
+}
+/** Columnas de la migración 20261206000100_factura_e.sql: mientras no esté aplicada, la base no las conoce. */
+export const EXPORT_COLS = ['address', 'foreign_tax_id'];
+/** ¿El error dice que falta una columna? (Postgres 42703, PostgREST PGRST204): hay una migración sin aplicar. */
+export const isMissingColumn = e => ['42703', 'PGRST204'].includes(e?.code);
+/**
+ * Lo que se manda a guardar: la fila sin las columnas nuevas que no cambiaron respecto de lo guardado (`prev`; null en un alta). Así, con la
+ * migración de la Factura E sin aplicar, la ficha se sigue guardando mientras nadie cargue el domicilio ni la identificación tributaria.
+ */
+export function clientPatch(row, prev = null) {
+  const out = { ...row };
+  for (const k of EXPORT_COLS) if ((out[k] ?? null) === (prev?.[k] ?? null)) delete out[k];
+  return out;
+}
 /** La web solo con https (se muestra como enlace). Devuelve la URL normalizada o ''. */
 export function safeHttps(u) { try { const x = new URL(String(u || '').trim()); return x.protocol === 'https:' && x.hostname.includes('.') ? x.href : ''; } catch { return ''; } }
 
 /**
  * Fila de `client` lista para guardar a partir del formulario. Reglas: CUIT solo dígitos; churned_on solo si está perdido;
- * al pasar a activo sin fecha de inicio, la fecha de inicio es hoy.
+ * al pasar a activo sin fecha de inicio, la fecha de inicio es hoy; la identificación tributaria en su país solo si es del exterior.
  */
 export function normalizeClient(d, today) {
   const status = d.status || 'onboarding';
@@ -37,7 +63,10 @@ export function normalizeClient(d, today) {
     tax_condition: d.tax_condition || 'RI', country: (textOrNull(d.country) || 'AR').toUpperCase(), currency: (textOrNull(d.currency) || 'ARS').toUpperCase(),
     status, health: d.health || 'good', owner_id: d.owner_id || null, industry: textOrNull(d.industry), website: textOrNull(d.website), notes: textOrNull(d.notes),
     started_on: d.started_on || null, churned_on: status === 'churned' ? d.churned_on || null : null,
+    address: textOrNull(d.address), foreign_tax_id: null,
   };
+  // La identificación tributaria en su país es solo de clientes del exterior (el campo no se muestra para los demás).
+  if (isForeign(row)) row.foreign_tax_id = textOrNull(d.foreign_tax_id);
   if (status === 'active' && !row.started_on) row.started_on = today;
   return row;
 }
@@ -58,6 +87,8 @@ export function clientErrors(c) {
   if (c.status === 'churned' && !c.churned_on) err('churned_on', 'Indicá la fecha en que se perdió el cliente.');
   else if (c.churned_on && c.started_on && c.churned_on < c.started_on) err('churned_on', 'La fecha de baja no puede ser anterior a la de inicio.');
   if (c.website && !safeHttps(c.website)) err('website', 'La web tiene que empezar con https:// (por ejemplo https://cliente.com).');
+  if (c.address && c.address.length > 300) err('address', 'El domicilio puede tener hasta 300 caracteres.');
+  if (c.foreign_tax_id && c.foreign_tax_id.length > 20) err('foreign_tax_id', 'La identificación tributaria puede tener hasta 20 caracteres (así la recibe ARCA).');
   if (c.notes && c.notes.length > 4000) err('notes', 'Las notas pueden tener hasta 4000 caracteres.');
   return out;
 }
@@ -372,12 +403,12 @@ const api = () => (demo ? demoApi : realApi);
 
 // ---------------------------------------------------------------- componente
 const blankDraft = () => ({ name: '', legal_name: '', cuit: '', tax_condition: 'RI', country: 'AR', currency: cfg.CURRENCY || 'ARS', status: 'onboarding', health: 'good',
-  owner_id: app()?.me?.id || '', industry: '', website: '', notes: '', started_on: '', churned_on: '' });
+  owner_id: app()?.me?.id || '', industry: '', website: '', notes: '', started_on: '', churned_on: '', address: '', foreign_tax_id: '' });
 const draftOf = c => ({ name: c.name || '', legal_name: c.legal_name || '', cuit: c.cuit ? A.fmtCuit(c.cuit) : '', tax_condition: c.tax_condition || 'RI', country: c.country || 'AR',
   currency: c.currency || 'ARS', status: c.status, health: c.health || 'good', owner_id: c.owner_id || '', industry: c.industry || '', website: c.website || '',
-  notes: c.notes || '', started_on: c.started_on || '', churned_on: c.churned_on || '' });
+  notes: c.notes || '', started_on: c.started_on || '', churned_on: c.churned_on || '', address: c.address || '', foreign_tax_id: c.foreign_tax_id || '' });
 const localInput = (d = new Date()) => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
-const FIELD_LABEL = { name: 'Nombre comercial', legal_name: 'Razón social', cuit: 'CUIT', tax_condition: 'Condición fiscal', country: 'País', currency: 'Moneda', status: 'Estado', health: 'Salud', churned_on: 'Fecha de baja', website: 'Web', notes: 'Notas' };
+const FIELD_LABEL = { name: 'Nombre comercial', legal_name: 'Razón social', cuit: 'CUIT', tax_condition: 'Condición fiscal', country: 'País', currency: 'Moneda', status: 'Estado', health: 'Salud', churned_on: 'Fecha de baja', website: 'Web', notes: 'Notas', address: 'Domicilio', foreign_tax_id: 'Identificación tributaria' };
 const ACT_ICON = { note: 'pencil', call: 'phone', meeting: 'users', email: 'mail', whatsapp: 'message' };
 const STATUS_CLASS = { onboarding: 'accent', active: '', paused: 'warn', churned: 'muted' };
 const HEALTH_PACE = { good: 'pace-ok', watch: 'pace-warn', risk: 'pace-over' };
@@ -572,6 +603,17 @@ function clientsPage() {
     /** Cierra el panel; con cambios sin guardar pregunta antes (devuelve false si se decide quedarse). */
     async closeDrawer() { return closeGuarded(this.$refs.drawer); },
     onCountry() { if (this.draft.country !== 'AR' && ['RI', 'MONO', 'EXENTO'].includes(this.draft.tax_condition)) this.draft.tax_condition = 'EXTERIOR'; },
+    get foreign() { return isForeign(this.draft); },
+    get countryHint() { return exportCountryHint(this.draft); },
+    isForeign,
+    /** Error de guardado: si la base todavía no tiene las columnas de la Factura E, lo dice en vez de mostrar el error crudo. */
+    saveErrorText(e) {
+      if (isMissingColumn(e) && /address|foreign_tax_id/.test(e?.message || '')) {
+        console.warn('Falta aplicar la migración 20261206000100_factura_e.sql en Supabase.');
+        return 'Falta aplicar la actualización de la base para guardar el domicilio y la identificación tributaria (Factura E). Avisá a quien administra el sistema; el resto de la ficha se puede guardar dejando esos dos campos como estaban.';
+      }
+      return this.msg(e);
+    },
     fmtCuitField() { if (A.validCuit(this.draft.cuit)) this.draft.cuit = A.fmtCuit(this.draft.cuit); },
 
     async save() {
@@ -588,16 +630,16 @@ function clientsPage() {
       try {
         const tid = app().tenant.id;
         if (this.mode === 'create') {
-          const c = await api().create(tid, row);
+          const c = await api().create(tid, clientPatch(row));
           app().toast('success', 'Cliente creado', 'Se armó su checklist de onboarding. Ahora sumá contactos y accesos.');
           emitChange('client', 'clients'); await this.load(true); this.busy = false;
           return this.openClient(c.id);
         }
-        await api().update(tid, this.cid, row);
+        await api().update(tid, this.cid, clientPatch(row, this.clients.find(x => x.id === this.cid)));
         app().toast('success', 'Cambios guardados', row.name);
         emitChange('client', 'clients'); await this.load(true);
         const c = this.clients.find(x => x.id === this.cid); if (c) { this.draft = draftOf(c); this.original = this.draftKey; this.tried = false; }
-      } catch (e) { this.error = this.msg(e); app().toast('error', 'No se pudo guardar', this.error); }
+      } catch (e) { this.error = this.saveErrorText(e); app().toast('error', 'No se pudo guardar', this.error); }
       this.busy = false;
     },
     editName() { this.setTab('datos'); this.$nextTick(() => { const f = document.getElementById('cl-f-name'); f?.focus(); f?.select(); }); },

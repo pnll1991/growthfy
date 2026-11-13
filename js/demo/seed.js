@@ -63,7 +63,7 @@ export function buildSeed(today) {
 
   // ---------------------------------------------------------------- clientes
   const c = (id, name, legal_name, cuit, tax_condition, currency, status, health, owner_id, industry, started, extra = {}) => ({
-    ...base, id, name, legal_name, cuit, tax_condition, country: 'AR', currency, status, health, owner_id, industry, website: null, notes: null,
+    ...base, id, name, legal_name, cuit, tax_condition, country: 'AR', currency, status, health, owner_id, industry, website: null, notes: null, address: null, foreign_tax_id: null,
     started_on: started, churned_on: null, archived_at: null, is_internal: false, created_at: ts(started || ago(5)), ...extra,
   });
   const clients = [
@@ -71,11 +71,11 @@ export function buildSeed(today) {
       { is_internal: true, notes: 'Horas internas: comercial, administración, capacitación y marketing propio. No cuenta como ingreso ni en el MRR.' }),
     c('c1', 'Panadería López', 'López Hnos. S.H.', '30712345671', 'MONO', 'ARS', 'active', 'good', 'm2', 'Gastronomía', day(mo(-9), 3), { website: 'https://panaderialopez.com.ar' }),
     c('c2', 'Clínica Sonrisa', 'Odontología Sonrisa S.A.', '30709876542', 'RI', 'ARS', 'active', 'watch', 'm2', 'Salud', day(mo(-8), 10), { website: 'https://clinicasonrisa.com.ar' }),
-    c('c3', 'Nómade Hostels', 'Nómade Hostels S.A.S.', null, 'EXTERIOR', 'USD', 'active', 'good', 'm1', 'Turismo', day(mo(-7), 1), { country: 'UY', website: 'https://nomadehostels.com' }),
+    c('c3', 'Nómade Hostels', 'Nómade Hostels S.A.S.', null, 'EXTERIOR', 'USD', 'active', 'good', 'm1', 'Turismo', day(mo(-7), 1), { country: 'UY', website: 'https://nomadehostels.com', address: 'Rambla República de México 6125, Montevideo', foreign_tax_id: '217654320018' }),
     c('c4', 'FitBox Gimnasios', 'FitBox S.R.L.', '30715558889', 'RI', 'ARS', 'active', 'risk', 'm2', 'Fitness', day(mo(-6), 15), { notes: 'Piden muchos cambios fuera del brief. Revisar alcance en la próxima renovación.' }),
     c('c5', 'Estudio Pérez', 'Pérez & Asociados', '20172543597', 'RI', 'USD', 'active', 'good', 'm2', 'Servicios profesionales', day(mo(-2), 5)),
     c('c6', 'Vinos del Sur', 'Bodegas del Sur S.A.', '30701112225', 'RI', 'USD', 'active', 'watch', 'm1', 'Bebidas', day(mo(-9), 20), { notes: 'Pagan a 45 días aunque la factura diga 15.' }),
-    c('c7', 'TechNova', 'TechNova Inc.', null, 'EXTERIOR', 'USD', 'onboarding', 'good', 'm1', 'Software', ago(18), { country: 'US', website: 'https://technova.io' }),
+    c('c7', 'TechNova', 'TechNova Inc.', null, 'EXTERIOR', 'USD', 'onboarding', 'good', 'm1', 'Software', ago(18), { country: 'US', website: 'https://technova.io', address: '548 Market Street, San Francisco, CA 94104', foreign_tax_id: '84-1234567' }),
     c('c8', 'Moda Urbana', 'Moda Urbana', '27304445551', 'MONO', 'ARS', 'churned', 'risk', 'm2', 'Indumentaria', day(mo(-9), 1), { churned_on: day(mo(-2), 28) }),
   ];
 
@@ -320,10 +320,13 @@ export function buildSeed(today) {
     const inv = issue(clientOf.c1, today, lopezAds.map(x => ({ description: 'Re-facturación de pauta: ' + x.description, unit_cents: x.amount_cents, currency: 'ARS', expense_id: x.id, kind: 'expense' })), { draft: true });
     lopezAds.forEach(x => { x.invoice_id = inv.id; });
   }
+  // Factura E (exportación) emitida hoy en Growthfy y todavía sin CAE: para probar «Emitir en ARCA» con el punto de venta de exportación
+  const expoInv = issue(clientOf.c3, today, [{ description: 'Campaña de temporada alta: producción de anuncios', unit_cents: USD(600), currency: 'USD', project_id: 'p4', kind: 'other' }], { paid: 'none' });
   // numeración correlativa por fecha de emisión (como la asigna issue_invoice en la base)
   invoice.sort((a, b) => (a.issue_date || '9999').localeCompare(b.issue_date || '9999') || a.id.localeCompare(b.id));
   let n = 0;
   for (const inv of invoice) if (inv.number != null) { inv.number = ++n; inv.fiscal_number = `0003-${String(1200 + n).padStart(8, '0')}`; inv.cae = String(76000000000000 + n * 7919); }
+  expoInv.fiscal_number = null; expoInv.cae = null;
 
   // ================================================================ Fase 2
   // ---------------------------------------------------------------- comercial: oportunidades
@@ -591,7 +594,7 @@ export function buildSeed(today) {
   return { tenant, settings, roles, members, clients, contacts, client_access, onboarding_item, activity, projects, project_fee, project_deliverable, deliverable_log, connection, connection_account, fx_rate,
     time_entry, task, expense, invoice, invoice_line, payment, billing_entity: [], timesheet, task_comment, member_calendar,
     // ARCA (factura electrónica): la agencia ya configurada en homologación, así «Emitir en ARCA» se puede probar (simula el CAE)
-    arca_config: [{ ...base, id: 'arca-cfg', billing_entity_id: null, point_of_sale: 3, environment: 'homologacion', provider: 'wsfe', credentials_set_at: ts(ago(20)),
+    arca_config: [{ ...base, id: 'arca-cfg', billing_entity_id: null, point_of_sale: 3, export_point_of_sale: 4, environment: 'homologacion', provider: 'wsfe', credentials_set_at: ts(ago(20)),
       cert_expires_at: ts(A.addDays(today, 710)), cert_subject: 'C=AR, O=Impulso Digital S.R.L., CN=growthfy3, serialNumber=CUIT 30716549875', csr_pending_at: null,
       last_test_at: ts(ago(20)), last_test_ok: true, last_test_message: 'Conexión correcta con ARCA (homologación, simulada en la demo).', created_at: ts(ago(20)) }],
     arca_document: [],

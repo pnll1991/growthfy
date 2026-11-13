@@ -73,6 +73,8 @@ Si algo cambia, se cambia primero acá.
 | cuit | text null | 11 dígitos sin guiones, validado con dígito verificador |
 | tax_condition | text | `RI`, `MONO`, `EXENTO`, `CF`, `EXTERIOR` |
 | country | char(2) | default `AR` |
+| address | text null | domicilio (1–300). Se imprime en las facturas y ARCA lo exige en la Factura E. Migración 20261206000100 |
+| foreign_tax_id | text null | identificación tributaria del cliente en su país (1–20: Tax ID, RUT, NIF…); solo para clientes del exterior. ARCA la exige en la Factura E (docs/ARCA.md → «Factura E») |
 | currency | char(3) | moneda en que se le factura |
 | status | text | `onboarding`, `active`, `paused`, `churned` |
 | health | text | `good`, `watch`, `risk` (semáforo manual) |
@@ -197,15 +199,16 @@ una vez emitida (trigger `invoice_entity_lock`). Una entidad con facturas no se 
 
 ### arca_config — factura electrónica por emisor (migración 20261122000100, ver `docs/ARCA.md`)
 Una fila por emisor: `billing_entity_id` (NULL = la agencia con los datos de `tenant_settings`; único por agencia), `point_of_sale int` (1–99998),
+`export_point_of_sale int null` (1–99998 y distinto de `point_of_sale`: el punto de venta de exportación, para la Factura E; migración 20261206000100),
 `environment` ∈ `homologacion` (default), `produccion`, `provider` ∈ `wsfe` (directo con ARCA). Columnas que escribe solo la Edge Function `arca`:
 `credentials_set_at` (certificado cargado = «configurado»), `cert_expires_at`, `cert_subject`, `csr_pending_at`, `last_test_at`, `last_test_ok`,
-`last_test_message`. Mismos permisos que `billing_entity` (el navegador solo inserta/edita punto de venta, ambiente y proveedor). Cambiar de ambiente o
-de proveedor borra el certificado y la última prueba. El certificado, la clave y el ticket de WSAA están en `private.arca_credential` /
+`last_test_message`. Mismos permisos que `billing_entity` (el navegador solo inserta/edita los dos puntos de venta, el ambiente y el proveedor). Cambiar
+de ambiente o de proveedor borra el certificado y la última prueba; cambiar cualquiera de los puntos de venta borra la última prueba. El certificado, la clave y el ticket de WSAA están en `private.arca_credential` /
 `private.arca_ticket`, cifrados por la Edge Function (AES-GCM con `ARCA_SECRET_KEY`) y sin acceso desde la API.
 
 ### arca_document — comprobantes pedidos a ARCA (solo lectura para la app)
 `invoice_id`, `config_id`, `kind` ∈ `invoice`, `credit_note` (uno de cada uno por factura), `status` ∈ `pending`, `authorized`, `rejected`, `error`,
-`environment`, `provider`, `cuit`, `point_of_sale`, `cbte_tipo` (1/6/11 facturas A/B/C; 3/8/13 notas de crédito), `cbte_nro` (el último número pedido,
+`environment`, `provider`, `cuit`, `point_of_sale`, `cbte_tipo` (1/6/11 facturas A/B/C; 3/8/13 notas de crédito; 19 Factura E y 21 su nota de crédito, con el punto de venta de exportación), `cbte_nro` (el último número pedido,
 aunque no haya llegado la respuesta: base del reintento sin duplicar), `cbte_fch`, `cae` (14 dígitos), `cae_due`, `qr_url` (RG 4892),
 `errors` / `observations` (`[{ code, msg }]` de ARCA), `message` (resumen en español), `reason` (motivo de la nota de crédito), `attempts`,
 `attempted_at`, `authorized_at`. La leen `facturacion:view` y `facturacion:manage`; la escribe solo `arca_service`.
@@ -257,8 +260,8 @@ Edge Function `invite-member` (service role, verifica `equipo:manage`): crea la 
 
 `arca_service(p_action text, p_tenant uuid, p_args jsonb) → jsonb` (**solo `service_role`**, DEFINER): la puerta de la Edge Function `arca`, que antes
 valida con `current_context` de la persona su agencia y `facturacion:manage` (o `agencia:manage` para configurar). Acciones: `config`, `credentials`,
-`put_ticket`, `set_pending_key`, `set_certificate`, `clear_credentials`, `test_result`, `begin` (valida y deja el comprobante en `pending`),
-`mark_number`, `finish`. Ver `docs/ARCA.md`.
+`put_ticket`, `set_pending_key`, `set_certificate`, `clear_credentials`, `test_result`, `begin` (valida y deja el comprobante en `pending`; para la
+Factura E usa `export_point_of_sale` y falla si falta), `mark_number`, `finish`. Ver `docs/ARCA.md`.
 
 ## Métricas (las mismas en `js/data/agency.js` y en `agency_metrics`)
 

@@ -245,12 +245,38 @@ export function arcaState(inv, docs = []) {
   if (inv.cae) return out('manual', 'CAE cargado a mano', '');
   return out('none', 'Sin emitir en ARCA', 'muted');
 }
+/** Punto de venta con el que una factura pide el CAE: la Factura E usa el de exportación del emisor; A, B y C, el de siempre. null si falta. */
+export const arcaPosFor = (inv, config) => (inv?.fiscal_type === 'E' ? config?.export_point_of_sale : config?.point_of_sale) || null;
+/** Cliente del exterior: condición de IVA «Cliente del exterior» o un país que no es Argentina. */
+export const isForeignClient = c => c?.tax_condition === 'EXTERIOR' || (!!c?.country && String(c.country).toUpperCase() !== 'AR');
+let regionNames;
+/** «UY» → «Uruguay» (nombre del país en español; si el navegador no lo sabe, el código). */
+export function countryName(iso) {
+  const k = String(iso || '').toUpperCase(); if (!/^[A-Z]{2}$/.test(k)) return '';
+  try { regionNames ??= new Intl.DisplayNames(['es'], { type: 'region' }); return regionNames.of(k) || k; } catch { return k; }
+}
+/**
+ * Renglones del bloque «Cliente» de la hoja, debajo de la razón social, el CUIT y la condición de IVA: el domicilio (si está cargado, en todas las
+ * facturas) y, para clientes del exterior, su identificación tributaria y el país.
+ */
+export function clientPrintLines(client) {
+  const addr = String(client?.address ?? '').trim(), out = addr ? [addr] : [];
+  if (!isForeignClient(client)) return out;
+  const taxId = String(client.foreign_tax_id ?? '').trim(), iso = String(client.country || '').toUpperCase();
+  if (taxId) out.push('Identificación tributaria: ' + taxId);
+  if (iso && iso !== 'AR') out.push('País: ' + countryName(iso));
+  return out;
+}
+/** ¿El error dice que falta una columna? (Postgres 42703, PostgREST PGRST204): hay una migración sin aplicar. */
+export const isMissingColumn = e => ['42703', 'PGRST204'].includes(e?.code);
 /** ¿La anulación de esta factura exige nota de crédito? (CAE de producción) */
 export const needsCreditNote = st => st.key === 'authorized' && st.doc?.environment === 'produccion' && st.nc?.status !== 'authorized';
-/** Validación de la configuración de ARCA de un emisor. */
+/** Validación de la configuración de ARCA de un emisor: { point_of_sale, export_point_of_sale, environment }. El punto de venta de exportación es opcional. */
 export function arcaConfigErrors(f) {
-  const e = {}, pos = Number(String(f.point_of_sale ?? '').trim());
+  const e = {}, pos = Number(String(f.point_of_sale ?? '').trim()), xs = String(f.export_point_of_sale ?? '').trim(), xpos = Number(xs);
   if (!Number.isInteger(pos) || pos < 1 || pos > 99998) e.point_of_sale = 'El punto de venta es un número entre 1 y 99998 (el de «Factura electrónica - Web Services» en ARCA).';
+  if (xs && (!/^\d+$/.test(xs) || xpos < 1 || xpos > 99998)) e.export_point_of_sale = 'El punto de venta de exportación es un número entre 1 y 99998 (el de «Comprobantes de Exportación - Web Services» en ARCA). Dejalo vacío si no emitís Factura E.';
+  else if (xs && xpos === pos) e.export_point_of_sale = 'El punto de venta de exportación tiene que ser distinto del de las facturas A, B y C: en ARCA son dos puntos de venta de tipos diferentes.';
   if (!['homologacion', 'produccion'].includes(f.environment)) e.environment = 'Elegí el ambiente.';
   return e;
 }
@@ -293,14 +319,17 @@ const LINE_COLS = ['description', 'quantity', 'unit_cents', 'amount_cents', 'pro
 const headOf = f => ({ client_id: f.client_id, billing_entity_id: f.billing_entity_id || null, currency: f.currency, fiscal_type: f.fiscal_type, tax_pct: Number(f.tax_pct) || 0, issue_date: f.issue_date || null,
   due_date: f.due_date || null, notes: f.notes?.trim() || null, fiscal_number: f.fiscal_number?.trim() || null, cae: f.cae?.trim() || null, ...A.invoiceTotals(f.lines, f.tax_pct) });
 
+const CLIENT_COLS = 'id, name, legal_name, cuit, tax_condition, country, currency, is_internal, archived_at, status';
 const realApi = {
   async load() {
     const t = tid(), q = (name, cols = '*') => db.from(name).select(cols).eq('tenant_id', t);
+    // Domicilio e identificación tributaria (Factura E): si la migración 20261206000100_factura_e.sql no está aplicada, se lee sin esas columnas.
+    const clientsQ = async () => { const r = await q('client', CLIENT_COLS + ', address, foreign_tax_id').order('name'); return isMissingColumn(r.error) ? q('client', CLIENT_COLS).order('name') : r; };
     const [invoices, lines, payments, clients, projects, fees, rates, expenses] = await Promise.all([
       q('invoice').order('created_at', { ascending: false }),
       q('invoice_line').order('created_at'),
       q('payment').order('date'),
-      q('client', 'id, name, legal_name, cuit, tax_condition, country, currency, is_internal, archived_at, status').order('name'),
+      clientsQ(),
       q('project', 'id, client_id, name, kind, status, currency, fee_cents, start_on, end_on, archived_at').order('name'),
       q('project_fee', 'project_id, effective_on, fee_cents'),
       q('fx_rate', 'currency, on_date, rate').order('on_date'),
@@ -354,8 +383,8 @@ const realApi = {
   async deletePayment(id) { check(await db.rpc('delete_payment', { p_payment_id: id })); },
 };
 
-// La demo aplica las mismas reglas que las RPC, entera o nada: primero valida todo y recién después escribe.
-const demoApi = {
+// La demo aplica las mismas reglas que las RPC, entera o nada: primero valida todo y recién después escribe. Se exporta para tests/billing.test.mjs.
+export const demoApi = {
   async load() {
     await delay();
     return { invoices: table('invoice').list(), lines: table('invoice_line').list(), payments: table('payment').list(), clients: table('client').list(),
@@ -368,10 +397,11 @@ const demoApi = {
     const err = Object.values(arcaConfigErrors({ ...cur, ...row }))[0]; if (err) fail(err);
     if (!id && table('arca_config').find(c => (c.billing_entity_id || null) === (row.billing_entity_id || null))) fail('Ese emisor ya tiene ARCA configurado.', '23505');
     if (!id) return table('arca_config').insert({ provider: 'wsfe', environment: 'homologacion', credentials_set_at: null, cert_expires_at: null, csr_pending_at: null,
-      last_test_at: null, last_test_ok: null, last_test_message: null, ...row });
+      last_test_at: null, last_test_ok: null, last_test_message: null, export_point_of_sale: null, ...row });
     const patch = { ...row };
     if (row.environment && row.environment !== cur.environment) Object.assign(patch, { credentials_set_at: null, cert_expires_at: null, csr_pending_at: null });
-    if ((row.environment && row.environment !== cur.environment) || (row.point_of_sale && Number(row.point_of_sale) !== Number(cur.point_of_sale)))
+    if ((row.environment && row.environment !== cur.environment) || (row.point_of_sale && Number(row.point_of_sale) !== Number(cur.point_of_sale))
+      || ('export_point_of_sale' in row && (row.export_point_of_sale ?? null) !== (cur.export_point_of_sale ?? null)))
       Object.assign(patch, { last_test_at: null, last_test_ok: null, last_test_message: null });
     return table('arca_config').update(id, patch);
   },
@@ -400,6 +430,10 @@ const demoApi = {
       if (!c.credentials_set_at) fail(`Falta el certificado de ARCA de «${iss.name || 'la agencia'}».`);
       const tipo = iss.tax_condition === 'RI' ? 1 : 11, last = Math.max(0, ...table('arca_document').list(d => d.config_id === c.id && d.cbte_tipo === tipo && d.cbte_nro).map(d => d.cbte_nro));
       const r = { ok: true, message: `Conexión correcta con ARCA (homologación, simulada en la demo). Último ${ARCA.CBTE_NAME[tipo]} del punto de venta ${c.point_of_sale}: ${last || 'ninguno'}.` };
+      if (c.export_point_of_sale) {   // como la Edge Function: con punto de venta de exportación también se prueba WSFEX
+        const lastE = Math.max(0, ...table('arca_document').list(d => d.config_id === c.id && d.cbte_tipo === ARCA.CBTE_TIPO.invoice.E && d.point_of_sale === c.export_point_of_sale && d.cbte_nro).map(d => d.cbte_nro));
+        r.message += ` Exportación: última Factura E del punto de venta ${c.export_point_of_sale}: ${lastE || 'ninguna'}.`;
+      }
       table('arca_config').update(c.id, { last_test_at: new Date().toISOString(), last_test_ok: true, last_test_message: r.message });
       return r;
     }
@@ -407,12 +441,13 @@ const demoApi = {
     const inv = table('invoice').get(body.invoice_id); if (!inv) fail('La factura no existe o no tenés acceso.', 'P0002');
     if (inv.fiscal_type === 'none') fail('La factura es «Sin comprobante fiscal»: no se emite en ARCA.');
     if (inv.number == null && inv.external_number) fail('Es una factura importada de otro sistema (N° externo): ya tiene su comprobante fiscal y no se emite en ARCA desde Growthfy.');
-    if (inv.fiscal_type === 'E') fail('La Factura E (exportación) se autoriza con otro servicio de ARCA (WSFEX) que Growthfy todavía no integra: emitila en ARCA y cargá el CAE a mano.');
     if (inv.status === 'draft') fail('Primero emití la factura en Growthfy: ARCA autoriza comprobantes con número y líneas ya fijos.');
     if (inv.status === 'void') fail('La factura está anulada.');
     const c = table('arca_config').find(x => (x.billing_entity_id || null) === (inv.billing_entity_id || null)), iss = c ? issuerOfCfg(c) : null;
     const who = (inv.billing_entity_id ? table('billing_entity').get(inv.billing_entity_id)?.legal_name || table('billing_entity').get(inv.billing_entity_id)?.name : demoSettings().legal_name) || 'la agencia';
     if (!c) fail(`Configurá ARCA para «${who}» (punto de venta y certificado) antes de emitir.`);
+    // La Factura E (exportación) usa otro servicio de ARCA (WSFEX) y su propio punto de venta.
+    if (inv.fiscal_type === 'E' && kind === 'invoice' && !c.export_point_of_sale) fail(`Falta el punto de venta de exportación de «${who}»: cargalo en Entidades facturadoras → ARCA (en ARCA tiene que ser «Comprobantes de Exportación - Web Services»).`);
     if (!c.credentials_set_at) fail(`Falta el certificado de ARCA de «${who}»: cargalo en Entidades facturadoras → ARCA.`);
     const docs = table('arca_document'), orig = docs.find(d => d.invoice_id === inv.id && d.kind === 'invoice');
     let reason = null;
@@ -427,7 +462,8 @@ const demoApi = {
     }
     const lines = table('invoice_line').list(l => l.invoice_id === inv.id), client = table('client').get(inv.client_id) || {};
     const prev = docs.find(d => d.invoice_id === inv.id && d.kind === kind);
-    const pos = kind === 'credit_note' ? orig.point_of_sale : c.point_of_sale;
+    // punto de venta: la nota de crédito va al de su factura; la Factura E, al de exportación
+    const pos = kind === 'credit_note' ? orig.point_of_sale : arcaPosFor(inv, c);
     const built = ARCA.buildRequest({ kind, invoice: inv, lines, client, issuer: iss, base_currency: demoSettings().currency, today: demoToday(), point_of_sale: pos, cbte_nro: 1, original: orig });
     const base = { invoice_id: inv.id, config_id: c.id, kind, environment: 'homologacion', provider: c.provider, cuit: iss.cuit, point_of_sale: pos, reason,
       attempts: (prev?.attempts || 0) + 1, attempted_at: new Date().toISOString(), observations: [], errors: [] };
@@ -654,11 +690,15 @@ function invoicesPage() {
     get arcaCur() { return this.current ? this.arcaOf(this.current) : arcaState(null); },
     configFor(entityId) { return this.arcaConfigs.find(c => (c.billing_entity_id || null) === (entityId || null)) || null; },
     get curConfig() { return this.current ? this.configFor(this.current.billing_entity_id) : null; },
-    get arcaReady() { return !!this.curConfig?.credentials_set_at; },
-    /** ¿Se ofrece «Emitir en ARCA»? Factura emitida con comprobante A, B o C, sin CAE (o con un intento que falló). */
+    /** El emisor de la factura abierta puede pedir el CAE: tiene certificado y el punto de venta que corresponde (el de exportación para la Factura E). */
+    get arcaReady() { return !!this.curConfig?.credentials_set_at && !!this.arcaPos; },
+    get arcaPos() { return arcaPosFor(this.current, this.curConfig); },
+    /** Factura E con ARCA configurado pero sin el punto de venta de exportación del emisor. */
+    get arcaNeedsExportPos() { return this.current?.fiscal_type === 'E' && !!this.curConfig?.credentials_set_at && !this.curConfig.export_point_of_sale; },
+    /** ¿Se ofrece «Emitir en ARCA»? Factura emitida con comprobante A, B, C o E, sin CAE (o con un intento que falló). */
     get canEmitArca() {
       const inv = this.current, st = this.arcaCur;
-      return this.canManage && !!inv && !(inv.number == null && inv.external_number) && ['issued', 'paid'].includes(inv.status) && ['A', 'B', 'C'].includes(inv.fiscal_type) && ['none', 'rejected', 'error', 'pending'].includes(st.key);
+      return this.canManage && !!inv && !(inv.number == null && inv.external_number) && ['issued', 'paid'].includes(inv.status) && ['A', 'B', 'C', 'E'].includes(inv.fiscal_type) && ['none', 'rejected', 'error', 'pending'].includes(st.key);
     },
     get arcaNeedsNc() { return needsCreditNote(this.arcaCur); },
     arcaEnvText(env) { return env === 'produccion' ? 'Producción' : 'Homologación (prueba)'; },
@@ -907,6 +947,10 @@ function invoicesPage() {
         console.warn('Falta aplicar la migración 20261205000100_invoice_issuer_data.sql en Supabase.');
         return 'Falta aplicar la actualización de la base: Ingresos Brutos e inicio de actividades. Avisá a quien administra el sistema.';
       }
+      if (/export_point_of_sale/.test(e?.message || '') && isMissingColumn(e)) {
+        console.warn('Falta aplicar la migración 20261206000100_factura_e.sql en Supabase.');
+        return 'Falta aplicar la actualización de la base para guardar el punto de venta de exportación (Factura E). Avisá a quien administra el sistema.';
+      }
       return this.missingFeature(e, 'billing') || this.msg(e);
     },
 
@@ -1070,7 +1114,7 @@ function invoicesPage() {
       const inv = this.current; if (!inv) return;
       const payment = paymentId ? this.payments.find(p => p.id === paymentId) : null;
       const ag = this.issuerFor(inv), label = docLabel(inv);
-      this.print = { issuerLines: issuerLines(ag), fx: payment ? '' : fxLine(inv, base()), inv, client: this.client(inv.client_id) || {}, lines: printLines(this.lines.filter(l => l.invoice_id === inv.id), inv),
+      this.print = { issuerLines: issuerLines(ag), clientLines: clientPrintLines(this.client(inv.client_id)), fx: payment ? '' : fxLine(inv, base()), inv, client: this.client(inv.client_id) || {}, lines: printLines(this.lines.filter(l => l.invoice_id === inv.id), inv),
         payments: this.formPayments, payment, agency: ag, layout: printLayout(inv, payment ? null : this.arcaOf(inv).doc), mark: brandMark(ag), contacts: contactLines(ag), label, qr: '',
         pay: payment ? null : howToPay(inv, ag),
         pageCss: pageFooterCss(`${ag.name} · ${payment ? 'Recibo de ' : ''}${label}`, '14mm 14mm 18mm') };
@@ -1163,7 +1207,7 @@ function invoicesPage() {
     openArca(issuer) {
       const c = this.configFor(issuer.id);
       this.entForm = null; this.entError = '';
-      this.arcaForm = { issuer, id: c?.id || null, point_of_sale: c ? String(c.point_of_sale) : '', environment: c?.environment || 'homologacion', provider: c?.provider || 'wsfe',
+      this.arcaForm = { issuer, id: c?.id || null, point_of_sale: c ? String(c.point_of_sale) : '', export_point_of_sale: c?.export_point_of_sale ? String(c.export_point_of_sale) : '', environment: c?.environment || 'homologacion', provider: c?.provider || 'wsfe',
         certText: '', certName: '', keyText: '', keyName: '', showKey: false };
       this.arcaTried = false; this.arcaError = ''; this.arcaMsg = '';
       this.$nextTick(() => document.getElementById('arca-pos')?.focus());
@@ -1176,17 +1220,23 @@ function invoicesPage() {
     get arcaCfg() { return this.arcaForm?.id ? this.arcaConfigs.find(c => c.id === this.arcaForm.id) : null; },
     get arcaErrs() { return this.arcaForm ? arcaConfigErrors(this.arcaForm) : {}; },
     arcaErr(k) { return this.arcaTried ? this.arcaErrs[k] || '' : ''; },
-    get arcaDirty() { const c = this.arcaCfg; return !!this.arcaForm && (!c || String(c.point_of_sale) !== String(this.arcaForm.point_of_sale).trim() || c.environment !== this.arcaForm.environment); },
+    get arcaDirty() {
+      const c = this.arcaCfg, f = this.arcaForm;
+      return !!f && (!c || String(c.point_of_sale) !== String(f.point_of_sale).trim() || String(c.export_point_of_sale || '') !== String(f.export_point_of_sale).trim() || c.environment !== f.environment);
+    },
     async saveArca({ force = false } = {}) {
       if (this.arcaBusy) return null;
       this.arcaTried = true;
-      if (Object.keys(this.arcaErrs).length) { this.$nextTick(() => document.getElementById('arca-pos')?.focus()); return null; }
+      if (Object.keys(this.arcaErrs).length) { this.$nextTick(() => document.getElementById(this.arcaErrs.point_of_sale ? 'arca-pos' : this.arcaErrs.export_point_of_sale ? 'arca-xpos' : 'arca-env')?.focus()); return null; }
       const f = this.arcaForm, c = this.arcaCfg;
       if (c && f.environment !== c.environment && c.credentials_set_at && !force) {
         this.confirm('¿Cambiar de ambiente?', 'Se borra el certificado guardado: el de homologación y el de producción son distintos. Después cargá el del ambiente nuevo.', 'Cambiar ambiente', () => this.saveArca({ force: true }));
         return null;
       }
       const row = { point_of_sale: Number(String(f.point_of_sale).trim()), environment: f.environment, provider: f.provider };
+      // El punto de venta de exportación solo se manda si cambió: con la migración de la Factura E sin aplicar, el resto se sigue guardando.
+      const xpos = String(f.export_point_of_sale).trim() ? Number(String(f.export_point_of_sale).trim()) : null;
+      if (xpos !== (c?.export_point_of_sale ?? null)) row.export_point_of_sale = xpos;
       this.arcaBusy = true; this.arcaError = ''; this.arcaMsg = '';
       try {
         const saved = await api().saveArcaConfig(f.id, f.id ? row : { ...row, billing_entity_id: f.issuer.id || null });

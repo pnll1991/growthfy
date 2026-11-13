@@ -8,6 +8,7 @@ globalThis.location ??= { search: '?demo', hash: '', pathname: '/' };
 const I = await import('../js/modules/invoices.js');
 const X = await import('../js/modules/expenses.js');
 const A = await import('../js/data/agency.js');
+const ARCA = await import('../js/data/arca.js');
 
 test('comprobante y alícuota por defecto', () => {
   assert.deepEqual(I.defaultFiscal('EXTERIOR'), { fiscal_type: 'E', tax_pct: 0 });
@@ -244,4 +245,116 @@ test('tipo de cambio impreso: 1 unidad de la moneda de la factura en moneda base
   assert.equal(I.fxLine({ ...usd, status: 'draft', fx_rate: 1 }, 'ARS'), '', 'el borrador todavía no tiene la cotización de la emisión');
   assert.equal(sp(I.fxLine({ status: 'paid', currency: 'EUR', fx_rate: 1.0834 }, 'USD')), 'Tipo de cambio: 1 EUR = 1,0834 USD', 'una cotización chica conserva sus decimales');
   assert.equal(I.fxLine(null, 'ARS'), ''); assert.equal(I.fxLine(usd, ''), '');
+});
+
+// ---------------------------------------------------------------- Factura E (exportación): configuración, hoja y demo
+test('ARCA: punto de venta de exportación opcional, entre 1 y 99998 y distinto del otro', () => {
+  const ok = { point_of_sale: '3', environment: 'homologacion' };
+  assert.deepEqual(I.arcaConfigErrors({ ...ok, export_point_of_sale: '' }), {});
+  assert.deepEqual(I.arcaConfigErrors({ ...ok, export_point_of_sale: null }), {});
+  assert.deepEqual(I.arcaConfigErrors({ ...ok, export_point_of_sale: ' 4 ' }), {});
+  assert.deepEqual(I.arcaConfigErrors({ ...ok, export_point_of_sale: 99998 }), {});
+  for (const bad of ['0', '99999', '4,5', '1e2', '-2', 'abc']) assert.match(I.arcaConfigErrors({ ...ok, export_point_of_sale: bad }).export_point_of_sale, /entre 1 y 99998/, bad);
+  assert.match(I.arcaConfigErrors({ ...ok, export_point_of_sale: '3' }).export_point_of_sale, /distinto/);
+  assert.deepEqual(Object.keys(I.arcaConfigErrors({ point_of_sale: '', environment: 'homologacion', export_point_of_sale: '0' })), ['point_of_sale', 'export_point_of_sale']);
+  // qué punto de venta usa cada factura
+  const cfg = { point_of_sale: 3, export_point_of_sale: 4 };
+  assert.equal(I.arcaPosFor({ fiscal_type: 'E' }, cfg), 4); assert.equal(I.arcaPosFor({ fiscal_type: 'A' }, cfg), 3);
+  assert.equal(I.arcaPosFor({ fiscal_type: 'E' }, { point_of_sale: 3 }), null); assert.equal(I.arcaPosFor({ fiscal_type: 'E' }, null), null);
+});
+
+test('hoja impresa: domicilio del cliente en todas las facturas; del exterior, identificación tributaria y país', () => {
+  assert.deepEqual(I.clientPrintLines({ tax_condition: 'RI', country: 'AR' }), []);
+  assert.deepEqual(I.clientPrintLines({ tax_condition: 'RI', country: 'AR', address: ' Av. Corrientes 1234, CABA ', foreign_tax_id: 'no va' }), ['Av. Corrientes 1234, CABA']);
+  assert.deepEqual(I.clientPrintLines({ tax_condition: 'EXTERIOR', country: 'UY', address: 'Rambla 123, Montevideo', foreign_tax_id: '217654320018' }),
+    ['Rambla 123, Montevideo', 'Identificación tributaria: 217654320018', 'País: Uruguay']);
+  assert.deepEqual(I.clientPrintLines({ tax_condition: 'EXTERIOR', country: 'US' }), ['País: Estados Unidos']);
+  assert.deepEqual(I.clientPrintLines({ tax_condition: 'EXTERIOR', country: 'AR' }), []);
+  assert.deepEqual(I.clientPrintLines(null), []);
+  // Factura E con CAE de producción: comprobante fiscal con letra E, código 19 y el número del punto de venta de exportación
+  const inv = { id: 'i', fiscal_type: 'E', status: 'issued', number: 9 };
+  const doc = { invoice_id: 'i', kind: 'invoice', status: 'authorized', environment: 'produccion', point_of_sale: 4, cbte_tipo: 19, cbte_nro: 12, cae: '75123456789012', cae_due: '2026-11-23', qr_url: 'https://www.afip.gob.ar/fe/qr/?p=x' };
+  const real = I.printLayout(inv, doc);
+  assert.equal(real.internal, false); assert.equal(real.arca.name, 'Factura E'); assert.equal(real.arca.code, '19'); assert.equal(real.arca.number, '00004-00000012');
+  assert.equal(real.title, 'Factura E N.º 00004-00000012'); assert.equal(real.itemizeTax, true); assert.equal(real.taxNote, '');
+  assert.equal(I.printLayout(inv, { ...doc, environment: 'homologacion' }).test, true);
+  assert.equal(ARCA.CBTE_NAME[ARCA.CBTE_TIPO.credit_note.E], 'Nota de crédito E');
+});
+
+test('demo: emitir la Factura E (tipo 19, punto de venta de exportación) y anularla con nota de crédito (tipo 21)', async () => {
+  const { table } = await import('../js/demo/db.js');
+  const api = I.demoApi, d = await api.load(), cfg = d.arcaConfigs.find(c => !c.billing_entity_id);
+  assert.equal(cfg.point_of_sale, 3); assert.equal(cfg.export_point_of_sale, 4, 'la demo trae el punto de venta de exportación');
+  const cl = d.clients.find(c => c.id === 'c3');
+  assert.equal(cl.tax_condition, 'EXTERIOR'); assert.ok(cl.address && cl.foreign_tax_id && cl.country === 'UY', 'cliente del exterior con domicilio e identificación');
+  const pending = d.invoices.filter(i => i.fiscal_type === 'E' && i.status === 'issued' && !i.cae && !i.fiscal_number);
+  assert.equal(pending.length, 1, 'una Factura E emitida en Growthfy y sin CAE');
+  const inv = pending[0], docOf = kind => table('arca_document').find(x => x.invoice_id === inv.id && x.kind === kind);
+  assert.equal(inv.client_id, 'c3'); assert.equal(inv.tax_cents, 0); assert.equal(inv.issue_date, (await import('../js/demo/db.js')).demoToday());
+  const client = table('client'), config = table('arca_config'), saved = { address: cl.address, foreign_tax_id: cl.foreign_tax_id };
+
+  // sin punto de venta de exportación no se empieza (mismo texto que arca_service en la base) y no queda ningún comprobante
+  config.update(cfg.id, { export_point_of_sale: null });
+  await assert.rejects(api.arca('emit', { invoice_id: inv.id }), e => e.code === '23514' && /Falta el punto de venta de exportación de «.+»: cargalo en Entidades facturadoras → ARCA/.test(e.message));
+  assert.ok(!docOf('invoice'));
+  config.update(cfg.id, { export_point_of_sale: 4 });
+
+  // sin domicilio o sin identificación tributaria: el intento queda con el error de buildRequest a la vista, sin CAE ni número
+  client.update('c3', { address: null });
+  let r = await api.arca('emit', { invoice_id: inv.id });
+  assert.equal(r.doc.status, 'error'); assert.match(r.doc.message, /necesita el domicilio del cliente/); assert.equal(r.doc.cbte_tipo, 19); assert.equal(r.doc.point_of_sale, 4); assert.equal(r.doc.cbte_nro, null);
+  client.update('c3', { address: saved.address, foreign_tax_id: null });
+  r = await api.arca('emit', { invoice_id: inv.id });
+  assert.equal(r.doc.status, 'error'); assert.match(r.doc.message, /identificación tributaria del cliente en su país/);
+  assert.equal(table('invoice').get(inv.id).cae, null);
+  assert.equal(I.arcaState(table('invoice').get(inv.id), table('arca_document').rows()).label, 'Error al emitir en ARCA');
+  client.update('c3', saved);
+
+  // con todo cargado: CAE simulado de homologación, tipo 19, primer número del punto de venta de exportación
+  r = await api.arca('emit', { invoice_id: inv.id });
+  assert.equal(r.doc.status, 'authorized'); assert.equal(r.doc.cbte_tipo, 19); assert.equal(r.doc.point_of_sale, 4); assert.equal(r.doc.cbte_nro, 1); assert.equal(r.doc.attempts, 3);
+  assert.equal(r.doc.environment, 'homologacion'); assert.match(r.doc.cae, /^\d{14}$/);
+  const after = table('invoice').get(inv.id);
+  assert.equal(after.fiscal_number, '00004-00000001'); assert.equal(after.cae, r.doc.cae);
+  const qr = ARCA.qrDecode(r.doc.qr_url);
+  assert.equal(qr.tipoCmp, 19); assert.equal(qr.ptoVta, 4); assert.equal(qr.nroCmp, 1); assert.equal(qr.moneda, 'DOL'); assert.equal(qr.importe, inv.total_cents / 100);
+  assert.equal('tipoDocRec' in qr, false, 'cliente del exterior: sin documento del receptor en el QR');
+  assert.equal((await api.arca('emit', { invoice_id: inv.id })).doc.cae, r.doc.cae, 'emitir de nuevo devuelve el mismo comprobante');
+  assert.equal(I.printLayout(after, r.doc).test, true, 'en la demo el CAE es de homologación: hoja de prueba');
+  assert.equal(I.printLayout(after, { ...r.doc, environment: 'produccion' }).title, 'Factura E N.º 00004-00000001');
+
+  // correlativo propio por punto de venta y tipo: una factura A de la misma agencia no usa el punto de venta de exportación
+  const a = d.invoices.find(i => i.fiscal_type === 'A' && ['issued', 'paid'].includes(i.status));
+  table('invoice').update(a.id, { cae: null, fiscal_number: null, issue_date: inv.issue_date });
+  const ra = await api.arca('emit', { invoice_id: a.id });
+  assert.equal(ra.doc.status, 'authorized', ra.doc.message); assert.equal(ra.doc.point_of_sale, 3); assert.equal(ra.doc.cbte_tipo, 1); assert.equal(ra.doc.cbte_nro, 1);
+  assert.equal(table('invoice').get(a.id).fiscal_number, '00003-00000001');
+
+  // nota de crédito E: tipo 21, mismo punto de venta que la factura, correlativo propio; anula la factura
+  await assert.rejects(api.arca('credit_note', { invoice_id: inv.id, reason: '' }), /motivo/);
+  const nc = (await api.arca('credit_note', { invoice_id: inv.id, reason: 'Se facturó dos veces' })).doc;
+  assert.equal(nc.status, 'authorized'); assert.equal(nc.kind, 'credit_note'); assert.equal(nc.cbte_tipo, 21); assert.equal(nc.point_of_sale, 4); assert.equal(nc.cbte_nro, 1);
+  assert.equal(ARCA.qrDecode(nc.qr_url).tipoCmp, 21);
+  const voided = table('invoice').get(inv.id);
+  assert.equal(voided.status, 'void'); assert.match(voided.notes, /Anulada con la nota de crédito 00004-00000001 \(CAE \d{14}\): Se facturó dos veces/);
+  assert.equal(docOf('invoice').status, 'authorized');
+});
+
+test('demo: guardar el punto de venta de exportación aplica las mismas reglas que la base', async () => {
+  const { table } = await import('../js/demo/db.js');
+  const api = I.demoApi, cfg = table('arca_config').find(c => !c.billing_entity_id), before = { ...cfg };
+  await assert.rejects(api.saveArcaConfig(cfg.id, { export_point_of_sale: 3 }), /distinto/);
+  await assert.rejects(api.saveArcaConfig(cfg.id, { export_point_of_sale: 99999 }), /entre 1 y 99998/);
+  await assert.rejects(api.saveArcaConfig(cfg.id, { point_of_sale: 4 }), /distinto/, 'tampoco el otro punto de venta puede pisar al de exportación');
+  assert.equal(table('arca_config').get(cfg.id).export_point_of_sale, before.export_point_of_sale, 'un guardado rechazado no cambia nada');
+  table('arca_config').update(cfg.id, { last_test_at: '2026-01-01T00:00:00Z', last_test_ok: true, last_test_message: 'ok' });
+  let saved = await api.saveArcaConfig(cfg.id, { export_point_of_sale: 7 });
+  assert.equal(saved.export_point_of_sale, 7); assert.equal(saved.last_test_at, null, 'cambiar el punto de venta de exportación borra la última prueba');
+  assert.ok(saved.credentials_set_at, 'y no toca el certificado');
+  saved = await api.saveArcaConfig(cfg.id, { export_point_of_sale: null });
+  assert.equal(saved.export_point_of_sale, null);
+  const t = await api.arca('test', { config_id: cfg.id });
+  assert.doesNotMatch(t.message, /Exportación/);
+  await api.saveArcaConfig(cfg.id, { export_point_of_sale: before.export_point_of_sale });
+  assert.match((await api.arca('test', { config_id: cfg.id })).message, /Exportación: última Factura E del punto de venta 4/);
 });

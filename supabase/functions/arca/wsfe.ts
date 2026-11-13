@@ -16,6 +16,8 @@ export interface ArcaProvider {
   lastAuthorized(pos: number, tipo: number): Promise<number>;
   query(pos: number, tipo: number, nro: number): Promise<Query>;
   authorize(cab: Record<string, unknown>, det: Record<string, unknown>): Promise<CaeResult>;
+  /** Solo exportación: nombre que ARCA le da hoy a un código de país de destino ('' si no existe). */
+  countryName?(code: number): Promise<string>;
 }
 
 const TIMEOUT = 25_000;
@@ -48,37 +50,75 @@ export function signTra(tra: string, certPem: string, keyPem: string): string {
   return forge.util.encode64(forge.asn1.toDer(p7.toAsn1()).getBytes());
 }
 
-export function wsfeProvider(env: 'homologacion' | 'produccion', cuit: string, creds: Credentials, onTicket: (t: Ticket) => Promise<void>): ArcaProvider {
-  const urls = R.ENDPOINTS[env];
+/** Ticket de acceso de WSAA para un servicio («wsfe», «wsfex»): usa el guardado si sigue vigente; si no, firma un pedido nuevo y lo guarda. */
+function ticketSource(service: string, wsaaUrl: string, cuit: string, creds: Credentials, onTicket: (t: Ticket) => Promise<void>) {
   let ticket: Ticket | null = creds.ticket && creds.ticket.expires_at && Date.parse(creds.ticket.expires_at) > Date.now() + 5 * 60e3 ? creds.ticket : null;
-
-  async function auth() {
+  return async function auth() {
     if (!ticket) {
-      const cms = signTra(R.traXml('wsfe', Date.now()), creds.cert, creds.key);
-      const res = R.parseLogin(await post(urls.wsaa, '', R.loginCmsXml(cms)));
+      const cms = signTra(R.traXml(service, Date.now()), creds.cert, creds.key);
+      const res = R.parseLogin(await post(wsaaUrl, '', R.loginCmsXml(cms)));
       if ('error' in res && res.error) throw new Error('ARCA (WSAA) no dio acceso: ' + res.error + (R.hintFor(res.error) ? ' ' + R.hintFor(res.error) : ''));
       ticket = res as Ticket;
       await onTicket(ticket);
     }
     return { token: ticket.token, sign: ticket.sign, cuit };
-  }
-  const call = async (method: string, xml: string) => post(urls.wsfe, R.feAction(method), xml);
-  const failIf = (r: { errors?: { code: number; msg: string }[]; fault?: string | null }) => {
-    if (r.fault) throw new Error('ARCA respondió con un error: ' + r.fault);
-    // 602 = «no existen datos»: no es una falla
-    const errs = (r.errors || []).filter(e => e.code !== 602);
-    if (errs.length) throw new Error('ARCA: ' + errs.map(e => `${e.code} — ${e.msg}`).join(' · ') + (R.hintFor(errs[0].msg) ? ' ' + R.hintFor(errs[0].msg) : ''));
   };
+}
+type Failure = { errors?: { code: number; msg: string }[]; fault?: string | null };
+/** Lanza si ARCA respondió con un error (`ignore`: códigos que no son una falla). */
+function failIf(r: Failure, ignore: number[] = []) {
+  if (r.fault) throw new Error('ARCA respondió con un error: ' + r.fault);
+  const errs = (r.errors || []).filter(e => !ignore.includes(e.code));
+  if (errs.length) throw new Error('ARCA: ' + errs.map(e => `${e.code} — ${e.msg}`).join(' · ') + (R.hintFor(errs[0].msg) ? ' ' + R.hintFor(errs[0].msg) : ''));
+}
+
+/**
+ * Proveedor «wsfex»: comprobantes de exportación (Factura E y su nota de crédito) con WSFEXv1. Mismo certificado que wsfe, pero otro ticket de
+ * WSAA (servicio «wsfex», que hay que asociar al certificado en ARCA) y otro punto de venta («Comprobantes de Exportación - Web Services»).
+ */
+export function wsfexProvider(env: 'homologacion' | 'produccion', cuit: string, creds: Credentials, onTicket: (t: Ticket) => Promise<void>): ArcaProvider {
+  const urls = R.ENDPOINTS[env], auth = ticketSource('wsfex', urls.wsaa, cuit, creds, onTicket);
+  const call = async (method: string, xml: string) => post(urls.wsfex, R.fexAction(method), xml);
+  return {
+    name: 'wsfex',
+    async lastAuthorized(pos, tipo) {
+      const r = R.parseFexLast(await call('FEXGetLast_CMP', R.fexLastXml(await auth(), pos, tipo)));
+      failIf(r); return r.nro;
+    },
+    async query(pos, tipo, nro) {
+      // 1020 = «Comprobante inexistente»: para el reintento eso es «no es nuestro». Cualquier otro error corta: si se lo tomara como
+      // «no existe», el reintento pediría otro número y podría duplicar el comprobante.
+      const r = R.parseFexQuery(await call('FEXGetCMP', R.fexQueryXml(await auth(), pos, tipo, nro)));
+      failIf(r, [1020]); return r as unknown as Query;
+    },
+    async authorize(_cab, det) { return R.parseFexAuthorize(await call('FEXAuthorize', R.fexAuthorizeXml(await auth(), det))) as unknown as CaeResult; },
+    async countryName(code) {
+      const r = R.parseFexCountries(await call('FEXGetPARAM_DST_pais', R.fexCountriesXml(await auth())));
+      failIf(r); return r.countries.get(code) || '';
+    },
+    async test(pos, tipo) {
+      const d = R.parseFexDummy(await call('FEXDummy', R.fexDummyXml()));
+      if (d.fault || d.app !== 'OK' || d.db !== 'OK' || d.auth !== 'OK') return { ok: false, message: 'El servicio de factura de exportación de ARCA no está disponible ahora. Probá más tarde.' };
+      const last = await this.lastAuthorized(pos, tipo);
+      return { ok: true, last, message: '' };
+    },
+  };
+}
+
+export function wsfeProvider(env: 'homologacion' | 'produccion', cuit: string, creds: Credentials, onTicket: (t: Ticket) => Promise<void>): ArcaProvider {
+  const urls = R.ENDPOINTS[env], auth = ticketSource('wsfe', urls.wsaa, cuit, creds, onTicket);
+  const call = async (method: string, xml: string) => post(urls.wsfe, R.feAction(method), xml);
+  const NO_DATA = [602];   // «no existen datos»: no es una falla
 
   return {
     name: 'wsfe',
     async lastAuthorized(pos, tipo) {
       const r = R.parseLast(await call('FECompUltimoAutorizado', R.lastXml(await auth(), pos, tipo)));
-      failIf(r); return r.nro;
+      failIf(r, NO_DATA); return r.nro;
     },
     async query(pos, tipo, nro) {
       const r = R.parseQuery(await call('FECompConsultar', R.queryXml(await auth(), pos, tipo, nro)));
-      failIf(r); return r;
+      failIf(r, NO_DATA); return r;
     },
     async authorize(cab, det) { return R.parseCae(await call('FECAESolicitar', R.caeRequestXml(await auth(), cab, det))); },
     async test(pos, tipo) {

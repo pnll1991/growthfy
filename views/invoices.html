@@ -340,7 +340,7 @@
         <div class="row"><strong class="small" id="inv-arca-title">Factura electrónica (ARCA)</strong>
           <span class="badge" data-variant="outline" :class="arcaCur.tone" x-show="arcaCur.label && arcaCur.key !== 'manual'" x-text="arcaCur.label"></span>
           <span class="grow"></span>
-          <button type="button" class="btn" data-size="sm" x-show="canEmitArca && arcaReady && current.fiscal_type !== 'E'" @click="emitArca()" :disabled="arcaWorking || busy || arcaCur.key === 'pending' && !arcaCur.doc?.message">
+          <button type="button" class="btn" data-size="sm" x-show="canEmitArca && arcaReady" @click="emitArca()" :disabled="arcaWorking || busy || arcaCur.key === 'pending' && !arcaCur.doc?.message">
             <svg class="i sm"><use href="/ui/icons.svg#send"/></svg><span x-text="arcaWorking ? 'Emitiendo…' : ['rejected', 'error', 'pending'].includes(arcaCur.key) ? 'Reintentar' : 'Emitir en ARCA'"></span></button>
         </div>
         <template x-if="arcaCur.key === 'authorized'">
@@ -360,10 +360,11 @@
         <ul class="xs muted stack-xs m-0 arca-obs" x-show="arcaCur.key === 'authorized' && arcaIssues(arcaCur.doc).length">
           <template x-for="o in arcaIssues(arcaCur.doc)" :key="o.code + o.msg"><li x-text="'Observación de ARCA ' + o.code + ': ' + o.msg"></li></template></ul>
         <p class="muted xs m-0" x-show="arcaCur.key === 'pending' && !arcaCur.doc?.message">Se está pidiendo el CAE a ARCA. Si tarda más de dos minutos, reintentá: Growthfy verifica en ARCA antes de pedir otro número.</p>
-        <p class="muted xs m-0" x-show="current?.fiscal_type === 'E'">La Factura E (exportación) se autoriza con otro servicio de ARCA (WSFEX) que Growthfy todavía no integra: emitila en ARCA y cargá el CAE abajo.</p>
-        <p class="muted xs m-0" x-show="canEmitArca && !arcaReady && current?.fiscal_type !== 'E'">Para emitir desde acá, configurá ARCA para <strong x-text="entityName(current?.billing_entity_id)"></strong> (punto de venta y certificado).
+        <p class="muted xs m-0" x-show="canEmitArca && arcaNeedsExportPos">Para emitir la Factura E desde acá falta el punto de venta de exportación de <strong x-text="entityName(current?.billing_entity_id)"></strong>: cargalo en Entidades → ARCA (en ARCA tiene que ser «Comprobantes de Exportación - Web Services»). Mientras tanto podés emitirla en ARCA y cargar el CAE abajo.
           <button type="button" class="link-btn xs" @click="openArcaFromInvoice()">Configurar ARCA</button></p>
-        <p class="muted xs m-0" x-show="arcaCur.key === 'none' && arcaReady && current?.fiscal_type !== 'E'" x-text="'Pide el CAE a ARCA con el punto de venta ' + (curConfig?.point_of_sale || '') + ' en ' + arcaEnvText(curConfig?.environment).toLowerCase() + '. Guarda el número fiscal, el CAE, su vencimiento y el QR.'"></p>
+        <p class="muted xs m-0" x-show="canEmitArca && !arcaReady && !arcaNeedsExportPos">Para emitir desde acá, configurá ARCA para <strong x-text="entityName(current?.billing_entity_id)"></strong> (punto de venta y certificado).
+          <button type="button" class="link-btn xs" @click="openArcaFromInvoice()">Configurar ARCA</button></p>
+        <p class="muted xs m-0" x-show="arcaCur.key === 'none' && arcaReady" x-text="'Pide el CAE a ARCA con el punto de venta ' + (current?.fiscal_type === 'E' ? 'de exportación ' : '') + (arcaPos || '') + ' en ' + arcaEnvText(curConfig?.environment).toLowerCase() + '. Guarda el número fiscal, el CAE, su vencimiento y el QR.'"></p>
       </section>
 
       <!-- Alternativa: el número y el CAE de un comprobante emitido fuera de Growthfy -->
@@ -501,7 +502,7 @@
           <template x-for="iss in issuers" :key="iss.id || 'agency'">
             <li class="row">
               <div class="grow minw-0"><strong x-text="iss.name"></strong>
-                <div class="xs" :class="arcaBadge(iss.id).cls === 'bad' ? 'danger' : 'muted'" x-text="arcaBadge(iss.id).text + (configFor(iss.id) ? ' · punto de venta ' + configFor(iss.id).point_of_sale : '')"></div></div>
+                <div class="xs" :class="arcaBadge(iss.id).cls === 'bad' ? 'danger' : 'muted'" x-text="arcaBadge(iss.id).text + (configFor(iss.id) ? ' · punto de venta ' + configFor(iss.id).point_of_sale + (configFor(iss.id).export_point_of_sale ? ' · exportación ' + configFor(iss.id).export_point_of_sale : '') : '')"></div></div>
               <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openArca(iss)"><svg class="i sm"><use href="/ui/icons.svg#key"/></svg>ARCA</button>
             </li>
           </template>
@@ -525,6 +526,10 @@
               <option value="produccion" :selected="arcaForm.environment === 'produccion'">Producción</option></select>
             <span class="muted xs">En homologación los CAE son de prueba.</span></div>
         </div>
+        <div class="field" :data-invalid="!!arcaErr('export_point_of_sale')"><label class="label" for="arca-xpos">Punto de venta de exportación (Factura E) <span class="muted">(opcional)</span></label>
+          <input class="input tnum" id="arca-xpos" inputmode="numeric" maxlength="5" x-model="arcaForm.export_point_of_sale" placeholder="4" :aria-invalid="!!arcaErr('export_point_of_sale')" aria-describedby="arca-xpos-err arca-xpos-hint">
+          <p class="field-error" id="arca-xpos-err" role="alert" x-show="arcaErr('export_point_of_sale')" x-text="arcaErr('export_point_of_sale')"></p>
+          <span class="muted xs" id="arca-xpos-hint">Solo si facturás al exterior. En ARCA tiene que ser un punto de venta del tipo «Comprobantes de Exportación - Web Services» (distinto del de arriba), y el certificado necesita además el servicio «wsfex» asociado.</span></div>
         <div class="field"><label class="label" for="arca-prov">Conexión</label>
           <select class="select" id="arca-prov" x-model="arcaForm.provider"><option value="wsfe" selected>Directo con ARCA (WSFEv1)</option></select></div>
 
@@ -535,7 +540,7 @@
           <ol class="xs muted arca-steps">
             <li>Descargá el pedido de certificado (la clave privada se genera y queda en el servidor). <button type="button" class="link-btn xs" @click="downloadCsr()" :disabled="arcaBusy">Descargar pedido (CSR)</button>
               <span x-show="arcaCfg?.csr_pending_at" x-text="'· generado el ' + fmtShort(String(arcaCfg?.csr_pending_at || '').slice(0, 10), true)"></span></li>
-            <li>En ARCA, con clave fiscal: «Administración de Certificados Digitales» (o WSASS en homologación), subí el pedido y descargá el certificado. Después, en «Administrador de Relaciones», asocialo al servicio «wsfe».</li>
+            <li>En ARCA, con clave fiscal: «Administración de Certificados Digitales» (o WSASS en homologación), subí el pedido y descargá el certificado. Después, en «Administrador de Relaciones», asocialo al servicio «wsfe» (y también a «wsfex» si vas a emitir Factura E).</li>
             <li>Subí acá el certificado.</li>
           </ol>
           <div class="field"><label class="label xs" for="arca-cert" x-text="arcaCfg?.credentials_set_at ? 'Reemplazar certificado (.crt o .pem)' : 'Certificado (.crt o .pem)'"></label>
@@ -674,6 +679,7 @@
         <strong x-text="print.client.legal_name || print.client.name"></strong>
         <div x-show="print.client.cuit" x-text="'CUIT ' + cuitText(print.client.cuit)"></div>
         <div x-text="lbl('taxCondition', print.client.tax_condition)"></div>
+        <template x-for="t in print.clientLines" :key="t"><div x-text="t"></div></template>
       </section>
 
       <template x-if="!print.payment">

@@ -57,7 +57,7 @@ test('nota de crédito: tipo 3 y comprobante asociado', () => {
 
 test('validaciones antes de llamar a ARCA (mismos textos en la demo y en la Edge Function)', () => {
   const e = over => R.buildRequest({ ...base, ...over }).error;
-  assert.match(e({ invoice: { ...inv, fiscal_type: 'E' } }), /WSFEX/);
+  assert.match(e({ invoice: { ...inv, fiscal_type: 'E' } }), /clientes del exterior/, 'la Factura E se arma con las reglas de exportación');
   assert.match(e({ invoice: { ...inv, fiscal_type: 'none' } }), /Sin comprobante fiscal/);
   assert.match(e({ invoice: { ...inv, number: null, external_number: 'A-0001-00000123' } }), /importada de otro sistema/);
   assert.match(e({ client: { tax_condition: 'RI' } }), /necesita el CUIT del cliente/);
@@ -198,4 +198,119 @@ test('QR en SVG desde la matriz y configuración por emisor', () => {
   assert.match(I.arcaConfigErrors({ point_of_sale: '0', environment: 'homologacion' }).point_of_sale, /entre 1 y 99998/);
   assert.match(I.arcaConfigErrors({ point_of_sale: '2,5', environment: 'produccion' }).point_of_sale, /entre 1 y 99998/);
   assert.equal(I.arcaConfigErrors({ point_of_sale: '99998', environment: 'x' }).environment, 'Elegí el ambiente.');
+});
+
+// ---------------------------------------------------------------- Factura E (WSFEXv1)
+const xClient = { name: 'Acme', legal_name: 'Acme Inc.', tax_condition: 'EXTERIOR', country: 'US', address: '350 Fifth Ave, New York, NY', foreign_tax_id: '12-3456789' };
+const xInv = { fiscal_type: 'E', currency: 'USD', fx_rate: 1467, tax_pct: 0, subtotal_cents: 150000, tax_cents: 0, total_cents: 150000, issue_date: '2026-11-12', due_date: '2026-11-27' };
+const xLines = [{ description: 'Fee de noviembre', quantity: 1, unit_cents: 120000, amount_cents: 120000 }, { description: 'Horas extra', quantity: 2.5, unit_cents: 12000, amount_cents: 30000 }];
+const xBase = { invoice: xInv, lines: xLines, client: xClient, issuer, today: '2026-11-12', point_of_sale: 7, cbte_nro: 12 };
+
+test('Factura E de servicios: el comprobante de WSFEX en el orden del WSDL', () => {
+  const { cab, det, summary, error } = R.buildRequest(xBase);
+  assert.equal(error, undefined);
+  assert.deepEqual(cab, { PtoVta: 7, CbteTipo: 19, export: true });
+  assert.deepEqual(Object.keys(det), ['Id', 'Fecha_cbte', 'Cbte_Tipo', 'Punto_vta', 'Cbte_nro', 'Tipo_expo', 'Permiso_existente', 'Dst_cmp', 'Cliente', 'Domicilio_cliente', 'Id_impositivo',
+    'Moneda_Id', 'Moneda_ctz', 'Imp_total', 'Forma_pago', 'Idioma_cbte', 'Items', 'Fecha_pago'], 'el servicio de ARCA lee los campos en este orden');
+  assert.deepEqual({ ...det, Items: null }, { Id: 190000700000012, Fecha_cbte: '20261112', Cbte_Tipo: 19, Punto_vta: 7, Cbte_nro: 12, Tipo_expo: 2, Permiso_existente: '', Dst_cmp: 212, Cliente: 'Acme Inc.',
+    Domicilio_cliente: '350 Fifth Ave, New York, NY', Id_impositivo: '12-3456789', Moneda_Id: 'DOL', Moneda_ctz: 1467, Imp_total: 1500, Forma_pago: 'Transferencia. Vence 27/11/2026', Idioma_cbte: 1, Items: null,
+    Fecha_pago: '20261127' });
+  assert.deepEqual(det.Items.Item, [
+    { Pro_codigo: '1', Pro_ds: 'Fee de noviembre', Pro_qty: 1, Pro_umed: 7, Pro_precio_uni: 1200, Pro_bonificacion: 0, Pro_total_item: 1200 },
+    { Pro_codigo: '2', Pro_ds: 'Horas extra', Pro_qty: 2.5, Pro_umed: 7, Pro_precio_uni: 120, Pro_bonificacion: 0, Pro_total_item: 300 }]);
+  assert.deepEqual(summary, { tipo: 19, date: '2026-11-12', total_cents: 150000, doc_tipo: null, doc_nro: null, moneda: 'DOL', ctz: 1467, country: 'ESTADOS UNIDOS', country_code: 212 });
+  assert.ok(Number.isSafeInteger(R.exportRequestId(21, 99998, 99999999)) && String(R.exportRequestId(21, 99998, 99999999)).length === 15, 'el Id entra en los 15 dígitos de ARCA');
+  assert.equal(R.buildExportRequest(xBase).det.Id, det.Id, 'un reintento del mismo comprobante repite el Id');
+  assert.notEqual(R.buildRequest({ ...xBase, cbte_nro: 13 }).det.Id, det.Id);
+  // el XML respeta el orden y escapa el texto
+  const xml = R.fexAuthorizeXml({ token: 'T', sign: 'S', cuit: '30712345671' }, { ...det, Cliente: 'Acme & Sons <Inc>' });
+  assert.match(xml, /xmlns:ar="http:\/\/ar\.gov\.afip\.dif\.fexv1\/"/);
+  assert.match(xml, /<ar:FEXAuthorize><ar:Auth><ar:Token>T<\/ar:Token><ar:Sign>S<\/ar:Sign><ar:Cuit>30712345671<\/ar:Cuit><\/ar:Auth><ar:Cmp><ar:Id>190000700000012<\/ar:Id><ar:Fecha_cbte>20261112<\/ar:Fecha_cbte>/);
+  assert.match(xml, /<ar:Permiso_existente><\/ar:Permiso_existente><ar:Dst_cmp>212<\/ar:Dst_cmp><ar:Cliente>Acme &amp; Sons &lt;Inc&gt;<\/ar:Cliente>/);
+  assert.match(xml, /<ar:Items><ar:Item><ar:Pro_codigo>1<\/ar:Pro_codigo>.*<\/ar:Item><ar:Item>.*<\/ar:Item><\/ar:Items><ar:Fecha_pago>20261127<\/ar:Fecha_pago><\/ar:Cmp><\/ar:FEXAuthorize>/);
+  assert.equal(R.fexAction('FEXAuthorize'), 'http://ar.gov.afip.dif.fexv1/FEXAuthorize');
+  assert.match(R.fexLastXml({ token: 'T', sign: 'S', cuit: 1 }, 7, 19), /<ar:Auth><ar:Token>T<\/ar:Token><ar:Sign>S<\/ar:Sign><ar:Cuit>1<\/ar:Cuit><ar:Pto_venta>7<\/ar:Pto_venta><ar:Cbte_Tipo>19<\/ar:Cbte_Tipo><\/ar:Auth>/, 'en FEXGetLast_CMP el punto de venta va dentro de Auth');
+  assert.match(R.fexQueryXml({ token: 'T', sign: 'S', cuit: 1 }, 7, 19, 12), /<ar:Cmp><ar:Cbte_tipo>19<\/ar:Cbte_tipo><ar:Punto_vta>7<\/ar:Punto_vta><ar:Cbte_nro>12<\/ar:Cbte_nro><\/ar:Cmp>/);
+  assert.equal(R.ENDPOINTS.produccion.wsfex, 'https://servicios1.afip.gov.ar/wsfexv1/service.asmx');
+});
+
+test('Factura E: líneas que no cierran, bonificaciones, pesos y sin líneas', () => {
+  const odd = R.buildRequest({ ...xBase, lines: [{ description: 'Pack', quantity: 3, unit_cents: 33333, amount_cents: 160000 }, { description: 'Descuento', quantity: 1, unit_cents: -10000, amount_cents: -10000 }] });
+  assert.deepEqual(odd.det.Items.Item, [{ Pro_codigo: '1', Pro_ds: 'Pack', Pro_qty: 1, Pro_umed: 7, Pro_precio_uni: 1600, Pro_bonificacion: 0, Pro_total_item: 1600 },
+    { Pro_codigo: '2', Pro_ds: 'Descuento', Pro_umed: 99, Pro_total_item: -100 }], 'una línea que no es cantidad × precio va como 1 × importe; una negativa, como bonificación');
+  assert.deepEqual(R.buildRequest({ ...xBase, lines: [] }).det.Items.Item, [{ Pro_codigo: '1', Pro_ds: 'Servicios', Pro_qty: 1, Pro_umed: 7, Pro_precio_uni: 1500, Pro_bonificacion: 0, Pro_total_item: 1500 }]);
+  const pes = R.buildRequest({ ...xBase, invoice: { ...xInv, currency: 'ARS', fx_rate: 1 } });
+  assert.deepEqual([pes.det.Moneda_Id, pes.det.Moneda_ctz], ['PES', 1]);
+  assert.equal(R.buildRequest({ ...xBase, invoice: { ...xInv, due_date: '2026-11-01' } }).det.Fecha_pago, '20261112', 'la fecha de pago nunca es anterior a la del comprobante');
+  // un monotributista también emite Factura E
+  assert.equal(R.buildRequest({ ...xBase, issuer: { ...issuer, tax_condition: 'MONO' } }).error, undefined);
+});
+
+test('Factura E: validaciones antes de llamar a ARCA', () => {
+  const e = over => R.buildRequest({ ...xBase, ...over }).error;
+  assert.match(e({ point_of_sale: null }), /punto de venta de exportación/);
+  assert.match(e({ client: { ...xClient, country: 'AR' } }), /clientes del exterior/);
+  assert.match(e({ client: { ...xClient, country: 'ZZ' } }), /código de ARCA del país ZZ/);
+  assert.match(e({ client: { ...xClient, address: ' ' } }), /domicilio del cliente/);
+  assert.match(e({ client: { ...xClient, foreign_tax_id: null } }), /identificación tributaria/);
+  assert.match(e({ client: { ...xClient, foreign_tax_id: 'X'.repeat(21) } }), /hasta 20 caracteres/);
+  assert.match(e({ invoice: { ...xInv, tax_cents: 31500, total_cents: 181500 } }), /no lleva IVA/);
+  assert.match(e({ invoice: { ...xInv, fx_rate: null } }), /tipo de cambio de USD/);
+  assert.match(e({ base_currency: 'USD' }), /moneda base de la agencia tiene que ser pesos/);
+  assert.match(e({ invoice: { ...xInv, issue_date: '2026-11-06' } }), /hasta 5 días antes o después/);
+  assert.equal(e({ invoice: { ...xInv, issue_date: '2026-11-07' } }), undefined);
+  assert.match(R.buildRequest({ ...xBase, today: '2026-11-28', invoice: { ...xInv, issue_date: '2026-12-01', due_date: '2026-12-15' } }).error, /mes posterior al actual/);
+  assert.match(e({ lines: [{ description: 'x', quantity: 1, unit_cents: 100, amount_cents: 100 }] }), /no cierran/);
+  assert.match(e({ issuer: { ...issuer, cuit: '1' } }), /Falta el CUIT/);
+  for (const [iso, [code, name]] of Object.entries(R.EXPORT_COUNTRIES)) assert.ok(/^[A-Z]{2}$/.test(iso) && iso !== 'AR' && Number.isInteger(code) && code >= 100 && code < 1000 && name, iso);
+  assert.equal(new Set(Object.values(R.EXPORT_COUNTRIES).map(c => c[0])).size, Object.keys(R.EXPORT_COUNTRIES).length, 'ningún código repetido');
+});
+
+test('nota de crédito E: tipo 21 con la factura asociada, sin fecha ni forma de pago', () => {
+  const nc = R.buildRequest({ ...xBase, kind: 'credit_note', today: '2026-11-14', cbte_nro: 3, original: { cbte_tipo: 19, point_of_sale: 7, cbte_nro: 12, cbte_fch: '2026-11-12' } });
+  assert.equal(nc.error, undefined);
+  assert.deepEqual([nc.cab.CbteTipo, nc.det.Fecha_cbte, nc.det.Moneda_ctz, nc.det.Dst_cmp], [21, '20261114', 1467, 212], 'misma cotización y país que la factura');
+  assert.deepEqual(nc.det.Cmps_asoc, { Cmp_asoc: [{ Cbte_tipo: 19, Cbte_punto_vta: 7, Cbte_nro: 12, Cbte_cuit: '30712345671' }] });
+  assert.ok(!('Fecha_pago' in nc.det) && !('Forma_pago' in nc.det));
+  const k = Object.keys(nc.det);
+  assert.ok(k.indexOf('Imp_total') < k.indexOf('Cmps_asoc') && k.indexOf('Cmps_asoc') < k.indexOf('Idioma_cbte') && k.indexOf('Idioma_cbte') < k.indexOf('Items'));
+  assert.match(R.buildRequest({ ...xBase, kind: 'credit_note', original: null }).error, /no tiene CAE de ARCA/);
+});
+
+test('respuestas de WSFEX (con la forma real que devuelve ARCA)', () => {
+  const wrap = (m, inner) => `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><${m}Response xmlns="http://ar.gov.afip.dif.fexv1/"><${m}Result>${inner}</${m}Result></${m}Response></soap:Body></soap:Envelope>`;
+  const ev = '<FEXEvents><EventCode>103</EventCode><EventMsg>IMPORTANTE: Por motivos de mantenimiento…</EventMsg></FEXEvents>';
+  // tal cual respondió homologación a un ticket inventado (2026-11-13)
+  const denied = wrap('FEXGetLast_CMP', '<FEXErr><ErrCode>1000</ErrCode><ErrMsg>Usuario no autorizado a realizar esta operacion. ValidacionDeToken: Error al verificar hash</ErrMsg></FEXErr>' + ev);
+  assert.deepEqual(R.parseFexLast(denied), { nro: 0, errors: [{ code: 1000, msg: 'Usuario no autorizado a realizar esta operacion. ValidacionDeToken: Error al verificar hash' }], fault: null });
+  assert.deepEqual(R.parseFexLast(wrap('FEXGetLast_CMP', '<FEXResult_LastCMP><Cbte_nro>11</Cbte_nro><Cbte_fecha>20261110</Cbte_fecha></FEXResult_LastCMP><FEXErr><ErrCode>0</ErrCode><ErrMsg>OK</ErrMsg></FEXErr>' + ev)),
+    { nro: 11, errors: [], fault: null }, 'ErrCode 0 no es un error, y un evento de mantenimiento tampoco');
+  const ok = R.parseFexAuthorize(wrap('FEXAuthorize', '<FEXResultAuth><Id>190000700000012</Id><Cuit>30712345671</Cuit><Cbte_tipo>19</Cbte_tipo><Punto_vta>7</Punto_vta><Cbte_nro>12</Cbte_nro><Cae>76451234567890</Cae>'
+    + '<Fch_venc_Cae>20261122</Fch_venc_Cae><Fch_cbte>20261112</Fch_cbte><Resultado>A</Resultado><Reproceso>S</Reproceso><Motivos_Obs></Motivos_Obs></FEXResultAuth><FEXErr><ErrCode>0</ErrCode><ErrMsg>OK</ErrMsg></FEXErr>' + ev));
+  assert.deepEqual(ok, { result: 'A', cae: '76451234567890', cae_due: '2026-11-22', cbte_nro: 12, cbte_fch: '2026-11-12', reprocess: true, errors: [], observations: [], events: [], fault: null });
+  assert.equal(R.resultMessage(ok), 'Autorizada por ARCA.');
+  const bad = R.parseFexAuthorize(wrap('FEXAuthorize', '<FEXErr><ErrCode>1660</ErrCode><ErrMsg>Campo Domicilio_cliente Obligatorio</ErrMsg></FEXErr>' + ev));
+  assert.deepEqual([bad.result, bad.cae, bad.errors], [null, null, [{ code: 1660, msg: 'Campo Domicilio_cliente Obligatorio' }]]);
+  assert.equal(R.resultMessage(bad), 'ARCA rechazó el comprobante: 1660 — Campo Domicilio_cliente Obligatorio');
+  const q = R.parseFexQuery(wrap('FEXGetCMP', '<FEXResultGet><Id>190000700000012</Id><Fecha_cbte>20261112</Fecha_cbte><Cbte_tipo>19</Cbte_tipo><Punto_vta>7</Punto_vta><Cbte_nro>12</Cbte_nro><Imp_total>1500.00</Imp_total>'
+    + '<Fch_venc_Cae>20261122</Fch_venc_Cae><Cae>76451234567890</Cae><Resultado>A</Resultado></FEXResultGet><FEXErr><ErrCode>0</ErrCode><ErrMsg>OK</ErrMsg></FEXErr>'));
+  assert.deepEqual(q, { found: true, id: 190000700000012, cae: '76451234567890', cae_due: '2026-11-22', total: 1500, cbte_fch: '2026-11-12', result: 'A', errors: [] });
+  const det = R.buildRequest(xBase).det;
+  assert.equal(R.sameExportDocument(q, det), true, 'es nuestro: mismo Id y total');
+  assert.equal(R.sameExportDocument({ ...q, id: 5 }, det), false, 'otro sistema usó ese número');
+  assert.equal(R.sameExportDocument({ ...q, total: 1499 }, det), false);
+  assert.equal(R.sameExportDocument(R.parseFexQuery(denied), det), false);
+  const c = R.parseFexCountries(wrap('FEXGetPARAM_DST_pais', '<FEXResultGet><ClsFEXResponse_DST_pais><DST_Codigo>212</DST_Codigo><DST_Ds>ESTADOS UNIDOS</DST_Ds></ClsFEXResponse_DST_pais>'
+    + '<ClsFEXResponse_DST_pais><DST_Codigo>438</DST_Codigo><DST_Ds>ALEMANIA,REP.FED.</DST_Ds></ClsFEXResponse_DST_pais></FEXResultGet><FEXErr><ErrCode>0</ErrCode><ErrMsg>OK</ErrMsg></FEXErr>'));
+  assert.deepEqual([...c.countries], [[212, 'ESTADOS UNIDOS'], [438, 'ALEMANIA,REP.FED.']]);
+  assert.ok(R.sameCountry(R.EXPORT_COUNTRIES.US[1], c.countries.get(212)) && R.sameCountry('República Dominicana', 'REPUBLICA  DOMINICANA') && R.sameCountry(R.EXPORT_COUNTRIES.DE[1], 'Alemania, Rep. Fed.'));
+  assert.ok(!R.sameCountry('ESTADOS UNIDOS', 'URUGUAY') && !R.sameCountry('ESTADOS UNIDOS', '') && !R.sameCountry('', ''));
+  assert.deepEqual(R.parseFexDummy(wrap('FEXDummy', '<AppServer>OK</AppServer><DbServer>OK</DbServer><AuthServer>OK</AuthServer>')), { app: 'OK', db: 'OK', auth: 'OK', fault: null });
+});
+
+test('QR de una Factura E: sin documento del receptor', () => {
+  const s = R.buildRequest(xBase).summary;
+  const p = R.qrPayload({ ...s, cuit: issuer.cuit, point_of_sale: 7, cbte_tipo: 19, cbte_nro: 12, cae: '76451234567890' });
+  assert.deepEqual(p, { ver: 1, fecha: '2026-11-12', cuit: 30712345671, ptoVta: 7, tipoCmp: 19, nroCmp: 12, importe: 1500, moneda: 'DOL', ctz: 1467, tipoCodAut: 'E', codAut: 76451234567890 });
+  assert.deepEqual(R.qrDecode(R.qrUrl(p)), p);
 });
