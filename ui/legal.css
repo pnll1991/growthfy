@@ -1,0 +1,16 @@
+/* Páginas legales públicas (privacidad.html). Se suma a ui/portal.css: solo el texto largo y su tabla. */
+.lg { max-width: 44rem; display: flex; flex-direction: column; gap: 0.9rem; }
+.lg h1 { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; }
+.lg h2 { font-size: 1.125rem; font-weight: 600; margin-top: 1.25rem; scroll-margin-top: 5.5rem; }
+.lg ul { margin: 0; padding-left: 1.2rem; list-style: disc; display: flex; flex-direction: column; gap: 0.5rem; }
+.lg a { color: var(--brand); text-decoration: underline; overflow-wrap: anywhere; }
+.lg code { font-family: var(--font-mono); font-size: 0.875em; }
+.lg-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.lg-table th, .lg-table td { text-align: left; vertical-align: top; padding: 0.6rem 0.75rem 0.6rem 0; border-bottom: 1px solid var(--border); }
+.lg-table thead th { color: var(--muted-foreground); font-weight: 500; }
+.lg-table tbody th { font-weight: 600; }
+@media (max-width: 639px) {
+  .lg-table thead { display: none; }
+  .lg-table tr { display: block; padding: 0.6rem 0; border-bottom: 1px solid var(--border); }
+  .lg-table th, .lg-table td { display: block; padding: 0.1rem 0; border: 0; }
+}
