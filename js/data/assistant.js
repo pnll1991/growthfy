@@ -24,11 +24,13 @@ export const TOOL_LABELS = {
   get_my_day: 'Mi día',
   search_clients: 'Búsqueda de clientes',
   get_client_overview: 'Ficha de un cliente',
+  list_deliverables: 'Entregables de los proyectos',
   create_client: 'Crear cliente', update_client: 'Editar cliente', create_project: 'Crear proyecto mensual o puntual', log_hours: 'Cargar horas',
   create_invoice: 'Crear borrador de factura', create_retainer_invoice: 'Crear borrador del fee mensual', create_task: 'Crear tarea', create_deal: 'Crear oportunidad',
+  set_deliverable_done: 'Marcar entregables entregados', create_deliverable: 'Sumar un entregable',
 };
 /** Las que cambian datos (el resto solo lee). */
-export const WRITE_TOOLS = ['create_client', 'update_client', 'create_project', 'log_hours', 'create_invoice', 'create_retainer_invoice', 'create_task', 'create_deal'];
+export const WRITE_TOOLS = ['create_client', 'update_client', 'create_project', 'log_hours', 'create_invoice', 'create_retainer_invoice', 'create_task', 'create_deal', 'set_deliverable_done', 'create_deliverable'];
 export const canWrite = token => Array.isArray(token?.scopes) && token.scopes.includes('write');
 export const scopeText = token => (canWrite(token) ? 'Lee y edita' : 'Solo lectura');
 export const toolLabel = name => TOOL_LABELS[name] || name || '';

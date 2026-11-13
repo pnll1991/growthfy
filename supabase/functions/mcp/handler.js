@@ -21,7 +21,8 @@ const TOKEN_RE = /^gf_(pat|ses)_[A-Za-z0-9_-]{20,}$/;
 const PUBLIC_METHODS = new Set(['initialize', 'ping']);
 
 export const INSTRUCTIONS = [
-    'Growthfy es el sistema operativo de una agencia. Hay herramientas de lectura (list_*, get_*, search_*) y de escritura (create_*, update_*, log_hours).',
+    'Growthfy es el sistema operativo de una agencia. Hay herramientas de lectura (list_*, get_*, search_*) y de escritura (create_*, update_*, set_*, log_hours).',
+    'Cómo viene un proyecto se mide por sus entregables (list_deliverables: lo pactado, lo entregado y si va atrasado). Las horas son un módulo opcional: si la agencia no las carga, las herramientas de horas vuelven vacías y no hay que insistir con ellas.',
     'Las de escritura solo funcionan si el token tiene permiso de escritura (si no, responden `write_not_allowed`) y siempre con los permisos de la persona dueña del token.',
     'Antes de crear algo, buscá si ya existe (search_clients) para no duplicarlo, y nunca inventes datos: si falta un dato obligatorio, preguntáselo a la persona.',
     'Las facturas que crea la IA quedan en BORRADOR: nunca se emiten solas; avisá que una persona tiene que revisarlas y emitirlas. No hay herramientas para borrar, emitir ni cobrar.',

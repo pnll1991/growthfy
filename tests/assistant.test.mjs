@@ -65,10 +65,10 @@ test('los ejemplos de conexión tienen la forma documentada y no traen un token 
   assert.ok(S.inspectorCommand().includes('@modelcontextprotocol/inspector'));
 });
 
-test('las 18 herramientas (10 de lectura y 8 de escritura) tienen nombre en español', () => {
+test('las 21 herramientas (11 de lectura y 10 de escritura) tienen nombre en español', () => {
   const tools = ['get_agency_summary', 'list_retainers_at_risk', 'list_overdue_invoices', 'get_hours', 'get_pipeline_summary',
-    'list_content_waiting_client', 'list_alerts', 'get_my_day', 'search_clients', 'get_client_overview', ...S.WRITE_TOOLS];
-  assert.equal(S.WRITE_TOOLS.length, 8);
+    'list_content_waiting_client', 'list_alerts', 'get_my_day', 'search_clients', 'get_client_overview', 'list_deliverables', ...S.WRITE_TOOLS];
+  assert.equal(S.WRITE_TOOLS.length, 10);
   assert.deepEqual(Object.keys(S.TOOL_LABELS).sort(), [...tools].sort());
   for (const t of tools) assert.ok(S.toolLabel(t) && S.toolLabel(t) !== t, t);
   assert.equal(S.toolLabel('otra'), 'otra');

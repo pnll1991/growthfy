@@ -27,15 +27,15 @@ SELECT t.as_m('b1'); INSERT INTO t.tok VALUES ('b1', public.create_assistant_tok
 
 -- ---------------------------------------------------------------- catálogo y alcance
 SELECT t.as_anon();
-SELECT t.eq('assistant_tools: las 8 de escritura, después de las 10 de lectura',
+SELECT t.eq('assistant_tools: las 10 de escritura, después de las de lectura',
     (SELECT string_agg(e ->> 'name', ',' ORDER BY o) FROM jsonb_array_elements(public.assistant_tools()) WITH ORDINALITY z(e, o) WHERE (e -> 'read_only') = 'false'::jsonb),
-    'create_client,update_client,create_project,log_hours,create_invoice,create_retainer_invoice,create_task,create_deal');
-SELECT t.eq('18 en total', jsonb_array_length(public.assistant_tools()), 18);
+    'create_client,update_client,create_project,log_hours,create_invoice,create_retainer_invoice,create_task,create_deal,set_deliverable_done,create_deliverable');
+SELECT t.eq('21 en total', jsonb_array_length(public.assistant_tools()), 21);
 SELECT t.ok((SELECT bool_and(e ?& ARRAY['name', 'title', 'description', 'input_schema', 'read_only', 'requires'] AND e #>> '{input_schema,type}' = 'object'
                              AND (e #> '{input_schema,additionalProperties}') = 'false'::jsonb AND jsonb_typeof(e -> 'requires') = 'array' AND jsonb_array_length(e -> 'requires') = 1)
              FROM jsonb_array_elements(public.assistant_tools()) e WHERE (e -> 'read_only') = 'false'::jsonb), 'cada herramienta de escritura: forma, esquema cerrado y un permiso requerido');
 SELECT t.eq('permiso que pide cada una', (SELECT string_agg((e ->> 'name') || '=' || (e #>> '{requires,0}'), ';' ORDER BY o) FROM jsonb_array_elements(public.assistant_tools()) WITH ORDINALITY z(e, o) WHERE (e -> 'read_only') = 'false'::jsonb),
-    'create_client=clientes:manage;update_client=clientes:manage;create_project=proyectos:manage;log_hours=horas:own;create_invoice=facturacion:manage;create_retainer_invoice=facturacion:manage;create_task=tareas:manage;create_deal=crm:manage');
+    'create_client=clientes:manage;update_client=clientes:manage;create_project=proyectos:manage;log_hours=horas:own;create_invoice=facturacion:manage;create_retainer_invoice=facturacion:manage;create_task=tareas:manage;create_deal=crm:manage;set_deliverable_done=proyectos:view;create_deliverable=proyectos:manage');
 SELECT t.as_postgres();
 SELECT t.eq('scopes guardados', (SELECT string_agg(label || '=' || scopes::text, ',' ORDER BY label) FROM public.assistant_token WHERE label IN ('a1 lectura', 'a1 escritura')), 'a1 escritura={read,write},a1 lectura={read}');
 

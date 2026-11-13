@@ -1048,12 +1048,17 @@ Se lee con `proyectos:view` y **solo se escribe con la RPC** `set_deliverable_do
 - `deliverables_behind` (warning, categoría `deliverables`): proyecto activo, no interno, con entregables, `pace = 'behind'` y `elapsed_pct ≥ 50`; mensuales que corren este mes y puntuales con fecha de fin. La reciben la persona responsable y quien tiene `proyectos:manage`. `event_key`: `deliverables_behind:<project_id>:<período>` (mensual) o `…:total` (puntual). Va después de todas las demás de su severidad.
 - Con Horas apagado no se calculan `burn_warn`, `burn_over`, `budget_over`, `timesheet_missing`, `timesheet_review` ni `timesheet_rejected` (`alerts.HOURS_RULES`). En la base, `public.current_alerts()` envuelve a la versión anterior (`private.current_alerts_hours()`) y la filtra.
 
+### En el asistente con IA (migración 20261129000100)
+Tres herramientas del servidor MCP, con los permisos de la persona dueña del token (`assistant.catalog_read` / `catalog_write` suman a los catálogos anteriores, que quedan como `*_base`):
+- `list_deliverables { client?, project?, month?, only_behind?, limit? }` (lectura, `proyectos:view`) → `{ month, projects: [{ project_id, project, client, kind, month, planned, done, pct, elapsed_pct, pace, items: [{ deliverable_id, name, quantity, done }] }] }`. Proyectos activos con entregables (mensuales que corren ese mes y puntuales), atrasados primero. Mismos números que `private.deliverable_progress`.
+- `set_deliverable_done { project, deliverable, done, month? }` (escritura): `done` es el total del mes (reemplaza). Pasa por `public.set_deliverable_done`, así que vale la misma regla que en la app (`proyectos:manage` o ser responsable del proyecto). No acepta meses futuros.
+- `create_deliverable { project, name, quantity }` (escritura, `proyectos:manage`).
+
 ### Portal del cliente (migración 20261126000100)
 `portal_get` / `portal_act` suman `agency.hours_enabled` (boolean) y, en cada elemento de `projects`, `deliverables`: `{ planned, done, pct, items: [{ name, quantity, done }] }` o null si el proyecto no tiene entregables (mensual: lo del mes; puntual: lo entregado hasta hoy; sin ritmo ni personas). Con Horas apagado, `included`, `used` y `available` de cada proyecto van en null, igual que `hours_minutes` y `rollover` de los ítems de una propuesta: el cliente no recibe horas. En la base, `private.portal_payload` envuelve a `private.portal_payload_base`; en la demo, `buildPortal` (`js/portal/model.js`). Un portal que no recibe `hours_enabled` (migración sin aplicar) se muestra con horas, como antes.
 
 ### Pendiente
 - `agency_metrics`, `agency_reports` y `A.profitability` siguen restando el costo de las horas que ya estén cargadas: una agencia que cargó horas y después apagó el módulo ve ese costo en los meses viejos.
-- Las herramientas del asistente (`assistant_tools`) todavía no exponen entregables.
 
 ## Conexiones (migración 20261127000100)
 
