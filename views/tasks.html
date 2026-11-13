@@ -456,7 +456,7 @@
             <dt><svg class="i sm"><use href="/ui/icons.svg#folder"/></svg>Proyecto</dt><dd x-text="draft.project_id ? (projectChoices.find(p => p.id === draft.project_id)?.label || '—') : 'Sin proyecto'"></dd>
             <dt><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg>Inicio</dt><dd x-text="fmtShort(draft.start_date)"></dd>
             <dt><svg class="i sm"><use href="/ui/icons.svg#clock"/></svg>Finalización</dt><dd x-text="fmtShort(draft.end_date)"></dd>
-            <dt><svg class="i sm"><use href="/ui/icons.svg#timer"/></svg>Estimación</dt><dd x-text="original.estimate_minutes ? hoursText(original.estimate_minutes) : 'Sin estimación'"></dd>
+            <dt x-show="hoursOn"><svg class="i sm"><use href="/ui/icons.svg#timer"/></svg>Estimación</dt><dd x-show="hoursOn" x-text="original.estimate_minutes ? hoursText(original.estimate_minutes) : 'Sin estimación'"></dd>
           </dl>
           <p class="muted xs">Esta tarea es de otra persona: la podés ver, pero no editar.</p>
         </div>
@@ -499,8 +499,8 @@
           <dd :data-invalid="errs.end_date ? 'true' : null"><input class="input" aria-labelledby="tp-ed" type="date" x-model="draft.end_date" :disabled="!canManage" :aria-invalid="errs.end_date ? 'true' : null" aria-describedby="tk-err-ed">
             <p class="field-error" id="tk-err-ed" x-show="errs.end_date" x-text="errs.end_date" role="alert"></p></dd>
 
-          <dt id="tp-es"><svg class="i sm"><use href="/ui/icons.svg#timer"/></svg>Estimación</dt>
-          <dd :data-invalid="errs.estimate ? 'true' : null"><input class="input" aria-labelledby="tp-es" type="text" inputmode="decimal" placeholder="Ej.: 1:30, 1,5 o 90m" x-model="estimateText" :disabled="!canManage" autocomplete="off" :aria-invalid="errs.estimate ? 'true' : null" aria-describedby="tk-err-es">
+          <dt id="tp-es" x-show="hoursOn"><svg class="i sm"><use href="/ui/icons.svg#timer"/></svg>Estimación</dt>
+          <dd x-show="hoursOn" :data-invalid="errs.estimate ? 'true' : null"><input class="input" aria-labelledby="tp-es" type="text" inputmode="decimal" placeholder="Ej.: 1:30, 1,5 o 90m" x-model="estimateText" :disabled="!canManage" autocomplete="off" :aria-invalid="errs.estimate ? 'true' : null" aria-describedby="tk-err-es">
             <span class="muted xs nowrap">horas</span>
             <p class="field-error" id="tk-err-es" x-show="errs.estimate" x-text="errs.estimate" role="alert"></p></dd>
         </dl>
@@ -514,7 +514,7 @@
         </label>
 
         <!-- Horas cargadas en la tarea contra la estimación -->
-        <div class="task-time" x-show="draft.id">
+        <div class="task-time" x-show="draft.id && hoursOn">
           <div class="row">
             <svg class="i sm muted"><use href="/ui/icons.svg#clock"/></svg>
             <span class="small"><b class="money" x-text="logged == null ? '…' : hoursText(logged)"></b>
@@ -609,7 +609,7 @@
     <div>
       <header>
         <h2 id="task-confirm-title">¿Eliminar esta tarea?</h2>
-        <p id="task-confirm-desc">Se va a eliminar «<span x-text="original.title"></span>». Las horas cargadas en ella quedan en el proyecto. No se puede deshacer.</p>
+        <p id="task-confirm-desc">Se va a eliminar «<span x-text="original.title"></span>». <span x-show="hoursOn">Las horas cargadas en ella quedan en el proyecto. </span>No se puede deshacer.</p>
       </header>
       <footer>
         <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>

@@ -3,7 +3,7 @@
   <div class="page-head">
     <div>
       <h1>Equipo</h1>
-      <p class="muted small">Quiénes trabajan en la agencia, cuántas horas tienen por semana, cuánto cuestan y qué pueden hacer según su rol.</p>
+      <p class="muted small" x-text="hoursOn ? 'Quiénes trabajan en la agencia, cuántas horas tienen por semana, cuánto cuestan y qué pueden hacer según su rol.' : 'Quiénes trabajan en la agencia y qué pueden hacer según su rol.'"></p>
     </div>
     <div class="page-actions" x-show="canManage">
       <button type="button" class="btn" data-size="sm" x-show="tab === 'people'" @click="openInvite()"><svg class="i"><use href="/ui/icons.svg#send"/></svg>Invitar persona <kbd class="kbd hide-sm">C</kbd></button>
@@ -17,11 +17,11 @@
   <div class="stack-lg">
     <div class="alert" data-variant="destructive" x-show="loadError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="loadError"></p><button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" @click="load()">Reintentar</button></section></div>
 
-    <div class="stats tm-kpis">
+    <div class="stats tm-kpis" :data-n="kpiCount">
       <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#users"/></svg>Personas activas</span>
         <span class="stat-value" x-text="loading && !members.length ? '—' : kpis.active"></span>
         <span class="stat-foot" x-text="kpis.inactive ? plural(kpis.inactive, 'inactiva', 'inactivas') : 'Sin personas inactivas'"></span></div>
-      <div class="stat static"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#clock"/></svg><span class="hide-sm">Capacidad semanal</span><span class="show-sm">Capacidad / sem</span></span>
+      <div class="stat static" x-show="showCapacity"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#clock"/></svg><span class="hide-sm">Capacidad semanal</span><span class="show-sm">Capacidad / sem</span></span>
         <span class="stat-value"><span class="cur" x-text="figParts((loading && !members.length ? '—' : hoursText(kpis.capacity, 0)))[0]"></span><span x-text="figParts((loading && !members.length ? '—' : hoursText(kpis.capacity, 0)))[1]"></span><span class="unit" x-text="figParts((loading && !members.length ? '—' : hoursText(kpis.capacity, 0)))[2]"></span></span>
         <span class="stat-foot" title="Personas activas que ya entraron; no cuenta las invitaciones pendientes">De quienes ya entraron</span></div>
       <div class="stat static" x-show="canSeeUtil"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#chart"/></svg><span class="hide-sm">Utilización 30&nbsp;días</span><span class="show-sm">Utilización 30&nbsp;d</span></span>
@@ -55,7 +55,7 @@
 
       <div class="list-wrap" x-show="filtered.length">
         <table class="tbl rows-stack tm-people">
-          <thead><tr><th>Persona</th><th>Rol</th><th class="num">Capacidad</th><th x-show="canSeeUtil" class="tm-util-h">Utilización 30 días</th>
+          <thead><tr><th>Persona</th><th>Rol</th><th class="num" x-show="showCapacity">Capacidad</th><th x-show="canSeeUtil" class="tm-util-h">Utilización 30 días</th>
             <th class="num" x-show="canSeeCosts">Costo / h</th><th class="num" x-show="canSeeCosts">Tarifa / h</th><th class="actions"><span class="sr-only">Acciones</span></th></tr></thead>
           <tbody>
             <template x-for="m in filtered" :key="m.id">
@@ -68,7 +68,7 @@
                     <div class="t-sub cut" :title="(m.title || 'Sin puesto') + (m.is_owner ? ' · creó la agencia' : '') + ' · ' + m.email"><span x-text="m.title || 'Sin puesto'"></span><template x-if="m.is_owner"><span class="keep">&nbsp;·&nbsp;creó la agencia</span></template><span class="keep tm-sep">&nbsp;·&nbsp;</span><span class="tm-email" x-text="m.email"></span></div></div></div></td>
                 <td class="ctx tm-role-c" data-label="Rol"><span class="tm-role-v"><span x-text="roleName(m.role_id).replace(' / ', '\u00a0/ ')"></span>
                   <span class="badge tm-ov" data-variant="outline" x-show="ovText(m)" x-text="ovText(m)" :title="'Excepciones a su rol: ' + ovText(m) + ' (se ven en su ficha)'"></span></span></td>
-                <td class="num" data-label="Capacidad"><span x-text="hoursText(m.weekly_capacity_minutes, 1) + ' / sem'"></span></td>
+                <td class="num" x-show="showCapacity" data-label="Capacidad"><span x-text="hoursText(m.weekly_capacity_minutes, 1) + ' / sem'"></span></td>
                 <td x-show="canSeeUtil" class="tm-util-c" data-label="Utilización 30 días">
                   <template x-if="utilVisible(m)">
                     <div class="tm-util" :class="paceOf(utilOf(m).utilization_pct)" :title="hoursText(utilOf(m).logged) + ' cargadas de ' + hoursText(utilOf(m).capacity) + ' de capacidad · facturable ' + pctText(utilOf(m).billable_pct, 0)">
@@ -96,7 +96,7 @@
       <div class="empty-state" :data-kind="q || show === 'inactive' ? 'filter' : 'never'" x-show="!loading && loaded && !filtered.length"><span class="ic"><svg class="i"><use href="/ui/icons.svg#users"/></svg></span>
         <strong x-text="q ? 'No hay personas que coincidan' : show === 'inactive' ? 'No hay personas inactivas' : 'Todavía no hay nadie en el equipo'"></strong>
         <span class="muted small" x-show="canManage && !q && show !== 'inactive'">Invitá a tu equipo con «Invitar persona»: les llega un email para entrar.</span></div>
-      <p class="muted xs row gap-sm" x-show="!canSeeCosts && members.length"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg> Los costos y tarifas por hora los ven solo quienes administran el equipo o las finanzas.</p>
+      <p class="muted xs row gap-sm" x-show="hoursOn && !canSeeCosts && members.length"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg> Los costos y tarifas por hora los ven solo quienes administran el equipo o las finanzas.</p>
     </div>
 
     <!-- Roles -->
@@ -109,7 +109,7 @@
               <h3 class="grow" x-text="r.name"></h3>
               <span class="badge" data-variant="outline" x-show="r.preset" title="Rol de fábrica (se puede editar)">De fábrica</span></div>
             <div class="proj-nums"><span><b x-text="membersOf(r.id).length"></b> <span class="muted" x-text="membersOf(r.id).length === 1 ? 'persona' : 'personas'"></span></span>
-              <span><b x-text="roleEffective(r).length"></b> <span class="muted" x-text="'de ' + TOTAL + ' permisos'"></span></span></div>
+              <span><b x-text="shown(roleEffective(r))"></b> <span class="muted" x-text="'de ' + TOTAL + ' permisos'"></span></span></div>
             <div class="row xs muted wrap gap-sm">
               <span class="badge ok" data-variant="outline" x-show="(r.perms || []).includes('*')">Todos los permisos</span>
               <span class="badge" data-variant="outline" x-show="!(r.perms || []).includes('*') && roleEffective(r).includes('equipo:manage')">Administra el equipo</span>
@@ -183,7 +183,7 @@
           <p class="field-error" x-show="invTried && invErrors.role_id" x-text="invErrors.role_id" role="alert"></p></div>
         <div class="field"><label class="label" for="tm-inv-title">Puesto <span class="muted xs">(opcional)</span></label><input class="input" id="tm-inv-title" maxlength="80" x-model="inv.title" placeholder="Media buyer"></div>
       </div>
-      <p class="muted xs">La capacidad semanal, el costo y la tarifa por hora se cargan después, desde su ficha. Por defecto: <span x-text="hoursText(($store.app.settings?.weekly_hours_default || 40) * 60, 0) + ' por semana'"></span>.</p>
+      <p class="muted xs" x-show="showCapacity"><span x-text="hoursOn ? 'La capacidad semanal, el costo y la tarifa por hora se cargan después, desde su ficha.' : 'La capacidad semanal se carga después, desde su ficha.'"></span> Por defecto: <span x-text="hoursText(($store.app.settings?.weekly_hours_default || 40) * 60, 0) + ' por semana'"></span>.</p>
     </section>
     <footer>
       <span class="form-summary" :class="{ muted: !invTried }" x-show="invHint && !invError" x-text="invHint" :role="invTried ? 'alert' : null"></span>
@@ -243,12 +243,12 @@
             <div><dt>Puesto</dt><dd x-text="ed.title || 'Sin puesto'"></dd></div>
             <div><dt>Rol</dt><dd x-text="roleName(ed.role_id)"></dd></div>
             <div><dt>Estado</dt><dd x-text="ed.active ? 'Activa' : 'Inactiva'"></dd></div>
-            <div><dt>Capacidad semanal</dt><dd x-text="hoursText(A_parse(ed.hours), 1) + ' por semana'"></dd></div>
+            <div x-show="showCapacity"><dt>Capacidad semanal</dt><dd x-text="hoursText(A_parse(ed.hours), 1) + ' por semana'"></dd></div>
             <template x-if="canSeeCosts"><div><dt>Costo por hora</dt><dd class="money" x-text="edMember?.cost_rate_cents != null ? fmtCents(edMember.cost_rate_cents, ed.cur) : '—'"></dd></div></template>
             <template x-if="canSeeCosts"><div><dt>Tarifa por hora</dt><dd class="money" x-text="edMember?.bill_rate_cents ? fmtCents(edMember.bill_rate_cents, ed.cur) : '—'"></dd></div></template>
-            <div><dt>Permisos</dt><dd><span x-text="edEffective.length + ' de ' + TOTAL"></span><span class="muted" x-show="edOvCount" x-text="' · ' + plural(edOvCount, 'excepción', 'excepciones') + ' sobre su rol'"></span></dd></div>
+            <div><dt>Permisos</dt><dd><span x-text="shown(edEffective) + ' de ' + TOTAL"></span><span class="muted" x-show="edOvCount" x-text="' · ' + plural(edOvCount, 'excepción', 'excepciones') + ' sobre su rol'"></span></dd></div>
           </dl>
-          <p class="muted xs row gap-sm" x-show="!canSeeCosts"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg> Los costos y tarifas por hora los ven solo quienes administran el equipo o las finanzas.</p>
+          <p class="muted xs row gap-sm" x-show="hoursOn && !canSeeCosts"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg> Los costos y tarifas por hora los ven solo quienes administran el equipo o las finanzas.</p>
         </div>
       </template>
 
@@ -262,15 +262,15 @@
             <span class="muted xs" x-show="ownerLock">Quien creó la agencia conserva un rol con todos los permisos.</span></div>
         </div>
         <label class="row small check"><input class="input" type="checkbox" role="switch" x-model="ed.active" :disabled="ownerLock || ed.id === meId">
-          <span><strong x-text="ed.active ? 'Activa' : 'Inactiva'"></strong> <span class="muted xs" x-text="ownerLock ? '— quien creó la agencia no se puede desactivar' : ed.id === meId ? '— no podés desactivarte a vos' : '— una persona inactiva no entra a la agencia ni cuenta en la capacidad'"></span></span></label>
+          <span><strong x-text="ed.active ? 'Activa' : 'Inactiva'"></strong> <span class="muted xs" x-text="ownerLock ? '— quien creó la agencia no se puede desactivar' : ed.id === meId ? '— no podés desactivarte a vos' : (showCapacity ? '— una persona inactiva no entra a la agencia ni cuenta en la capacidad' : '— una persona inactiva no entra a la agencia')"></span></span></label>
       </fieldset>
 
-      <fieldset class="stack fieldset-reset" :disabled="!canManage || busy">
+      <fieldset class="stack fieldset-reset" :disabled="!canManage || busy" x-show="showCapacity">
         <legend class="section-title">Capacidad<span x-show="canSeeCosts"> y tarifas</span></legend>
         <div class="field" :data-invalid="edShow('hours') ? 'true' : null"><label class="label" for="tm-ed-hours">Horas por semana</label>
           <div class="row"><input class="input tm-num" id="tm-ed-hours" inputmode="decimal" x-model="ed.hours" placeholder="40" :aria-invalid="edShow('hours') ? 'true' : null" aria-describedby="tm-ed-hours-err"><span class="muted small">h / semana · <span x-text="monthlyHours + ' h por mes'"></span></span></div>
           <p class="field-error" id="tm-ed-hours-err" x-show="edShow('hours')" x-text="edErrors.hours" role="alert"></p>
-          <span class="muted xs">Las horas que puede dedicar a clientes y tareas internas. Con esto se calcula la utilización.</span></div>
+          <span class="muted xs" x-text="hoursOn ? 'Las horas que puede dedicar a clientes y tareas internas. Con esto se calcula la utilización.' : 'Las horas que puede dedicar a clientes y tareas internas. Con esto se planifica en Capacidad.'"></span></div>
         <template x-if="canSeeCosts">
           <div class="stack">
             <div class="grid2">
@@ -303,7 +303,7 @@
       <fieldset class="stack-sm fieldset-reset" :disabled="!canManage || busy">
         <legend class="section-title row w-full"><span class="grow">Permisos</span>
           <button type="button" class="btn" data-variant="ghost" data-size="xs" @click="ed.showPerms = !ed.showPerms" :aria-expanded="ed.showPerms" x-text="ed.showPerms ? 'Ocultar detalle' : (canManage ? 'Ver y ajustar' : 'Ver detalle')"></button></legend>
-        <p class="muted small">Tiene <b x-text="edEffective.length"></b> permisos: los de su rol <strong x-text="roleName(ed.role_id)"></strong><span x-show="edOvCount" x-text="' con ' + plural(edOvCount, 'excepción', 'excepciones')"></span>. Podés <strong>agregarle</strong> o <strong>quitarle</strong> uno solo a esta persona; si se quita, no lo tiene aunque el rol lo dé.</p>
+        <p class="muted small">Tiene <b x-text="shown(edEffective)"></b> permisos: los de su rol <strong x-text="roleName(ed.role_id)"></strong><span x-show="edOvCount" x-text="' con ' + plural(edOvCount, 'excepción', 'excepciones')"></span>. Podés <strong>agregarle</strong> o <strong>quitarle</strong> uno solo a esta persona; si se quita, no lo tiene aunque el rol lo dé.</p>
         <div class="stack" x-show="ed.showPerms">
           <template x-for="g in GROUPS" :key="g.module">
             <div class="stack-xs">

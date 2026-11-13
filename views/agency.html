@@ -14,7 +14,7 @@
   <template x-if="canManage && f">
   <div class="stack-lg ag-root">
     <div class="cl-tabs page-tabs" role="tablist" aria-label="Secciones de la configuración">
-      <template x-for="t in [['agency', 'Datos'], ['contact', 'Contacto y cobros'], ['money', 'Monedas y cambio'], ['hours', 'Horas'], ['alerts', 'Alertas'], ['onboarding', 'Onboarding'], ['modules', 'Módulos'], ['notify', 'Notificaciones']].filter(t => t[0] !== 'hours' || tsAvailable)" :key="t[0]">
+      <template x-for="t in [['agency', 'Datos'], ['contact', 'Contacto y cobros'], ['money', 'Monedas y cambio'], ['hours', 'Horas'], ['alerts', 'Alertas'], ['onboarding', 'Onboarding'], ['modules', 'Módulos'], ['notify', 'Notificaciones']].filter(t => t[0] !== 'hours' || (tsAvailable && hoursOn))" :key="t[0]">
         <button type="button" role="tab" :aria-selected="tab === t[0]" @click="tab = t[0]"><span x-text="t[1]"></span>
           <svg class="i xs tab-flag danger" x-show="problemTab === t[0]" role="img" aria-label="Tiene un error"><use href="/ui/icons.svg#alert"/></svg>
           <svg class="i xs tab-flag warning" x-show="t[0] === 'money' && problemTab !== 'money' && fxWarnings.length" role="img" aria-label="Tiene avisos"><use href="/ui/icons.svg#alert"/></svg></button>
@@ -147,9 +147,9 @@
               <select class="select" id="ag-loc" x-model="f.locale"><template x-for="l in LOCALES" :key="l[0]"><option :value="l[0]" x-text="l[1]" :selected="l[0] === f.locale"></option></template></select></div>
             <div class="field"><label class="label" for="ag-tz">Zona horaria</label>
               <select class="select" id="ag-tz" x-model="f.timezone"><template x-for="z in TIMEZONES" :key="z"><option :value="z" x-text="z.replace(/_/g, ' ')" :selected="z === f.timezone"></option></template></select>
-              <span class="muted xs">Define qué es «hoy» para las horas, los vencimientos y las alertas.</span></div>
+              <span class="muted xs" x-text="hoursOn ? 'Define qué es «hoy» para las horas, los vencimientos y las alertas.' : 'Define qué es «hoy» para los vencimientos y las alertas.'"></span></div>
           </div>
-          <div class="field" :data-invalid="err('weekly_hours_default') ? 'true' : null"><label class="label" for="ag-wh">Horas semanales por defecto</label>
+          <div class="field" x-show="hoursOn" :data-invalid="err('weekly_hours_default') ? 'true' : null"><label class="label" for="ag-wh">Horas semanales por defecto</label>
             <div class="row"><input class="input ag-num" id="ag-wh" inputmode="numeric" x-model="f.weekly_hours_default" :aria-invalid="err('weekly_hours_default') ? 'true' : null" aria-describedby="ag-wh-err"><span class="muted small">h por semana para cada persona nueva del equipo</span></div>
             <p class="field-error" id="ag-wh-err" x-show="err('weekly_hours_default')" x-text="err('weekly_hours_default')" role="alert"></p></div>
         </fieldset>
@@ -214,7 +214,7 @@
       </div>
 
       <!-- Horas: preguntar al terminar una tarea, cierre de semanas y aprobación -->
-      <fieldset class="ag-card fieldset-reset" data-tab="hours" x-show="tab === 'hours'" :disabled="busy">
+      <fieldset class="ag-card fieldset-reset" data-tab="hours" x-show="tab === 'hours' && hoursOn" :disabled="busy">
         <header><h2>Carga de horas</h2><p class="muted small">Cómo se cargan y se cierran las horas de todo el equipo.</p></header>
         <label class="row small check ag-check-row"><input class="input" type="checkbox" x-model="f.ts_ask">
           <span class="stack-2xs"><span>Preguntar «¿Cuánto te llevó?» al terminar una tarea</span>
@@ -232,7 +232,7 @@
       <!-- Alertas -->
       <fieldset class="ag-card fieldset-reset" data-tab="alerts" x-show="tab === 'alerts'" :disabled="busy">
         <header><h2>Umbrales de las alertas</h2><p class="muted small">Cuándo avisa la campana. Cada persona ve solo las alertas de lo que le toca.</p></header>
-        <template x-for="r in ALERT_RULES" :key="r.key">
+        <template x-for="r in alertRules" :key="r.key">
           <div class="ag-threshold" :data-invalid="err('alert_' + r.key) ? 'true' : null">
             <label class="label" :for="'ag-al-' + r.key" x-text="r.label"></label>
             <div class="row gap-sm"><input class="input ag-num" :id="'ag-al-' + r.key" inputmode="numeric" x-model="f.alert[r.key]" :aria-invalid="err('alert_' + r.key) ? 'true' : null" :aria-describedby="'ag-al-h-' + r.key + ' ag-al-e-' + r.key"><span class="muted small nowrap ag-unit" x-text="r.unit"></span></div>
@@ -297,9 +297,13 @@
             </label>
           </template>
         </div>
+        <div class="alert" data-variant="warning" role="status" x-show="hoursOffNote">
+          <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+          <section><p><strong>Sin Horas, los proyectos se miden por fee y entregables.</strong> <span x-text="hoursOffNote"></span></p></section>
+        </div>
         <div class="ag-sample">
           <div class="stack-2xs"><strong class="small">Datos de ejemplo</strong>
-            <span class="muted xs" x-show="!sample?.count">Cargá 3 clientes con proyectos, tareas, horas y una factura en borrador para ver cómo queda. Se borran con un clic.</span>
+            <span class="muted xs" x-show="!sample?.count" x-text="'Cargá 3 clientes con proyectos, tareas' + (hoursOn ? ', horas' : '') + ' y una factura en borrador para ver cómo queda. Se borran con un clic.'"></span>
             <span class="muted xs" x-show="sample?.count">Hay datos de ejemplo cargados: sus clientes se marcan «Ejemplo».</span></div>
           <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="sample && !sample.count" :disabled="sampleBusy" @click="loadSample()" x-text="sampleBusy ? 'Cargando…' : 'Cargar datos de ejemplo'"></button>
           <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="sample?.count" @click="removeSampleFromHome()">Borrarlos</button>
@@ -323,7 +327,7 @@
             <span class="xs" :class="s.email_enabled || s.whatsapp_enabled ? 'muted' : 'warning'" x-text="summary"></span>
           </div>
 
-          <div class="stack-sm" :data-invalid="nshow('slots') ? 'true' : null">
+          <div class="stack-sm" x-show="hoursOn" :data-invalid="nshow('slots') ? 'true' : null">
             <label class="row small check"><input class="input" type="checkbox" role="switch" x-model="s.reminders_enabled"><span><strong>Recordatorio de horas</strong></span></label>
             <span class="muted xs">Solo le llega a quien le faltan horas de la semana. El lunes mira la semana anterior completa.</span>
             <template x-for="(sl, i) in s.reminder_slots" :key="i">

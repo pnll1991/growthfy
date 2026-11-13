@@ -130,6 +130,16 @@ Las alertas de la campana se recalculan solas cada minuto y además con `reason:
 - **Capacidad** muestra lo **planificado** ÷ capacidad (no es utilización: lo dice en el KPI) y enlaza a Horas → Equipo para ver lo cargado; Horas → Equipo enlaza a Capacidad para ver lo planificado.
 - **Reportes → Equipo** muestra «Facturable de lo cargado» (facturables ÷ horas cargadas) y la realización: otra cosa, rotulada así, con enlace a la utilización.
 
+## Sin horas (`app().hoursOn`)
+
+Horas es un módulo opcional. `app().hoursOn` (en vistas `$store.app.hoursOn`; en un componente conviene un getter `get hoursOn() { return app().hoursOn; }`) dice si la agencia carga horas.
+Con `hoursOn === false` un módulo **no muestra nada que dependa de horas cargadas**: consumo y rollover, utilización, realización, sobreservicio, tarifa efectiva, costo y tarifa por hora, estimaciones, cronómetro ni accesos a Horas. No alcanza con esconder el enlace a la pantalla.
+
+- El proyecto se mide por **entregables**: `A.deliverableProgress(project, period, deliverables, logs, { today })` con las filas de `project_deliverable` y `deliverable_log` (docs/DATA-MODEL.md → «Entregables»). Textos de ritmo: «Atrasado / Al día / Completo»; sin entregables, «Sin entregables definidos». Referencia: `js/modules/projects.js` (`showDl`, `dlTone`) y su pestaña «Entregables».
+- Leé esas tablas tolerando que no existan (migración sin aplicar) o que falte `proyectos:view`: listas vacías.
+- Los valores guardados que solo sirven con horas (horas incluidas, rollover, umbrales de consumo) se ocultan pero no se borran: al volver a encender Horas reaparecen.
+- `openImport('time')` y los métodos públicos de `time` se ignoran con el módulo apagado.
+
 ## Campana de alertas
 
 `js/alerts.js` agrupa las alertas por cliente con `js/data/alert-groups.js` (funciones puras: de qué cliente es cada alerta por su entidad; si no tiene cliente, por la empresa de la oportunidad o por la entidad).

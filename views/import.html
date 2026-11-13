@@ -3,7 +3,7 @@
   <div class="page-head">
     <div>
       <h1>Importar datos</h1>
-      <p class="muted small">Traé tus clientes, proyectos, horas y facturas desde planillas, Harvest o ClickUp. Revisás todo antes de importar.</p>
+      <p class="muted small" x-text="headText">Traé tus datos desde planillas. Revisás todo antes de importar.</p>
     </div>
     <div class="page-actions" x-show="step !== 'file' && !busy">
       <button type="button" class="btn" data-variant="outline" data-size="sm" @click="reset()">Empezar de nuevo</button>
@@ -13,7 +13,7 @@
   <div class="empty-state" data-kind="denied" x-show="!anyKind">
     <span class="ic"><svg class="i"><use href="/ui/icons.svg#lock"/></svg></span>
     <strong>No tenés permiso para importar datos</strong>
-    <span class="small">Hace falta poder editar clientes, proyectos, horas o facturas. Pedíselo a quien administra tu agencia.</span>
+    <span class="small" x-text="deniedHint"></span>
   </div>
 
   <template x-if="anyKind">
@@ -240,7 +240,7 @@
 <dialog class="alert-dialog" x-ref="undoDialog" aria-labelledby="imp-undo-title" aria-describedby="imp-undo-desc">
   <div>
     <header><h2 id="imp-undo-title">¿Deshacer esta importación?</h2>
-      <p id="imp-undo-desc" x-text="'Se borra solo lo que creó: ' + (countsText(undoTarget?.counts) || 'lo importado') + '. No se puede volver atrás; si algo ya se usó (horas facturadas, cobros nuevos, datos cargados después), no se deshace nada.'"></p></header>
+      <p id="imp-undo-desc" x-text="'Se borra solo lo que creó: ' + (countsText(undoTarget?.counts) || 'lo importado') + '. No se puede volver atrás; si algo ya se usó (' + (hoursOn ? 'horas facturadas, ' : '') + 'cobros nuevos, datos cargados después), no se deshace nada.'"></p></header>
     <div class="alert" data-variant="destructive" role="alert" x-show="undoError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="undoError"></p></section></div>
     <footer>
       <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>

@@ -259,6 +259,11 @@ const STEPS = [['file', 'Archivo'], ['map', 'Columnas'], ['review', 'Revisión']
 const EMPTY = () => ({ fileName: '', text: '', encoding: '', headers: [], rows: [], delimiter: ',', map: {}, preset: null, dateOrder: 'dmy', dateInfo: null,
   numberStyle: '', createClients: true, createProjects: false });
 
+/** Tipos de importación que se ofrecen: sin el módulo Horas (`hours: false`) no se importan horas. */
+export const importKinds = (hours = true) => (hours ? [...I.KINDS] : I.KINDS.filter(k => k !== 'time'));
+/** «clientes, proyectos, horas y facturas» según los tipos que se ofrecen. */
+export function kindsText(kinds, last = 'y') { const n = kinds.map(k => KIND_NOUN[k]); return n.length > 1 ? n.slice(0, -1).join(', ') + ' ' + last + ' ' + n[n.length - 1] : n[0] || ''; }
+
 function importPage() {
   return {
     ...helpers, I, STEPS,
@@ -274,29 +279,34 @@ function importPage() {
       window.addEventListener('gf:import', async e => { const kind = e.detail?.kind; if (await app().go('import')) this.openImport(kind); });
       maybeLoad();
     },
-    get kinds() { return I.KINDS.map(k => ({ id: k, label: I.KIND_LABELS[k], icon: KIND_ICON[k], ok: can(k), hint: this.kindHint(k), denied: this.deniedText(k) })); },
+    /** ¿La agencia carga horas? Con el módulo Horas apagado no se ofrece importar horas. */
+    get hoursOn() { void app().settings; return app().hoursOn !== false; },   // `settings` es reactivo: al guardar los módulos la vista se entera
+    get offered() { return importKinds(this.hoursOn); },
+    get headText() { return 'Traé tus ' + kindsText(this.offered) + ' desde planillas' + (this.hoursOn ? ', Harvest o ClickUp' : '') + '. Revisás todo antes de importar.'; },
+    get deniedHint() { return 'Hace falta poder editar ' + kindsText(this.offered, 'o') + '. Pedíselo a quien administra tu agencia.'; },
+    get kinds() { return this.offered.map(k => ({ id: k, label: I.KIND_LABELS[k], icon: KIND_ICON[k], ok: can(k), hint: this.kindHint(k), denied: this.deniedText(k) })); },
     kindHint(k) {
-      return { clients: 'Nombre, CUIT, condición fiscal, moneda y un contacto.', projects: 'Mensuales y puntuales, con fee o precio y horas.',
+      return { clients: 'Nombre, CUIT, condición fiscal, moneda y un contacto.', projects: this.hoursOn ? 'Mensuales y puntuales, con fee o precio y horas.' : 'Mensuales y puntuales, con fee o precio.',
         time: 'Planillas propias o los exports de Harvest y ClickUp.', invoices: 'Facturas ya emitidas o cobradas, con su número original.' }[k];
     },
     deniedText(k) { return { clients: 'Necesitás poder editar clientes.', projects: 'Necesitás poder editar proyectos.', time: 'Necesitás poder cargar horas.', invoices: 'Necesitás poder emitir facturas.' }[k]; },
-    get anyKind() { return I.KINDS.some(can); },
+    get anyKind() { return this.offered.some(can); },
     get stepIndex() { return STEPS.findIndex(s => s[0] === this.step); },
 
     /** Público: abre el importador en el paso 1 con el tipo elegido. */
     openImport(kind) {
       this.reset();
-      if (I.KINDS.includes(kind) && can(kind)) this.kind = kind;
+      if (this.offered.includes(kind) && can(kind)) this.kind = kind;
       this.$nextTick(() => document.getElementById('imp-file-zone')?.focus());
     },
     reset() { Object.assign(this, { step: 'file', paste: '', error: '', ...EMPTY(), ctx: null, result: null, filter: 'all', busy: false, summary: null, batchId: null,
       progress: { done: 0, total: 0, label: '' } }); },
     commands() {
-      return I.KINDS.filter(can).map(k => ({ label: 'Importar ' + KIND_NOUN[k] + ' desde una planilla', icon: 'import', run: async () => { if (await app().go('import')) this.openImport(k); } }));
+      return this.offered.filter(can).map(k => ({ label: 'Importar ' + KIND_NOUN[k] + ' desde una planilla', icon: 'import', run: async () => { if (await app().go('import')) this.openImport(k); } }));
     },
 
     // ---- paso 1: archivo
-    pickKind(k) { if (can(k)) { this.kind = k; this.error = ''; } },
+    pickKind(k) { if (this.offered.includes(k) && can(k)) { this.kind = k; this.error = ''; } },
     downloadTemplate(k = this.kind) {
       downloadFile(`plantilla-${KIND_NOUN[k]}.csv`, I.templateCsv(k));
     },

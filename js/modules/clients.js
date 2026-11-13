@@ -165,6 +165,21 @@ export function projectBurn(p, entries, fees, today, { warnPct = 80, critPct = 1
   if (p.start_on && p.end_on && p.end_on > p.start_on) elapsed = Math.max(0, Math.min(100, ((A.dayNum(today) - A.dayNum(p.start_on)) / (A.dayNum(p.end_on) - A.dayNum(p.start_on))) * 100));
   return { used: b.used, total: b.budget, pct: b.burn_pct, elapsed, pace: b.pace, fee: null, rollover: 0 };
 }
+/** Ritmo de los entregables (A.deliverableProgress.pace) → texto de la barra. */
+export const DELIVERY_TEXT = { done: 'Completo', ok: 'Al día', behind: 'Atrasado' };
+/**
+ * Avance de entregables de un proyecto para la barra .burn (la medida del proyecto cuando la agencia no carga horas):
+ * mensual → lo entregado en el mes en curso; puntual → el total hasta hoy. null si el mensual no corre este mes.
+ * Devuelve { done, planned, pct, elapsed, pace, tone, label }; sin entregables definidos: planned 0 y pace null.
+ */
+export function projectDelivery(p, deliverables, logs, today) {
+  const period = A.periodOf(today);
+  if (p.kind === 'retainer' && !A.retainerRunsIn(p, period)) return null;
+  const mine = (deliverables || []).filter(d => d.project_id === p.id), ids = new Set(mine.map(d => d.id));
+  const d = A.deliverableProgress(p, period, mine, (logs || []).filter(l => ids.has(l.deliverable_id)), { today });
+  return { done: d.done, planned: d.planned, pct: Math.min(100, Math.max(0, d.pct || 0)), elapsed: d.elapsed_pct, pace: d.pace,
+    tone: d.pace === 'behind' ? 'warn' : 'ok', label: DELIVERY_TEXT[d.pace] || '' };
+}
 
 // ---------------------------------------------------------------- API real (Supabase)
 const PROJECT_COLS = 'id, client_id, name, kind, status, currency, fee_cents, pricing, hourly_rate_cents, hours_budget_minutes, rollover, rollover_cap_minutes, start_on, end_on, owner_id, archived_at';
@@ -214,6 +229,15 @@ const realApi = {
     check(await db.from('onboarding_item').update({ position: a.position }).eq('tenant_id', tid).eq('id', b.id));
   },
   async addActivity(tid, row, meId) { return check(await db.from('activity').insert({ ...row, tenant_id: tid, author_id: meId }).select().single()); },
+  /** Entregables de los proyectos y lo entregado. Sin la migración o sin permiso: listas vacías (la ficha dice «Sin entregables definidos»). */
+  async deliverables(tid, projectIds) {
+    if (!projectIds.length) return { deliverables: [], logs: [] };
+    try {
+      const deliverables = check(await db.from('project_deliverable').select('id, project_id, name, quantity, position').eq('tenant_id', tid).in('project_id', projectIds)) || [];
+      const logs = deliverables.length ? check(await db.from('deliverable_log').select('id, deliverable_id, period, done').eq('tenant_id', tid).in('deliverable_id', deliverables.map(d => d.id))) || [] : [];
+      return { deliverables, logs };
+    } catch (_) { return { deliverables: [], logs: [] }; }
+  },
   async work(tid, cid, projectIds, from, { to, expenses: withExpenses, rates: withRates }) {
     // Horas agregadas de todo el equipo (labor_cents solo con finanzas:view): project_usage, docs/DATA-MODEL.md
     const entries = projectIds.length ? db.rpc('project_usage', { p_from: from, p_to: to, p_project_ids: projectIds }) : null;
@@ -312,6 +336,14 @@ const demoApi = {
     await delay(); requirePerm(MANAGE, NO_EDIT); editable(row.client_id); vfail(validateActivity(row));
     return table('activity').insert({ ...row, author_id: demoMeId() });
   },
+  async deliverables(_, projectIds) {
+    await delay(60); const ids = new Set(projectIds);
+    if (!demoHas('proyectos:view')) return { deliverables: [], logs: [] };
+    try {
+      const deliverables = table('project_deliverable').list(d => ids.has(d.project_id)), dl = new Set(deliverables.map(d => d.id));
+      return { deliverables, logs: table('deliverable_log').list(l => dl.has(l.deliverable_id)) };
+    } catch (_) { return { deliverables: [], logs: [] }; }
+  },
   async work(_, cid, projectIds, from, { to, expenses: withExpenses, rates: withRates }) {
     await delay(140); const ids = new Set(projectIds);
     return { entries: A.usageToEntries(demoUsage(table('time_entry').list(e => ids.has(e.project_id) && e.date >= from && e.date <= to))),
@@ -382,7 +414,7 @@ function clientsPage() {
         const tb = e.detail?.table; if (e.detail?.source === 'clients' || !this.loaded) return;
         if (['client', 'project', 'project_fee', 'invoice', 'invoice_line', 'payment', 'member', 'tenant_settings'].includes(tb)) { clearTimeout(t); t = setTimeout(() => this.load(true), 150); }
         if (tb === 'client_strategy' && this.$refs.drawer?.open && this.mode === 'view') this.loadStrategy();
-        if (['time_entry', 'expense', 'fx_rate', 'project', 'project_fee'].includes(tb)) { this.workFor = null; if (this.$refs.drawer?.open && ['proyectos', 'rentabilidad'].includes(this.tab)) this.loadWork(); }
+        if (['time_entry', 'expense', 'fx_rate', 'project', 'project_fee', 'project_deliverable', 'deliverable_log'].includes(tb)) { this.workFor = null; if (this.$refs.drawer?.open && ['proyectos', 'rentabilidad'].includes(this.tab)) this.loadWork(); }
       });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
       window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'clients' && this.loaded) this.load(true); });   // refresco automático del shell
@@ -574,7 +606,7 @@ function clientsPage() {
     askArchive() {
       const c = this.current; if (!c || this.busy) return;
       if (c.archived_at) return this.toggleArchive();
-      this.ask({ title: '¿Archivar a ' + c.name + '?', desc: 'Deja de aparecer en las listas, en las métricas y al cargar horas. Podés restaurarlo desde «Archivados».', label: 'Archivar', run: () => this.toggleArchive() });
+      this.ask({ title: '¿Archivar a ' + c.name + '?', desc: 'Deja de aparecer en las listas' + (this.hoursOn ? ', en las métricas y al cargar horas' : ' y en las métricas') + '. Podés restaurarlo desde «Archivados».', label: 'Archivar', run: () => this.toggleArchive() });
     },
     askDelete() {
       const c = this.current; if (!c || this.busy) return;
@@ -700,15 +732,19 @@ function clientsPage() {
       const gen = ++this.workGen; this.workLoading = true; this.workError = '';
       try {
         const ids = this.projects.filter(p => p.client_id === cid).map(p => p.id);
-        const w = await api().work(app().tenant.id, cid, ids, A.addMonths(this.period, -4), { to: this.today, expenses: this.canFinance, rates: this.canFinance });
-        if (gen === this.workGen && cid === this.cid) { this.work = w; this.workFor = cid; }
+        const [w, dv] = await Promise.all([api().work(app().tenant.id, cid, ids, A.addMonths(this.period, -4), { to: this.today, expenses: this.canFinance, rates: this.canFinance }),
+          this.hoursOn ? null : api().deliverables(app().tenant.id, ids)]);
+        if (gen === this.workGen && cid === this.cid) { this.work = { ...w, deliverables: dv?.deliverables || [], logs: dv?.logs || [] }; this.workFor = cid; }
       } catch (e) { if (gen === this.workGen) this.workError = this.msg(e); }
       if (gen === this.workGen) this.workLoading = false;
     },
+    /** Módulo Horas encendido. Apagado: cada proyecto muestra el avance de sus entregables en lugar del consumo de horas. */
+    get hoursOn() { void app().settings; return app().hoursOn; },   // lee settings para que la vista se entere cuando se prende o apaga el módulo
     get burns() {
-      const w = this.work, ac = this.alertCfg;
-      return this.clientProjects.map(p => ({ ...p, burn: w && ['active', 'paused'].includes(p.status)
+      const w = this.work, ac = this.alertCfg, hours = this.hoursOn;
+      return this.clientProjects.map(p => ({ ...p, burn: hours && w && ['active', 'paused'].includes(p.status)
         ? projectBurn(p, w.entries, this.fees, this.today, { warnPct: ac.burn_warn_pct ?? 80, critPct: ac.burn_crit_pct ?? 100 }) : null,
+        dl: !hours && w && ['active', 'paused'].includes(p.status) ? projectDelivery(p, w.deliverables, w.logs, this.today) : null,
         fee: p.kind === 'retainer' ? A.feeFor(p, this.period, this.fees) : Number(p.fee_cents) || 0 }));
     },
     burnWidth(b) { return Number.isFinite(b.pct) ? Math.min(100, Math.max(0, b.pct)) : 100; },

@@ -45,12 +45,12 @@ const TARGETS = {
   capacity: { module: 'capacity', method: 'focusMember', label: 'la planificación' },
   timesheet: { module: 'time', method: 'openTimesheet', label: 'la semana' },
 };
-const ICONS = { burn_warn: 'clock', burn_over: 'clock', budget_over: 'gauge', invoice_overdue: 'receipt-due', period_unbilled: 'receipt',
+const ICONS = { burn_warn: 'clock', burn_over: 'clock', budget_over: 'gauge', deliverables_behind: 'list-check', invoice_overdue: 'receipt-due', period_unbilled: 'receipt',
   contract_ending: 'calendar', fee_adjust_due: 'trending-up', task_overdue: 'tasks', timesheet_missing: 'timer', onboarding_stuck: 'building',
   deal_stale: 'funnel', deal_close_overdue: 'funnel', proposal_expiring: 'file-text', proposal_viewed: 'eye', proposal_accepted: 'circle-check', proposal_changes: 'message', content_waiting_client: 'calendar-check',
   content_changes: 'message', content_due: 'calendar', overallocated: 'users',
   timesheet_review: 'calendar-check', timesheet_rejected: 'timer', task_mention: 'message' };
-const RULE_LABELS = { burn_warn: 'Consumo de horas', burn_over: 'Horas superadas', budget_over: 'Presupuesto de horas', invoice_overdue: 'Cobranza',
+const RULE_LABELS = { burn_warn: 'Consumo de horas', burn_over: 'Horas superadas', budget_over: 'Presupuesto de horas', deliverables_behind: 'Entregables', invoice_overdue: 'Cobranza',
   period_unbilled: 'Facturación', contract_ending: 'Contrato', fee_adjust_due: 'Ajuste de fee', task_overdue: 'Tarea', timesheet_missing: 'Horas', onboarding_stuck: 'Onboarding',
   deal_stale: 'Comercial', deal_close_overdue: 'Comercial', proposal_expiring: 'Propuesta', proposal_viewed: 'Propuesta', proposal_accepted: 'Propuesta', proposal_changes: 'Propuesta', content_waiting_client: 'Contenidos',
   content_changes: 'Contenidos', content_due: 'Contenidos', overallocated: 'Capacidad',

@@ -280,7 +280,7 @@
                 <div class="inv-line-grid">
                   <div class="field"><label class="label xs" :for="'il-k-' + l.key">Tipo</label>
                     <select class="select" :id="'il-k-' + l.key" x-model="l.kind" :disabled="!!l.expense_id">
-                      <option value="fee" :selected="l.kind === 'fee'">Fee mensual</option><option value="hours" :selected="l.kind === 'hours'">Horas</option>
+                      <option value="fee" :selected="l.kind === 'fee'">Fee mensual</option><template x-if="hoursOn || l.kind === 'hours'"><option value="hours" :selected="l.kind === 'hours'">Horas</option></template>
                       <option value="expense" :selected="l.kind === 'expense'" :disabled="!l.expense_id">Gasto</option><option value="other" :selected="l.kind === 'other'">Otro</option></select></div>
                   <div class="field"><label class="label xs" :for="'il-q-' + l.key">Cantidad</label>
                     <input class="input tnum" :id="'il-q-' + l.key" inputmode="decimal" x-model="l.qty" :disabled="!!l.expense_id" :aria-invalid="!!errs['l' + i + '_qty']"></div>

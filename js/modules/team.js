@@ -52,6 +52,14 @@ export function memberFieldsProblem(p) {
   return permsProblem([...(p.grants || []), ...(p.denies || [])]);
 }
 
+/**
+ * Grupos de permisos que se ofrecen en roles, matriz y excepciones. Con el módulo Horas apagado el grupo `horas` no se muestra
+ * (lo guardado en cada rol no se toca: solo se oculta).
+ */
+export function permGroups(groups, { hours = true } = {}) { return hours ? groups : groups.filter(g => g.module !== 'horas'); }
+/** Cuántos permisos de `codes` están entre los grupos que se muestran (para «12 de 20 permisos» sin contar los ocultos). */
+export function countShown(codes, groups) { const shown = new Set(groups.flatMap(g => g.items.map(i => i.code))); return (codes || []).filter(c => shown.has(c)).length; }
+
 // ---------------------------------------------------------------- datos
 const realApi = {
   async members(tid) { return check(await db.from(app().memberTable).select('*').eq('tenant_id', tid).order('name')); },
@@ -151,7 +159,7 @@ const hoursInput = min => String(Math.round(((Number(min) || 0) / 60) * 100) / 1
 
 function teamPage() {
   return {
-    ...helpers, focusFirstError, GROUPS, LABEL, CURRENCIES, PRESETS, TOTAL: CATALOG.length,
+    ...helpers, focusFirstError, LABEL, CURRENCIES, PRESETS,
     loaded: false, loading: false, loadError: '', busy: false, gen: 0,
     tab: 'people', members: [], roles: [], pendingIds: [], resending: false, util: {}, utilTotal: null, q: '', show: 'active',
     inv: {}, invError: '', invDone: null, invTried: false, invOrig: '',
@@ -163,15 +171,24 @@ function teamPage() {
       const maybeLoad = () => { if (app().view === 'app' && app().page === 'team' && !this.loaded && this.canView) this.load(); };
       this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
       window.addEventListener('gf:context', () => { this.loaded = false; this.members = []; this.roles = []; this.util = {}; this.mx = {}; this.closeAll(); maybeLoad(); });
-      window.addEventListener('gf:data-changed', e => { if (this.loaded && ['time_entry', 'tenant_settings'].includes(e.detail?.table)) this.reload(); });
+      window.addEventListener('gf:data-changed', e => { const tb = e.detail?.table; if (this.loaded && (tb === 'tenant_settings' || (tb === 'time_entry' && this.hoursOn))) this.reload(); });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
       window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'team' && this.loaded) this.reload(); });   // refresco automático del shell
       maybeLoad();
     },
     get canView() { return app().hasAny('equipo:view', MANAGE); },
     get canManage() { return app().has(MANAGE); },
-    get canSeeCosts() { return canSeeCosts(); },
-    get canSeeUtil() { return app().has('horas:view_all'); },
+    /** Módulo Horas encendido. Apagado: no hay utilización, costo ni tarifa por hora, y el grupo de permisos de horas no se ofrece. */
+    get hoursOn() { void app().settings; return app().hoursOn; },   // lee settings para que la vista se entere cuando se prende o apaga el módulo
+    /** La capacidad semanal sirve a Horas (utilización) y a Capacidad (planificación): se muestra si alguno de los dos está encendido. */
+    get showCapacity() { return this.hoursOn || app().isEnabled('capacity'); },
+    get canSeeCosts() { return this.hoursOn && canSeeCosts(); },
+    get canSeeUtil() { return this.hoursOn && app().has('horas:view_all'); },
+    get GROUPS() { return permGroups(GROUPS, { hours: this.hoursOn }); },
+    get TOTAL() { return this.GROUPS.reduce((n, g) => n + g.items.length, 0); },
+    /** Cuántos permisos de una lista se muestran (sin los del grupo oculto). */
+    shown(codes) { return countShown(codes, this.GROUPS); },
+    get kpiCount() { return 2 + (this.showCapacity ? 1 : 0) + (this.canSeeUtil ? 1 : 0); },
     get meId() { return app().me?.id; },
     get tid() { return app().tenant?.id; },
     closeAll() { for (const r of ['invite', 'member', 'role', 'confirm']) this.$refs[r]?.open && this.$refs[r].close(); },
@@ -189,7 +206,7 @@ function teamPage() {
     async reload(strict = false) {
       const gen = ++this.gen, to = app().today, from = A.addDays(to, -(DAYS - 1));
       try {
-        const [members, roles, entries, pendingIds] = await Promise.all([api().members(this.tid), api().roles(this.tid), api().entries(this.tid, from, to), api().pendingInvites(this.tid)]);
+        const [members, roles, entries, pendingIds] = await Promise.all([api().members(this.tid), api().roles(this.tid), this.hoursOn ? api().entries(this.tid, from, to) : [], api().pendingInvites(this.tid)]);
         if (gen !== this.gen) return;
         this.members = members; this.roles = roles; this.pendingIds = pendingIds;
         const u = A.utilization(members, entries, from, to);
@@ -225,7 +242,7 @@ function teamPage() {
     rateText(cents, currency) { return cents != null && Number(cents) % 100 === 0 ? this.fmtCentsShort(cents, currency) : this.fmtCents(cents, currency); },
     pending(m) { return !!m && this.pendingIds.includes(m.id); },
     utilOf(m) { return this.util[m.id] || null; },
-    utilVisible(m) { return m.active !== false && (this.canSeeUtil || m.id === this.meId) && !!this.utilOf(m); },
+    utilVisible(m) { return this.hoursOn && m.active !== false && (this.canSeeUtil || m.id === this.meId) && !!this.utilOf(m); },
     paceOf(pct) { return this.utilPace(pct); },
     get filtered() {
       const q = this.q.trim().toLowerCase();
@@ -313,7 +330,7 @@ function teamPage() {
       const m = this.edMember, e = this.ed, d = this.edDraft, p = {};
       const set = (k, v) => { if (JSON.stringify(v) !== JSON.stringify(m[k] ?? null)) p[k] = v; };
       set('name', e.name.trim()); set('title', e.title.trim() || null); set('role_id', e.role_id); set('active', !!e.active);
-      const h = A.parseDuration(e.hours); set('weekly_capacity_minutes', h == null ? NaN : h);
+      if (this.showCapacity) { const h = A.parseDuration(e.hours); set('weekly_capacity_minutes', h == null ? NaN : h); }
       const g = sortPerms(d.grants), dn = sortPerms(d.denies), same = (a, b) => JSON.stringify(sortPerms(a || [])) === JSON.stringify(b);
       if (!same(m.grants, g) || !same(m.denies, dn)) Object.assign(p, { grants: g, denies: dn });   // las excepciones van siempre juntas
       if (this.canSeeCosts) {
@@ -327,7 +344,7 @@ function teamPage() {
       if (!this.ed || !this.edMember) return {};
       const p = this.edPatch(), e = {};
       if (this.ed.name.trim().length < 2) e.name = 'Escribí el nombre (al menos 2 letras).';
-      const h = A.parseDuration(this.ed.hours);
+      const h = this.showCapacity ? A.parseDuration(this.ed.hours) : 0;
       if (h == null || !Number.isFinite(h)) e.hours = 'Escribí las horas por semana en números (por ejemplo 40 o 37,5).';
       else if (h < 0 || h > 80 * 60) e.hours = 'La capacidad semanal va de 0 a 80 horas.';
       if (this.canSeeCosts) {

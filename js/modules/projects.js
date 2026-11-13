@@ -8,7 +8,7 @@
 //  * Meses del retainer: RPC retainer_periods(p_project_id, p_from, p_to). La demo los calcula con computePeriods (las mismas reglas).
 //  * Ajustes: RPC apply_fee_adjustment. El primer project_fee de un retainer lo crea un trigger de la base (acá no se inserta).
 import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT, tid, shortcutBlocked, tabFromKey } from '../core.js';
-import { table, requirePerm, delay, clone, fail, demoHas } from '../demo/db.js';
+import { table, requirePerm, delay, clone, fail, deny, demoHas, demoMeId } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { adjustApplied } from '../data/alerts.js';
 
@@ -81,6 +81,18 @@ export function validateProject(r, { skipContract = false, internal = false } = 
   return '';
 }
 
+/** Entregable pactado ({ name, quantity }): '' o el texto del error (las mismas reglas que la base). */
+export function validateDeliverable(r) {
+  const name = String(r?.name ?? '').trim();
+  if (!name) return 'Escribí qué se entrega (por ejemplo «Posteos»).';
+  if (name.length > 120) return 'El nombre puede tener hasta 120 caracteres.';
+  if (!(Number.isInteger(r.quantity) && r.quantity >= 1 && r.quantity <= 9999)) return 'La cantidad tiene que ser un número entre 1 y 9.999.';
+  return '';
+}
+/** Ritmo de los entregables (A.deliverableProgress.pace) → texto y tono de las barras (`pace-ok` / `pace-warn`). */
+export const DELIVERY_TEXT = { done: 'Completo', ok: 'Al día', behind: 'Atrasado' };
+export const deliveryTone = pace => (pace === 'behind' ? 'warn' : 'ok');
+
 /** ¿El patch solo cambia el estado o el archivo del proyecto? (entonces no se revalidan rollover ni ajuste). */
 export const isStatusPatch = patch => Object.keys(patch || {}).length > 0 && Object.keys(patch).every(k => ['status', 'end_on', 'archived_at'].includes(k));
 
@@ -139,11 +151,14 @@ const fieldOf = msg => FIELD_HINTS.find(([re]) => re.test(msg))?.[1] || '';
 export function byProject(entries) { const m = {}; for (const e of entries) (m[e.project_id] ||= []).push(e); return m; }
 
 /**
- * Resumen de una tarjeta. ctx = { today, entries (del proyecto), fees, warnPct, critPct, adjustNotice, contractNotice }.
+ * Resumen de una tarjeta. ctx = { today, entries (del proyecto), fees, warnPct, critPct, adjustNotice, contractNotice, hours, dl }.
  * Retainer: período actual (A.retainerPeriod). Puntual: presupuesto (A.oneOffBudget) y % del plazo transcurrido.
+ * `hours: false` (la agencia no carga horas): no hay consumo ni ritmo de horas. `dl`: avance de entregables (A.deliverableProgress); atrasado suma riesgo.
  */
 export function summarize(p, ctx) {
-  const { today, entries = [], fees = [], warnPct = 80, critPct = 100, adjustNotice = 15, contractNotice = 30 } = ctx;
+  const { today, fees = [], warnPct = 80, critPct = 100, adjustNotice = 15, contractNotice = 30, hours = true, dl = null } = ctx;
+  const entries = hours ? ctx.entries || [] : [];
+  if (!hours) p = { ...p, hours_budget_minutes: null, rollover: 'none' };
   const cur = A.periodOf(today), live = ['active', 'paused'].includes(p.status) && !p.archived_at;
   const days = d => (d ? A.dayNum(d) - A.dayNum(today) : null);
   const s = { id: p.id, live, endDays: days(p.end_on), adjustDays: null, risk: 0 };
@@ -167,6 +182,8 @@ export function summarize(p, ctx) {
   s.risk = !live ? -1000 + (p.status === 'paused' ? 1 : 0)
     : (s.pace === 'over' ? 100 : s.pace === 'warn' ? 50 : 0) + (s.overdue ? 80 : 0) + (s.adjustDays != null && s.adjustDays < 0 ? 30 : s.adjustDue ? 10 : 0)
       + (s.ending ? 20 : 0) + Math.min(40, (Number.isFinite(s.burn_pct) ? s.burn_pct : 200) / 5) + (p.status === 'paused' ? -500 : 0);
+  s.dl = dl;
+  if (live && dl?.pace === 'behind') s.risk += 60;
   return s;
 }
 
@@ -257,6 +274,23 @@ const realApi = {
       included: Number(r.included ?? 0), rollover_in: Number(r.rollover_in ?? 0), used: Number(r.used ?? 0), invoice_id: r.invoice_id ?? null }))
       .sort((a, b) => b.period.localeCompare(a.period));
   },
+  /** Entregables pactados y lo entregado por mes. Sin la migración 20261125 (o sin permiso) la lista sigue andando sin entregables. */
+  async deliverables() {
+    try {
+      const t = tid();
+      const [deliverables, logs] = await Promise.all([
+        fetchAll(() => db.from('project_deliverable').select('id, project_id, name, quantity, position').eq('tenant_id', t).order('position').order('id')),
+        fetchAll(() => db.from('deliverable_log').select('id, deliverable_id, period, done').eq('tenant_id', t).order('period').order('id')),
+      ]);
+      return { deliverables, logs };
+    } catch (_) { return { deliverables: [], logs: [] }; }
+  },
+  async saveDeliverable({ id, ...row }) {
+    return id ? check(await db.from('project_deliverable').update(row).eq('tenant_id', tid()).eq('id', id).select().single())
+      : check(await db.from('project_deliverable').insert({ ...row, tenant_id: tid() }).select().single());
+  },
+  async removeDeliverable(id) { check(await db.from('project_deliverable').delete().eq('tenant_id', tid()).eq('id', id).select('id').single()); },   // lo entregado se borra en cascada
+  async setDone(id, period, done) { return check(await db.rpc('set_deliverable_done', { p_deliverable_id: id, p_period: period, p_done: done })); },
   async monthEntries(id, period) { return usage(period, A.periodEnd(period), [id]); },
   async openTasks(id) {
     return check(await db.from('task').select('id, title, status, priority, end_date, assigned_to').eq('tenant_id', tid()).eq('project_id', id).neq('status', 'done').order('end_date').limit(100));
@@ -316,6 +350,7 @@ const demoApi = {
     await delay(150); requirePerm(MANAGE, 'No tenés permiso para eliminar proyectos.');
     if (!table('project').get(id)) fail('El proyecto no existe o no tenés acceso.', 'P0002');
     if (['time_entry', 'expense', 'invoice_line'].some(t => { try { return table(t).list(x => x.project_id === id).length; } catch { return 0; } })) fail('Tiene datos asociados', '23503');
+    table('project_deliverable').list(d => d.project_id === id).forEach(d => { table('deliverable_log').list(l => l.deliverable_id === d.id).forEach(l => table('deliverable_log').remove(l.id)); table('project_deliverable').remove(d.id); });
     ['project_fee', 'task', 'allocation'].forEach(t => { try { table(t).list(x => x.project_id === id).forEach(x => table(t).remove(x.id)); } catch {} });   // en la base: ON DELETE CASCADE
     try { table('content_item').list(x => x.project_id === id).forEach(x => table('content_item').update(x.id, { project_id: null })); } catch {}
     table('project').remove(id);
@@ -340,6 +375,32 @@ const demoApi = {
     for (const l of table('invoice_line').rows()) if (l.project_id === p.id && l.kind === 'fee' && l.period && !voided.has(l.invoice_id)) billed[l.period] = l.invoice_id;
     return computePeriods(p, periods, table('time_entry').rows().filter(e => e.project_id === p.id).map(light), fees, billed);
   },
+  async deliverables() { await delay(60); return { deliverables: clone(table('project_deliverable').list()), logs: clone(table('deliverable_log').list()) }; },
+  async saveDeliverable({ id, ...row }) {
+    await delay(); requirePerm(MANAGE, 'No tenés permiso para cambiar los entregables.');
+    const r = { ...row, name: String(row.name ?? '').trim() }, err = validateDeliverable(r); if (err) fail(err);
+    if (!table('project').get(r.project_id)) fail('El proyecto no existe o no tenés acceso.', 'P0002');
+    if (id && !table('project_deliverable').get(id)) fail('El entregable no existe o no tenés acceso.', 'P0002');
+    return id ? table('project_deliverable').update(id, r) : table('project_deliverable').insert(r);
+  },
+  async removeDeliverable(id) {
+    await delay(150); requirePerm(MANAGE, 'No tenés permiso para cambiar los entregables.');
+    if (!table('project_deliverable').get(id)) fail('El entregable no existe o no tenés acceso.', 'P0002');
+    table('deliverable_log').list(l => l.deliverable_id === id).forEach(l => table('deliverable_log').remove(l.id));   // en la base: ON DELETE CASCADE
+    table('project_deliverable').remove(id);
+  },
+  async setDone(id, period, done) {
+    await delay(100);
+    const d = table('project_deliverable').get(id); if (!d) fail('El entregable no existe o no tenés acceso.', 'P0002');
+    if (!(demoHas(MANAGE) || table('project').get(d.project_id)?.owner_id === demoMeId())) deny('No tenés permiso para marcar entregables de este proyecto.');
+    if (!period) fail('Elegí el mes.');
+    if (!(Number.isInteger(done) && done >= 0 && done <= 99999)) fail('La cantidad entregada tiene que ser un número entre 0 y 99.999.');
+    const per = A.periodOf(period), row = table('deliverable_log').list(l => l.deliverable_id === id && l.period === per)[0];
+    if (!done) { if (row) table('deliverable_log').remove(row.id); return 0; }
+    if (row) table('deliverable_log').update(row.id, { done, updated_at: new Date().toISOString() });
+    else table('deliverable_log').insert({ deliverable_id: id, period: per, done, updated_at: new Date().toISOString() });
+    return done;
+  },
   async monthEntries(id, period) { await delay(120); const end = A.periodEnd(period); return table('time_entry').list(e => e.project_id === id && e.date >= period && e.date <= end).map(light); },
   async openTasks(id) { await delay(120); return table('task').list(t => t.project_id === id && t.status !== 'done').sort((a, b) => (a.end_date || '').localeCompare(b.end_date || '')); },
   async finance(p, from) {
@@ -357,7 +418,8 @@ function projectsPage() {
   return {
     ...helpers, isMonthly: x => x?.kind === 'retainer', LABELS, CURRENCIES, cfg, pctChange, A_toCents: A.toCents, A_parse: A.parseDuration,
     loaded: false, loading: false, loadError: '',
-    projects: [], clients: [], members: [], fees: [], entries: [],
+    projects: [], clients: [], members: [], fees: [], entries: [], deliverables: [], dlogs: [],
+    dlForm: { id: null, name: '', quantity: '', error: '', busy: false }, dlBusy: '',
     q: '', seg: 'retainer', fClient: '', fOwner: '', sort: 'risk', showInternal: false, showArchived: false,
     // panel
     mode: 'view', tab: 'datos', draft: draftFrom({}), original: '', formError: '', errField: '', busy: false, showInternalClients: false,
@@ -375,7 +437,7 @@ function projectsPage() {
       });
       window.addEventListener('gf:data-changed', e => {
         const t = e.detail?.table;
-        if (e.detail?.source === 'projects' || !['project', 'project_fee', 'time_entry', 'task', 'client', 'member', 'invoice', 'invoice_line', 'expense', 'fx_rate'].includes(t)) return;
+        if (e.detail?.source === 'projects' || !['project', 'project_fee', 'project_deliverable', 'deliverable_log', 'time_entry', 'task', 'client', 'member', 'invoice', 'invoice_line', 'expense', 'fx_rate'].includes(t)) return;
         if (this.loaded) this.load(true); else this.refreshCount();
         if (this.$refs.drawer?.open && this.current) this.loadDetail();
       });
@@ -389,6 +451,8 @@ function projectsPage() {
     get today() { return app().today; },
     get cur() { return A.periodOf(this.today); },
     get alertCfg() { return app().settings?.alert_config || {}; },
+    /** ¿La agencia carga horas? Sin el módulo Horas el proyecto se mide por fee y entregables (docs/MODULES.md → «Sin horas»). */
+    get hoursOn() { return app().hoursOn; },
 
     async refreshCount() {
       if (app().view !== 'app' || !app().has(VIEW)) { Alpine.store('counts').projects = null; return; }
@@ -397,8 +461,8 @@ function projectsPage() {
     async load(quiet = false) {
       this.loaded = true; if (!quiet) this.loading = true; this.loadError = '';
       try {
-        const d = await api().list(this.today);
-        Object.assign(this, { projects: d.projects, clients: d.clients, members: d.members, fees: d.fees, entries: d.entries });
+        const [d, dv] = await Promise.all([api().list(this.today), api().deliverables()]);
+        Object.assign(this, { projects: d.projects, clients: d.clients, members: d.members, fees: d.fees, entries: d.entries, deliverables: dv.deliverables, dlogs: dv.logs });
         if (!quiet && !this.projects.some(p => p.kind === 'retainer' && this.isLive(p) && !this.isInternal(p))) this.seg = 'all';
         Alpine.store('counts').projects = this.projects.filter(p => p.status === 'active' && !p.archived_at && !this.isInternal(p)).length || null;
       } catch (e) { this.loadError = this.msg(e); app().toast('error', 'No se pudieron cargar los proyectos', this.msg(e)); }
@@ -414,8 +478,13 @@ function projectsPage() {
     get entriesBy() { return byProject(this.entries); },
     get summaries() {
       const ctx = { today: this.today, fees: this.fees, warnPct: this.alertCfg.burn_warn_pct ?? 80, critPct: this.alertCfg.burn_crit_pct ?? 100,
-        adjustNotice: this.alertCfg.adjust_notice_days ?? 15, contractNotice: this.alertCfg.contract_notice_days ?? 30 }, by = this.entriesBy, out = {};
-      for (const p of this.projects) out[p.id] = summarize(p, { ...ctx, entries: by[p.id] || [] });
+        adjustNotice: this.alertCfg.adjust_notice_days ?? 15, contractNotice: this.alertCfg.contract_notice_days ?? 30, hours: this.hoursOn }, by = this.entriesBy, out = {};
+      // entregables y lo entregado, agrupados por proyecto (así cada tarjeta no recorre todo)
+      const dBy = {}, lBy = {}, projOf = {};
+      for (const d of this.deliverables) { (dBy[d.project_id] ||= []).push(d); projOf[d.id] = d.project_id; }
+      for (const l of this.dlogs) if (projOf[l.deliverable_id]) (lBy[projOf[l.deliverable_id]] ||= []).push(l);
+      for (const p of this.projects) out[p.id] = summarize(p, { ...ctx, entries: by[p.id] || [],
+        dl: dBy[p.id] ? A.deliverableProgress(p, this.cur, dBy[p.id], lBy[p.id] || [], { today: this.today }) : null });
       return out;
     },
     get cards() {
@@ -452,6 +521,52 @@ function projectsPage() {
 
     // ---- textos de las tarjetas
     paceText(pace) { return PACE_TEXT[pace] || ''; },
+    // ---- entregables
+    /** ¿La tarjeta muestra entregables? (los tiene y, si es mensual, corre este mes). */
+    showDl(c) { return !!c?.s.dl?.planned && (c.kind !== 'retainer' || c.s.runs); },
+    dlTone(c) { return c.s.live ? deliveryTone(c.s.dl?.pace) : 'ok'; },
+    dlPaceText(pace) { return DELIVERY_TEXT[pace] || ''; },
+    dlCtx(c) { const d = c?.s.dl; if (!d) return ''; return d.done >= d.planned ? (d.done > d.planned ? 'entregaste ' + (d.done - d.planned) + ' de más' : 'todo entregado') : (d.planned - d.done === 1 ? 'falta 1' : 'faltan ' + (d.planned - d.done)); },
+    dlElapsed(c) { const d = c?.s.dl; return c?.s.live && d?.elapsed_pct != null ? this.pctText(d.elapsed_pct, 0) + (this.isMonthly(c) ? ' del mes' : ' del plazo') : ''; },
+    get dlItems() { return this.current?.s.dl?.items || []; },
+    get canMark() { const c = this.current; return !!c && !c.archived_at && (this.canManage || c.owner_id === app().me?.id); },
+    /** Lo entregado este mes de un entregable (en los puntuales el total suma todos los meses; se corrige el mes en curso). */
+    monthDone(id) { return this.dlogs.find(l => l.deliverable_id === id && l.period === this.cur)?.done || 0; },
+    async reloadDeliverables() { const dv = await api().deliverables(); this.deliverables = dv.deliverables; this.dlogs = dv.logs; },
+    async stepDone(item, delta) {
+      const next = Math.max(0, this.monthDone(item.id) + delta);
+      if (this.dlBusy || next === this.monthDone(item.id)) return;
+      this.dlBusy = item.id;
+      try { await api().setDone(item.id, this.cur, next); await this.reloadDeliverables(); emitChange('deliverable_log', 'projects', { id: item.id }); }
+      catch (e) { app().toast('error', 'No se pudo guardar lo entregado', this.missingFeature(e, '20261125000100_deliverables.sql') || this.msg(e)); }
+      this.dlBusy = '';
+    },
+    resetDlForm() { this.dlForm = { id: null, name: '', quantity: '', error: '', busy: false }; },
+    editDeliverable(item) { this.dlForm = { id: item.id, name: item.name, quantity: String(item.quantity), error: '', busy: false }; this.$nextTick(() => this.$refs.dlName?.focus()); },
+    async saveDeliverable() {
+      const c = this.current, f = this.dlForm; if (!c || f.busy) return;
+      const q = String(f.quantity).trim(), row = { project_id: c.id, name: String(f.name).trim(), quantity: /^\d+$/.test(q) ? Number(q) : NaN };
+      const err = validateDeliverable(row); if (err) { f.error = err; return; }
+      f.busy = true; f.error = '';
+      try {
+        await api().saveDeliverable(f.id ? { id: f.id, ...row } : { ...row, position: this.dlItems.length });
+        await this.reloadDeliverables(); emitChange('project_deliverable', 'projects', { id: c.id }); this.resetDlForm();
+      } catch (e) { f.error = this.missingFeature(e, '20261125000100_deliverables.sql') || this.msg(e); f.busy = false; }
+    },
+    askRemoveDeliverable(item) {
+      this.confirmBox = { title: '¿Quitar «' + item.name + '»?', desc: 'Se borra el entregable y lo que marcaste como entregado, de todos los meses.', label: 'Quitar entregable',
+        run: async () => {
+          try { await api().removeDeliverable(item.id); await this.reloadDeliverables(); emitChange('project_deliverable', 'projects', { id: this.current?.id }); if (this.dlForm.id === item.id) this.resetDlForm(); }
+          catch (e) { app().toast('error', 'No se pudo quitar el entregable', this.msg(e)); }
+        } };
+      this.$refs.confirm.showModal();
+    },
+    /** Entregables de un mes de la pestaña Meses: «9 de 13 entregables» (null si el proyecto no tiene). */
+    monthDl(m) {
+      const c = this.current; if (!c?.s.dl?.planned) return null;
+      const d = A.deliverableProgress(c, m.period, this.deliverables, this.dlogs, { today: this.today });
+      return { ...d, text: d.done + ' de ' + d.planned + (d.planned === 1 ? ' entregable' : ' entregables'), tone: m.closed ? (d.pct >= 100 ? 'ok' : 'warn') : deliveryTone(d.pace) };
+    },
     priceText(p) {
       if (p.kind === 'retainer') return '';
       if (p.pricing === 'fixed') return this.fmtCentsShort(p.fee_cents, p.currency);
@@ -536,7 +651,7 @@ function projectsPage() {
           tone: s.adjustDays < 0 ? 'danger' : s.adjustDue ? 'warn' : '', icon: c.adjust_index === 'usd' ? 'dollar' : 'percent' });
         if (c.end_on) out.push({ text: s.endDays < 0 ? 'Contrato vencido ' + this.daysText(s.endDays) : (s.ending ? 'Contrato por vencer: hasta el ' : 'Contrato hasta el ') + this.fmtShort(c.end_on), tone: s.endDays < 0 ? 'danger' : s.ending ? 'warn' : '', icon: 'calendar' });
         if (!s.runs && c.start_on > this.today) out.push({ text: 'Empieza el ' + this.fmtShort(c.start_on), tone: '', icon: 'calendar' });
-        if (s.runs && s.rollover_in) out.push({ text: 'Incluye ' + this.hoursText(s.rollover_in) + ' del mes anterior', tone: '', icon: 'clock' });
+        if (this.hoursOn && s.runs && s.rollover_in) out.push({ text: 'Incluye ' + this.hoursText(s.rollover_in) + ' del mes anterior', tone: '', icon: 'clock' });
       } else if (c.end_on) {
         out.push({ text: s.overdue ? 'Entrega vencida ' + this.daysText(s.endDays) : 'Entrega ' + (s.endDays <= 7 ? this.daysText(s.endDays) : 'el ' + this.fmtShort(c.end_on)),
           tone: s.overdue ? 'danger' : s.ending ? 'warn' : '', icon: 'calendar' });
@@ -555,8 +670,9 @@ function projectsPage() {
     get readOnly() { return !this.canManage || !!this.current?.archived_at; },
     get tabs() {
       const c = this.current; if (!c) return [];
-      if (this.isInt) return [['datos', 'Datos'], ['horas', 'Horas'], ['tareas', 'Tareas']];
-      return [['datos', 'Datos'], ...(c.kind === 'retainer' ? [['meses', 'Meses'], ['ajustes', 'Ajustes de fee']] : []), ['horas', 'Horas'], ['tareas', 'Tareas'],
+      const horas = this.hoursOn ? [['horas', 'Horas']] : [];
+      if (this.isInt) return [['datos', 'Datos'], ...horas, ['tareas', 'Tareas']];
+      return [['datos', 'Datos'], ['entregables', 'Entregables'], ...(c.kind === 'retainer' ? [['meses', 'Meses'], ['ajustes', 'Ajustes de fee']] : []), ...horas, ['tareas', 'Tareas'],
         ...(this.canFinance ? [['rentabilidad', 'Rentabilidad']] : [])];
     },
     setTab(k, focus = false) { this.tab = k; this.$nextTick(() => { const b = document.getElementById('pj-tab-' + k); b?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); if (focus) b?.focus(); }); },
@@ -661,7 +777,7 @@ function projectsPage() {
       if (this.mode === 'create') return '';
       return this.dirty ? 'Hay cambios sin guardar' : 'Sin cambios';
     },
-    onDrawerClose() { this.gen++; this.formError = ''; this.adj.error = ''; },
+    onDrawerClose() { this.gen++; this.formError = ''; this.adj.error = ''; this.resetDlForm(); },
 
     // ---- estado y archivo
     askStatus(to) {

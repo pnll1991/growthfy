@@ -19,6 +19,7 @@ export function adjustApplied(p, fees = []) {
 /** Categorías (para silenciar en «Mis alertas»). */
 export const CATEGORIES = [
   { key: 'burn', label: 'Consumo de horas de proyectos mensuales y puntuales', rules: ['burn_warn', 'burn_over', 'budget_over'] },
+  { key: 'deliverables', label: 'Entregables atrasados de proyectos mensuales y puntuales', rules: ['deliverables_behind'] },
   { key: 'billing', label: 'Facturas vencidas y meses sin facturar', rules: ['invoice_overdue', 'period_unbilled'] },
   { key: 'contracts', label: 'Contratos por vencer y ajustes de fee', rules: ['contract_ending', 'fee_adjust_due'] },
   { key: 'work', label: 'Tareas vencidas, menciones y horas (sin cargar, para aprobar o rechazadas)', rules: ['task_overdue', 'timesheet_missing', 'task_mention', 'timesheet_review', 'timesheet_rejected'] },
@@ -27,12 +28,19 @@ export const CATEGORIES = [
   { key: 'content', label: 'Contenidos esperando al cliente, con cambios o por publicar', rules: ['content_waiting_client', 'content_changes', 'content_due'] },
   { key: 'capacity', label: 'Personas con más horas planificadas que su capacidad', rules: ['overallocated'] },
 ];
+/** Reglas que dependen de las horas cargadas: no se calculan si la agencia apagó el módulo Horas. */
+export const HOURS_RULES = ['burn_warn', 'burn_over', 'budget_over', 'timesheet_missing', 'timesheet_review', 'timesheet_rejected'];
+/** ¿La agencia usa el módulo? (`enabled_modules` null = todos). */
+export const moduleOn = (settings, id) => !settings?.enabled_modules || settings.enabled_modules.includes(id);
+/** Los entregables avisan recién con el plazo por la mitad: antes es normal no haber entregado nada. */
+export const DELIVERABLES_MIN_ELAPSED = 50;
 export const categoryOf = rule => CATEGORIES.find(c => c.rules.includes(rule))?.key || 'work';
 
 /**
  * Calcula las alertas visibles para una persona.
  * data: { projects, project_fee, time_entry, task, invoice, invoice_line, clients, onboarding_item, members,
- *         deal, proposal, content_item, allocation, settings, timesheet, task_comment }   (las listas que falten se toman como vacías)
+ *         deal, proposal, content_item, allocation, settings, timesheet, task_comment, project_deliverable, deliverable_log }   (las listas que falten se toman como vacías)
+ * Con el módulo Horas apagado (settings.enabled_modules) no salen las reglas de HOURS_RULES.
  * who:  { id, permissions }
  * Devuelve [{ event_key, rule, severity: info|warning|critical, title, detail, entity_type, entity_id, created_at }] (más graves primero).
  */
@@ -47,16 +55,18 @@ export function computeAlerts(data, who, { today, config = {} } = {}) {
   const entries = data.time_entry || [], fees = data.project_fee || [];
   const projectAudience = p => p.owner_id === me || has('proyectos:manage');
   const cname = p => clientsById.get(p.client_id)?.name || '';
+  const hoursOn = moduleOn(data.settings, 'time');
+  const deliverables = data.project_deliverable || [], dlogs = data.deliverable_log || [];
 
   for (const p of data.projects || []) {
     if (p.archived_at || internal(p) || p.status !== 'active') continue;
-    if (p.kind === 'retainer' && A.retainerRunsIn(p, period) && projectAudience(p)) {
+    if (hoursOn && p.kind === 'retainer' && A.retainerRunsIn(p, period) && projectAudience(p)) {
       const r = A.retainerPeriod(p, period, entries, { today, fees, warnPct: cfg.burn_warn_pct, critPct: cfg.burn_crit_pct });
       const detail = `${cname(p)} · ${hrs(r.used)}\u00a0de\u00a0${hrs(r.available)} · ${Math.round(r.burn_pct)}\u00a0% · mes al\u00a0${Math.round(r.elapsed_pct)}\u00a0%`;   // espacios duros: la cifra no se separa de su unidad
       if (r.pace === 'over') push({ event_key: `burn_over:${p.id}:${period}`, rule: 'burn_over', severity: 'critical', title: `«${p.name}» superó las horas del mes`, detail, entity_type: 'project', entity_id: p.id });
       else if (r.pace === 'warn') push({ event_key: `burn_warn:${p.id}:${period}`, rule: 'burn_warn', severity: 'warning', title: `«${p.name}» consume horas más rápido de lo previsto`, detail, entity_type: 'project', entity_id: p.id });
     }
-    if (p.kind === 'one_off' && p.hours_budget_minutes && projectAudience(p)) {
+    if (hoursOn && p.kind === 'one_off' && p.hours_budget_minutes && projectAudience(p)) {
       const b = A.oneOffBudget(p, entries, { warnPct: cfg.burn_warn_pct, critPct: cfg.burn_crit_pct });
       if (b.pace !== 'ok') push({ event_key: `budget_over:${p.id}`, rule: 'budget_over', severity: b.pace === 'over' ? 'critical' : 'warning',
         title: b.pace === 'over' ? `«${p.name}» pasó el presupuesto de horas` : `«${p.name}» está cerca del presupuesto de horas`,
@@ -99,7 +109,7 @@ export function computeAlerts(data, who, { today, config = {} } = {}) {
 
   // horas sin cargar: la persona cargó < 50 % de su capacidad en los últimos N días hábiles (sin contar hoy)
   const mine = (data.members || []).find(m => m.id === me);
-  if (mine && mine.active !== false && (mine.weekly_capacity_minutes || 0) > 0) {
+  if (hoursOn && mine && mine.active !== false && (mine.weekly_capacity_minutes || 0) > 0) {
     const days = [], n = cfg.timesheet_missing_days;
     for (let d = A.addDays(today, -1); days.length < n; d = A.addDays(d, -1)) { const w = new Date(A.dayNum(d) * 864e5).getUTCDay(); if (w && w !== 6) days.push(d); }
     const logged = A.sum(entries.filter(e => e.member_id === me && days.includes(e.date)), e => e.minutes);
@@ -195,12 +205,12 @@ export function computeAlerts(data, who, { today, config = {} } = {}) {
   const memberName = id => (data.members || []).find(m => m.id === id)?.name;
   const secs = ts => Math.floor(Date.parse(ts) / 1000);
   const byTime = k => (a, b) => String(a[k]).localeCompare(String(b[k])) || String(a.id).localeCompare(String(b.id));
-  if (data.settings?.timesheet_approval && has('horas:manage_all')) for (const s of (data.timesheet || []).filter(s => s.status === 'submitted' && s.member_id !== me).sort(byTime('submitted_at'))) {
+  if (hoursOn && data.settings?.timesheet_approval && has('horas:manage_all')) for (const s of (data.timesheet || []).filter(s => s.status === 'submitted' && s.member_id !== me).sort(byTime('submitted_at'))) {
     const minutes = A.sum(entries.filter(e => e.member_id === s.member_id && e.date >= s.week_start && e.date <= A.addDays(s.week_start, 6)), e => e.minutes);
     push({ event_key: `timesheet_review:${s.id}:${secs(s.submitted_at)}`, rule: 'timesheet_review', severity: 'info', title: `${memberName(s.member_id) || ''} envió sus horas de la semana del ${ddmm(s.week_start)}`,
       detail: `${hrs(minutes)} para aprobar`, entity_type: 'timesheet', entity_id: s.id });
   }
-  for (const s of (data.timesheet || []).filter(s => s.status === 'rejected' && s.member_id === me).sort(byTime('reviewed_at'))) {
+  for (const s of (hoursOn ? data.timesheet || [] : []).filter(s => s.status === 'rejected' && s.member_id === me).sort(byTime('reviewed_at'))) {
     push({ event_key: `timesheet_rejected:${s.id}:${secs(s.reviewed_at)}`, rule: 'timesheet_rejected', severity: 'warning', title: `Te rechazaron las horas de la semana del ${ddmm(s.week_start)}`,
       detail: alertSnippet(s.review_note), entity_type: 'timesheet', entity_id: s.id });
   }
@@ -211,6 +221,18 @@ export function computeAlerts(data, who, { today, config = {} } = {}) {
     if (!(has('tareas:view') || t.assigned_to === me)) continue;
     push({ event_key: `task_mention:${c.id}`, rule: 'task_mention', severity: 'info', title: `${memberName(c.author_id) || 'Alguien'} te mencionó en «${t.title}»`,
       detail: alertSnippet(c.body), entity_type: 'task', entity_id: t.id });
+  }
+
+  // ---------------------------------------------------------------- entregables atrasados (migración 20261125): al final, como en la base
+  if (deliverables.length) for (const p of data.projects || []) {
+    if (p.archived_at || internal(p) || p.status !== 'active') continue;
+    const monthly = p.kind === 'retainer';   // lint-allow
+    if (projectAudience(p) && (monthly ? A.retainerRunsIn(p, period) : !!p.end_on)) {
+      const d = A.deliverableProgress(p, period, deliverables, dlogs, { today });
+      if (d.pace === 'behind' && d.elapsed_pct >= DELIVERABLES_MIN_ELAPSED) push({ event_key: `deliverables_behind:${p.id}:${monthly ? period : 'total'}`, rule: 'deliverables_behind', severity: 'warning',
+        title: `«${p.name}» viene atrasado con los entregables`,
+        detail: `${cname(p)} · ${d.done}\u00a0de\u00a0${d.planned} · ${monthly ? 'mes' : 'plazo'} al\u00a0${Math.round(d.elapsed_pct)}\u00a0%`, entity_type: 'project', entity_id: p.id });
+    }
   }
 
   const rank = { critical: 0, warning: 1, info: 2 };

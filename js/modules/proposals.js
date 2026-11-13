@@ -338,6 +338,8 @@ const blankItem = (kind = 'retainer', extra = {}) => ({ key: itemKey(), kind, ti
 function proposalsPage() {
   return {
     ...helpers, cfg, LABELS, CURRENCIES, SEGMENTS, ROLLOVERS, ADJUSTS, ROLLOVER_SHORT,
+    /** Módulo Horas encendido. Apagado: los ítems no piden horas incluidas ni qué pasa con las que no se usan (lo ya guardado se conserva). */
+    get hoursOn() { void app().settings; return app().hoursOn; },   // lee settings para que la vista se entere cuando se prende o apaga el módulo
     loaded: false, loading: false, loadError: '', busy: false, gen: 0, loadPromise: null,
     proposals: [], items: [], deals: [], clients: [], members: [], links: [],
     seg: 'active', q: '', trySend: false,

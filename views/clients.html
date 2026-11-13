@@ -521,7 +521,7 @@
         <div class="row small"><strong class="grow">Proyectos mensuales y puntuales</strong>
           <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canNewProject && !current?.archived_at" @click="newProject()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nuevo proyecto</button></div>
         <div class="alert" data-variant="destructive" role="alert" x-show="workError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-          <section><p><span x-text="'No se pudieron cargar las horas: ' + workError"></span> <button type="button" class="link-btn link-u" @click="loadWork(true)">Reintentar</button></p></section></div>
+          <section><p><span x-text="(hoursOn ? 'No se pudieron cargar las horas: ' : 'No se pudo cargar el avance de los proyectos: ') + workError"></span> <button type="button" class="link-btn link-u" @click="loadWork(true)">Reintentar</button></p></section></div>
         <div class="stack-sm" x-show="burns.length">
           <template x-for="p in burns" :key="p.id">
             <button type="button" class="cl-proj" @click="openProject(p.id)" :aria-label="'Abrir el proyecto ' + p.name">
@@ -544,13 +544,24 @@
                     <span class="muted" x-show="p.burn.rollover" x-text="'+' + fmtHours(p.burn.rollover) + ' h de arrastre'"></span></div>
                 </div>
               </template>
-              <div class="skeleton line" x-show="!p.burn && workLoading && ['active', 'paused'].includes(p.status)"></div>
+              <!-- Sin el módulo Horas: lo entregado contra lo pactado -->
+              <template x-if="p.dl && p.dl.planned">
+                <div class="stack-2xs" :class="'pace-' + p.dl.tone">
+                  <div class="burn" x-progress="p.dl.pct" :aria-label="(isMonthly(p) ? 'Entregables del mes' : 'Entregables') + ' de ' + p.name">
+                    <span :style="'width:' + p.dl.pct + '%'"></span><i x-show="p.dl.elapsed != null" :style="'left:' + (p.dl.elapsed || 0) + '%'" :title="(isMonthly(p) ? 'Mes transcurrido: ' : 'Plazo transcurrido: ') + pctText(p.dl.elapsed || 0, 0)"></i></div>
+                  <div class="row xs gap-sm"><span class="pace-dot" aria-hidden="true"></span><span class="pace-text" x-text="p.dl.label"></span>
+                    <span class="muted grow" x-text="p.dl.done + ' de ' + plural(p.dl.planned, 'entregable', 'entregables') + (isMonthly(p) ? ' este mes' : '') + ' · ' + pctText(p.dl.pct, 0)"></span></div>
+                </div>
+              </template>
+              <span class="muted xs" x-show="p.dl && !p.dl.planned">Sin entregables definidos</span>
+              <div class="skeleton line" x-show="!p.burn && !p.dl && workLoading && ['active', 'paused'].includes(p.status)"></div>
             </button>
           </template>
         </div>
         <p class="muted xs" x-show="burns.some(p => p.kind === 'retainer' && p.burn)">La barra es el consumo de horas del mes; la marca vertical, cuánto del mes pasó.</p>
+        <p class="muted xs" x-show="burns.some(p => p.kind === 'retainer' && p.dl?.planned)">La barra es lo entregado del mes sobre lo pactado; la marca vertical, cuánto del mes pasó.</p>
         <div class="empty-state compact" x-show="!burns.length"><span class="ic"><svg class="i"><use href="/ui/icons.svg#briefcase"/></svg></span>
-          <strong>Sin proyectos todavía</strong><span x-show="canNewProject">Creá un proyecto mensual o uno puntual para empezar a cargar horas.</span></div>
+          <strong>Sin proyectos todavía</strong><span x-show="canNewProject" x-text="hoursOn ? 'Creá un proyecto mensual o uno puntual para empezar a cargar horas.' : 'Creá un proyecto mensual o uno puntual para seguir su fee y sus entregables.'"></span></div>
       </div>
 
       <!-- Rentabilidad -->
@@ -564,33 +575,33 @@
               <section><p x-text="profit.missing.length ? 'Falta el tipo de cambio de ' + profit.missing.join(', ') + ' en algún mes: esos montos no se suman. Cargalo en Configuración → Tipos de cambio.' : 'Falta algún tipo de cambio: hay montos que no se pudieron convertir.'"></p></section></div>
             <div class="stack-xs">
               <strong class="small">Últimos 3 meses cerrados <span class="muted" x-text="'· en ' + (profit.currency === 'USD' ? 'dólares (US$)' : profit.currency)"></span></strong>
-              <div class="drawer-stats cl-dstats4">
+              <div class="drawer-stats" :class="hoursOn ? 'cl-dstats4' : 'cl-dstats'">
                 <div><b class="money" x-text="approx(profit) + fmtCentsShort(profit.closed.revenue, profit.currency)"></b><span>Ingreso</span></div>
                 <div><b class="money" x-text="approx(profit) + fmtCentsShort(profit.closed.cost, profit.currency)"></b><span>Costo</span></div>
                 <div :class="{ danger: profit.closed.margin < 0 }"><b x-text="pctOrDash(profit.closed.margin_pct)"></b><span x-text="'Margen · ' + approx(profit) + fmtCentsShort(profit.closed.margin, profit.currency)"></span></div>
-                <div><b class="money" x-text="approx(profit) + rateText(profit.closed.effective_rate, profit.currency)"></b><span x-text="'Tarifa efectiva · ' + hoursText(profit.closed.minutes, 0)"></span></div>
+                <div x-show="hoursOn"><b class="money" x-text="approx(profit) + rateText(profit.closed.effective_rate, profit.currency)"></b><span x-text="'Tarifa efectiva · ' + hoursText(profit.closed.minutes, 0)"></span></div>
               </div>
             </div>
             <div class="list-wrap">
               <table class="tbl static cl-profit">
-                <thead><tr><th>Mes</th><th class="num">Ingreso</th><th class="num hide-sm">Costo</th><th class="num">Margen</th><th class="num">%</th><th class="num hide-sm">Tarifa ef.</th></tr></thead>
+                <thead><tr><th>Mes</th><th class="num">Ingreso</th><th class="num hide-sm">Costo</th><th class="num">Margen</th><th class="num">%</th><th class="num hide-sm" x-show="hoursOn">Tarifa ef.</th></tr></thead>
                 <tbody>
                   <template x-for="r in profit.rows" :key="r.period">
                     <tr :class="{ 'cl-partial': r.current }">
                       <td><span class="cl-month" x-text="monthName(r.period)"></span> <span class="badge" data-variant="outline" x-show="r.current" title="El mes todavía no terminó: se mide a la fecha">a la fecha</span>
                         <div class="muted xs show-sm" x-text="'Costo ' + fmtCentsShort(r.cost, profit.currency)"></div></td>
                       <td class="num money" x-text="approx(profit) + fmtCentsShort(r.current ? r.revenue_to_date : r.revenue, profit.currency)"></td>
-                      <td class="num money hide-sm" x-text="approx(profit) + fmtCentsShort(r.cost, profit.currency)" :title="'Horas: ' + fmtCentsShort(r.labor, profit.currency) + ' · Gastos: ' + fmtCentsShort(r.expenses, profit.currency)"></td>
+                      <td class="num money hide-sm" x-text="approx(profit) + fmtCentsShort(r.cost, profit.currency)" :title="hoursOn ? 'Horas: ' + fmtCentsShort(r.labor, profit.currency) + ' · Gastos: ' + fmtCentsShort(r.expenses, profit.currency) : null"></td>
                       <td class="num money" :class="r.current ? '' : (r.margin < 0 ? 'neg' : (r.margin > 0 ? 'pos' : ''))" x-text="approx(profit) + fmtCentsShort(r.current ? r.margin_to_date : r.margin, profit.currency)"></td>
                       <td class="num" :class="{ neg: !r.current && r.margin_pct != null && r.margin_pct < 0 }" x-text="pctOrDash(r.current ? r.margin_to_date_pct : r.margin_pct)"></td>
-                      <td class="num money hide-sm" x-text="approx(profit) + rateText(r.current ? r.rate_to_date : r.effective_rate, profit.currency)"></td>
+                      <td class="num money hide-sm" x-show="hoursOn" x-text="approx(profit) + rateText(r.current ? r.rate_to_date : r.effective_rate, profit.currency)"></td>
                     </tr>
                   </template>
                 </tbody>
               </table>
             </div>
             <p class="muted xs" x-show="profit.rows.some(r => r.current)">El mes en curso se mide «a la fecha»: prorratea el fee por lo que pasó del mes y no es comparable con los meses cerrados. <span x-show="profit.converted">Los montos con «≈» están convertidos a <span x-text="profit.currency"></span> con la cotización de cada mes (</span><a class="link-u" href="#/agencia" x-show="profit.converted">Tipos de cambio</a><span x-show="profit.converted">).</span></p>
-            <p class="muted xs">Ingreso: fee de los proyectos mensuales y la parte del mes de los puntuales. Costo: horas cargadas × costo por hora de cada persona, más gastos del cliente (sin la pauta que se le re-factura).</p>
+            <p class="muted xs" x-text="'Ingreso: fee de los proyectos mensuales y la parte del mes de los puntuales. Costo: ' + (hoursOn ? 'horas cargadas × costo por hora de cada persona, más gastos del cliente' : 'los gastos del cliente') + ' (sin la pauta que se le re-factura).'"></p>
             <div class="empty-state compact" x-show="!profit.any"><span class="ic"><svg class="i"><use href="/ui/icons.svg#chart"/></svg></span><strong>Sin ingresos ni costos en estos meses</strong></div>
           </div>
         </template>

@@ -36,7 +36,7 @@
   <div class="stack">
     <!-- Resumen de la semana -->
     <p class="cap-band xs muted"><span x-text="(kpi.week === thisWeek ? 'Esta semana, del ' : 'Semana del ') + fmtShort(kpi.week)"></span>
-      <template x-if="$store.app.canSeeUtilization"><span class="cap-band-link"><span class="cap-band-sep" aria-hidden="true">&nbsp;·&nbsp;</span><button type="button" class="link-btn link-u" @click="$store.app.openUtilization('week_todate')">Ver las horas cargadas, en Horas › Equipo</button></span></template></p>
+      <template x-if="$store.app.hoursOn && $store.app.canSeeUtilization"><span class="cap-band-link"><span class="cap-band-sep" aria-hidden="true">&nbsp;·&nbsp;</span><button type="button" class="link-btn link-u" @click="$store.app.openUtilization('week_todate')">Ver las horas cargadas, en Horas › Equipo</button></span></template></p>
     <div class="stats cap-stats" role="group" :aria-label="'Resumen de la semana del ' + fmtShort(kpi.week)">
       <div class="stat"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#users"/></svg><span>Capacidad<span class="hide-sm"> del equipo</span></span></span>
         <span class="stat-value" ><span x-text="hText(kpi.capacity)"></span><span class="unit">&nbsp;h</span></span><span class="stat-foot" x-text="plural(rows.length, 'persona', 'personas')"></span></div>

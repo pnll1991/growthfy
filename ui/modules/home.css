@@ -431,3 +431,20 @@
 .home-day .empty-state.compact { column-gap: 0.875rem; }
 /* Riel vacío de las barras: se lee contra la tarjeta en los dos temas */
 .home-ret .burn, .home-week .burn { --burn-track: color-mix(in oklch, var(--foreground) 12%, var(--card)); }
+
+/* ---------- sin Horas (módulo apagado): cinco KPIs sin hueco y proyectos mensuales por entregables ---------- */
+/* la tarjeta de utilización queda oculta en su lugar (5.ª): se ven la 1.ª a la 4.ª y la 6.ª */
+.home-kpis.no-hours { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 90rem) {
+  .home-kpis.no-hours { grid-template-columns: repeat(6, minmax(0, 1fr)); }   /* tres arriba y dos abajo, a todo el ancho */
+  .home-kpis.no-hours > .kpi { grid-column: span 2; }
+  .home-kpis.no-hours > .kpi:nth-child(n+4) { grid-column: span 3; }
+}
+@media (max-width: 40rem) {
+  .home-kpis.no-hours { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-kpis.no-hours > .kpi:nth-child(n) { grid-column: auto; }
+  .home-kpis.no-hours > .kpi:nth-child(6) { grid-column: 1 / -1; }
+}
+/* entregables: «12 de 16» ocupa menos que las horas y el ritmo puede decir «Sin entregables definidos» */
+.home-ret .ret-list.ret-dl { --cols: minmax(0, 1.4fr) 7rem minmax(10rem, 2.2fr) 6.5rem 12rem; }
+.home-ret .ret-list.ret-dl.no-fee { --cols: minmax(0, 1.4fr) minmax(10rem, 2.2fr) 6.5rem 12rem; }

@@ -5,7 +5,7 @@
 //
 // Las funciones puras de arriba no tocan window ni Alpine: tests/home.test.mjs las importa en Node.
 import { app, cfg, demo, db, check, helpers, register, instanceOf, modules, store, tid } from '../core.js';
-import { demoDb, delay, clone, requirePerm, demoMeId, demoToday, fail } from '../demo/db.js';
+import { demoDb, table, delay, clone, requirePerm, demoMeId, demoToday, fail } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import * as viz from '../charts.js';
 import { sampleInfo, loadSampleData, removeSampleData } from '../sample-data.js';
@@ -36,6 +36,28 @@ export function buildRetainers(data, month, { today, config = {} } = {}) {
         burn_pct: r1(r.burn_pct), elapsed_pct: r1(r.elapsed_pct), pace: r.pace };
     })
     .sort(byRisk);
+}
+
+/** Ritmo de los entregables (A.deliverableProgress.pace) → texto de la fila. Sin entregables: «Sin entregables definidos». */
+export const DELIVERY_TEXT = { done: 'Completo', ok: 'Al día', behind: 'Atrasado' };
+const DELIVERY_RANK = { behind: 0, ok: 1, done: 2 };
+/** Atrasados primero (el que más lejos está del mes transcurrido arriba), después al día, completos y, al final, los que no tienen entregables. */
+export const byDelivery = (a, b) => (DELIVERY_RANK[a.dl?.pace] ?? 3) - (DELIVERY_RANK[b.dl?.pace] ?? 3)
+  || ((b.dl?.elapsed_pct ?? 0) - (b.dl?.pct ?? 0)) - ((a.dl?.elapsed_pct ?? 0) - (a.dl?.pct ?? 0))
+  || String(a.client_name).localeCompare(String(b.client_name)) || String(a.name).localeCompare(String(b.name));
+/**
+ * Las filas de buildRetainers con el avance de entregables del mes (`dl`: { planned, done, pct, elapsed_pct, pace }; null si el proyecto no tiene entregables),
+ * atrasados primero. Es lo que muestra Inicio cuando la agencia no carga horas. deliverables / logs: filas de project_deliverable y deliverable_log.
+ */
+export function withDeliveries(rows, month, deliverables = [], logs = [], { today } = {}) {
+  const dBy = new Map(), projOf = new Map(), lBy = new Map();
+  for (const d of deliverables || []) { if (!dBy.has(d.project_id)) dBy.set(d.project_id, []); dBy.get(d.project_id).push(d); projOf.set(d.id, d.project_id); }
+  for (const l of logs || []) { const pid = projOf.get(l.deliverable_id); if (pid == null) continue; if (!lBy.has(pid)) lBy.set(pid, []); lBy.get(pid).push(l); }
+  return (rows || []).map(r => {
+    const mine = dBy.get(r.project_id);
+    const p = mine ? A.deliverableProgress({ id: r.project_id, kind: 'retainer' }, month, mine, lBy.get(r.project_id) || [], { today }) : null;
+    return { ...r, dl: p?.planned ? { planned: p.planned, done: p.done, pct: r1(p.pct), elapsed_pct: r1(p.elapsed_pct), pace: p.pace } : null };
+  }).sort(byDelivery);
 }
 
 /** Ventana de la utilización: el mes completo si `month` ya pasó; si no, los últimos 30 días hasta hoy. */
@@ -166,23 +188,25 @@ export function expectedByToday(weeklyCapacity, today) {
  * (docs/MODULES.md → «Comunicación entre módulos»).
  * Pasos opcionales (no cuentan para el progreso): «Probá con datos de ejemplo» (`opts.sample`: false = no se ofrece, 'loaded' = ya están) e
  * «Importá tus datos desde una planilla» (`opts.hasImport`: existe el módulo 'import'; solo mientras no haya clientes).
+ * `opts.hours: false` (módulo Horas apagado): no aparece «Cargá tus primeras horas» y los textos no hablan de horas.
  */
 export function setupSteps(counts = {}, can = () => true, opts = {}) {
+  const hours = opts.hours !== false;
   const extra = [
     { key: 'sample', optional: true, perm: 'agencia:manage', module: 'home', method: '', icon: 'package', title: 'Probá con datos de ejemplo',
-      hint: 'Cargamos 3 clientes con proyectos, tareas, horas y una factura en borrador. Los borrás con un clic.', cta: 'Cargar datos de ejemplo',
+      hint: hours ? 'Cargamos 3 clientes con proyectos, tareas, horas y una factura en borrador. Los borrás con un clic.' : 'Cargamos 3 clientes con proyectos, tareas y una factura en borrador. Los borrás con un clic.', cta: 'Cargar datos de ejemplo',
       done: opts.sample === 'loaded', show: !!opts.sample },
     { key: 'import', optional: true, perm: 'clientes:manage', module: 'import', method: 'openImport', icon: 'download', title: 'Importá tus datos desde una planilla',
-      hint: 'Clientes, proyectos, horas y facturas desde un CSV. Lo más rápido si ya los tenés en una planilla.', cta: 'Importar', done: false,
+      hint: (hours ? 'Clientes, proyectos, horas y facturas' : 'Clientes, proyectos y facturas') + ' desde un CSV. Lo más rápido si ya los tenés en una planilla.', cta: 'Importar', done: false,
       show: !!opts.hasImport && !(counts.clients > 0) },
   ].filter(x => x.show && can(x.perm)).map(({ show, ...x }) => x);
   const all = [
     { key: 'clients', perm: 'clientes:manage', module: 'clients', method: 'openCreate', icon: 'building', title: 'Cargá tu primer cliente', hint: 'Con sus datos fiscales y contactos. Al crearlo se arma su checklist de onboarding.', cta: 'Nuevo cliente', done: (counts.clients || 0) > 0 },
-    { key: 'projects', perm: 'proyectos:manage', module: 'projects', method: 'openCreate', icon: 'briefcase', title: 'Creá su primer proyecto', hint: 'Mensual (fee y horas incluidas) o puntual. Es lo que después te dice cuánto consume y cuánto rinde.', cta: 'Crear proyecto', done: (counts.projects || 0) > 0 },
+    { key: 'projects', perm: 'proyectos:manage', module: 'projects', method: 'openCreate', icon: 'briefcase', title: 'Creá su primer proyecto', hint: hours ? 'Mensual (fee y horas incluidas) o puntual. Es lo que después te dice cuánto consume y cuánto rinde.' : 'Mensual (fee y entregables) o puntual. Es lo que después te dice cómo viene la entrega y cuánto rinde.', cta: 'Crear proyecto', done: (counts.projects || 0) > 0 },
     { key: 'team', perm: 'equipo:manage', module: 'team', method: 'openInvite', icon: 'users', title: 'Invitá a tu equipo', hint: 'Cada persona entra con su rol y solo ve lo que le corresponde.', cta: 'Invitar', done: (counts.members || 0) > 1 },
     { key: 'time', perm: 'horas:own', module: 'time', method: 'openLog', icon: 'timer', title: 'Cargá tus primeras horas', hint: 'Con el cronómetro o a mano («1:30»). Sin horas no hay rentabilidad.', cta: 'Cargar horas', done: (counts.entries || 0) > 0 },
     { key: 'invoices', perm: 'facturacion:manage', module: 'invoices', method: 'openCreate', icon: 'receipt', title: 'Armá tu primera factura', hint: 'Queda como borrador: no se emite hasta que lo confirmes.', cta: 'Nueva factura', done: (counts.invoices || 0) > 0 },
-  ].filter(x => can(x.perm));
+  ].filter(x => can(x.perm) && (hours || x.key !== 'time'));
   const done = all.filter(x => x.done).length;
   const steps = extra.find(x => x.key === 'sample') ? [extra.find(x => x.key === 'sample'), ...all] : [...all];
   const imp = extra.find(x => x.key === 'import'); if (imp) steps.splice(steps.findIndex(x => x.key === 'clients') + 1 || steps.length, 0, imp);
@@ -239,6 +263,16 @@ const realApi = {
     ]);
     return { clients, projects, members, entries, invoices };
   },
+  /** Entregables pactados y lo entregado (sin Horas, la medida de los proyectos). Si la migración no está o no hay permiso, listas vacías. */
+  async deliverables(month) {
+    try {
+      const [deliverables, logs] = await Promise.all([
+        db.from('project_deliverable').select('id, project_id, name, quantity, position').eq('tenant_id', tid()),
+        db.from('deliverable_log').select('id, deliverable_id, period, done').eq('tenant_id', tid()).eq('period', month),
+      ]);
+      return { deliverables: check(deliverables) || [], logs: check(logs) || [] };
+    } catch (_) { return { deliverables: [], logs: [] }; }
+  },
   /** Preferencias de interfaz de la persona (member_ui_pref, solo la propia fila). */
   async prefs(meId) { return check(await db.from('member_ui_pref').select('prefs').eq('member_id', meId).maybeSingle())?.prefs || {}; },
   async setPref(key, value) { return check(await db.rpc('set_ui_pref', { p_key: key, p_value: value })); },
@@ -275,6 +309,11 @@ const demoApi = {
       members: demoDb.members.filter(m => m.active !== false).length, entries: demoDb.time_entry.filter(e => e.member_id === meId).filter(real('time_entry')).length,
       invoices: demoDb.invoice.filter(real('invoice')).length };
   },
+  async deliverables(month) {
+    await delay(60);
+    try { return clone({ deliverables: table('project_deliverable').list(), logs: table('deliverable_log').list(l => l.period === month) }); }
+    catch (_) { return { deliverables: [], logs: [] }; }
+  },
   async prefs(meId) { await delay(40); return clone((demoDb.member_ui_pref ||= {})[meId] || {}); },
   async setPref(key, value) {
     await delay(60);
@@ -308,6 +347,14 @@ const HINTS = {
   utilization: 'Horas facturables ÷ capacidad del equipo. Cuenta solo a las personas activas que ya aceptaron la invitación. En la lista de abajo, cada persona se marca igual que en Equipo: verde de 60 % a 100 %, naranja por debajo y rojo por encima.',
   churn: 'Clientes que pasaron a «Perdido» en el mes ÷ clientes activos al inicio del mes.',
 };
+/** Los mismos textos para una agencia que no carga horas (`hours: false`): ingreso y margen se explican sin horas y no hay utilización. */
+export function kpiHints(hours = true) {
+  if (hours) return HINTS;
+  const { utilization, ...rest } = HINTS;
+  return { ...rest,
+    revenue: 'Ingreso reconocido del mes: fees de proyectos mensuales y la parte del mes de los proyectos puntuales. La pauta pagada por cuenta del cliente no cuenta.',
+    margin: 'Ingreso menos gastos (los que no se pagan por cuenta del cliente). En el mes en curso es «a la fecha»: el ingreso fijo se prorratea por los días transcurridos. En un mes cerrado es el mes completo.' };
+}
 
 /** Rayado de la última columna de un gráfico de columnas (mes en curso). */
 function hatchLastColumn(el) {
@@ -325,9 +372,10 @@ function hatchLastColumn(el) {
 function homePage() {
   return {
     ...helpers,
-    loaded: false, gen: 0, dayGen: 0, month: '', hints: HINTS,
+    loaded: false, gen: 0, dayGen: 0, dlGen: 0, month: '',
     fin: { loading: false, error: '', data: null },
     ret: { loading: false, error: '', rows: [] },
+    dl: { deliverables: [], logs: [], month: '' },
     day: { loading: false, error: '', groups: { overdue: [], today: [], week: [] }, logged: 0, billable: 0, capacity: 0, expected: 0 },
     coll: { loading: false, error: '', rows: [], count: 0 },
     counts: null, guideHidden: false, sample: null, sampleBusy: false, sampleAsk: { error: '', keep: false },
@@ -347,6 +395,9 @@ function homePage() {
 
     // ---- permisos y navegación
     can(p) { return app().has(p); },
+    /** ¿La agencia carga horas? Con el módulo Horas apagado no se muestra utilización ni consumo: los proyectos mensuales van por entregables. */
+    get hoursOn() { void app().settings; return app().hoursOn !== false; },   // `settings` es reactivo: al guardar los módulos la vista se entera
+    get hints() { return kpiHints(this.hoursOn); },
     get canFin() { return this.can('finanzas:view'); },
     /** Ve todos los retainers (no solo los propios): quien administra proyectos o ve las finanzas. */
     get seesAll() { return this.can('proyectos:manage') || this.can('finanzas:view'); },
@@ -390,7 +441,14 @@ function homePage() {
     async load(soft = false) {
       this.loaded = true;
       if (!this.month) this.month = this.currentMonth;
-      await Promise.all([this.loadMonth(soft), this.loadDay(soft), this.loadCollections(soft), this.loadSetup()]);
+      await Promise.all([this.loadMonth(soft), this.loadDeliveries(), this.loadDay(soft), this.loadCollections(soft), this.loadSetup()]);
+    },
+    /** Entregables del mes elegido (solo sin Horas; no es crítico: si falla, los proyectos salen «Sin entregables definidos»). */
+    async loadDeliveries() {
+      if (this.hoursOn || !this.canRet) return;
+      const g = ++this.dlGen, month = this.month;
+      let d; try { d = await api().deliverables(month); } catch (_) { d = { deliverables: [], logs: [] }; }
+      if (g === this.dlGen) this.dl = { deliverables: d.deliverables || [], logs: d.logs || [], month };
     },
     /** Lo que depende del mes elegido: finanzas y retainers. Un contador descarta respuestas viejas si se cambia de mes rápido. */
     async loadMonth(soft = false) {
@@ -455,7 +513,7 @@ function homePage() {
     get guide() {
       if (!this.counts) return null;
       const sample = !this.sample ? false : this.sample.count ? 'loaded' : 'available';
-      return setupSteps(this.counts, p => this.can(p), { sample, hasImport: this.hasImport });
+      return setupSteps(this.counts, p => this.can(p), { sample, hasImport: this.hasImport, hours: this.hoursOn });
     },
     get showGuide() { const g = this.guide; return !!g && g.total > 0 && !g.complete && !this.guideHidden; },
     async hideGuide() {
@@ -476,7 +534,7 @@ function homePage() {
       this.sampleBusy = true;
       try {
         const n = await loadSampleData();
-        app().toast('success', 'Cargamos los datos de ejemplo', `${n.clients} clientes, ${n.projects} proyectos, ${n.tasks} tareas, ${n.time_entries} registros de horas y una factura en borrador.`);
+        app().toast('success', 'Cargamos los datos de ejemplo', `${n.clients} clientes, ${n.projects} proyectos, ${n.tasks} tareas${this.hoursOn ? `, ${n.time_entries} registros de horas` : ''} y una factura en borrador.`);
         await this.loadSetup();
       } catch (e) { app().toast('error', 'No se pudieron cargar los datos de ejemplo', this.msg(e)); }
       this.sampleBusy = false;
@@ -497,7 +555,7 @@ function homePage() {
       }
       this.sampleBusy = false;
     },
-    setMonth(v) { if (v && v !== this.month) { this.month = v; this.loadMonth(); } },
+    setMonth(v) { if (v && v !== this.month) { this.month = v; this.loadMonth(); this.loadDeliveries(); } },
     retry() { this.load(); },
 
     // ---- KPIs
@@ -573,7 +631,7 @@ function homePage() {
         title: 'Margen por cliente', pos: C.pos, neg: C.neg, fmt: v => this.pctText(v, 0), rowH: 28, clip: MARGIN_CLIP,
         rows: this.marginRows.map(c => ({ label: c.name, value: this.clientMarginPct(c), c })),
         tip: r => { const c = r.c, td = this.inProgress ? ' a la fecha' : ''; return `<strong>${esc(c.name)}</strong><div>Ingreso${td} <b>${esc(this.fmtCentsShort(this.clientRevenue(c), cur))}</b></div><div>Costo <b>${esc(this.fmtCentsShort(c.cost_cents, cur))}</b></div>
-          <div class="sep">Margen${td} <b>${esc(this.signedMoney(this.clientMarginCents(c)))}</b></div><div class="muted">${esc(this.hoursText(c.minutes))} cargadas · margen ${esc(this.pctText(this.clientMarginPct(c), 1))}</div>`; },
+          <div class="sep">Margen${td} <b>${esc(this.signedMoney(this.clientMarginCents(c)))}</b></div><div class="muted">${this.hoursOn ? esc(this.hoursText(c.minutes)) + ' cargadas · ' : ''}margen ${esc(this.pctText(this.clientMarginPct(c), 1))}</div>`; },
       });
     },
     get teamRows() {
@@ -586,6 +644,14 @@ function homePage() {
     paceText(r) { return r.pace === 'over' ? 'Superado' : r.pace === 'warn' ? 'En riesgo' : 'En ritmo'; },
     retainerTitle(r) { return `${r.client_name} · ${r.name}: ${this.fmtHours(r.used)} de ${this.fmtHours(r.available)} (${this.pctOr(r.burn_pct)}) con el ${this.pctOr(r.elapsed_pct)} del mes`; },
     get retCounts() { const c = { over: 0, warn: 0, ok: 0 }; for (const r of this.ret.rows) c[r.pace]++; return c; },
+
+    // ---- proyectos mensuales por entregables (sin Horas)
+    /** Las mismas filas con su avance de entregables del mes, atrasados primero. Mientras llegan los del mes elegido, sin avance. */
+    get dlRows() { const ok = this.dl.month === this.month; return withDeliveries(this.ret.rows, this.month, ok ? this.dl.deliverables : [], ok ? this.dl.logs : [], { today: app().today }); },
+    get dlCounts() { const c = { behind: 0, ok: 0, done: 0, none: 0 }; for (const r of this.dlRows) c[r.dl?.pace || 'none']++; return c; },
+    dlTone(r) { return r.dl?.pace === 'behind' ? 'warn' : 'ok'; },
+    dlText(r) { return DELIVERY_TEXT[r.dl?.pace] || 'Sin entregables definidos'; },
+    dlTitle(r) { return `${r.client_name} · ${r.name}: ` + (r.dl ? `${r.dl.done} de ${this.plural(r.dl.planned, 'entregable', 'entregables')} con el ${this.pctOr(r.dl.elapsed_pct)} del mes. ${this.dlText(r)}` : 'sin entregables definidos'); },
 
     // ---- mi día
     get dayTasks() { const g = this.day.groups; return [...g.overdue.map(t => ({ ...t, when: 'overdue' })), ...g.today.map(t => ({ ...t, when: 'today' })), ...g.week.map(t => ({ ...t, when: 'week' }))]; },

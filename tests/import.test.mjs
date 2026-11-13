@@ -252,3 +252,18 @@ test('chunks: tandas del tamaño pedido', () => {
   assert.deepEqual(I.chunks([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
   assert.deepEqual(I.chunks([], 2), []);
 });
+
+// ---------------------------------------------------------------- sin Horas (js/modules/import.js; importa core.js, que lee window/location)
+test('importKinds: sin el módulo Horas no se ofrece importar horas', async () => {
+  globalThis.window ??= globalThis;
+  globalThis.location ??= { search: '?demo', hash: '' };
+  const { importKinds, kindsText } = await import('../js/modules/import.js');
+  assert.deepEqual(importKinds(true), I.KINDS); assert.deepEqual(importKinds(), I.KINDS);
+  assert.notEqual(importKinds(true), I.KINDS, 'devuelve una copia');
+  assert.deepEqual(importKinds(false), I.KINDS.filter(k => k !== 'time'));
+  assert.ok(I.KINDS.includes('time'));
+  assert.equal(kindsText(importKinds(true)), 'clientes, proyectos, horas y facturas');
+  assert.equal(kindsText(importKinds(false)), 'clientes, proyectos y facturas');
+  assert.equal(kindsText(importKinds(false), 'o'), 'clientes, proyectos o facturas');
+  assert.equal(kindsText(['clients']), 'clientes'); assert.equal(kindsText([]), '');
+});

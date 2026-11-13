@@ -157,6 +157,31 @@ export function oneOffBudget(project, entries, { warnPct = 80, critPct = 100 } =
   return { used, budget, remaining: budget - used, burn_pct, pace: !budget ? 'ok' : burn_pct >= critPct ? 'over' : burn_pct >= warnPct ? 'warn' : 'ok' };
 }
 
+// ---------------------------------------------------------------- entregables
+/**
+ * Avance de los entregables de un proyecto (docs/DATA-MODEL.md → «Entregables»). Es la medida del proyecto cuando la agencia no carga horas.
+ * deliverables: project_deliverable [{ id, project_id, name, quantity, position }] · logs: deliverable_log [{ deliverable_id, period, done }].
+ *  Mensual: `quantity` es por mes y se cuenta lo entregado en `period`. Puntual: `quantity` es el total y se suma lo entregado hasta `period`.
+ * Devuelve { items: [{ id, name, quantity, done, pct }], planned, done, pct, elapsed_pct, pace }.
+ *  pct: lo entregado sobre lo pactado, con tope por entregable (pasarse en uno no tapa lo que falta en otro).
+ *  elapsed_pct: % del mes (mensual) o del plazo start_on → end_on (puntual; null sin fecha de fin).
+ *  pace: null sin entregables · 'done' todo entregado · 'behind' pct más de `behindGap` puntos por debajo del tiempo transcurrido · 'ok'.
+ */
+export function deliverableProgress(project, period, deliverables = [], logs = [], { today, behindGap = 25 } = {}) {
+  const monthly = project.kind === 'retainer';
+  const mine = deliverables.filter(d => d.project_id === project.id).sort((a, b) => (a.position || 0) - (b.position || 0) || String(a.name).localeCompare(String(b.name)));
+  const doneOf = new Map();
+  for (const l of logs) if (monthly ? l.period === period : l.period <= period) doneOf.set(l.deliverable_id, (doneOf.get(l.deliverable_id) || 0) + (Number(l.done) || 0));
+  const items = mine.map(d => { const quantity = Number(d.quantity) || 0, done = doneOf.get(d.id) || 0; return { id: d.id, name: d.name, quantity, done, pct: quantity ? Math.min(100, (done / quantity) * 100) : 0 }; });
+  const planned = sum(items, i => i.quantity), done = sum(items, i => i.done), capped = sum(items, i => Math.min(i.done, i.quantity));
+  const pct = planned ? (capped / planned) * 100 : 0;
+  let elapsed_pct = null;
+  if (monthly) elapsed_pct = elapsedShare(period, today || periodEnd(period)) * 100;
+  else if (project.end_on && today) { const span = dayNum(project.end_on) - dayNum(project.start_on) + 1; elapsed_pct = Math.max(0, Math.min(100, ((dayNum(today) - dayNum(project.start_on) + 1) / span) * 100)); }
+  const pace = !planned ? null : pct >= 100 ? 'done' : (elapsed_pct != null && pct < elapsed_pct - behindGap) ? 'behind' : 'ok';
+  return { items, planned, done, pct, elapsed_pct, pace };
+}
+
 // ---------------------------------------------------------------- ingresos, costo y margen
 /**
  * Ingreso reconocido de un proyecto en un período, en centavos de project.currency.

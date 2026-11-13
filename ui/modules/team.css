@@ -2,6 +2,7 @@
 
 /* ---------- Equipo ---------- */
 .tm-kpis:has(> .stat:nth-child(3)[style*="display: none"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tm-kpis[data-n="2"]:has(> .stat:nth-child(3)[style*="display: none"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* sin Horas ni Capacidad: personas e invitaciones */
 .tm-people tbody tr.tm-off { opacity: 0.62; }
 /* Persona: nombre + badges en una línea y «puesto · email» en otra (recortado con «…», completo en el title) */
 .tm-people td.c-main .row > div { min-width: 0; flex: 1; }
@@ -68,6 +69,7 @@
   .tm-kpis, .tm-kpis:has(> .stat:nth-child(3)[style*="display: none"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tm-kpis .stat:nth-child(odd) { border-left: 0; }
   .tm-kpis .stat:nth-child(n + 3) { border-top: 1px solid var(--border); }
+  .tm-kpis[data-n="2"] .stat:nth-child(n + 3) { border-top: 0; }
 }
 @media (max-width: 40rem) {
   .tm-people td.num { text-align: left; }

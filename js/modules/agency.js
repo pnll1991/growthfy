@@ -28,6 +28,22 @@ export const ALERT_RULES = [
   { key: 'adjust_notice_days', label: 'Ajuste de fee', unit: 'días antes', min: 1, max: 90, hint: 'Cuánto antes de la próxima fecha de ajuste (IPC, dólar…) avisar.' },
 ];
 
+/** Umbrales que solo sirven si la agencia carga horas: con el módulo Horas apagado no se muestran (el valor guardado no se toca). */
+export const HOURS_ALERT_KEYS = ['burn_warn_pct', 'burn_crit_pct', 'timesheet_missing_days'];
+/** Los umbrales que se muestran en Configuración → Alertas según si la agencia carga horas. */
+export const alertRulesFor = (hours = true) => (hours ? ALERT_RULES : ALERT_RULES.filter(r => !HOURS_ALERT_KEYS.includes(r.key)));
+/** Módulos que conceptualmente se apoyan en las horas cargadas, con lo que pierden sin Horas. */
+export const HOURS_DEPENDENTS = { capacity: 'Capacidad planifica horas por persona: sin Horas no se compara lo planificado con lo cargado.' };
+/**
+ * Aviso al apagar Horas (no fuerza nada): '' si Horas queda prendido o no hay módulos prendidos que dependan de él.
+ * `ids`: módulos que existen en la agencia; `off`: los que quedan apagados.
+ */
+export function hoursOffNote(ids = [], off = []) {
+  if (!ids.includes('time') || !off.includes('time')) return '';
+  const lines = Object.keys(HOURS_DEPENDENTS).filter(id => ids.includes(id) && !off.includes(id)).map(id => HOURS_DEPENDENTS[id]);
+  return lines.length ? lines.join(' ') + ' Podés dejarlo prendido igual o apagarlo también.' : '';
+}
+
 // ---------------------------------------------------------------- reglas (puras: las usan la vista y la demo)
 /** Errores de los umbrales de alertas, por clave: { burn_warn_pct: '…' }. El orden de entrada es el de la pantalla. */
 export function alertErrors(c) {
@@ -163,6 +179,11 @@ function agencyPage() {
       maybeLoad();
     },
     get canManage() { return app().has(MANAGE); },
+    /** ¿La agencia carga horas? (lo guardado, no el borrador). Apagado, los ajustes de horas no se muestran; su valor guardado no cambia. */
+    get hoursOn() { void app().settings; return app().hoursOn !== false; },   // `settings` es reactivo: al guardar los módulos la vista se entera
+    get alertRules() { return alertRulesFor(this.hoursOn); },
+    /** Aviso corto mientras Horas queda apagado en el borrador y hay módulos que se apoyan en él. */
+    get hoursOffNote() { return this.f ? hoursOffNote(this.toggles.map(t => t.id), this.f.off) : ''; },
     get tid() { return app().tenant?.id; },
     get today() { return app().today; },
 
@@ -277,6 +298,7 @@ function agencyPage() {
         if (JSON.stringify(row.agency_profile) === JSON.stringify(normalizeProfile(sv.agency_profile))) delete row.agency_profile;   // idem con el perfil
         const out = await api().save(this.tid, this.tenantRow, row);
         app().applySettings(out.settings);
+        if (this.tab === 'hours' && !this.hoursOn) this.tab = 'modules';   // la pestaña Horas se va con el módulo
         const t = app().tenant; if (t) { t.name = out.tenant.name; t.logo_url = out.tenant.logo_url; t.logo = /^https:/.test(out.tenant.logo_url || '') ? out.tenant.logo_url : null; }
         const d = await api().load(this.tid); this.fill(d);
         app().toast('success', 'Configuración guardada', 'Ya se aplicó en toda la agencia.');

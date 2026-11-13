@@ -206,6 +206,8 @@ export function createShell() {
       this.page = this.resolvePage();
     },
     isEnabled(id) { return isOn({ id }); },
+    /** ¿La agencia carga horas? Con el módulo Horas apagado los proyectos se miden por fee y entregables, y no se muestran consumo, utilización ni tarifas por hora (docs/MODULES.md → «Sin horas»). */
+    get hoursOn() { void this.settings; return isOn({ id: 'time' }); },   // settings es reactivo: al guardar los módulos, las vistas se actualizan sin recargar
     /** ¿La persona puede abrir el módulo? (encendido, de desarrollo solo para devs, y con alguno de sus permisos). */
     canOpen(m) { return !!m && isOn(m) && (!m.devOnly || this.isDev) && (!m.permission || this.hasAny(...[].concat(m.permission))); },
     resolvePage() { return pageFromHash(m => this.canOpen(m)); },

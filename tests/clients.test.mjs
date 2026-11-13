@@ -121,3 +121,33 @@ test('clientErrors: devuelve todos los campos con error (uno por campo) y valida
   assert.deepEqual(C.clientErrors(norm(base)), []);
   assert.equal(C.validateClient(norm(base)), null);
 });
+
+test('projectDelivery: avance de entregables del proyecto (sin el módulo Horas)', () => {
+  const today = '2026-11-20';
+  const ret = { id: 'p1', kind: 'retainer', status: 'active', start_on: '2026-01-01', end_on: null };
+  const dls = [{ id: 'd1', project_id: 'p1', name: 'Posteos', quantity: 8, position: 1 }, { id: 'd2', project_id: 'p1', name: 'Informe', quantity: 2, position: 2 },
+    { id: 'dx', project_id: 'otro', name: 'Ajeno', quantity: 5, position: 1 }];
+  const logs = [{ deliverable_id: 'd1', period: '2026-11-01', done: 1 }, { deliverable_id: 'd1', period: '2026-10-01', done: 8 }, { deliverable_id: 'dx', period: '2026-11-01', done: 5 }];
+  // mensual: cuenta solo el mes en curso y solo sus entregables; 1 de 10 con el mes avanzado = atrasado
+  const a = C.projectDelivery(ret, dls, logs, today);
+  assert.equal(a.done, 1); assert.equal(a.planned, 10); assert.equal(Math.round(a.pct), 10);
+  assert.equal(a.pace, 'behind'); assert.equal(a.tone, 'warn'); assert.equal(a.label, 'Atrasado');
+  assert.ok(a.elapsed > 60 && a.elapsed < 70);
+  // completo
+  const full = C.projectDelivery(ret, dls, [{ deliverable_id: 'd1', period: '2026-11-01', done: 9 }, { deliverable_id: 'd2', period: '2026-11-01', done: 2 }], today);
+  assert.equal(full.pct, 100); assert.equal(full.label, 'Completo'); assert.equal(full.tone, 'ok');
+  // al día
+  const ok = C.projectDelivery(ret, dls, [{ deliverable_id: 'd1', period: '2026-11-01', done: 6 }], today);
+  assert.equal(ok.label, 'Al día'); assert.equal(ok.tone, 'ok');
+  // sin entregables definidos: planned 0 y sin ritmo (la vista dice «Sin entregables definidos»)
+  const none = C.projectDelivery({ ...ret, id: 'p9' }, dls, logs, today);
+  assert.equal(none.planned, 0); assert.equal(none.pace, null); assert.equal(none.label, '');
+  assert.equal(C.projectDelivery(ret, undefined, undefined, today).planned, 0);
+  // un mensual que no corre este mes no muestra nada
+  assert.equal(C.projectDelivery({ ...ret, start_on: '2026-12-01' }, dls, logs, today), null);
+  // puntual: suma lo entregado hasta hoy contra el total
+  const one = { id: 'p2', kind: 'one_off', status: 'active', start_on: '2026-10-01', end_on: '2026-12-31' };
+  const o = C.projectDelivery(one, [{ id: 'd3', project_id: 'p2', name: 'Landing', quantity: 4, position: 1 }],
+    [{ deliverable_id: 'd3', period: '2026-10-01', done: 1 }, { deliverable_id: 'd3', period: '2026-11-01', done: 2 }], today);
+  assert.equal(o.done, 3); assert.equal(o.planned, 4); assert.equal(o.pct, 75); assert.equal(o.label, 'Al día');
+});

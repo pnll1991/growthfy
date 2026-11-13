@@ -206,3 +206,21 @@ test('CSV con punto y coma y BOM; orden con null al final', () => {
   assert.deepEqual(R.sortBy([{ v: 2 }, { v: null }, { v: 5 }], 'v', -1).map(x => x.v), [5, 2, null]);
   assert.deepEqual(R.sortBy([{ v: 'b' }, { v: 'a' }], 'v', 1).map(x => x.v), ['a', 'b']);
 });
+
+test('sin el módulo Horas: no se ofrece «Equipo» y el CSV de clientes no lleva sobreservicio', () => {
+  const all = { fin: true, sales: true, kpi: true };
+  assert.deepEqual(R.reportTabIds(all), ['revenue', 'clients', 'team', 'sales', 'kpis']);
+  assert.deepEqual(R.reportTabIds({ ...all, hours: false }), ['revenue', 'clients', 'sales', 'kpis']);
+  assert.deepEqual(R.reportTabIds({ kpi: true, hours: false }), ['kpis']);
+  assert.deepEqual(R.reportTabIds({ fin: true }), ['revenue', 'clients', 'team']);
+  assert.deepEqual(R.reportTabIds(), []);
+
+  const rows = [{ name: 'Acme', status: 'active', started_on: '2026-01-05', months_active: 11, revenue_cents: 123456, margin_cents: 100000, margin_pct: 81, ltv_cents: 900000, avg_mrr_cents: 50000, overservice_minutes: 90 }];
+  const on = R.clientsCsv(rows, 'USD', { statusLabel: s => s.toUpperCase() });
+  assert.equal(on.header.at(-1), 'Sobreservicio (h)'); assert.equal(on.header.length, 10);
+  assert.deepEqual(on.rows[0], ['Acme', 'ACTIVE', '2026-01-05', 11, '1234,56', '1000,00', '81', '9000,00', '500,00', '1,5']);
+  const off = R.clientsCsv(rows, 'USD', { hours: false });
+  assert.equal(off.header.length, 9); assert.ok(!off.header.some(h => /sobreservicio|hora/i.test(h)));
+  assert.equal(off.rows[0].length, 9); assert.equal(off.rows[0].at(-1), '500,00');
+  assert.deepEqual(R.clientsCsv(null, 'USD', { hours: false }).rows, []);
+});

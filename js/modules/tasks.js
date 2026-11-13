@@ -272,7 +272,9 @@ function tasksPage() {
     /** Sin ninguna tarea (y sin filtros): un solo aviso en vez de columnas y métricas vacías. */
     get noTasks() { return this.loaded && !this.loading && !this.tasks.length && !this.activeFilters; },
     canChangeStatus(t) { return this.canManage || (!!t?.id && !!this.me && t.assigned_to === this.me.id); },
-    get canLogTime() { return app().has('horas:own') && app().isEnabled('time'); },
+    /** ¿La agencia carga horas? Con el módulo Horas apagado la tarea no muestra estimación, horas cargadas ni cronómetro (la estimación guardada no se pierde). */
+    get hoursOn() { void app().settings; return app().hoursOn !== false; },   // `settings` es reactivo: al guardar los módulos la vista se entera
+    get canLogTime() { return this.hoursOn && app().has('horas:own') && app().isEnabled('time'); },
 
     // ---- carga
     async load() {
@@ -453,6 +455,7 @@ function tasksPage() {
     // ---- panel de tarea
     async loadLogged(id) {
       this.loggedFor = id; this.logged = null;
+      if (!this.hoursOn) return;   // sin Horas no se muestran: no hace falta leerlas
       const t = this.tasks.find(x => x.id === id); if (!t) return;
       try { const m = await api().logged(app().tenant.id, t); if (this.loggedFor === id) this.logged = m; } catch (_) { if (this.loggedFor === id) this.logged = null; }
     },

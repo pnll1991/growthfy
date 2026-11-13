@@ -715,6 +715,8 @@ function invoicesPage() {
     get footBalance() { return ['open', 'overdue'].includes(this.seg); },
 
     // ---- por facturar
+    /** Módulo Horas encendido. Apagado: no se ofrece el tipo de línea «Horas» (una línea que ya lo tiene lo conserva). */
+    get hoursOn() { void app().settings; return app().hoursOn; },   // lee settings para que la vista se entere cuando se prende o apaga el módulo
     get todo() { return unbilledPeriods({ projects: this.projects, clients: this.clients, invoices: this.invoices, lines: this.lines, fees: this.fees, today: this.today }); },
     get todoExpenses() { return pendingExpenses({ expenses: this.expenses, clients: this.clients.filter(c => !c.is_internal) }); },
     get todoCount() { return this.todo.length + this.todoExpenses.length; },

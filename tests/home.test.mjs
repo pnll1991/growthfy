@@ -223,3 +223,58 @@ test('setupSteps: datos de ejemplo e importación son opcionales y no cuentan pa
   // el paso de importación abre el importador de clientes
   const imp = g.steps.find(s => s.key === 'import'); assert.equal(imp.module, 'import'); assert.equal(imp.method, 'openImport');
 });
+
+// ---------------------------------------------------------------- sin Horas (módulo apagado): entregables y textos
+const { withDeliveries, byDelivery, kpiHints, DELIVERY_TEXT } = await import('../js/modules/home.js');
+
+test('withDeliveries: avance de entregables del mes, atrasados primero y sin entregables al final', () => {
+  const rows = [{ project_id: 'a', client_name: 'A', name: 'Al día' }, { project_id: 'b', client_name: 'B', name: 'Atrasado' },
+    { project_id: 'c', client_name: 'C', name: 'Completo' }, { project_id: 'd', client_name: 'D', name: 'Sin nada' }];
+  const deliverables = [{ id: 'a1', project_id: 'a', name: 'Posteos', quantity: 10, position: 0 }, { id: 'b1', project_id: 'b', name: 'Posteos', quantity: 10, position: 0 },
+    { id: 'b2', project_id: 'b', name: 'Reels', quantity: 10, position: 1 }, { id: 'c1', project_id: 'c', name: 'Reporte', quantity: 1, position: 0 },
+    { id: 'x1', project_id: 'otro', name: 'De otro proyecto', quantity: 5, position: 0 }];
+  const logs = [{ deliverable_id: 'a1', period: '2026-06-01', done: 5 }, { deliverable_id: 'b1', period: '2026-06-01', done: 2 }, { deliverable_id: 'c1', period: '2026-06-01', done: 1 },
+    { deliverable_id: 'b2', period: '2026-05-01', done: 10 }, { deliverable_id: 'x1', period: '2026-06-01', done: 5 }];
+  const out = withDeliveries(rows, '2026-06-01', deliverables, logs, { today: '2026-06-15' });
+  assert.deepEqual(out.map(r => r.project_id), ['b', 'a', 'c', 'd']);
+  assert.deepEqual(out.map(r => r.dl?.pace ?? null), ['behind', 'ok', 'done', null]);
+  const b = out[0].dl;
+  assert.deepEqual([b.planned, b.done, b.pct, b.elapsed_pct], [20, 2, 10, 50], 'lo de mayo no cuenta en junio');
+  assert.equal(out[3].dl, null, 'sin entregables definidos');
+  assert.equal(out[1].name, 'Al día', 'conserva los datos de la fila');
+  assert.deepEqual(Object.keys(DELIVERY_TEXT).sort(), ['behind', 'done', 'ok']);
+  // sin tablas (migración sin aplicar): todas las filas, ninguna con avance
+  assert.deepEqual(withDeliveries(rows, '2026-06-01', [], [], { today: '2026-06-15' }).map(r => r.dl), [null, null, null, null]);
+  assert.deepEqual(withDeliveries(rows, '2026-06-01', undefined, undefined, { today: '2026-06-15' }).length, 4);
+  // entre dos atrasados, primero el que más lejos está del mes transcurrido
+  const two = [{ project_id: 'p', dl: { pace: 'behind', pct: 20, elapsed_pct: 50 } }, { project_id: 'q', dl: { pace: 'behind', pct: 5, elapsed_pct: 50 } }].sort(byDelivery);
+  assert.deepEqual(two.map(r => r.project_id), ['q', 'p']);
+});
+
+test('withDeliveries con la demo: los proyectos mensuales tienen entregables y alguno viene atrasado', () => {
+  const out = withDeliveries(m.retainers, month, demoDb.project_deliverable, demoDb.deliverable_log.filter(l => l.period === month), { today });
+  assert.equal(out.length, m.retainers.length);
+  assert.ok(out.some(r => r.dl), 'hay entregables de ejemplo');
+  for (const r of out) if (r.dl) assert.ok(r.dl.planned > 0 && r.dl.pct >= 0 && r.dl.pct <= 100 && ['behind', 'ok', 'done'].includes(r.dl.pace));
+});
+
+test('kpiHints: sin Horas el margen es ingreso menos gastos y no hay utilización', () => {
+  const on = kpiHints(true), off = kpiHints(false);
+  assert.ok(on.utilization && /horas/i.test(on.margin));
+  assert.equal(off.utilization, undefined);
+  assert.match(off.margin, /^Ingreso menos gastos/);
+  for (const k of ['mrr', 'revenue', 'margin', 'receivable', 'churn']) assert.ok(off[k] && !/horas?\b/i.test(off[k]), k + ' no habla de horas');
+  assert.equal(kpiHints(), on, 'por defecto, como siempre');
+});
+
+test('setupSteps sin Horas: no hay paso de horas y los textos no las nombran', () => {
+  const base = { clients: 0, projects: 0, members: 1, entries: 0, invoices: 0 };
+  const g = setupSteps(base, () => true, { sample: 'available', hasImport: true, hours: false });
+  assert.ok(!g.steps.some(s => s.key === 'time'));
+  assert.equal(g.total, 4);
+  for (const s of g.steps) assert.ok(!/horas?\b/i.test(s.title + ' ' + s.hint + ' ' + s.cta), s.key + ' no habla de horas');
+  const listo = setupSteps({ clients: 1, projects: 1, members: 2, entries: 0, invoices: 1 }, () => true, { hours: false });
+  assert.equal(listo.complete, true, 'sin horas cargadas la guía igual se completa');
+  assert.ok(setupSteps(base, () => true, { hours: true }).steps.some(s => s.key === 'time'));
+  assert.equal(setupSteps(base).total, 5, 'por defecto, como siempre');
+});

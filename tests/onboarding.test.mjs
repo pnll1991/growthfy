@@ -9,6 +9,8 @@ import { SERVICES, TEAM_SIZES, BASE_MODULES, PHASE2_MODULES, MODULE_INFO, normal
 
 const sqlTest = fs.readFileSync(new URL('../supabase/tests/30_onboarding.test.sql', import.meta.url), 'utf8');
 const migration = fs.readFileSync(new URL('../supabase/migrations/20261117000100_onboarding.sql', import.meta.url), 'utf8');
+// La regla de módulos vigente (Horas opcional) la redefine la migración de entregables.
+const modulesMigration = fs.readFileSync(new URL('../supabase/migrations/20261125000100_deliverables.sql', import.meta.url), 'utf8');
 
 /** Lee las filas (profile, modules, normalized) del test SQL. */
 function sqlCases() {
@@ -36,8 +38,9 @@ test('el SQL usa los mismos catálogos', () => {
   const ids = a => a.map(x => `'${x.id ?? x}'`).join(', ');
   assert.ok(migration.includes(`ARRAY[${ids(SERVICES)}]`), 'servicios');
   assert.ok(migration.includes(`IN (${ids(TEAM_SIZES)})`), 'tamaños');
-  assert.ok(migration.includes(`ARRAY[${ids(BASE_MODULES)}]`), 'módulos base');
-  assert.ok(migration.includes(`unnest(ARRAY[${ids(PHASE2_MODULES)}])`), 'módulos de Fase 2');
+  assert.ok(modulesMigration.includes(`ARRAY[${ids(BASE_MODULES)}]`), 'módulos base');
+  assert.ok(modulesMigration.includes(`unnest(ARRAY[${ids(PHASE2_MODULES)}])`), 'módulos opcionales');
+  assert.ok(!BASE_MODULES.includes('time') && PHASE2_MODULES.includes('time'), 'Horas es opcional');
 });
 
 test('sin perfil, el comportamiento de siempre', () => {
@@ -63,4 +66,8 @@ test('recomendados con motivo, y textos', () => {
   assert.equal(profileText({ services: ['seo', 'content'], team_size: '4-10' }), 'Contenido y redes, SEO · 4 a 10 personas');
   assert.equal(profileText(null), '');
   for (const id of [...BASE_MODULES, ...PHASE2_MODULES]) assert.ok(MODULE_INFO[id], 'falta la línea de ' + id);
+  // Horas es opcional: solo su propia línea (y la de importar, entre paréntesis) nombra las horas, y deja claro qué pasa sin él
+  assert.match(MODULE_INFO.time, /^Opcional: .*Sin Horas los proyectos se miden por fee y entregables\.$/);
+  assert.match(MODULE_INFO.projects, /fee, entregables y ajustes/);
+  for (const id of ['home', 'projects', 'team']) assert.ok(!/horas?\b/i.test(MODULE_INFO[id]), id + ' no da por sentado que se cargan horas');
 });

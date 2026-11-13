@@ -290,13 +290,13 @@
                   <div class="field" :data-invalid="!!err('pu-' + it.key)"><label class="label xs" :for="'pu-' + it.key" x-text="(isMonthly(it.kind) ? 'Precio por mes' : 'Precio') + ' (' + sym(form.currency) + ')'"></label>
                     <input class="input" :id="'pu-' + it.key" inputmode="decimal" placeholder="0" x-model="it.unit" :aria-invalid="!!err('pu-' + it.key)" :aria-describedby="'pe-u-' + it.key">
                     <p class="field-error" :id="'pe-u-' + it.key" role="alert" x-show="err('pu-' + it.key)" x-text="err('pu-' + it.key)"></p></div>
-                  <div class="field" :data-invalid="!!err('ph-' + it.key)"><label class="label xs" :for="'ph-' + it.key" x-text="isMonthly(it.kind) ? 'Horas por mes' : 'Horas (presupuesto)'"></label>
+                  <div class="field" x-show="hoursOn" :data-invalid="!!err('ph-' + it.key)"><label class="label xs" :for="'ph-' + it.key" x-text="isMonthly(it.kind) ? 'Horas por mes' : 'Horas (presupuesto)'"></label>
                     <input class="input" :id="'ph-' + it.key" inputmode="decimal" placeholder="Ej.: 40" x-model="it.hours" :aria-invalid="!!err('ph-' + it.key)" :aria-describedby="'pe-h-' + it.key">
                     <p class="field-error" :id="'pe-h-' + it.key" role="alert" x-show="err('ph-' + it.key)" x-text="err('ph-' + it.key)"></p></div>
                   <div class="field pp-amount"><span class="label xs">Importe</span><span class="money" x-text="lineAmountText(it, i) + (isMonthly(it.kind) ? '/mes' : '')"></span></div>
                 </div>
                 <div class="pp-item-grid pp-retainer" x-show="isMonthly(it.kind)">
-                  <div class="field"><label class="label xs" :for="'pr-' + it.key">Horas que no se usan</label>
+                  <div class="field" x-show="hoursOn"><label class="label xs" :for="'pr-' + it.key">Horas que no se usan</label>
                     <select class="select" :id="'pr-' + it.key" x-model="it.rollover">
                       <template x-for="r in ROLLOVERS" :key="r"><option :value="r" :selected="r === it.rollover" x-text="ROLLOVER_SHORT[r]"></option></template></select></div>
                   <div class="field"><label class="label xs" :for="'pa-' + it.key">Ajuste del fee</label>

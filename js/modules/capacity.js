@@ -238,7 +238,7 @@ function capacityPage() {
       const realTo = A.addDays(w[w.length - 1], 6) < app().today ? A.addDays(w[w.length - 1], 6) : app().today;
       this.busy = true;
       try {
-        const [allocs, real] = await Promise.all([api().allocations(tid, from, to), w[0] <= app().today ? api().entries(tid, w[0], realTo).catch(() => null) : Promise.resolve([])]);
+        const [allocs, real] = await Promise.all([api().allocations(tid, from, to), !app().hoursOn ? Promise.resolve(null) : w[0] <= app().today ? api().entries(tid, w[0], realTo).catch(() => null) : Promise.resolve([])]);   // sin el módulo Horas no hay «real» que superponer
         if (g !== this.gen) return;
         this.allocs = allocs; this.real = real ? realByMemberWeek(real) : null; this.realAll = app().has(P.H_ALL);
         this.reindex();

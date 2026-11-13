@@ -21,28 +21,31 @@ export const TEAM_SIZES = [
 ];
 
 /** Módulos que quedan siempre encendidos en una agencia con perfil (los de todos los días). Los ids que todavía no existen no molestan. */
-export const BASE_MODULES = ['home', 'clients', 'projects', 'tasks', 'time', 'invoices', 'expenses', 'team', 'agency', 'assistant', 'import'];
-/** Módulos de Fase 2: arrancan apagados salvo que el perfil los justifique. En este orden los devuelve modulesForProfile. */
-export const PHASE2_MODULES = ['crm', 'proposals', 'content', 'strategy', 'capacity', 'reports'];
+export const BASE_MODULES = ['home', 'clients', 'projects', 'tasks', 'invoices', 'expenses', 'team', 'agency', 'assistant', 'import'];
+/**
+ * Módulos opcionales: arrancan apagados salvo que el perfil los justifique. En este orden los devuelve modulesForProfile.
+ * Horas (`time`) es opcional y ningún perfil lo enciende: sin él los proyectos se miden por fee y entregables (se prende en Configuración → Módulos).
+ */
+export const PHASE2_MODULES = ['time', 'crm', 'proposals', 'content', 'strategy', 'capacity', 'reports'];
 
 /** Una línea por módulo para Configuración → Módulos activos. */
 export const MODULE_INFO = {
-  home: 'Lo importante al entrar: métricas del mes, consumo de horas y tu día.',
+  home: 'Lo importante al entrar: métricas del mes, avance de los proyectos y tu día.',
   clients: 'Fichas con datos fiscales, contactos, accesos y onboarding.',
-  projects: 'Proyectos mensuales y puntuales, con fee, horas incluidas y ajustes.',
+  projects: 'Proyectos mensuales y puntuales, con fee, entregables y ajustes.',
   tasks: 'Tablero, lista y Gantt del trabajo de cada proyecto.',
-  time: 'Cronómetro, carga rápida y planilla semanal de horas.',
+  time: 'Opcional: cronómetro, carga rápida y planilla semanal de horas. Sin Horas los proyectos se miden por fee y entregables.',
   invoices: 'Facturas, cobros y lo que falta facturar cada mes.',
   expenses: 'Freelancers, herramientas y pauta, con re-facturación.',
-  team: 'Personas, roles, costos por hora y capacidad.',
+  team: 'Personas, roles, costos y capacidad.',
   agency: 'Datos de la agencia, monedas, alertas y módulos.',
   assistant: 'Consultá tus datos desde Grok, Claude o ChatGPT con un token.',
-  import: 'Traé clientes, proyectos, horas y facturas desde una planilla.',
+  import: 'Traé clientes, proyectos y facturas (y horas, si las cargás) desde una planilla.',
   crm: 'Pipeline comercial: oportunidades, etapas y seguimiento.',
   proposals: 'Propuestas con link para el cliente y aceptación en línea.',
   content: 'Calendario de contenidos con aprobación del cliente por link.',
   strategy: 'Estrategia y guía de marca de cada cliente.',
-  capacity: 'Planificación de horas por persona y semana.',
+  capacity: 'Planificación de la carga de cada persona, semana a semana. Rinde más con Horas prendido.',
   reports: 'MRR, rentabilidad por cliente, equipo y KPIs de performance.',
 };
 

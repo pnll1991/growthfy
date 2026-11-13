@@ -17,6 +17,7 @@
 
 /* ---------- KPIs ---------- */
 .rp-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.25rem; }   /* mismo gutter que .rp-grid2: los cortes de la fila de 4 caen sobre los del par */
+@media (min-width: 64.01rem) { .rp-kpis.rp-kpis3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }   /* Clientes sin el módulo Horas: no hay sobreservicio */
 /* Columna flex: el pie va pegado abajo (margin-top:auto), así todos los pies de la fila terminan en la misma línea aunque uno ocupe dos renglones (V7) */
 .rp-kpi { display: flex; flex-direction: column; gap: 0.375rem; padding: 0.875rem 1.25rem 1rem; min-width: 0;   /* mismo padding lateral que .viz-panel: el texto arranca en la misma columna */
   border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); }

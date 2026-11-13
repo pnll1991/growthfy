@@ -1025,3 +1025,30 @@ Ignora los eventos de todo el día y los cancelados.
 - Una semana `submitted` también bloquea cuando la agencia no exige aprobación: «Enviar semana» la da por cerrada; la persona puede retirar el envío.
 - Las semanas se envían aunque tengan 0 horas (vacaciones). Quien aprueba puede aprobar su propia semana.
 - Mencionar a alguien que no ve la tarea no le genera aviso.
+
+## Entregables y «sin horas» (migración 20261125000100)
+
+Horas (`time`) es un módulo opcional. Con el módulo apagado (`tenant_settings.enabled_modules` sin `'time'`; `app().hoursOn` en el front) un proyecto se mide por **fee y entregables**: no hay consumo, rollover, utilización ni tarifa por hora, y el margen es ingreso menos gastos. `private.modules_for_profile` / `modulesForProfile` ya no lo incluyen entre los módulos base: una agencia nueva con perfil arranca sin Horas. Las agencias con `enabled_modules` NULL (todos) no cambian.
+
+### project_deliverable — lo pactado por proyecto
+`id`, `tenant_id`, `project_id` (cascade), `name` (1–120), `quantity` (1–9999), `position`, `created_at`.
+Mensual (`kind = 'retainer'`): `quantity` es **por mes**. Puntual: `quantity` es el **total** del proyecto. Leer con `proyectos:view`, escribir con `proyectos:manage`.
+
+### deliverable_log — lo entregado por entregable y mes
+`id`, `tenant_id`, `deliverable_id` (cascade), `period` (día 1 del mes), `done` (1–99999), `updated_by`, `updated_at`, `created_at`. Única por (`deliverable_id`, `period`).
+Se lee con `proyectos:view` y **solo se escribe con la RPC** `set_deliverable_done(p_deliverable_id, p_period, p_done)` → entero guardado (0 borra la fila). La puede llamar quien tiene `proyectos:manage` o la persona responsable del proyecto (`project.owner_id`).
+
+### Avance (`A.deliverableProgress` = `private.deliverable_progress(project, period, today)`)
+- Mensual: lo entregado **en** `period` contra lo pactado. Puntual: lo entregado **hasta** `period` contra el total.
+- `pct` = Σ min(entregado, pactado) ÷ Σ pactado × 100 (pasarse en un entregable no tapa lo que falta en otro). `done` es la suma sin tope.
+- `elapsed_pct`: % del mes transcurrido (mensual) o del plazo `start_on` → `end_on` (puntual; null sin fecha de fin).
+- `pace`: null sin entregables · `done` (pct ≥ 100) · `behind` (pct < elapsed_pct − 25) · `ok`.
+
+### Alertas
+- `deliverables_behind` (warning, categoría `deliverables`): proyecto activo, no interno, con entregables, `pace = 'behind'` y `elapsed_pct ≥ 50`; mensuales que corren este mes y puntuales con fecha de fin. La reciben la persona responsable y quien tiene `proyectos:manage`. `event_key`: `deliverables_behind:<project_id>:<período>` (mensual) o `…:total` (puntual). Va después de todas las demás de su severidad.
+- Con Horas apagado no se calculan `burn_warn`, `burn_over`, `budget_over`, `timesheet_missing`, `timesheet_review` ni `timesheet_rejected` (`alerts.HOURS_RULES`). En la base, `public.current_alerts()` envuelve a la versión anterior (`private.current_alerts_hours()`) y la filtra.
+
+### Pendiente
+- `agency_metrics`, `agency_reports` y `A.profitability` siguen restando el costo de las horas que ya estén cargadas: una agencia que cargó horas y después apagó el módulo ve ese costo en los meses viejos.
+- `portal_get` todavía no informa si la agencia usa Horas ni el avance de entregables: el portal del cliente sigue mostrando horas incluidas y usadas.
+- Las herramientas del asistente (`assistant_tools`) todavía no exponen entregables.

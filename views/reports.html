@@ -93,14 +93,14 @@
         </div>
         <div class="rp-grid2">
           <figure class="viz-panel">
-            <div class="viz-head"><div><h2>Ingresos, costo y margen</h2><p class="muted xs">Ingreso reconocido y costo de entrega (horas × costo + gastos que no se pagan por cuenta del cliente).</p></div></div>
+            <div class="viz-head"><div><h2>Ingresos, costo y margen</h2><p class="muted xs" x-text="hoursOn ? 'Ingreso reconocido y costo de entrega (horas × costo + gastos que no se pagan por cuenta del cliente).' : 'Ingreso reconocido y costo de entrega (los gastos que no se pagan por cuenta del cliente).'"></p></div></div>
             <div class="viz-box" x-effect="d; drawRevenue($el)"></div>
             <p class="rp-live-note" x-show="liveMonth" :title="liveMonth ? mLong(liveMonth.period) + ' está en curso (barras rayadas): ingreso y margen son a la fecha, con el fee prorrateado por los días transcurridos.' : null"><i aria-hidden="true"></i><span x-text="liveMonth ? '* ' + mMonthCap(liveMonth.period) + ' en curso: a la fecha, fee prorrateado' : ''"></span></p>
           </figure>
           <figure class="viz-panel">
             <div class="viz-head"><div><h2>Margen %</h2><p class="muted xs">Margen ÷ ingreso de cada mes cerrado.</p></div></div>
             <div class="viz-box rp-nolegend rp-pct" x-effect="d; drawMarginPct($el)"></div>
-            <p class="rp-live-note" x-show="liveMonth" :title="liveMonth ? mLong(liveMonth.period) + ' no se grafica: faltan horas y gastos por cargar, no es comparable con los meses cerrados.' : null"><i aria-hidden="true"></i><span x-text="liveMonth ? '* ' + mMonthCap(liveMonth.period) + ' en curso: ' + pctOr(liveMonth.margin_to_date_pct) + ' a la fecha, sin graficar' : ''"></span></p>
+            <p class="rp-live-note" x-show="liveMonth" :title="liveMonth ? mLong(liveMonth.period) + (hoursOn ? ' no se grafica: faltan horas y gastos por cargar, no es comparable con los meses cerrados.' : ' no se grafica: faltan gastos por cargar, no es comparable con los meses cerrados.') : null"><i aria-hidden="true"></i><span x-text="liveMonth ? '* ' + mMonthCap(liveMonth.period) + ' en curso: ' + pctOr(liveMonth.margin_to_date_pct) + ' a la fecha, sin graficar' : ''"></span></p>
           </figure>
         </div>
 
@@ -148,14 +148,14 @@
     <!-- ============================================================ Clientes -->
     <template x-if="activeTab === 'clients' && d">
       <div class="stack-lg" :class="{ 'is-stale': rep.loading }">
-        <div class="rp-kpis">
+        <div class="rp-kpis" :class="{ 'rp-kpis3': !hoursOn }">
           <div class="rp-kpi"><span class="rp-kpi-label">Clientes en el período</span><span class="rp-kpi-value"><span class="cur" x-text="figParts(num(clientStats.count, 0))[0]"></span><span x-text="figParts(num(clientStats.count, 0))[1]"></span><span class="unit" x-text="figParts(num(clientStats.count, 0))[2]"></span></span>
             <span class="rp-kpi-foot">con trabajo o contrato en el rango</span></div>
           <div class="rp-kpi"><span class="rp-kpi-label">Clientes perdidos</span><span class="rp-kpi-value" :class="{ neg: clientStats.lost > 0 }"><span class="cur" x-text="figParts(num(clientStats.lost, 0))[0]"></span><span x-text="figParts(num(clientStats.lost, 0))[1]"></span><span class="unit" x-text="figParts(num(clientStats.lost, 0))[2]"></span></span>
             <span class="rp-kpi-foot" x-text="clientStats.churnAvg == null ? 'Sin clientes al inicio' : 'Churn promedio ' + pctText(clientStats.churnAvg, 1) + ' por mes'"></span></div>
           <div class="rp-kpi"><span class="rp-kpi-label">LTV promedio <span class="rp-help" tabindex="0" role="button" :aria-label="'Qué es el LTV: ' + hints.ltv" :title="hints.ltv">?</span></span>
             <span class="rp-kpi-value money"><span class="cur" x-text="figParts(money(clientStats.ltvAvg))[0]"></span><span x-text="figParts(money(clientStats.ltvAvg))[1]"></span><span class="unit" x-text="figParts(money(clientStats.ltvAvg))[2]"></span></span><span class="rp-kpi-foot">margen acumulado por cliente</span></div>
-          <div class="rp-kpi"><span class="rp-kpi-label">Sobreservicio <span class="rp-help" tabindex="0" role="button" :aria-label="'Qué es el sobreservicio: ' + hints.overservice" :title="hints.overservice">?</span></span>
+          <div class="rp-kpi" x-show="hoursOn"><span class="rp-kpi-label">Sobreservicio <span class="rp-help" tabindex="0" role="button" :aria-label="'Qué es el sobreservicio: ' + hints.overservice" :title="hints.overservice">?</span></span>
             <span class="rp-kpi-value" :class="{ neg: clientStats.over > 0 }"><span class="cur" x-text="figParts(hrs1(clientStats.over))[0]"></span><span x-text="figParts(hrs1(clientStats.over))[1]"></span><span class="unit" x-text="figParts(hrs1(clientStats.over))[2]"></span></span>
             <span class="rp-kpi-foot" x-text="clientStats.top ? 'Más: ' + clientStats.top.name : 'Nadie se pasó de las horas'"></span></div>
         </div>
@@ -171,7 +171,7 @@
           <label class="rp-msort show-sm-flex"><span class="muted xs">Ordenar por</span>
             <select class="select sm" :value="sortValue('c')" @change="setSort('c', $event.target.value)" aria-label="Ordenar clientes por">
               <option value="revenue_cents:-1">Más ingresos</option><option value="margin_pct:-1">Mejor margen %</option><option value="margin_pct:1">Peor margen %</option>
-              <option value="ltv_cents:-1">Mayor LTV</option><option value="avg_mrr_cents:-1">Mayor MRR promedio</option><option value="overservice_minutes:-1">Más sobreservicio</option>
+              <option value="ltv_cents:-1">Mayor LTV</option><option value="avg_mrr_cents:-1">Mayor MRR promedio</option><template x-if="hoursOn"><option value="overservice_minutes:-1">Más sobreservicio</option></template>
               <option value="months_active:-1">Más antigüedad</option><option value="name:1">Nombre</option></select></label>
             <div class="list-wrap">
               <table class="tbl rp-tbl" :class="{ static: !canOpenModule('clients') }">
@@ -183,7 +183,7 @@
                   <th scope="col" class="num" :aria-sort="ariaSort('c', 'margin_pct')"><button type="button" @click="sort('c', 'margin_pct')">Margen % <span aria-hidden="true" x-text="sortIcon('c', 'margin_pct')"></span></button></th>
                   <th scope="col" class="num" :aria-sort="ariaSort('c', 'ltv_cents')"><button type="button" @click="sort('c', 'ltv_cents')">LTV <span aria-hidden="true" x-text="sortIcon('c', 'ltv_cents')"></span></button></th>
                   <th scope="col" class="num" :aria-sort="ariaSort('c', 'avg_mrr_cents')"><button type="button" @click="sort('c', 'avg_mrr_cents')">MRR prom. <span aria-hidden="true" x-text="sortIcon('c', 'avg_mrr_cents')"></span></button></th>
-                  <th scope="col" class="num" :aria-sort="ariaSort('c', 'overservice_minutes')"><button type="button" @click="sort('c', 'overservice_minutes')">Sobreservicio <span aria-hidden="true" x-text="sortIcon('c', 'overservice_minutes')"></span></button></th>
+                  <th scope="col" class="num" x-show="hoursOn" :aria-sort="ariaSort('c', 'overservice_minutes')"><button type="button" @click="sort('c', 'overservice_minutes')">Sobreservicio <span aria-hidden="true" x-text="sortIcon('c', 'overservice_minutes')"></span></button></th>
                 </tr></thead>
                 <tbody>
                   <template x-for="r in clientRows" :key="r.client_id">
@@ -198,7 +198,7 @@
                       <td class="num" data-label="Margen %" :class="{ neg: r.margin_pct < 0 }" x-text="pctOr(r.margin_pct)"></td>
                       <td class="num money" data-label="LTV" :class="{ neg: r.ltv_cents < 0 }" x-text="money(r.ltv_cents)"></td>
                       <td class="num money" data-label="MRR promedio" x-text="r.avg_mrr_cents ? money(r.avg_mrr_cents) : '—'"></td>
-                      <td class="num" data-label="Sobreservicio"><span class="rp-over" :class="{ hot: r.topOver }">
+                      <td class="num" data-label="Sobreservicio" x-show="hoursOn"><span class="rp-over" :class="{ hot: r.topOver }">
                         <template x-if="r.topOver"><svg class="i sm" aria-hidden="true"><use href="/ui/icons.svg#alert"/></svg></template>
                         <span x-text="r.overservice_minutes ? hrs1(r.overservice_minutes) : '—'"></span><span class="sr-only" x-show="r.topOver">(el más sobreservido)</span></span></td>
                     </tr>

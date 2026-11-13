@@ -112,6 +112,20 @@
 .pj-mgrid dd { margin: 0; font-size: 0.8125rem; font-weight: 500; }
 @media (max-width: 26rem) { .pj-mgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
+/* entregables */
+.pj-dl-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 0.75rem; padding: 0.625rem 0.875rem; border-bottom: 1px solid var(--border); }
+.pj-dl-row:last-child { border-bottom: 0; }
+.pj-dl-main { display: grid; gap: 0.375rem; min-width: 0; }
+.pj-dl-name { font-size: 0.875rem; font-weight: 500; overflow-wrap: anywhere; }
+.pj-dl-count { font-size: 0.8125rem; white-space: nowrap; }
+.pj-dl-count b { font-size: 0.9375rem; font-weight: 600; }
+.pj-dl-step, .pj-dl-edit { display: inline-flex; gap: 0.25rem; }
+.pj-dl-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.625rem; padding-top: 0.25rem; }
+.pj-dl-form .grow { flex: 1 1 12rem; }
+.pj-dl-qty { width: 6rem; }
+.pj-dl-form .field-error { flex-basis: 100%; margin: 0; }
+@media (max-width: 30rem) { .pj-dl-row { grid-template-columns: minmax(0, 1fr) auto; } .pj-dl-edit { grid-column: 1 / -1; justify-content: flex-end; } }
+
 /* horas por persona */
 .pj-stats { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
 .pj-person .av { flex-shrink: 0; }

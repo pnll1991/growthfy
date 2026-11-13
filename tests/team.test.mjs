@@ -80,3 +80,18 @@ test('configuración: tipos de cambio', () => {
   const rates = [{ currency: 'USD', on_date: '2026-10-01', rate: 1 }, { currency: 'USD', on_date: '2026-11-01', rate: 2 }, { currency: 'USD', on_date: '2026-12-01', rate: 3 }];
   assert.equal(latestRates(rates, '2026-11-03').USD.rate, 2);
 });
+
+test('equipo sin el módulo Horas: el grupo de permisos de horas no se ofrece ni se cuenta', async () => {
+  const { permGroups, countShown } = await import('../js/modules/team.js');
+  const { GROUPS } = await import('../js/rbac.js');
+  assert.equal(permGroups(GROUPS), GROUPS);
+  assert.equal(permGroups(GROUPS, { hours: true }).length, GROUPS.length);
+  const off = permGroups(GROUPS, { hours: false });
+  assert.equal(off.length, GROUPS.length - 1);
+  assert.ok(!off.some(g => g.module === 'horas') && off.some(g => g.module === 'capacidad'));
+  // «N de M permisos» cuenta solo lo que se muestra: lo guardado de horas sigue en el rol, pero no suma
+  const perms = ['horas:own', 'horas:view_all', 'equipo:view', 'clientes:view'];
+  assert.equal(countShown(perms, GROUPS), 4);
+  assert.equal(countShown(perms, off), 2);
+  assert.equal(countShown(null, off), 0);
+});

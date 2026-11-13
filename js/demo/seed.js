@@ -532,7 +532,31 @@ export function buildSeed(today) {
   ].filter(c => c[0]).map(([task_id, author_id, body, mentions, d], i) => ({ ...base, id: 'tc-' + (i + 1), task_id, author_id, body, mentions, edited_at: null, created_at: ts(ago(d)) }));
   const member_calendar = ['m1', 'm3'].map(mid => ({ ...base, member_id: mid, ics_url: `https://calendar.google.com/calendar/ical/${mid}%40impulso.digital/private-demo/basic.ics`, updated_at: ts(ago(30)), created_at: ts(ago(30)) }));
 
-  return { tenant, settings, roles, members, clients, contacts, client_access, onboarding_item, activity, projects, project_fee, fx_rate,
+  // ---------------------------------------------------------------- entregables: lo pactado por proyecto y lo entregado por mes
+  const project_deliverable = [], deliverable_log = [];
+  const share = A.elapsedShare(cur, today);
+  // [proyecto, [nombre, cantidad]…, ritmo]: ritmo 1 = al día con el mes; < 1 = atrasado
+  [['p1', [['Posteos para redes', 12], ['Historias', 8], ['Reporte mensual', 1]], 1], ['p2', [['Campañas optimizadas', 4], ['Reporte de performance', 2]], 1.1],
+    ['p4', [['Creatividades para ads', 10], ['Reporte mensual', 1]], 0.9], ['p5', [['Posteos para redes', 16], ['Reels', 4], ['Newsletter', 2]], 0.35],
+    ['p7', [['Campañas de email', 4], ['Reporte mensual', 1]], 1], ['p8', [['Campañas activas', 3], ['Reporte quincenal', 2]], 1],
+    ['p3', [['Diseño de la landing', 1], ['Secciones desarrolladas', 6], ['Ronda de ajustes', 2]], 0.9], ['p6', [['Páginas diseñadas', 8], ['Páginas desarrolladas', 8], ['Capacitación', 1]], 0.7],
+  ].forEach(([project_id, list, rhythm]) => {
+    const p = projects.find(x => x.id === project_id);
+    list.forEach(([name, quantity], position) => {
+      const d = { ...base, id: id('pd'), project_id, name, quantity, position, created_at: ts(p.start_on) };
+      project_deliverable.push(d);
+      const log = (period, done) => { if (done > 0) deliverable_log.push({ ...base, id: id('dl'), deliverable_id: d.id, period, done, updated_at: ts(period), created_at: ts(period) }); };
+      if (p.kind === 'retainer') {
+        for (const per of [mo(-2), mo(-1)]) if (A.periodOf(p.start_on) <= per) log(per, quantity);
+        log(cur, Math.min(quantity, Math.floor(quantity * share * rhythm)));
+      } else {
+        const span = A.dayNum(p.end_on) - A.dayNum(p.start_on) + 1, gone = Math.min(1, (A.dayNum(today) - A.dayNum(p.start_on) + 1) / span);
+        log(A.periodOf(p.start_on) < cur ? mo(-1) : cur, Math.min(quantity, Math.floor(quantity * gone * rhythm)));
+      }
+    });
+  });
+
+  return { tenant, settings, roles, members, clients, contacts, client_access, onboarding_item, activity, projects, project_fee, project_deliverable, deliverable_log, fx_rate,
     time_entry, task, expense, invoice, invoice_line, payment, billing_entity: [], timesheet, task_comment, member_calendar,
     // ARCA (factura electrónica): la agencia ya configurada en homologación, así «Emitir en ARCA» se puede probar (simula el CAE)
     arca_config: [{ ...base, id: 'arca-cfg', billing_entity_id: null, point_of_sale: 3, environment: 'homologacion', provider: 'wsfe', credentials_set_at: ts(ago(20)),

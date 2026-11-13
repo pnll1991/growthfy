@@ -299,6 +299,20 @@ export function sortBy(rows, key, dir = -1) {
   });
 }
 
+/**
+ * Pestañas que se ofrecen según permisos y módulos (en orden). Sin el módulo Horas no hay «Equipo»: todo lo que muestra
+ * (horas cargadas, facturable de lo cargado, realización) sale de las horas.
+ */
+export function reportTabIds({ fin = false, sales = false, kpi = false, hours = true } = {}) {
+  return [fin && 'revenue', fin && 'clients', fin && hours && 'team', fin && sales && 'sales', kpi && 'kpis'].filter(Boolean);
+}
+/** CSV de «Rentabilidad por cliente»: { header, rows }. Sin el módulo Horas no lleva la columna de sobreservicio. `statusLabel`: texto del estado del cliente. */
+export function clientsCsv(rows, currency, { hours = true, statusLabel = s => s } = {}) {
+  const header = ['Cliente', 'Estado', 'Desde', 'Meses activo', `Ingresos (${currency})`, 'Margen', 'Margen %', 'LTV', 'MRR promedio', ...(hours ? ['Sobreservicio (h)'] : [])];
+  return { header, rows: (rows || []).map(r => [r.name, statusLabel(r.status), r.started_on || '', r.months_active, csvMoney(r.revenue_cents), csvMoney(r.margin_cents), csvNum(r.margin_pct),
+    csvMoney(r.ltv_cents), csvMoney(r.avg_mrr_cents), ...(hours ? [csvHours(r.overservice_minutes)] : [])]) };
+}
+
 // ================================================================ datos
 const reportCurrency = () => cfg.REPORT_CURRENCY || demoDb.settings.report_currency || 'USD';
 const KPI_COLS = 'id, client_id, period, channel, spend_cents, currency, impressions, clicks, leads, conversions, revenue_cents, notes, created_at';
@@ -505,8 +519,11 @@ function reportsPage() {
     get canSales() { return this.canFin && this.can('crm:view'); },
     get canKpi() { return this.can('clientes:view'); },
     get canKpiManage() { return this.can('clientes:manage'); },
+    /** Módulo Horas encendido. Apagado: no se ofrece «Equipo» ni el sobreservicio, y los textos de costo no hablan de horas. */
+    get hoursOn() { void app().settings; return app().hoursOn; },   // lee settings para que la vista se entere cuando se prende o apaga el módulo
     get tabs() {
-      return TABS.filter(t => (t.id === 'kpis' ? this.canKpi : t.id === 'sales' ? this.canSales : this.canFin));
+      const ids = reportTabIds({ fin: this.canFin, sales: this.canSales, kpi: this.canKpi, hours: this.hoursOn });
+      return TABS.filter(t => ids.includes(t.id));
     },
     get activeTab() { const t = this.tabs; return t.some(x => x.id === this.tab) ? this.tab : t[0]?.id || ''; },
     setTab(id) {
@@ -695,8 +712,9 @@ function reportsPage() {
 
     // ---- Clientes
     get clientRows() {
-      const rows = this.d?.clients || [], maxOver = Math.max(0, ...rows.map(r => r.overservice_minutes || 0));
-      return sortBy(rows, this.sortC.key, this.sortC.dir).map(r => ({ ...r, topOver: maxOver > 0 && r.overservice_minutes === maxOver }));
+      const rows = this.d?.clients || [], hours = this.hoursOn, maxOver = hours ? Math.max(0, ...rows.map(r => r.overservice_minutes || 0)) : 0;
+      const key = !hours && this.sortC.key === 'overservice_minutes' ? 'revenue_cents' : this.sortC.key;   // sin Horas no hay sobreservicio por el que ordenar
+      return sortBy(rows, key, this.sortC.dir).map(r => ({ ...r, topOver: maxOver > 0 && r.overservice_minutes === maxOver }));
     },
     get clientStats() {
       const rows = this.d?.clients || [], withLife = rows.filter(r => r.months_active > 0);
@@ -905,12 +923,11 @@ function reportsPage() {
           csvNum(m.in_progress ? m.margin_to_date_pct : m.margin_pct), m.in_progress ? 'sí' : '']));
     },
     csvClients() {
-      const c = this.cur;
-      this.download('reporte_clientes', ['Cliente', 'Estado', 'Desde', 'Meses activo', `Ingresos (${c})`, 'Margen', 'Margen %', 'LTV', 'MRR promedio', 'Sobreservicio (h)'],
-        this.clientRows.map(r => [r.name, this.lbl('clientStatus', r.status), r.started_on || '', r.months_active, csvMoney(r.revenue_cents), csvMoney(r.margin_cents), csvNum(r.margin_pct),
-          csvMoney(r.ltv_cents), csvMoney(r.avg_mrr_cents), csvHours(r.overservice_minutes)]));
+      const t = clientsCsv(this.clientRows, this.cur, { hours: this.hoursOn, statusLabel: s => this.lbl('clientStatus', s) });
+      this.download('reporte_clientes', t.header, t.rows);
     },
     csvTeam() {
+      if (!this.hoursOn) return;
       const c = this.cur;
       this.download('reporte_equipo', ['Persona', 'Horas cargadas', 'Horas facturables', '% facturable', `Costo (${c})`, 'Valor facturable', 'Ingreso realizado', 'Realización %'],
         this.memberRows.map(r => [r.name, csvHours(r.logged_minutes), csvHours(r.billable_minutes), csvNum(r.billable_pct), csvMoney(r.cost_cents), csvMoney(r.billable_value_cents),
