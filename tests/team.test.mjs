@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 globalThis.window ??= globalThis;
 globalThis.location ??= { search: '?demo', hash: '', origin: 'http://localhost' };
 const { teamProblem, withMember, withRole, memberFieldsProblem, permsProblem, togglePerm } = await import('../js/modules/team.js');
-const { settingsProblem, alertProblem, fxProblem, parseRate, latestRates, ALERT_DEFAULTS } = await import('../js/modules/agency.js');
+const { settingsProblem, settingsErrors, issuerDataErrors, alertProblem, fxProblem, parseRate, latestRates, ALERT_DEFAULTS } = await import('../js/modules/agency.js');
 const { CODES } = await import('../js/rbac.js');
 
 const roles = [
@@ -64,6 +64,17 @@ test('configuración: CUIT, logo, monedas y umbrales', () => {
   assert.match(settingsProblem({ ...t, logo_url: 'http://x.com/a.png' }, s), /https/);
   assert.match(settingsProblem(t, { ...s, enabled_modules: ['home', 'clients'] }), /no se pueden apagar/);
   assert.match(settingsProblem(t, { ...s, onboarding_template: [] }), /al menos un paso/);
+  // datos del emisor para la hoja de la factura: opcionales, Ingresos Brutos hasta 40 caracteres y el inicio de actividades no futuro
+  const today = '2026-11-13';
+  assert.equal(settingsProblem(t, { ...s, gross_income: 'Convenio Multilateral 901-123456-7', activity_start: '2019-03-01' }, { today }), '');
+  assert.equal(settingsProblem(t, { ...s, gross_income: null, activity_start: null }, { today }), '');
+  assert.equal(settingsProblem(t, { ...s, gross_income: 'x'.repeat(40), activity_start: today }, { today }), '');
+  assert.match(settingsErrors(t, { ...s, gross_income: 'x'.repeat(41) }, { today }).gross_income, /40 caracteres/);
+  assert.match(settingsErrors(t, { ...s, activity_start: '2026-11-14' }, { today }).activity_start, /futura/);
+  assert.equal(settingsProblem(t, { ...s, activity_start: '2026-11-14' }), '', 'sin «hoy» no se compara');
+  assert.match(issuerDataErrors({ activity_start: '2019-02-30x' }, today).activity_start, /no es válida/);
+  assert.match(issuerDataErrors({ activity_start: '1850-01-01' }, today).activity_start, /no es válida/);
+  assert.deepEqual(issuerDataErrors({}, today), {});
   assert.match(alertProblem({ ...ALERT_DEFAULTS, burn_warn_pct: 100 }), /menor/);
   assert.match(alertProblem({ ...ALERT_DEFAULTS, timesheet_missing_days: 0 }), /1 a 10/);
 });

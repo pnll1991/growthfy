@@ -32,6 +32,7 @@ export function buildSeed(today) {
   const settings = {
     tenant_id: TENANT_ID, locale: 'es-AR', currency: 'ARS', report_currency: 'USD', fx_auto_source: 'BNA', timezone: 'America/Argentina/Buenos_Aires',
     legal_name: 'Impulso Digital S.R.L.', cuit: '30716549875', tax_condition: 'RI', address: 'Av. Corrientes 1234, piso 5', city: 'CABA',
+    gross_income: 'Convenio Multilateral 901-716549-8', activity_start: '2019-03-01',   // datos del emisor en la hoja de la factura (RG 1415)
     contact_email: 'hola@impulso.digital', contact_phone: '+54 11 5555-0100', contact_whatsapp: '+54 9 11 5555-0100', website: 'https://impulso.digital',
     payment_instructions: 'Transferencia a Impulso Digital S.R.L. (CUIT 30-71654987-5)\nBanco Río · CBU 0720000000000012345678 · Alias: IMPULSO.DIGITAL\nEnviá el comprobante a hola@impulso.digital indicando el número de factura.', payment_link: null,
     document_footer: 'Impulso Digital S.R.L. · Av. Corrientes 1234, piso 5, CABA · CUIT 30-71654987-5',

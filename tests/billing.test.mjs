@@ -190,3 +190,58 @@ test('entidades facturadoras: validación de la ficha y datos del emisor', () =>
   const e = I.issuerOf(ag, { name: 'Norte SRL', legal_name: '', cuit: '20123456786', tax_condition: 'MONO', address: 'Av 2', city: 'Rosario' });
   assert.deepEqual([e.name, e.legal_name, e.cuit, e.tax_condition, e.address, e.logo_url], ['Norte SRL', 'Norte SRL', '20123456786', 'MONO', 'Av 2, Rosario', 'x.png']);
 });
+
+test('datos del emisor (RG 1415): Ingresos Brutos e inicio de actividades en la ficha, la hoja y el aviso', () => {
+  // la ficha de la entidad: opcionales, hasta 40 caracteres y sin fechas futuras
+  const ok = { name: 'Norte SRL' };
+  assert.deepEqual(I.entityErrors({ ...ok, gross_income: 'Convenio Multilateral 901-123456-7', activity_start: '2019-03-01' }, '2026-11-13'), {});
+  assert.deepEqual(I.entityErrors({ ...ok, gross_income: '', activity_start: '' }, '2026-11-13'), {});
+  assert.deepEqual(I.entityErrors({ ...ok, gross_income: 'x'.repeat(40), activity_start: '2026-11-13' }, '2026-11-13'), {}, '40 caracteres y hoy entran');
+  assert.match(I.entityErrors({ ...ok, gross_income: 'x'.repeat(41) }).gross_income, /40 caracteres/);
+  assert.match(I.entityErrors({ ...ok, activity_start: '2026-11-14' }, '2026-11-13').activity_start, /futura/);
+  assert.deepEqual(I.entityErrors({ ...ok, activity_start: '2026-11-14' }), {}, 'sin «hoy» no se compara');
+  assert.match(I.entityErrors({ ...ok, activity_start: '13/11/2020' }, '2026-11-13').activity_start, /no es válida/);
+  assert.match(I.entityErrors({ ...ok, activity_start: '1850-01-01' }, '2026-11-13').activity_start, /no es válida/);
+  assert.deepEqual(Object.keys(I.entityErrors({ name: '', cuit: '1', gross_income: 'x'.repeat(41), activity_start: '2999-01-01' }, '2026-11-13')), ['name', 'cuit', 'gross_income', 'activity_start']);
+
+  // el emisor: con entidad son los datos de la entidad, sin heredar los de la agencia
+  const ag = { name: 'Agencia', legal_name: 'Agencia SA', cuit: '30712345671', tax_condition: 'RI', address: 'Calle 1', gross_income: '901-111111-1', activity_start: '2015-06-30' };
+  assert.deepEqual(I.issuerLines(I.issuerOf(ag, null)), ['Ingresos Brutos: 901-111111-1', 'Inicio de actividades: 30/06/2015']);
+  const withData = I.issuerOf(ag, { name: 'Norte SRL', gross_income: 'Exento', activity_start: '2021-08-15' });
+  assert.deepEqual([withData.gross_income, withData.activity_start], ['Exento', '2021-08-15']);
+  assert.deepEqual(I.issuerLines(withData), ['Ingresos Brutos: Exento', 'Inicio de actividades: 15/08/2021']);
+  const bare = I.issuerOf(ag, { name: 'Norte SRL' });
+  assert.deepEqual([bare.gross_income, bare.activity_start], ['', ''], 'la entidad sin datos no usa los de la agencia');
+  assert.deepEqual(I.issuerLines(bare), []);
+  assert.deepEqual(I.issuerLines(I.issuerOf(ag, { name: 'Norte SRL', gross_income: '  ', activity_start: '2021-08-15' })), ['Inicio de actividades: 15/08/2021'], 'solo lo cargado');
+  assert.deepEqual(I.issuerLines(null), []);
+  assert.equal(I.dmy('2019-03-01'), '01/03/2019'); assert.equal(I.dmy(''), ''); assert.equal(I.dmy(null), '');
+
+  // el aviso de pantalla: solo en una factura fiscal (CAE de producción)
+  const d = { kind: 'invoice', status: 'authorized', environment: 'produccion', point_of_sale: 3, cbte_nro: 6, cbte_tipo: 1, cae: '76451234567890', cae_due: '2026-11-22' };
+  const real = I.printLayout({ fiscal_type: 'A' }, d), prueba = I.printLayout({ fiscal_type: 'A' }, { ...d, environment: 'homologacion' }), interno = I.printLayout({ fiscal_type: 'A' }, null);
+  assert.equal(I.issuerDataWarning(real, {}), 'A la hoja le faltan Ingresos Brutos e inicio de actividades del emisor: cargalos en Configuración → Datos fiscales.');
+  assert.equal(I.issuerDataWarning(real, { gross_income: 'Exento' }), 'A la hoja le falta el inicio de actividades del emisor: cargalo en Configuración → Datos fiscales.');
+  assert.equal(I.issuerDataWarning(real, { activity_start: '2019-03-01' }, 'Norte SRL'), 'A la hoja le falta Ingresos Brutos del emisor: cargalo en la ficha de la entidad «Norte SRL» (Facturación → Entidades).');
+  assert.equal(I.issuerDataWarning(real, bare, 'Norte SRL'), 'A la hoja le faltan Ingresos Brutos e inicio de actividades del emisor: cargalos en la ficha de la entidad «Norte SRL» (Facturación → Entidades).');
+  assert.equal(I.issuerDataWarning(real, ag), '', 'con los dos datos no hay aviso');
+  assert.equal(I.issuerDataWarning(prueba, {}), '', 'un CAE de homologación no es una factura fiscal');
+  assert.equal(I.issuerDataWarning(interno, {}), '', 'un comprobante interno tampoco');
+  assert.equal(I.issuerDataWarning(null, {}), '');
+});
+
+test('tipo de cambio impreso: 1 unidad de la moneda de la factura en moneda base, sin invertir', async t => {
+  // los formateadores de core.js usan el idioma y la moneda base de la agencia: acá, los de una agencia argentina
+  const C = await import('../js/core.js'), before = { LOCALE: C.cfg.LOCALE, CURRENCY: C.cfg.CURRENCY };
+  Object.assign(C.cfg, { LOCALE: 'es-AR', CURRENCY: 'ARS' }); C.applyLocale();
+  t.after(() => { Object.assign(C.cfg, before); C.applyLocale(); });
+  const sp = s => s.replace(/\s/g, ' ');   // Intl separa el símbolo con un espacio duro
+  const usd = { status: 'issued', currency: 'USD', fx_rate: 1234.5 };
+  assert.equal(sp(I.fxLine(usd, 'ARS')), 'Tipo de cambio: 1 USD = $ 1.234,50');
+  assert.equal(sp(I.fxLine({ ...usd, fx_rate: '1480' }, 'ARS')), 'Tipo de cambio: 1 USD = $ 1.480,00', 'la base devuelve numeric como texto');
+  assert.equal(I.fxLine({ status: 'issued', currency: 'ARS', fx_rate: 1 }, 'ARS'), '', 'en moneda base no hay tipo de cambio');
+  assert.equal(I.fxLine({ ...usd, fx_rate: null }, 'ARS'), ''); assert.equal(I.fxLine({ ...usd, fx_rate: 0 }, 'ARS'), '');
+  assert.equal(I.fxLine({ ...usd, status: 'draft', fx_rate: 1 }, 'ARS'), '', 'el borrador todavía no tiene la cotización de la emisión');
+  assert.equal(sp(I.fxLine({ status: 'paid', currency: 'EUR', fx_rate: 1.0834 }, 'USD')), 'Tipo de cambio: 1 EUR = 1,0834 USD', 'una cotización chica conserva sus decimales');
+  assert.equal(I.fxLine(null, 'ARS'), ''); assert.equal(I.fxLine(usd, ''), '');
+});

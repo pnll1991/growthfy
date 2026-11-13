@@ -32,6 +32,8 @@ Si algo cambia, se cambia primero acá.
 | report_currency | char(3) | `USD` — moneda en la que se muestran MRR y márgenes |
 | timezone | text | `America/Argentina/Buenos_Aires` |
 | legal_name, cuit, tax_condition, address, city | text null | datos fiscales de la agencia; `tax_condition` ∈ `RI`, `MONO`, `EXENTO` |
+| gross_income | text null | Ingresos Brutos del emisor, 1–40 caracteres: el número, «Exento», «Convenio Multilateral 901-123456-7» (migración 20261205000100) |
+| activity_start | date null | inicio de actividades (≥ 1900-01-01; que no sea futura lo valida el navegador). Los dos salen en la hoja de la factura con CAE (docs/ARCA.md → «Imprimir») y tienen los permisos de `legal_name` |
 | enabled_modules | text[] null | null = todos |
 | weekly_hours_default | int | 40 |
 | onboarding_template | text[] null | null = plantilla de fábrica (`ONBOARDING_TEMPLATE` de `js/demo/seed.js`) |
@@ -187,6 +189,8 @@ Los totales de horas y costos se leen con `project_usage(...)`, que devuelve `la
 
 ### billing_entity — entidades facturadoras (migración 20261115000100)
 Razones sociales desde las que factura la agencia. `name` (1–120), `legal_name`, `cuit` (11 dígitos), `tax_condition` ∈ `RI`, `MONO`, `EXENTO`, `address`, `city`, `archived_at`.
+`gross_income` (text, 1–40: Ingresos Brutos, «Exento»…) y `activity_start` (date, ≥ 1900-01-01), los dos opcionales (migración 20261205000100): son los de
+esa entidad en la hoja de la factura; si no los tiene, no se usan los de la agencia.
 Las lee quien tiene `facturacion:view`, `facturacion:manage` o `agencia:manage`; las administran `agencia:manage` y `facturacion:manage`.
 `invoice.billing_entity_id` (nullable): a nombre de qué entidad es la factura; NULL = la agencia con los datos de `tenant_settings`. Se elige en el borrador y no cambia
 una vez emitida (trigger `invoice_entity_lock`). Una entidad con facturas no se borra (FK): se archiva. La numeración interna sigue siendo una por agencia.

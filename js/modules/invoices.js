@@ -122,18 +122,62 @@ export function draftFieldErrors(f, { issuing = false } = {}) {
 }
 /** Validación de un borrador antes de guardarlo o emitirlo. Devuelve el primer mensaje o ''. */
 export const draftError = (f, opts) => Object.values(draftFieldErrors(f, opts))[0] || '';
-/** Errores de la ficha de una entidad facturadora, por campo: { name, cuit }. El CUIT es opcional pero, si está, tiene que ser válido. */
-export function entityErrors(e) {
-  const r = {};
+/** Datos del emisor que salen en la hoja de la factura (migración 20261205000100): se mandan a la base solo si cambiaron. */
+export const ISSUER_KEYS = ['gross_income', 'activity_start'];
+/**
+ * Errores de la ficha de una entidad facturadora, por campo: { name, cuit, gross_income, activity_start }. El CUIT es opcional pero, si está, tiene que
+ * ser válido. Ingresos Brutos (hasta 40 caracteres) e inicio de actividades (no futuro: `today` en AAAA-MM-DD; sin `today` no se compara) son opcionales,
+ * con las mismas reglas que en Configuración (`issuerDataErrors` de agency.js).
+ */
+export function entityErrors(e, today = null) {
+  const r = {}, d = e.activity_start;
   if (!String(e.name || '').trim()) r.name = 'Poné un nombre para reconocerla (por ejemplo «Norte SRL»).';
   if (String(e.cuit || '').trim() && !A.validCuit(e.cuit)) r.cuit = 'El CUIT no es válido: revisá los 11 números (el último es el dígito verificador).';
+  if (String(e.gross_income ?? '').trim().length > 40) r.gross_income = 'Ingresos Brutos admite hasta 40 caracteres: poné el número o «Exento».';
+  if (d != null && d !== '') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d + 'T00:00:00Z')) || d < '1900-01-01') r.activity_start = 'La fecha de inicio de actividades no es válida.';
+    else if (today && d > today) r.activity_start = 'El inicio de actividades no puede ser una fecha futura.';
+  }
   return r;
 }
-/** Datos del emisor para imprimir: los de la entidad si la factura tiene una, si no los de la agencia (Configuración). */
+/**
+ * Datos del emisor para imprimir: los de la entidad si la factura tiene una, si no los de la agencia (Configuración). Ingresos Brutos y el inicio de
+ * actividades son de cada emisor: una entidad que no los tiene NO hereda los de la agencia.
+ */
 export function issuerOf(agency, entity) {
   if (!entity) return agency;
   return { ...agency, name: entity.name, legal_name: entity.legal_name || entity.name, cuit: entity.cuit || '', tax_condition: entity.tax_condition || '',
-    address: [entity.address, entity.city].filter(Boolean).join(', ') };
+    address: [entity.address, entity.city].filter(Boolean).join(', '), gross_income: entity.gross_income || '', activity_start: entity.activity_start || '' };
+}
+/** «2019-03-01» → «01/03/2019» (como lo escribe una factura). */
+export const dmy = d => (/^\d{4}-\d{2}-\d{2}/.test(String(d ?? '')) ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '');
+/** Renglones del emisor que van debajo de su condición de IVA: Ingresos Brutos e inicio de actividades, solo los que están cargados. */
+export function issuerLines(issuer) {
+  const gi = String(issuer?.gross_income ?? '').trim(), start = dmy(issuer?.activity_start);
+  return [gi ? 'Ingresos Brutos: ' + gi : '', start ? 'Inicio de actividades: ' + start : ''].filter(Boolean);
+}
+/**
+ * «Tipo de cambio: 1 USD = $ 1.234,50» para la hoja de una factura en una moneda distinta de la base. `fx_rate` es cuánto vale 1 unidad de la moneda
+ * de la factura en moneda base (lo mismo que ARCA recibe como `MonCotiz`: ver `buildRequest`). '' si la factura es en moneda base, es un borrador
+ * (su `fx_rate` todavía no es el de la emisión) o no tiene cotización.
+ */
+export function fxLine(inv, baseCurrency) {
+  const rate = Number(inv?.fx_rate);
+  if (!inv?.currency || !baseCurrency || inv.currency === baseCurrency || inv.status === 'draft' || !(rate > 0)) return '';
+  // cotizaciones chicas (1 EUR = 1,0834 USD) no entran en dos decimales
+  return `Tipo de cambio: 1 ${inv.currency} = ${rate >= 10 ? helpers.fmtMoneyIn(rate, baseCurrency) : helpers.num(rate, 6) + ' ' + baseCurrency}`;
+}
+/**
+ * Aviso de pantalla (nunca va en la hoja ni frena la impresión): a una factura con CAE de producción le faltan datos del emisor. `entityName`: nombre
+ * de la entidad facturadora si la factura tiene una; sin entidad el emisor es la agencia. '' si no falta nada o la hoja no es una factura fiscal.
+ */
+export function issuerDataWarning(layout, issuer, entityName = '') {
+  if (!layout?.arca || layout.test) return '';
+  const noGi = !String(issuer?.gross_income ?? '').trim(), noStart = !dmy(issuer?.activity_start);
+  if (!noGi && !noStart) return '';
+  const where = entityName ? `la ficha de la entidad «${entityName}» (Facturación → Entidades)` : 'Configuración → Datos fiscales';
+  if (noGi && noStart) return `A la hoja le faltan Ingresos Brutos e inicio de actividades del emisor: cargalos en ${where}.`;
+  return `A la hoja le falta ${noGi ? 'Ingresos Brutos' : 'el inicio de actividades'} del emisor: cargalo en ${where}.`;
 }
 /** «Social — 2026-09» → «Social — septiembre 2026» (descripciones viejas con el período en ISO). */
 export const prettyPeriods = s => String(s ?? '').replace(/(\s[—-]\s)(\d{4})-(0[1-9]|1[0-2])(?!\d|-)/g, (_, sep, y, m) => sep + periodLabel(`${y}-${m}-01`));
@@ -403,7 +447,7 @@ const demoApi = {
   },
   async saveEntity(id, row) {
     await delay(150); requirePerm(MANAGE, NO_PERM);
-    const err = Object.values(entityErrors(row))[0]; if (err) fail(err);
+    const err = Object.values(entityErrors({ ...(id ? table('billing_entity').get(id) : {}), ...row }, demoToday()))[0]; if (err) fail(err);
     return id ? table('billing_entity').update(id, row) : table('billing_entity').insert({ ...row, archived_at: null });
   },
   async removeEntity(id) {
@@ -859,6 +903,10 @@ function invoicesPage() {
       if (isDenied(e)) return NO_PERM;
       if (e?.code === '23505' && /period|invoice_line/i.test(e?.message || '')) return 'Ese mes ya está facturado en otra factura.';
       if (e?.code === '23505' && /idempotency/i.test(e?.message || '')) return 'Ese cobro ya se registró.';
+      if (/gross_income|activity_start/.test(e?.message || '') && (e?.code === 'PGRST204' || e?.code === '42703')) {
+        console.warn('Falta aplicar la migración 20261205000100_invoice_issuer_data.sql en Supabase.');
+        return 'Falta aplicar la actualización de la base: Ingresos Brutos e inicio de actividades. Avisá a quien administra el sistema.';
+      }
       return this.missingFeature(e, 'billing') || this.msg(e);
     },
 
@@ -1021,8 +1069,8 @@ function invoicesPage() {
     async printDoc(paymentId = null) {
       const inv = this.current; if (!inv) return;
       const payment = paymentId ? this.payments.find(p => p.id === paymentId) : null;
-      const ag = issuerOf(docAgency(app().tenant, this.agency), inv.billing_entity_id ? this.entity(inv.billing_entity_id) : null), label = docLabel(inv);
-      this.print = { inv, client: this.client(inv.client_id) || {}, lines: printLines(this.lines.filter(l => l.invoice_id === inv.id), inv),
+      const ag = this.issuerFor(inv), label = docLabel(inv);
+      this.print = { issuerLines: issuerLines(ag), fx: payment ? '' : fxLine(inv, base()), inv, client: this.client(inv.client_id) || {}, lines: printLines(this.lines.filter(l => l.invoice_id === inv.id), inv),
         payments: this.formPayments, payment, agency: ag, layout: printLayout(inv, payment ? null : this.arcaOf(inv).doc), mark: brandMark(ag), contacts: contactLines(ag), label, qr: '',
         pay: payment ? null : howToPay(inv, ag),
         pageCss: pageFooterCss(`${ag.name} · ${payment ? 'Recibo de ' : ''}${label}`, '14mm 14mm 18mm') };
@@ -1036,23 +1084,44 @@ function invoicesPage() {
       window.print();
       setTimeout(() => { document.body.classList.remove('gf-printing'); if (reopen && !drawer.open) drawer.showModal(); }, 0);
     },
+    /** El emisor de una factura como lo muestra la hoja: la entidad facturadora o la agencia, cada uno con sus Ingresos Brutos e inicio de actividades. */
+    issuerFor(inv) {
+      const ag = { ...docAgency(app().tenant, this.agency), gross_income: this.agency.gross_income || '', activity_start: this.agency.activity_start || '' };
+      return issuerOf(ag, inv.billing_entity_id ? this.entity(inv.billing_entity_id) || null : null);
+    },
+    /** Aviso junto al estado de ARCA: a la hoja de esta factura fiscal le faltan datos del emisor (no frena la impresión). */
+    get issuerWarning() {
+      const inv = this.current; if (!inv) return '';
+      return issuerDataWarning(printLayout(inv, this.arcaOf(inv).doc), this.issuerFor(inv), inv.billing_entity_id ? this.entity(inv.billing_entity_id)?.name || '' : '');
+    },
+    /** Lleva a donde se cargan esos datos: la ficha de la entidad o Configuración. */
+    async fixIssuerData() {
+      const e = this.current?.billing_entity_id ? this.entity(this.current.billing_entity_id) : null;
+      if (e) { this.openEntities(); this.editEntity(e); this.$nextTick(() => document.getElementById('ent-iibb')?.focus()); return; }
+      await app().go('agency');
+    },
     /** Símbolo de la moneda para etiquetas («$», «US$»); nunca el código pelado. */
     curLabel(c) { return { ARS: '$', USD: 'US$', EUR: '€' }[c] || c; },
     // ---- entidades facturadoras
     openEntities() { this.entForm = null; this.entError = ''; this.arcaForm = null; if (!this.$refs.entDialog.open) this.$refs.entDialog.showModal(); },
-    newEntity() { this.arcaForm = null; this.entForm = { id: null, name: '', legal_name: '', cuit: '', tax_condition: '', address: '', city: '' }; this.entSnap = JSON.stringify(this.entForm); this.entTried = false; this.entError = ''; },
+    newEntity() { this.arcaForm = null; this.entForm = { id: null, name: '', legal_name: '', cuit: '', tax_condition: '', address: '', city: '', gross_income: '', activity_start: '' }; this.entSnap = JSON.stringify(this.entForm); this.entTried = false; this.entError = ''; },
     editEntity(e) {
       this.arcaForm = null;
-      this.entForm = { id: e.id, name: e.name, legal_name: e.legal_name || '', cuit: e.cuit ? A.fmtCuit(e.cuit) : '', tax_condition: e.tax_condition || '', address: e.address || '', city: e.city || '' };
+      this.entForm = { id: e.id, name: e.name, legal_name: e.legal_name || '', cuit: e.cuit ? A.fmtCuit(e.cuit) : '', tax_condition: e.tax_condition || '', address: e.address || '', city: e.city || '',
+        gross_income: e.gross_income || '', activity_start: e.activity_start || '' };
       this.entSnap = JSON.stringify(this.entForm); this.entTried = false; this.entError = '';
     },
-    get entErrs() { return this.entForm ? entityErrors(this.entForm) : {}; },
+    get entErrs() { return this.entForm ? entityErrors(this.entForm, app().today) : {}; },
     entErr(k) { return this.entTried ? this.entErrs[k] || '' : ''; },
     async saveEntity() {
       this.entTried = true;
-      if (Object.keys(this.entErrs).length) { this.$nextTick(() => document.getElementById(this.entErrs.name ? 'ent-name' : 'ent-cuit')?.focus()); return; }
+      if (Object.keys(this.entErrs).length) { const k = Object.keys(this.entErrs)[0]; this.$nextTick(() => document.getElementById({ name: 'ent-name', cuit: 'ent-cuit', gross_income: 'ent-iibb', activity_start: 'ent-start' }[k])?.focus()); return; }
       const f = this.entForm;
-      const row = { name: f.name.trim(), legal_name: textOrNull(f.legal_name), cuit: f.cuit.replace(/\D/g, '') || null, tax_condition: f.tax_condition || null, address: textOrNull(f.address), city: textOrNull(f.city) };
+      const row = { name: f.name.trim(), legal_name: textOrNull(f.legal_name), cuit: f.cuit.replace(/\D/g, '') || null, tax_condition: f.tax_condition || null, address: textOrNull(f.address), city: textOrNull(f.city),
+        gross_income: textOrNull(f.gross_income), activity_start: f.activity_start || null };
+      // Si no tocó Ingresos Brutos ni el inicio de actividades, no se mandan esas columnas: una base sin la migración 20261205000100 sigue guardando lo demás.
+      const prev = f.id ? this.entity(f.id) || {} : {};
+      if (ISSUER_KEYS.every(k => (row[k] || null) === (prev[k] || null))) for (const k of ISSUER_KEYS) delete row[k];
       this.busy = true; this.entError = '';
       try {
         await api().saveEntity(f.id, row);

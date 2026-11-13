@@ -59,14 +59,16 @@ export function alertErrors(c) {
 export function alertProblem(c) { return Object.values(alertErrors(c))[0] || ''; }
 /**
  * Todos los errores de los datos de la agencia y la configuración, por campo: { name, logo_url, cuit, tax_condition, currency, report_currency, locale, timezone,
- * weekly_hours_default, alert_<clave>, onboarding, modules }. `prevCuit`: el CUIT ya guardado no se vuelve a exigir (datos viejos no bloquean guardar otra cosa).
+ * weekly_hours_default, alert_<clave>, onboarding, modules, gross_income, activity_start }. `prevCuit`: el CUIT ya guardado no se vuelve a exigir (datos viejos
+ * no bloquean guardar otra cosa). `today` (AAAA-MM-DD): el inicio de actividades no puede ser posterior; sin `today` no se compara.
  */
-export function settingsErrors(t, s, { prevCuit = null } = {}) {
+export function settingsErrors(t, s, { prevCuit = null, today = null } = {}) {
   const e = {}, name = String(t.name || '').trim();
   if (name.length < 2 || name.length > 120) e.name = 'El nombre de la agencia va de 2 a 120 caracteres.';
   if (t.logo_url && !/^https:\/\/\S+$/.test(t.logo_url)) e.logo_url = 'La dirección del logo tiene que empezar con https://';
   if (s.cuit && s.cuit !== prevCuit && !A.validCuit(s.cuit)) e.cuit = 'El CUIT no es válido: revisá los 11 números (el último es el dígito verificador).';
   if (s.tax_condition && !TAX.includes(s.tax_condition)) e.tax_condition = 'Elegí la condición frente al IVA.';
+  Object.assign(e, issuerDataErrors(s, today));
   if (!/^[A-Z]{3}$/.test(s.currency || '')) e.currency = 'Elegí la moneda base.';
   if (!/^[A-Z]{3}$/.test(s.report_currency || '')) e.report_currency = 'Elegí la moneda de reporte.';
   if (!s.locale) e.locale = 'Elegí el idioma y formato.';
@@ -82,6 +84,21 @@ export function settingsErrors(t, s, { prevCuit = null } = {}) {
   if (s.enabled_modules && ALWAYS_ON.some(id => !s.enabled_modules.includes(id))) e.modules = 'Inicio, Equipo y Configuración no se pueden apagar.';
   if ('timesheet_lock_days' in s && s.timesheet_lock_days != null && !(Number.isInteger(s.timesheet_lock_days) && s.timesheet_lock_days >= 0 && s.timesheet_lock_days <= 60))
     e.timesheet_lock_days = 'El cierre automático va de 0 a 60 días, en números enteros (o vacío para no cerrar las semanas).';
+  return e;
+}
+/** Datos del emisor que salen en la hoja de la factura (migración 20261205000100): se mandan a la base solo si cambiaron. */
+export const ISSUER_KEYS = ['gross_income', 'activity_start'];
+/**
+ * Errores de Ingresos Brutos e inicio de actividades, por campo: { gross_income, activity_start }. Los dos son opcionales. Las mismas reglas valen
+ * para la agencia y para una entidad facturadora (Facturación repite esta regla en `entityErrors`: los módulos no se importan entre sí).
+ */
+export function issuerDataErrors(s, today = null) {
+  const e = {}, gi = String(s?.gross_income ?? '').trim(), d = s?.activity_start;
+  if (gi.length > 40) e.gross_income = 'Ingresos Brutos admite hasta 40 caracteres: poné el número o «Exento».';
+  if (d != null && d !== '') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d + 'T00:00:00Z')) || d < '1900-01-01') e.activity_start = 'La fecha de inicio de actividades no es válida.';
+    else if (today && d > today) e.activity_start = 'El inicio de actividades no puede ser una fecha futura.';
+  }
   return e;
 }
 /** El primer error de los datos de la agencia, o '' (el mismo control que hace la base al guardar). */
@@ -142,7 +159,7 @@ const demoApi = {
   },
   async save(_, t, s) {
     await delay(350); requirePerm(MANAGE, 'No tenés permiso para cambiar la configuración de la agencia.');
-    const p = settingsProblem(t, s, { prevCuit: demoDb.settings.cuit }); if (p) fail(p, '22023');
+    const p = settingsProblem(t, s, { prevCuit: demoDb.settings.cuit, today: app().today }); if (p) fail(p, '22023');
     Object.assign(demoDb.tenant, clone(t)); Object.assign(demoDb.settings, clone(s));
     return { tenant: clone(demoDb.tenant), settings: clone(demoDb.settings) };
   },
@@ -200,6 +217,7 @@ function agencyPage() {
       this.f = {
         name: tenant?.name || '', logo_url: tenant?.logo_url || '',
         legal_name: s.legal_name || '', cuit: s.cuit ? A.fmtCuit(s.cuit) : '', tax_condition: s.tax_condition || '', address: s.address || '', city: s.city || '',
+        gross_income: s.gross_income || '', activity_start: s.activity_start || '',
         currency: s.currency || 'ARS', report_currency: s.report_currency || 'USD', locale: s.locale || 'es-AR', timezone: s.timezone || 'America/Argentina/Buenos_Aires',
         weekly_hours_default: String(s.weekly_hours_default ?? 40),
         ...Object.fromEntries(CONTACT_KEYS.map(k => [k, s[k] || ''])),
@@ -218,6 +236,10 @@ function agencyPage() {
     explain(e) {
       if (isDenied(e)) return /row-level|permission denied/i.test(e?.message || '') ? 'No tenés permiso para hacer este cambio.' : e.message;
       if (e?.code === '23505' && !/^Ya hay/.test(e?.message || '')) return 'Ya hay una cotización de esa moneda para ese día: editala.';
+      if (/gross_income|activity_start/.test(e?.message || '') && (e?.code === 'PGRST204' || e?.code === '42703')) {
+        console.warn('Falta aplicar la migración 20261205000100_invoice_issuer_data.sql en Supabase.');
+        return 'Falta aplicar la actualización de la base: Ingresos Brutos e inicio de actividades. Avisá a quien administra el sistema.';
+      }
       if (e?.code === 'PGRST204' || e?.code === '42703' || /could not find the '(contact_|website|payment_|document_footer)/i.test(e?.message || '')) {
         console.warn('Falta aplicar la migración de contacto y cobros de la agencia en Supabase.');
         return 'Falta aplicar la actualización de la base: contacto y cobros de la agencia. Avisá a quien administra el sistema.';
@@ -233,6 +255,7 @@ function agencyPage() {
       const factory = JSON.stringify(titles) === JSON.stringify(ONBOARDING_TEMPLATE);
       return {
         legal_name: txt(f.legal_name), cuit: f.cuit.replace(/\D/g, '') || null, tax_condition: f.tax_condition || null, address: txt(f.address), city: txt(f.city),
+        gross_income: txt(f.gross_income), activity_start: f.activity_start || null,
         ...Object.fromEntries(CONTACT_KEYS.map(k => [k, txt(f[k])])),
         // como la base: el WhatsApp se guarda sin espacios, guiones ni paréntesis y el pie de documentos en una sola línea
         contact_whatsapp: (txt(f.contact_whatsapp) || '').replace(/[\s().-]/g, '') || null,
@@ -247,11 +270,11 @@ function agencyPage() {
       };
     },
     get tsAvailable() { return !!this.saved && 'timesheet_approval' in this.saved; },
-    get errors() { return this.f ? settingsErrors(this.tenantRow, this.settingsRow, { prevCuit: this.saved?.cuit || null }) : {}; },
+    get errors() { return this.f ? settingsErrors(this.tenantRow, this.settingsRow, { prevCuit: this.saved?.cuit || null, today: app().today }) : {}; },
     get problem() { return Object.values(this.errors)[0] || ''; },
     /** Pestaña de cada campo con error. */
     tabOf(k) {
-      if (['name', 'logo_url', 'cuit', 'tax_condition'].includes(k)) return 'agency';
+      if (['name', 'logo_url', 'cuit', 'tax_condition', ...ISSUER_KEYS].includes(k)) return 'agency';
       if (CONTACT_KEYS.includes(k)) return 'contact';
       if (['currency', 'report_currency', 'locale', 'timezone', 'weekly_hours_default'].includes(k)) return 'money';
       if (k === 'onboarding') return 'onboarding';
@@ -262,7 +285,7 @@ function agencyPage() {
     /** En qué pestaña está el problema, para marcarla. */
     get problemTab() { const k = Object.keys(this.errors)[0]; return k ? this.tabOf(k) : ''; },
     /** Error de un campo, visible después de intentar guardar (el CUIT y el logo también al escribir). */
-    err(k) { return (this.tried || ([...CONTACT_KEYS, 'cuit', 'logo_url'].includes(k) && this.dirty)) ? this.errors[k] || '' : ''; },
+    err(k) { return (this.tried || ([...CONTACT_KEYS, ...ISSUER_KEYS, 'cuit', 'logo_url'].includes(k) && this.dirty)) ? this.errors[k] || '' : ''; },
     get savebarText() {
       const n = Object.keys(this.errors).length;
       if (!n) return 'Hay cambios sin guardar';
@@ -296,6 +319,7 @@ function agencyPage() {
         const row = { ...this.settingsRow }, sv = this.saved || {};
         if (CONTACT_KEYS.every(k => (row[k] || null) === (sv[k] || null))) for (const k of CONTACT_KEYS) delete row[k];
         if (JSON.stringify(row.agency_profile) === JSON.stringify(normalizeProfile(sv.agency_profile))) delete row.agency_profile;   // idem con el perfil
+        if (ISSUER_KEYS.every(k => (row[k] || null) === (sv[k] || null))) for (const k of ISSUER_KEYS) delete row[k];   // idem con Ingresos Brutos e inicio de actividades
         const out = await api().save(this.tid, this.tenantRow, row);
         app().applySettings(out.settings);
         if (this.tab === 'hours' && !this.hoursOn) this.tab = 'modules';   // la pestaña Horas se va con el módulo

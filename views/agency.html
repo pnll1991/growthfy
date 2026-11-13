@@ -71,6 +71,16 @@
             <div class="field"><label class="label" for="ag-addr">Domicilio</label><input class="input" id="ag-addr" maxlength="200" x-model="f.address" placeholder="Av. Corrientes 1234, piso 5"></div>
             <div class="field"><label class="label" for="ag-city">Ciudad</label><input class="input" id="ag-city" maxlength="120" x-model="f.city" placeholder="CABA"></div>
           </div>
+          <div class="grid2">
+            <div class="field" :data-invalid="err('gross_income') ? 'true' : null"><label class="label" for="ag-iibb">Ingresos Brutos</label>
+              <input class="input" id="ag-iibb" maxlength="40" x-model="f.gross_income" placeholder="901-123456-7" :aria-invalid="err('gross_income') ? 'true' : null" aria-describedby="ag-iibb-err ag-iibb-h">
+              <p class="field-error" id="ag-iibb-err" x-show="err('gross_income')" x-text="err('gross_income')" role="alert"></p>
+              <span class="muted xs" id="ag-iibb-h" x-show="!err('gross_income')">El número, «Exento» o «Convenio Multilateral …». Opcional.</span></div>
+            <div class="field" :data-invalid="err('activity_start') ? 'true' : null"><label class="label" for="ag-start">Inicio de actividades</label>
+              <input class="input" id="ag-start" type="date" min="1900-01-01" :max="$store.app.today" x-model="f.activity_start" :aria-invalid="err('activity_start') ? 'true' : null" aria-describedby="ag-start-err ag-start-h">
+              <p class="field-error" id="ag-start-err" x-show="err('activity_start')" x-text="err('activity_start')" role="alert"></p>
+              <span class="muted xs" id="ag-start-h" x-show="!err('activity_start')">Sale en la hoja de las facturas con CAE. Opcional.</span></div>
+          </div>
         </fieldset>
       </div>
 

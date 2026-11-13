@@ -106,22 +106,46 @@ La base rechaza `void_invoice` de una factura con CAE de producción sin nota de
   `lib/site.mjs` ya permite para Alpine y Basecoat), con versión fija e integridad SRI, y solo se carga al imprimir. Se eligió en lugar de un encoder
   propio porque un QR de ~350 caracteres necesita versión ~15 con Reed-Solomon en varios bloques, y no hay forma de verificar un encoder propio sin un
   lector. Sin red, la hoja muestra el link del QR en texto.
+- Datos del emisor (migración `20261205000100_invoice_issuer_data.sql`): debajo de la condición de IVA salen «Ingresos Brutos: …» e «Inicio de
+  actividades: dd/mm/aaaa», solo los que están cargados. Son de cada emisor (`issuerOf`): la agencia los carga en Configuración → Datos fiscales y
+  cada entidad facturadora en su ficha; una entidad sin esos datos **no** hereda los de la agencia.
+- La leyenda «ORIGINAL» sale solo en la hoja fiscal (CAE de producción), junto a la letra; nunca en comprobantes internos, de prueba ni recibos.
+- En una factura en moneda distinta de la base, con `fx_rate`: «Tipo de cambio: 1 USD = $ 1.234,50» (`fxLine`; `fx_rate` es cuánto vale 1 unidad
+  de la moneda de la factura en moneda base, lo mismo que se manda a ARCA como `MonCotiz`). Los recibos de cobro siguen mostrando su propia cotización.
+- Si a una factura con CAE de producción le falta alguno de los dos datos del emisor, se imprime igual; el bloque «Factura electrónica (ARCA)» de la
+  factura avisa en pantalla qué falta y dónde cargarlo (`issuerDataWarning`).
 
 ## Demo
 
 `?demo` trae la agencia configurada en homologación. «Emitir en ARCA» corre las mismas validaciones (`buildRequest`) y simula un CAE de
 homologación con número correlativo por punto de venta y tipo; la nota de crédito también se simula. No hay red ni certificados.
 
+## Verificado contra ARCA (2026-11-13, sin certificado)
+
+Con los mismos armadores y lectores de `js/data/arca.js` (lo que no necesita un CUIT):
+
+- **`FEDummy`** responde `AppServer / DbServer / AuthServer = OK` en homologación (`wswhomo`) y en producción (`servicios1`): el sobre SOAP, el
+  espacio de nombres, `SOAPAction` y `parseDummy` son los que ARCA espera.
+- **`FECompUltimoAutorizado`** con un ticket inventado vuelve con el error 601 de ARCA («CUIT representada no incluida en Token») y `parseLast` lo
+  lee como error: el cuerpo autenticado (`Auth`, `PtoVta`, `CbteTipo`) está bien formado.
+- **WSAA** (`LoginCms`) en homologación y producción acepta el sobre y rechaza el contenido («El CMS no es valido») con un CMS de mentira:
+  `loginCmsXml` y `soapFault` funcionan. La firma real del TRA sigue sin probarse contra ARCA.
+- **TLS**: los cuatro servidores negocian TLS 1.2 con `ECDHE-RSA-AES-GCM` y certificado válido. `servicios1.afip.gov.ar` (producción) **elige un
+  cifrado DHE con una clave chica si el cliente lo ofrece**: Node con su lista por defecto falla con `ERR_SSL_DH_KEY_TOO_SMALL`, y ofreciendo solo
+  ECDHE responde bien. El runtime de las Edge Functions (Deno, con rustls) no ofrece cifrados DHE, así que debería negociar ECDHE; falta confirmarlo
+  desde una función desplegada («Probar conexión» en producción lo dice). Para probar desde Node: `node --tls-cipher-list='ECDHE-RSA-AES256-GCM-SHA384' …`.
+
 ## Pendiente para producción
 
-- **Homologación real**: correr el circuito completo contra `wsaahomo` / `wswhomo` con un certificado de prueba (WSASS) — este desarrollo se probó
-  con tests unitarios, SQL y la demo; la firma CMS y el CSR se verificaron con OpenSSL, pero **no se llamó a ARCA**.
-- **TLS de ARCA desde Deno** (no verificado): algunos servidores de ARCA negociaron históricamente cifrados viejos (DH); si el runtime de Supabase los
-  rechaza, el plan B es otro proveedor por la misma interfaz (AfipSDK) o un proxy.
+- **Homologación real**: falta correr el circuito completo (ticket de WSAA + CAE) contra `wsaahomo` / `wswhomo` con un certificado de prueba
+  (WSASS); hace falta la clave fiscal de un CUIT. Lo que sí se verificó contra ARCA sin certificado está en «Verificado contra ARCA».
+- **TLS de ARCA desde Deno**: verificado con OpenSSL y Node, no con el runtime de Supabase (ver «Verificado contra ARCA»).
 - Typecheck de la Edge Function con `deno check` (en este entorno no había Deno).
 - Por agencia: punto de venta «Web Services» dado de alta en ARCA, certificado de producción, servicio `wsfe` asociado.
 - Factura E (WSFEX), facturas de crédito MiPyME (FCE) y percepciones/tributos (`Tributos`) no están integrados.
-- La hoja impresa no tiene todavía los datos que pide la RG 1415 que Growthfy no guarda: ingresos brutos, inicio de actividades, la leyenda
-  «ORIGINAL» y, en moneda extranjera, el tipo de cambio impreso. Revisarlo con un contador antes de usar la hoja como factura oficial.
+- Hoja impresa y RG 1415: ya salen Ingresos Brutos, inicio de actividades, «ORIGINAL» y el tipo de cambio (ver «Imprimir»). Sigue faltando el
+  **domicilio del receptor**: la ficha del cliente (`client`) no guarda domicilio, así que la hoja muestra solo su razón social, CUIT y condición de
+  IVA. A revisar con un contador antes de usar la hoja como factura oficial: si hace falta ese domicilio, la condición de venta, la copia
+  «DUPLICADO» y cualquier otro dato o leyenda que corresponda al tipo de comprobante y a la jurisdicción (no está verificado).
 - `CanMisMonExt` va siempre en `N` (se paga en pesos): si una agencia cobra en dólares y quiere informarlo, hay que exponerlo en la factura.
 - Rotación de `ARCA_SECRET_KEY`: hoy cambiarla obliga a volver a cargar los certificados.

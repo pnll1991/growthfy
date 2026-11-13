@@ -355,6 +355,8 @@
         <div class="alert" data-variant="destructive" role="alert" x-show="['rejected', 'error'].includes(arcaCur.key)"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
           <section><p x-text="arcaCur.doc?.message || 'No se pudo emitir en ARCA.'"></p>
             <p class="xs" x-show="arcaCur.key === 'error' && arcaCur.doc?.cbte_nro">Al reintentar, Growthfy consulta primero en ARCA si el comprobante quedó autorizado: no se duplica.</p></section></div>
+        <p class="muted xs m-0" role="note" x-show="issuerWarning"><span x-text="issuerWarning"></span>
+          <button type="button" class="link-btn xs" @click="fixIssuerData()" x-text="current?.billing_entity_id ? 'Abrir la entidad' : 'Ir a Configuración'"></button></p>
         <ul class="xs muted stack-xs m-0 arca-obs" x-show="arcaCur.key === 'authorized' && arcaIssues(arcaCur.doc).length">
           <template x-for="o in arcaIssues(arcaCur.doc)" :key="o.code + o.msg"><li x-text="'Observación de ARCA ' + o.code + ': ' + o.msg"></li></template></ul>
         <p class="muted xs m-0" x-show="arcaCur.key === 'pending' && !arcaCur.doc?.message">Se está pidiendo el CAE a ARCA. Si tarda más de dos minutos, reintentá: Growthfy verifica en ARCA antes de pedir otro número.</p>
@@ -580,6 +582,14 @@
           <div class="field"><label class="label" for="ent-addr">Domicilio fiscal</label><input class="input" id="ent-addr" maxlength="200" x-model="entForm.address"></div>
           <div class="field"><label class="label" for="ent-city">Ciudad</label><input class="input" id="ent-city" maxlength="100" x-model="entForm.city"></div>
         </div>
+        <div class="grid2">
+          <div class="field" :data-invalid="!!entErr('gross_income')"><label class="label" for="ent-iibb">Ingresos Brutos <span class="muted">(opcional)</span></label>
+            <input class="input" id="ent-iibb" maxlength="40" x-model="entForm.gross_income" placeholder="901-123456-7 o Exento" :aria-invalid="!!entErr('gross_income')">
+            <p class="field-error" role="alert" x-show="entErr('gross_income')" x-text="entErr('gross_income')"></p></div>
+          <div class="field" :data-invalid="!!entErr('activity_start')"><label class="label" for="ent-start">Inicio de actividades <span class="muted">(opcional)</span></label>
+            <input class="input" id="ent-start" type="date" min="1900-01-01" :max="$store.app.today" x-model="entForm.activity_start" :aria-invalid="!!entErr('activity_start')">
+            <p class="field-error" role="alert" x-show="entErr('activity_start')" x-text="entErr('activity_start')"></p></div>
+        </div>
       </div>
       </template>
       <p class="field-error" role="alert" x-show="entError" x-text="entError"></p>
@@ -638,11 +648,13 @@
           <div class="dag"><strong class="dag-name" x-text="print.agency.name"></strong>
             <div class="ps-small" x-text="[print.agency.legal_name !== print.agency.name ? print.agency.legal_name : '', print.agency.cuit ? 'CUIT ' + cuitText(print.agency.cuit) : ''].filter(Boolean).join(' · ')"></div>
             <div class="ps-small" x-show="print.agency.tax_condition" x-text="lbl('taxCondition', print.agency.tax_condition)"></div>
+            <template x-for="t in print.issuerLines" :key="t"><div class="ps-small" x-text="t"></div></template>
             <div class="ps-small" x-text="print.agency.address"></div></div>
         </div>
         <div class="ps-doc">
           <template x-if="!print.payment && print.layout.arca && !print.layout.test">
             <div class="ps-letter"><b x-text="print.inv.fiscal_type"></b><span x-text="'Cód. ' + print.layout.arca.code"></span></div></template>
+          <template x-if="!print.payment && print.layout.arca && !print.layout.test"><div class="ps-original">ORIGINAL</div></template>
           <div class="ps-type" x-text="print.payment ? 'Recibo de cobro' : print.layout.arca && !print.layout.test ? print.layout.arca.name : print.inv.number != null ? 'Factura interna' : 'Proforma'"></div>
           <div x-show="!print.payment && print.layout.arca && !print.layout.test" x-text="'N.º ' + print.layout.arca?.number"></div>
           <div x-show="!print.payment && print.inv.number != null" :class="{ 'ps-small': print.layout.arca && !print.layout.test }" x-text="(print.layout.arca && !print.layout.test ? 'Referencia interna N.º ' : 'N.º ') + String(print.inv.number).padStart(4, '0')"></div>
@@ -650,6 +662,7 @@
           <div x-show="!print.payment && !(print.layout.arca && !print.layout.test) && ['A', 'B', 'C', 'E'].includes(print.inv.fiscal_type) && print.inv.number != null" x-text="'Corresponde a una Factura ' + print.inv.fiscal_type"></div>
           <div x-show="print.payment || print.inv.issue_date" x-text="print.payment ? 'Fecha ' + fmtLong(print.payment.date) : 'Emisión ' + fmtLong(print.inv.issue_date)"></div>
           <div x-show="!print.payment && print.inv.due_date" x-text="'Vence ' + fmtLong(print.inv.due_date)"></div>
+          <div class="ps-small" x-show="print.fx" x-text="print.fx"></div>
         </div>
       </header>
 
