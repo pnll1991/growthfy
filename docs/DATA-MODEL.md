@@ -1068,7 +1068,7 @@ Con Horas apagado el servidor MCP no ofrece ni ejecuta `get_hours`, `log_hours` 
 Conexiones de la **agencia** con servicios externos. Módulo `connections` (base: viene encendido). Todo con `agencia:manage`. Reglas puras y catálogo de proveedores en `js/data/connections.js` (copia idéntica en `supabase/functions/connections/connections.js`).
 
 ### connection
-`id`, `tenant_id`, `provider` (`mcp` | `search_console` | `ga4` | `google_ads` | `meta_ads`; hoy solo `mcp` se puede conectar), `name` (1–80, único por agencia sin distinguir mayúsculas), `endpoint_url` (https, sin usuario ni contraseña; obligatorio en `mcp`), `created_by`, `created_at`, `updated_at`.
+`id`, `tenant_id`, `provider` (`mcp` | `search_console` | `ga4` | `google_ads` | `meta_ads`; `meta_ads` todavía no se puede conectar), `name` (1–80, único por agencia sin distinguir mayúsculas), `endpoint_url` (https, sin usuario ni contraseña; obligatorio en `mcp`), `created_by`, `created_at`, `updated_at`.
 Solo las escribe la Edge Function: `secret_set_at`, `secret_hint` («…a1b2»), `last_check_at`, `last_check_ok`, `last_check_message`, `tools` (jsonb `[{ name, description }]`, lo que el servidor MCP expone).
 - El navegador inserta `provider`, `name`, `endpoint_url` y actualiza `name`, `endpoint_url`. Tope: 20 por agencia. No se cambia el `provider`.
 - **Cambiar `endpoint_url` borra el token y la última prueba**: quien edita no puede mandar a otro servidor un token que cargó otra persona.
@@ -1087,7 +1087,7 @@ Dice a qué cliente pertenece cada cuenta del servicio externo: es lo que va a u
 - `test { connection_id }` → `{ ok, message, connection }`: `initialize` + `tools/list` contra el servidor MCP (Streamable HTTP, respuesta JSON o SSE). Una prueba que falla no es un error HTTP. Solo llama a servidores públicos por https, sin seguir redirecciones, con tope de tiempo y de tamaño.
 
 ### Pendiente
-- Google Ads y Meta Ads: están en el catálogo como «Próximamente». Search Console y Google Analytics 4 ya se conectan y traen datos.
+- Meta Ads: está en el catálogo como «Próximamente». Search Console, Google Analytics 4 y Google Ads ya se conectan y traen datos.
 
 ## Herramientas externas del asistente (migración 20261128000100)
 
@@ -1114,7 +1114,7 @@ Primer conector que trae datos a Growthfy. Reglas puras y cliente de Google en `
 - **La conexión**: `provider = 'search_console'`, sin `endpoint_url`, con `account_label` (el email de Google). Una por cuenta de Google y agencia: volver a conectar la misma cuenta renueva el token. El navegador no la crea ni escribe `account_label` / `last_sync_*`; sí la renombra y la borra.
 - **Sitios**: `connection_account` con `external_id` = la propiedad (`sc-domain:cliente.com` o la URL). Se leen de Google al conectar y con `test` (`put_accounts`: suma los nuevos, no toca la asignación a clientes). Solo las propiedades verificadas.
 - **Datos**: `sync` (a pedido: 12 meses + el mes en curso) y `connections-hook` por POST (diaria: 2 meses + el mes en curso). Un pedido por sitio y mes a `searchanalytics.query`; se suma por cliente y mes y se guarda en `kpi_snapshot` canal `seo` (`clicks`, `impressions`) con `put_kpis`. Si un sitio de un cliente falla, ese cliente no se guarda en esa corrida (el total quedaría incompleto).
-- **`kpi_snapshot.source`** (`manual` | `search_console`) y `synced_at`: la sincronización solo actualiza filas `search_console`; **nunca pisa un mes cargado a mano**, y un mes sincronizado que alguien edita desde la app pasa a `manual`.
+- **`kpi_snapshot.source`** (`manual` | `search_console`; después se sumaron `ga4` y `google_ads`) y `synced_at`: la sincronización solo actualiza filas `search_console`; **nunca pisa un mes cargado a mano**, y un mes sincronizado que alguien edita desde la app pasa a `manual`.
 - `connection.last_sync_at`, `last_sync_ok`, `last_sync_message`: resultado de la última sincronización. Quitar la conexión borra el token y los sitios; los KPIs ya guardados quedan.
 
 ## Google Analytics 4 (migración 20261202000100)
@@ -1127,4 +1127,15 @@ Segundo conector de Google; comparte con Search Console el inicio de sesión, el
 - Mismas reglas que Search Console: no pisa lo cargado a mano, un mes editado en la app pasa a `manual`, y un cliente con una propiedad que falla no se guarda en esa corrida.
 - **Totales en Reportes** (`reports.forTotal`): en un total que mezcla canales, las conversiones y ventas del canal `web` no se suman (son de todo el sitio y ya incluyen las de cada canal); solo suman sus sesiones.
 - `connection_sync_list()` devuelve también `provider`; el portal del cliente recibe `sessions` en cada fila de `kpis`.
+
+## Google Ads (migración 20261203000100)
+
+Tercer conector de Google, con el mismo inicio de sesión, `state`, `connections-hook` y orquestaciones (driver `ADS_DRIVER` en `js/data/google-ads.js`, registrado en `GOOGLE_PROVIDERS`).
+
+- **Conectar**: `oauth_start { provider: 'google_ads' }`, scope `adwords` (+ `openid email`). Google no ofrece un permiso de solo lectura para Ads: Growthfy solo hace consultas (`googleAds:search`). La conexión se llama «Google Ads · email».
+- **API**: REST `https://googleads.googleapis.com/v26` (se cambia con el secreto `GOOGLE_ADS_API_VERSION`; Google retira cada versión al año: v26 en noviembre de 2027). Desde septiembre de 2026 no lleva developer token: el nivel de acceso (Test / Explorer / Basic / Standard) es del proyecto de Google Cloud. Con acceso Test, las cuentas reales responden `CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION` y la app lo explica.
+- **Cuentas**: `customers:listAccessibleCustomers` da las cuentas a las que la persona entra directo; de cada una se lee su jerarquía (`customer_client`, solo habilitadas). Las administradoras (MCC) no tienen métricas y quedan afuera. `connection_account.external_id` = `<id>` o `<id>@<administradora>` cuando se llega a través de una MCC (la API pide nombrarla en `login-customer-id`); el nombre lleva el id con guiones.
+- **Datos**: una consulta por cuenta y mes (`FROM customer` con `segments.date BETWEEN`), métricas `cost_micros`, `impressions`, `clicks`, `conversions` y `conversions_value`. Se guardan en `kpi_snapshot` canal **`google`** con `source = 'google_ads'`: `spend_cents`, `impressions`, `clicks` (nunca más que las impresiones), `conversions` (redondeadas), `revenue_cents` y `currency` (la de la cuenta publicitaria). Cuentas de un mismo cliente en monedas distintas: la inversión y el valor de ese mes quedan en null (nunca se mezclan monedas); una cuenta sin actividad no cuenta para esa regla.
+- Mismas reglas que los otros dos: no pisa lo cargado a mano, un mes editado en la app pasa a `manual`, y un cliente con una cuenta que falla no se guarda en esa corrida.
+- Vuelta atrás: las conexiones de Google Ads se borran y sus KPIs quedan como `manual` (el canal `google` ya existía).
 

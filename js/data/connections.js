@@ -21,8 +21,9 @@ export const PROVIDERS = [
   { id: 'ga4', label: 'Google Analytics 4', auth: 'oauth', available: true, icon: 'chart', syncs: true,
     hint: 'Iniciás sesión con Google (solo lectura), asignás cada propiedad a un cliente y Growthfy guarda sus sesiones, eventos clave e ingresos de cada mes en los KPIs del cliente (canal Sitio web).',
     accountLabel: 'Propiedad', accountHint: 'Las propiedades se leen solas de la cuenta de Google que conectaste.' },
-  { id: 'google_ads', label: 'Google Ads', auth: 'oauth', available: false, icon: 'megaphone',
-    hint: 'Inversión, clics y conversiones por cuenta.', accountLabel: 'Cuenta', accountHint: 'El id de cliente de Google Ads (123-456-7890).' },
+  { id: 'google_ads', label: 'Google Ads', auth: 'oauth', available: true, icon: 'megaphone', syncs: true,
+    hint: 'Iniciás sesión con Google, asignás cada cuenta publicitaria a un cliente y Growthfy guarda su inversión, impresiones, clics y conversiones de cada mes en los KPIs del cliente (canal Google Ads). Growthfy solo lee: nunca cambia campañas.',
+    accountLabel: 'Cuenta', accountHint: 'Las cuentas se leen solas de la cuenta de Google que conectaste.' },
   { id: 'meta_ads', label: 'Meta Ads', auth: 'oauth', available: false, icon: 'megaphone',
     hint: 'Inversión y resultados por cuenta publicitaria.', accountLabel: 'Cuenta publicitaria', accountHint: 'El id de la cuenta publicitaria (act_…).' },
 ];

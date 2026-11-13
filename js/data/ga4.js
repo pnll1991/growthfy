@@ -5,6 +5,7 @@
 // Qué trae: de cada propiedad asignada a un cliente, por mes, sesiones, eventos clave (lo que GA4 llamaba conversiones) e ingresos totales.
 // Se guardan en kpi_snapshot con el canal `web` y `source = 'ga4'`. Nunca pisa un mes cargado a mano.
 import { SCOPES, SC_DRIVER, googleSend, GoogleError } from './search-console.js';
+import { ADS_SCOPES, ADS_DRIVER } from './google-ads.js';
 
 export const GA4_SCOPES = ['https://www.googleapis.com/auth/analytics.readonly', 'openid', 'email'];
 export const ADMIN_API = 'https://analyticsadmin.googleapis.com/v1beta';
@@ -88,4 +89,5 @@ export const GA4_DRIVER = {
 export const GOOGLE_PROVIDERS = {
   search_console: { scopes: SCOPES, driver: SC_DRIVER },
   ga4: { scopes: GA4_SCOPES, driver: GA4_DRIVER },
+  google_ads: { scopes: ADS_SCOPES, driver: ADS_DRIVER },
 };

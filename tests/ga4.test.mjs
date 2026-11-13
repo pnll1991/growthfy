@@ -12,7 +12,7 @@ test('copias idénticas en las Edge Functions y catálogo', () => {
     assert.equal(readFileSync(new URL(`../supabase/functions/${fn}/${f}`, import.meta.url), 'utf8'), readFileSync(new URL('../js/data/' + f, import.meta.url), 'utf8'), fn + '/' + f);
   const p = D.providerOf('ga4');
   assert.ok(p.available && p.auth === 'oauth' && p.syncs);
-  assert.deepEqual(Object.keys(A.GOOGLE_PROVIDERS), ['search_console', 'ga4']);
+  assert.deepEqual(Object.keys(A.GOOGLE_PROVIDERS), ['search_console', 'ga4', 'google_ads']);
   assert.ok(A.GA4_SCOPES.includes('https://www.googleapis.com/auth/analytics.readonly') && !A.GA4_SCOPES.some(s => /analytics(\.edit)?$/.test(s)), 'solo lectura');
   const u = new URL(G.authUrl({ clientId: 'c', redirectUri: 'https://r', state: 's', challenge: 'ch', scopes: A.GOOGLE_PROVIDERS.ga4.scopes }));
   assert.equal(u.searchParams.get('scope'), 'https://www.googleapis.com/auth/analytics.readonly openid email');

@@ -103,14 +103,17 @@ export function googleFailure(status, code) {
   if (status >= 500) return new GoogleError('Google no respondió bien (' + status + '). Probá de nuevo más tarde.');
   return new GoogleError('Google respondió ' + status + '.');
 }
-/** Un pedido a una API de Google: devuelve el JSON o lanza GoogleError (con tope de tiempo y sin dejar salir el cuerpo de un error). */
-export function googleSend(fetch, timeoutMs = 15000) {
+/**
+ * Un pedido a una API de Google: devuelve el JSON o lanza GoogleError (con tope de tiempo y sin dejar salir el cuerpo de un error).
+ * `explain(status, cuerpo)`: opcional, para que un servicio nombre sus propios errores (devuelve un GoogleError o null).
+ */
+export function googleSend(fetch, timeoutMs = 15000, explain = null) {
   return async function send(url, init) {
     let res;
     try { res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) }); }
     catch (e) { throw new GoogleError(e?.name === 'TimeoutError' ? 'Google no respondió a tiempo.' : 'No se pudo llegar a Google. Probá de nuevo en unos minutos.'); }
     let body = null; try { body = await res.json(); } catch { /* sin cuerpo JSON */ }
-    if (!res.ok) throw googleFailure(res.status, typeof body?.error === 'string' ? body.error : body?.error?.status);
+    if (!res.ok) throw (explain && explain(res.status, body)) || googleFailure(res.status, typeof body?.error === 'string' ? body.error : body?.error?.status);
     return body || {};
   };
 }
@@ -142,7 +145,7 @@ export function createGoogleClient({ fetch, clientId, clientSecret, timeoutMs = 
 // ---------------------------------------------------------------- orquestación (todo el I/O inyectado)
 //   svc(acción, args)   connection_service de la base, ya atado a la agencia y a la conexión
 //   decrypt(caja)       descifra el refresh token
-//   google              cliente de Google (createGoogleClient y, para GA4, además createGa4Client)
+//   google              cliente de Google (createGoogleClient y, además, createGa4Client y createAdsClient)
 // `driver` dice cómo es cada servicio: cómo se llaman sus cuentas, cómo se listan, qué se lee de cada una por mes y cómo se suma por cliente.
 const plural = (n, [one, many]) => (n === 1 ? '1 ' + one : n + ' ' + many);
 export const SC_DRIVER = {

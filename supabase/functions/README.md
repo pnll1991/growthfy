@@ -197,11 +197,11 @@ supabase functions deploy mcp --project-ref <ref> --use-api --no-verify-jwt
 - `connections.js`, `mcp-client.js` y `crypto.js` son copias idénticas de las de `js/data/` y de la función `connections` (lo verifica `tests/assistant-external.test.mjs`).
 - Pruebas: `node --test tests/assistant-external.test.mjs tests/mcp.test.mjs` y `supabase/tests/40_assistant_external.test.sql`.
 
-## Search Console y Google Analytics 4 (`connections` + `connections-hook`)
+## Search Console, Google Analytics 4 y Google Ads (`connections` + `connections-hook`)
 
 Hace falta un proyecto de Google Cloud de la plataforma (uno solo para todas las agencias):
 
-1. En Google Cloud Console: crear un proyecto, habilitar **Google Search Console API**, **Google Analytics Admin API** y **Google Analytics Data API**, y configurar la pantalla de consentimiento de OAuth con los scopes `https://www.googleapis.com/auth/webmasters.readonly` y `https://www.googleapis.com/auth/analytics.readonly` (además de `openid` y `email`). Los dos servicios usan el mismo cliente de OAuth; cada conexión pide solo el permiso de su servicio.
+1. En Google Cloud Console: crear un proyecto, habilitar **Google Search Console API**, **Google Analytics Admin API** y **Google Analytics Data API**, y configurar la pantalla de consentimiento de OAuth con los scopes `https://www.googleapis.com/auth/webmasters.readonly` y `https://www.googleapis.com/auth/analytics.readonly` (además de `openid` y `email`). Para Google Ads, habilitar además **Google Ads API** y sumar el scope `https://www.googleapis.com/auth/adwords`. Todos los servicios usan el mismo cliente de OAuth; cada conexión pide solo el permiso de su servicio.
 2. Crear una credencial **ID de cliente de OAuth** de tipo «Aplicación web» con este URI de redirección autorizado: `https://<ref>.supabase.co/functions/v1/connections-hook`.
 3. Cargar los secretos y desplegar:
 
@@ -213,9 +213,10 @@ supabase functions deploy connections --project-ref <ref> --use-api
 supabase functions deploy connections-hook --project-ref <ref> --use-api --no-verify-jwt   # la llama Google (GET) y pg_cron (POST con el secreto)
 ```
 
+- **Google Ads**: no lleva developer token (Google lo retiró en septiembre de 2026). Al habilitar la API el proyecto queda con acceso **Test**, que solo lee cuentas de prueba; para cuentas reales hay que pedir el acceso **Explorer** (revisión automática; 2.880 operaciones por día) o **Basic** (15.000 por día, pide verificar la marca) en la página «Google Ads API» de Cloud Console. Cada sincronización a pedido gasta 13 operaciones por cuenta asignada; la diaria, 3. La versión de la API es `v26` (Google la retira en noviembre de 2027): para pasar a otra, `supabase secrets set GOOGLE_ADS_API_VERSION=v27` y volver a desplegar.
 - `connections-hook` usa también `CONNECTIONS_SECRET_KEY` (el mismo de `connections`) para cifrar el refresh token.
 - **Modo «Prueba» de Google**: mientras la pantalla de consentimiento no esté publicada, solo pueden conectar las cuentas cargadas como usuarios de prueba y Google vence el acceso a los 7 días (hay que «Volver a conectar»). Para uso real hay que publicarla y pasar la verificación de Google por el scope sensible.
-- El acceso es de solo lectura. El refresh token se guarda cifrado y nunca vuelve al navegador; el access token dura una hora y no se guarda.
+- El acceso es de solo lectura en Search Console y Analytics. En Google Ads el único permiso que existe (`adwords`) también deja escribir; las funciones solo hacen consultas. El refresh token se guarda cifrado y nunca vuelve al navegador; el access token dura una hora y no se guarda.
 
 Sincronización diaria (pg_cron + pg_net; las 9:00 UTC son las 6:00 en Argentina), con el mismo secreto guardado en Vault:
 
@@ -231,5 +232,5 @@ select cron.schedule('connections-sync', '0 9 * * *', $$
 $$);
 ```
 
-- Pruebas: `node --test tests/search-console.test.mjs tests/ga4.test.mjs`, `supabase/tests/43_search_console.test.sql` y `supabase/tests/44_ga4.test.sql`.
+- Pruebas: `node --test tests/search-console.test.mjs tests/ga4.test.mjs tests/google-ads.test.mjs`, `supabase/tests/43_search_console.test.sql`, `44_ga4.test.sql` y `45_google_ads.test.sql`.
 

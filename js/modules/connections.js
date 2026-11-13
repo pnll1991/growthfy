@@ -13,6 +13,7 @@ import { table, requirePerm, delay, fail, nowIso, demoMeId, demoToday, demoSetti
 import * as C from '../data/connections.js';
 import * as G from '../data/search-console.js';
 import * as GA from '../data/ga4.js';
+import * as ADS from '../data/google-ads.js';
 
 const MANAGE = 'agencia:manage';
 const MIGRATION = '20261127000100_connections.sql';
@@ -52,12 +53,13 @@ export function countsText({ tools = 0, accounts = 0, unassigned = 0 } = {}) {
 }
 /**
  * Lo propio de cada servicio que se conecta iniciando sesión: cómo se llaman sus cuentas (`one`/`many`, `fem` = género), el servicio
- * (`service`), el nombre que la base le pone a la conexión (`prefix` + « · cuenta de Google»), qué datos trae (`data`) y a qué canal de KPIs.
+ * (`service`), el nombre que la base le pone a la conexión (`prefix` + « · cuenta de Google»), qué datos trae (`data`) y a qué canal de KPIs. `writeScope`: el permiso que da Google no es de solo lectura.
  * Los sustantivos son los mismos que usan los mensajes del servidor (SC_DRIVER / GA4_DRIVER).
  */
 const OAUTH_TEXT = {
   search_console: { one: 'sitio', many: 'sitios', fem: false, service: 'Search Console', prefix: 'Search Console', data: 'los clics y las impresiones', channel: 'seo' },
   ga4: { one: 'propiedad', many: 'propiedades', fem: true, service: 'Google Analytics 4', prefix: 'Google Analytics', data: 'las sesiones, los eventos clave y los ingresos', channel: 'web' },
+  google_ads: { one: 'cuenta', many: 'cuentas', fem: true, service: 'Google Ads', prefix: 'Google Ads', data: 'la inversión, las impresiones, los clics, las conversiones y su valor', channel: 'google', writeScope: true },
 };
 const ACCOUNT_TEXT = { one: 'cuenta', many: 'cuentas', fem: true, service: '', prefix: '', data: 'los datos', channel: '' };
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -83,7 +85,7 @@ export function providerText(providerId) {
     refresh: 'Actualizar ' + many, refreshed: `${cap(many)} ${fem ? 'actualizadas' : 'actualizados'}`, refreshFailed: `No se pudieron leer ${thePlural}`,
     /** Los mismos mensajes que refreshSites y syncConnection con el driver del servicio. */
     checkMessage: n => `Conectó con Google: ${count(n)}.`, noAssigned: `Asigná al menos ${a} a un cliente para traer sus datos.`,
-    reconnectHelp: `El permiso es de solo lectura. Volvé a conectar si Google dejó de reconocer el acceso (por ejemplo, si lo quitaste desde tu cuenta de Google): iniciá sesión con la misma cuenta y ${thePlural} y sus clientes quedan como están.`,
+    reconnectHelp: `${b.writeScope ? 'Google no ofrece un permiso de solo lectura para ' + service + ': Growthfy solo consulta datos y nunca cambia campañas.' : 'El permiso es de solo lectura.'} Volvé a conectar si Google dejó de reconocer el acceso (por ejemplo, si lo quitaste desde tu cuenta de Google): iniciá sesión con la misma cuenta y ${thePlural} y sus clientes quedan como están.`,
     dataHelp: `Guarda ${b.data} de cada mes (los últimos 12 y el mes en curso) en los KPIs del cliente${channel ? ', canal ' + channel : ''}: se ven en Reportes → KPIs y en la ficha del cliente. Nunca pisa un mes que alguien cargó a mano, y se actualiza sola todos los días.`,
     clientOf: name => `Cliente de${fem ? ' la' : 'l'} ${one} ${name}`, removeLabel: name => `Quitar ${the} ${name}`, removeTitle: `Quitar ${the} de la lista`,
     removed: `${cap(one)} ${fem ? 'quitada' : 'quitado'}`,
@@ -158,6 +160,17 @@ export function demoGa4Totals(propertyId, period, currency = 'ARS') {
   const sessions = 2500 + (h % 21500), conversions = Math.min(sessions, Math.round(sessions * (0.008 + ((h >>> 8) % 30) / 1000)));
   const ticket = currency === 'ARS' ? 14000 + ((h >>> 16) % 26000) : 35 + ((h >>> 16) % 85);
   return { sessions, conversions, revenue_cents: conversions * ticket * 100, currency };
+}
+/**
+ * Inversión, impresiones, clics, conversiones y valor de ejemplo de una cuenta de Google Ads en un mes, con la forma de totalsFromRows:
+ * deterministas (salen de la cuenta y del mes), con clics ≤ impresiones y conversiones ≤ clics, en la moneda que se le pasa.
+ */
+export function demoAdsTotals(accountId, period, currency = 'ARS') {
+  let h = 2166136261;
+  for (const ch of accountId + '|' + period) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0;
+  const impressions = 30000 + (h % 170000), clicks = Math.round(impressions * (0.015 + ((h >>> 8) % 35) / 1000)), conversions = Math.round(clicks * (0.02 + ((h >>> 14) % 40) / 1000));
+  const cpc = currency === 'ARS' ? 90 + ((h >>> 18) % 160) : 0.4 + ((h >>> 18) % 16) / 10, ticket = currency === 'ARS' ? 22000 + ((h >>> 22) % 30000) : 45 + ((h >>> 22) % 90);
+  return { spend_cents: Math.round(clicks * cpc * 100), impressions, clicks, conversions, revenue_cents: conversions * ticket * 100, currency };
 }
 /** ¿La fila trae las columnas del asistente? (false = la base todavía no tiene la migración 20261128000100_assistant_external). */
 export const hasAssistant = c => typeof c?.slug === 'string' && !!c.slug && typeof c.assistant_enabled === 'boolean';
@@ -291,6 +304,9 @@ export const DEMO_GOOGLE = { account: 'marketing@impulso.digital', sites: ['sc-d
 /** Propiedades de GA4 de ejemplo de esa misma cuenta (`extra`: la que aparece al actualizar una conexión que se quedó sin ninguna). */
 export const DEMO_GA4 = { properties: [{ external_id: 'properties/287654310', name: 'Estudio Contable Ríos · Web' }, { external_id: 'properties/331902874', name: 'Moda Urbana · Tienda' },
   { external_id: 'properties/356710492', name: 'Nómade Hostels · Reservas' }], extra: { external_id: 'properties/400000001', name: 'Propiedad de ejemplo' } };
+/** Cuentas de Google Ads de ejemplo de esa misma cuenta: una directa y dos a través de una cuenta administradora. */
+export const DEMO_ADS = { accounts: [{ external_id: '4471029385', name: 'Moda Urbana · 447-102-9385' }, { external_id: '5820934716@9001234567', name: 'Nómade Hostels · 582-093-4716' },
+  { external_id: '6139847205@9001234567', name: 'Sonrisa Dental · 613-984-7205' }], extra: { external_id: '7000000001', name: 'Cuenta de ejemplo · 700-000-0001' } };
 const demoSite = s => ({ external_id: s, name: G.siteLabel(s) });
 /**
  * Cómo simula la demo cada servicio de Google: sus cuentas de ejemplo, el canal y las columnas de kpi_snapshot que escribe, los totales de
@@ -303,6 +319,9 @@ const DEMO_OAUTH = {
   ga4: { accounts: () => DEMO_GA4.properties, extra: () => DEMO_GA4.extra, channel: 'web', merge: GA.GA4_DRIVER.merge,
     totals: (id, period, currency) => demoGa4Totals(id, period, currency),
     fields: (r, currency) => ({ sessions: r.sessions, conversions: r.conversions, revenue_cents: r.currency ? r.revenue_cents : null, currency: r.currency || currency }) },
+  google_ads: { accounts: () => DEMO_ADS.accounts, extra: () => DEMO_ADS.extra, channel: 'google', merge: ADS.ADS_DRIVER.merge,
+    totals: (id, period, currency) => demoAdsTotals(id, period, currency),
+    fields: (r, currency) => ({ spend_cents: r.spend_cents, impressions: r.impressions, clicks: r.clicks, conversions: r.conversions, revenue_cents: r.revenue_cents, currency: r.currency || currency }) },
 };
 /** Suma a la conexión las cuentas que todavía no tiene (como put_accounts: no toca las que ya están ni su cliente). Devuelve cuántas quedan. */
 function demoPutAccounts(connectionId, accounts) {

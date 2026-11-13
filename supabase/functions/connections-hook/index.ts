@@ -1,14 +1,15 @@
 // Edge Function connections-hook: lo que las conexiones necesitan recibir sin la sesión de una persona. Ver supabase/functions/README.md.
 // Se despliega con --no-verify-jwt; cada entrada se valida sola.
-//   GET  ?code=…&state=…   La vuelta de Google después de autorizar Search Console o Google Analytics 4. El `state` (un solo uso, 10 minutos) dice de qué agencia
+//   GET  ?code=…&state=…   La vuelta de Google después de autorizar Search Console, Google Analytics 4 o Google Ads. El `state` (un solo uso, 10 minutos) dice de qué agencia
 //                          y persona era el pedido. Cambia el código por un refresh token, lo guarda CIFRADO, lee los sitios y devuelve a la
 //                          persona a la app (Conexiones) con el resultado. Nunca pone datos sensibles en la dirección.
-//   POST (Authorization: Bearer CONNECTIONS_SYNC_SECRET)   La sincronización diaria (pg_cron): recorre las conexiones de Search Console y de GA4 con
+//   POST (Authorization: Bearer CONNECTIONS_SYNC_SECRET)   La sincronización diaria (pg_cron): recorre las conexiones de Search Console, GA4 y Google Ads con
 //                          cuentas asignadas y guarda sus datos del mes. Responde { connections, ok, failed }.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { decrypt, encrypt } from './crypto.js';
 import * as G from './search-console.js';
 import { createGa4Client, GOOGLE_PROVIDERS } from './ga4.js';
+import { createAdsClient } from './google-ads.js';
 
 type Json = Record<string, any>;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -23,7 +24,7 @@ Deno.serve(async (req: Request) => {
   const googleId = Deno.env.get('GOOGLE_OAUTH_CLIENT_ID'), googleSecret = Deno.env.get('GOOGLE_OAUTH_CLIENT_SECRET');
   if (!url || !service || !secret || !googleId || !googleSecret) return req.method === 'GET' ? page('El servidor no está configurado para conectar con Google.', 500) : json({ error: 'El servidor no está configurado.' }, 500);
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-  const google = { ...G.createGoogleClient({ fetch, clientId: googleId, clientSecret: googleSecret }), ...createGa4Client({ fetch }) };
+  const google = { ...G.createGoogleClient({ fetch, clientId: googleId, clientSecret: googleSecret }), ...createGa4Client({ fetch }), ...createAdsClient({ fetch, version: Deno.env.get('GOOGLE_ADS_API_VERSION') }) };
   const driverOf = (provider: string) => (GOOGLE_PROVIDERS as Json)[provider]?.driver;
   const svcFor = (tenant: string, connectionId?: string) => async (action: string, args: Json) => {
     const { data, error } = await admin.rpc('connection_service', { p_action: action, p_tenant: tenant, p_args: { ...(connectionId ? { connection_id: connectionId } : {}), ...args } });

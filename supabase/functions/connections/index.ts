@@ -4,9 +4,9 @@
 // sesión (como arca); después todo pasa por public.connection_service con la clave de servicio, que vuelve a validar la agencia.
 //   set_secret { connection_id, token }   → { connection }               cifra el token (AES-GCM, CONNECTIONS_SECRET_KEY) y lo guarda
 //   test       { connection_id }          → { ok, message, connection }  servidor MCP: initialize + tools/list. Search Console: vuelve a leer los sitios
-//   oauth_start { provider, return_to }   → { url }                      Search Console y GA4: dirección de Google donde la persona autoriza (PKCE, solo lectura).
+//   oauth_start { provider, return_to }   → { url }                      Search Console, GA4 y Google Ads: dirección de Google donde la persona autoriza (PKCE).
 //                                                                        La vuelta la atiende la función `connections-hook`.
-//   sync       { connection_id }          → { ok, message, written, skipped, connection }   Search Console: trae clics e impresiones de los sitios asignados
+//   sync       { connection_id }          → { ok, message, written, skipped, connection }   trae los datos de las cuentas asignadas (Search Console, GA4, Google Ads)
 // Solo quien tiene agencia:manage. El token nunca vuelve al navegador ni se escribe en los logs.
 // Errores: 400/401/403/404/409/500 { error } (textos en español para mostrar tal cual). Una prueba que falla no es un error HTTP: vuelve ok: false.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -15,6 +15,7 @@ import { createMcpClient, RemoteError } from './mcp-client.js';
 import { decrypt, encrypt } from './crypto.js';
 import * as G from './search-console.js';
 import { createGa4Client, GOOGLE_PROVIDERS } from './ga4.js';
+import { createAdsClient } from './google-ads.js';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -81,7 +82,7 @@ Deno.serve(async (req: Request) => {
     const gconn = (GOOGLE_PROVIDERS as Json)[conn.provider];
     if (gconn) {
       if (!googleId || !googleSecret) return json({ error: NO_GOOGLE }, 409);
-      const deps = { svc, decrypt: (box: string) => decrypt(box, secret), google: { ...G.createGoogleClient({ fetch, clientId: googleId, clientSecret: googleSecret }), ...createGa4Client({ fetch }) } };
+      const deps = { svc, decrypt: (box: string) => decrypt(box, secret), google: { ...G.createGoogleClient({ fetch, clientId: googleId, clientSecret: googleSecret }), ...createGa4Client({ fetch }), ...createAdsClient({ fetch, version: Deno.env.get('GOOGLE_ADS_API_VERSION') }) } };
       if (action === 'test') return json(await G.refreshSites(deps, gconn.driver));
       if (action === 'sync') return json(await G.syncConnection(deps, { today: new Date().toISOString().slice(0, 10), months: G.SYNC_MONTHS_MANUAL }, gconn.driver));
       return json({ error: 'Esta conexión se conecta iniciando sesión en Google, no con un token.' }, 409);

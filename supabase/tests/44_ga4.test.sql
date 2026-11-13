@@ -21,8 +21,8 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA t TO authenticated, anon, service_role;
 SELECT t.as_service();
 SELECT t.svc('oauth_begin', jsonb_build_object('provider', 'ga4', 'member_id', t.id('a1'), 'state', repeat('g', 43), 'verifier', repeat('v', 43), 'return_to', 'https://app.example.com/'));
 SELECT t.eq('el inicio de sesión recuerda que era para GA4', public.connection_oauth_take(repeat('g', 43)) ->> 'provider', 'ga4');
-SELECT t.fails($$SELECT t.svc('oauth_begin', jsonb_build_object('provider', 'google_ads', 'member_id', t.id('a1'), 'state', repeat('x', 43), 'verifier', repeat('v', 43), 'return_to', 'https://app.example.com/'))$$,
-    'todavía no se puede conectar', 'Google Ads todavía no');
+SELECT t.fails($$SELECT t.svc('oauth_begin', jsonb_build_object('provider', 'meta_ads', 'member_id', t.id('a1'), 'state', repeat('x', 43), 'verifier', repeat('v', 43), 'return_to', 'https://app.example.com/'))$$,
+    'todavía no se puede conectar', 'Meta Ads todavía no');
 SELECT t.set_id('sc', (t.svc('oauth_finish', jsonb_build_object('provider', 'search_console', 'member_id', t.id('a1'), 'account_label', 'ana@norte.test', 'token_enc', 'v1:iv:sc', 'hint', '')) #>> '{connection,id}')::uuid);
 SELECT t.set_id('ga', (t.svc('oauth_finish', jsonb_build_object('provider', 'ga4', 'member_id', t.id('a1'), 'account_label', 'ana@norte.test', 'token_enc', 'v1:iv:ga', 'hint', '')) #>> '{connection,id}')::uuid);
 SELECT t.as_m('a1');
