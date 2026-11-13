@@ -4,6 +4,7 @@
    y 12 px en tarjetas, y sus sombras xs…lg. La marca es monocroma (tinta sobre blanco; blanco sobre negro OLED en oscuro) y el único
    color de acento es el naranja de los gráficos (--chart-accent). */
 :root {
+  color-scheme: light;                   /* controles nativos (calendario, barras de desplazamiento) en claro; .dark lo invierte */
   --radius: 0.625rem;                    /* Basecoat deriva de acá: 8 px en botones y campos (radius-md de Untitled UI) */
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;   /* la fuente de shadcn/ui; con cv05/cv11 (l con cola, a de un piso) para leer mejor */
   --font-mono: "Geist Mono", ui-monospace, monospace;
@@ -100,6 +101,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   /* Negro OLED: lienzo en negro puro, tarjetas y menús apenas levantados en gris */
   --background: oklch(0.1 0 0);
   --canvas: oklch(0 0 0);

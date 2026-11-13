@@ -15,10 +15,11 @@ const cfg = window.APP_CONFIG || {};
 const demo = new URLSearchParams(location.search).has('demo');
 const configured = !!(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY);
 const SUPABASE_UMD = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js';
-const loadScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('No se pudo cargar ' + src)); document.head.appendChild(s); });
+const SUPABASE_SRI = 'sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK';   // mismo hash que index.html y admin.html: cambia junto con la versión
+const loadScript = (src, integrity) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; if (integrity) Object.assign(s, { integrity, crossOrigin: 'anonymous', referrerPolicy: 'no-referrer' }); s.onload = res; s.onerror = () => rej(new Error('No se pudo cargar ' + src)); document.head.appendChild(s); });
 
 // supabase-js solo si hay backend configurado (y antes de core.js, que crea su cliente al importarse)
-if (!demo && configured && !window.supabase) await loadScript(SUPABASE_UMD).catch(() => {});
+if (!demo && configured && !window.supabase) await loadScript(SUPABASE_UMD, SUPABASE_SRI).catch(() => {});
 const { helpers, LABELS } = await import('../core.js');
 const demoApi = demo ? await import('./demo.js') : null;
 

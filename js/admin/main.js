@@ -101,7 +101,11 @@ Alpine.data('admin', () => ({
 
   // ---------------------------------------------------------------- tema
   setTheme(t) { this.theme = t; store.set('theme', t); this.applyTheme(); },
-  applyTheme() { document.documentElement.classList.toggle('dark', this.theme === 'dark' || (this.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)); },
+  applyTheme() {
+    const dark = this.theme === 'dark' || (this.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.classList.toggle('dark', dark);
+    document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', dark ? 'dark' : 'light');
+  },
 
   // ---------------------------------------------------------------- carga
   go(id, extra) { if (extra) Object.assign(this, extra); location.hash = '#/' + id; },

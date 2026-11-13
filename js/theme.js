@@ -4,7 +4,13 @@
   var pref = 'system';
   try { pref = localStorage.getItem('theme') || 'system'; } catch (e) { /* sin almacenamiento: sistema */ }
   var mq = window.matchMedia && matchMedia('(prefers-color-scheme: dark)');
-  var apply = function () { document.documentElement.classList.toggle('dark', pref === 'dark' || (pref === 'system' && !!(mq && mq.matches))); };
+  var apply = function () {
+    var dark = pref === 'dark' || (pref === 'system' && !!(mq && mq.matches));
+    document.documentElement.classList.toggle('dark', dark);
+    // Controles nativos (calendario, barras de desplazamiento) en el mismo tema que la página.
+    var meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) meta.content = dark ? 'dark' : 'light';
+  };
   apply();
   if (mq && mq.addEventListener) mq.addEventListener('change', apply);
 })();
