@@ -541,7 +541,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
    Ícono + texto siempre; el color solo refuerza. Los enlaces dentro del aviso toman el tono de su severidad. */
 .alert[data-variant="warning"] { background: color-mix(in oklch, var(--warning) 9%, var(--card)); border-color: color-mix(in oklch, var(--warning) 40%, transparent); }
 .alert[data-variant="warning"] > svg { color: var(--warning); }
-.alert[data-variant="success"] { background: color-mix(in oklch, var(--success) 8%, var(--card)); border-color: color-mix(in oklch, var(--success) 35%, transparent); }
+.alert[data-variant="success"] { background: color-mix(in oklab, var(--success) 8%, var(--card)); border-color: color-mix(in oklch, var(--success) 35%, transparent); }
 .alert[data-variant="success"] > svg { color: var(--success); }
 .alert[data-variant="warning"] > section, .alert[data-variant="success"] > section { color: var(--foreground); }
 .alert > section > p { margin: 0; text-wrap: pretty; }

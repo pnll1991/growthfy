@@ -21,7 +21,7 @@ export const TEAM_SIZES = [
 ];
 
 /** Módulos que quedan siempre encendidos en una agencia con perfil (los de todos los días). Los ids que todavía no existen no molestan. */
-export const BASE_MODULES = ['home', 'clients', 'projects', 'tasks', 'invoices', 'expenses', 'team', 'agency', 'assistant', 'import'];
+export const BASE_MODULES = ['home', 'clients', 'projects', 'tasks', 'invoices', 'expenses', 'team', 'agency', 'assistant', 'import', 'connections'];
 /**
  * Módulos opcionales: arrancan apagados salvo que el perfil los justifique. En este orden los devuelve modulesForProfile.
  * Horas (`time`) es opcional y ningún perfil lo enciende: sin él los proyectos se miden por fee y entregables (se prende en Configuración → Módulos).
@@ -41,6 +41,7 @@ export const MODULE_INFO = {
   agency: 'Datos de la agencia, monedas, alertas y módulos.',
   assistant: 'Consultá tus datos desde Grok, Claude o ChatGPT con un token.',
   import: 'Traé clientes, proyectos y facturas (y horas, si las cargás) desde una planilla.',
+  connections: 'Conectá servidores MCP y cuentas externas, y asignalas a cada cliente.',
   crm: 'Pipeline comercial: oportunidades, etapas y seguimiento.',
   proposals: 'Propuestas con link para el cliente y aceptación en línea.',
   content: 'Calendario de contenidos con aprobación del cliente por link.',

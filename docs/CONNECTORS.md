@@ -50,3 +50,11 @@ En los tres casos Growthfy tendría que guardar los tokens cifrados, renovarlos 
 - Tokens solo en Supabase Vault y nunca en el navegador; si se usa un agregador, solo su `external_user_id`.
 - `pg_cron` dispara una Edge Function `sync-kpis` que hace un upsert idempotente en `kpi_snapshot`, con `source` y `synced_at`.
 - Herramientas MCP en solo lectura por defecto, cada llamada auditada y confirmación humana antes de cualquier escritura.
+
+## Estado (12 de noviembre de 2026)
+
+Ya existe la **capa de conexiones** (docs/DATA-MODEL.md → «Conexiones»): tabla `connection` por agencia, cuentas externas asignadas a clientes (`connection_account`, el `account_client_map` de arriba), token cifrado fuera de la API y la pantalla «Conexiones». En lugar de Supabase Vault el token se cifra en la Edge Function `connections` con `CONNECTIONS_SECRET_KEY`, el mismo esquema que los certificados de ARCA.
+
+- **Funciona hoy:** conectar un servidor MCP remoto con token («traé tu propio MCP»: el oficial de Meta, Windsor, Porter, Supermetrics o uno propio), probarlo y ver qué herramientas expone.
+- **Falta:** los conectores con OAuth, el sync de KPIs (`sync-kpis` → `kpi_snapshot`) y que el asistente use las conexiones como cliente MCP.
+

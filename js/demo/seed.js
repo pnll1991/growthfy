@@ -556,7 +556,22 @@ export function buildSeed(today) {
     });
   });
 
-  return { tenant, settings, roles, members, clients, contacts, client_access, onboarding_item, activity, projects, project_fee, project_deliverable, deliverable_log, fx_rate,
+  // ---------------------------------------------------------------- conexiones: un servidor MCP ya probado y otro al que le falta el token
+  const connection = [
+    { ...base, id: 'cn1', provider: 'mcp', name: 'Meta Ads (oficial)', endpoint_url: 'https://mcp.facebook.com/ads', created_by: 'm1', secret_set_at: ts(ago(12)), secret_hint: '…k9Qd',
+      last_check_at: ts(ago(1)), last_check_ok: true, last_check_message: 'Conectó con Meta Ads: 3 herramientas.',
+      tools: [{ name: 'list_ad_accounts', description: 'Cuentas publicitarias a las que tiene acceso el token.' }, { name: 'get_insights', description: 'Inversión, impresiones, clics y resultados de una cuenta en un rango de fechas.' },
+        { name: 'list_campaigns', description: 'Campañas de una cuenta con su estado y presupuesto.' }], created_at: ts(ago(12)), updated_at: ts(ago(1)) },
+    { ...base, id: 'cn2', provider: 'mcp', name: 'Windsor.ai', endpoint_url: 'https://mcp.windsor.ai/mcp', created_by: 'm1', secret_set_at: null, secret_hint: null,
+      last_check_at: null, last_check_ok: null, last_check_message: null, tools: [], created_at: ts(ago(2)), updated_at: ts(ago(2)) },
+  ];
+  const connection_account = [
+    { ...base, id: 'ca1', connection_id: 'cn1', external_id: 'act_1029384756', name: 'Nómade Hostels', client_id: 'c3', created_at: ts(ago(11)) },
+    { ...base, id: 'ca2', connection_id: 'cn1', external_id: 'act_5647382910', name: 'Clínica Sonrisa', client_id: 'c2', created_at: ts(ago(11)) },
+    { ...base, id: 'ca3', connection_id: 'cn1', external_id: 'act_7788990011', name: 'Cuenta nueva', client_id: null, created_at: ts(ago(3)) },
+  ];
+
+  return { tenant, settings, roles, members, clients, contacts, client_access, onboarding_item, activity, projects, project_fee, project_deliverable, deliverable_log, connection, connection_account, fx_rate,
     time_entry, task, expense, invoice, invoice_line, payment, billing_entity: [], timesheet, task_comment, member_calendar,
     // ARCA (factura electrónica): la agencia ya configurada en homologación, así «Emitir en ARCA» se puede probar (simula el CAE)
     arca_config: [{ ...base, id: 'arca-cfg', billing_entity_id: null, point_of_sale: 3, environment: 'homologacion', provider: 'wsfe', credentials_set_at: ts(ago(20)),

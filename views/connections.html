@@ -1,0 +1,251 @@
+<!-- ===== Conexiones ===== -->
+<section class="page connections" x-show="$store.app.page === 'connections'">
+  <div class="page-head">
+    <div>
+      <h1>Conexiones</h1>
+      <p class="muted small">Conectá los servicios externos de la agencia y decí a qué cliente pertenece cada cuenta. El token se guarda cifrado y no se vuelve a mostrar.</p>
+    </div>
+    <div class="row wrap" x-show="canManage && !missing">
+      <button type="button" class="btn" data-size="sm" @click="openCreate()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Conectar <kbd class="kbd ml-xs">C</kbd></button>
+    </div>
+  </div>
+
+  <div class="empty-state" data-kind="denied" x-show="!canManage">
+    <span class="ic"><svg class="i"><use href="/ui/icons.svg#lock"/></svg></span>
+    <strong>No tenés acceso a Conexiones</strong>
+    <span class="small">Pedile a quien administra la agencia el permiso para configurar la agencia.</span>
+  </div>
+
+  <template x-if="canManage">
+  <div class="stack-lg">
+    <div class="alert" data-variant="destructive" x-show="loadError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+      <section><p x-text="loadError"></p><button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" @click="load()">Reintentar</button></section></div>
+    <div class="alert" x-show="missing"><svg class="i"><use href="/ui/icons.svg#info"/></svg>
+      <section><p x-text="missing"></p></section></div>
+
+    <!-- Conexiones de la agencia -->
+    <section class="stack-sm" aria-labelledby="cn-list-t" x-show="!missing && !loadError">
+      <h2 class="section-title" id="cn-list-t">Conexiones de la agencia</h2>
+
+      <div class="list-wrap" x-show="loading && !connections.length" aria-busy="true" aria-label="Cargando conexiones">
+        <div class="stack-sm" style="padding: 0.75rem"><template x-for="k in 2" :key="k"><div class="skeleton row"></div></template></div>
+      </div>
+
+      <ul class="list-wrap cn-list" x-show="rows.length">
+        <template x-for="c in rows" :key="c.id">
+          <li>
+            <button type="button" class="cn-row" :aria-label="'Abrir la conexión ' + c.name" @click="openConnection(c.id)">
+              <span class="cn-ic" aria-hidden="true"><svg class="i"><use :href="'/ui/icons.svg#' + (providerOf(c.provider)?.icon || 'link')"/></svg></span>
+              <span class="cn-main">
+                <strong class="cn-name" x-text="c.name"></strong>
+                <span class="cn-sub"><span x-text="c.s.provider + (c.s.host ? '\u00a0· ' : '')"></span><span class="mono" x-show="c.s.host" x-text="hostOf(c.endpoint_url)"></span></span>
+                <span class="cn-check" x-show="c.last_check_at"><span x-text="lastCheck(c)"></span> <span class="nowrap" x-text="'Probada el ' + when(c.last_check_at)"></span></span>
+                <span class="cn-check" x-show="!c.last_check_at" x-text="c.s.status === 'needs_secret' ? 'Cargá el token para poder probarla.' : 'Todavía no se probó.'"></span>
+              </span>
+              <span class="cn-side">
+                <span class="badge" data-variant="outline" :class="c.s.tone"><svg class="i xs"><use :href="'/ui/icons.svg#' + STATUS_ICON[c.s.status]"/></svg><span x-text="c.s.statusText"></span></span>
+                <span class="cn-counts" x-text="c.s.counts"></span>
+              </span>
+              <svg class="i sm cn-go" aria-hidden="true"><use href="/ui/icons.svg#chevron-right"/></svg>
+            </button>
+          </li>
+        </template>
+      </ul>
+
+      <div class="empty-state" data-kind="never" x-show="!loading && !rows.length">
+        <span class="ic"><svg class="i"><use href="/ui/icons.svg#link"/></svg></span>
+        <strong>Todavía no hay conexiones</strong>
+        <span class="small">Conectá un servidor MCP con su dirección y su token, y asigná cada cuenta a un cliente.</span>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openCreate()">Conectar un servidor MCP</button>
+      </div>
+    </section>
+
+    <!-- Catálogo -->
+    <section class="stack-sm" aria-labelledby="cn-cat-t" x-show="!missing">
+      <h2 class="section-title" id="cn-cat-t">Qué se puede conectar</h2>
+      <ul class="cn-catalog">
+        <template x-for="p in PROVIDERS" :key="p.id">
+          <li class="card cn-card" :class="{ soon: !p.available }">
+            <div class="cn-card-head">
+              <span class="cn-ic" aria-hidden="true"><svg class="i"><use :href="'/ui/icons.svg#' + p.icon"/></svg></span>
+              <strong x-text="p.label"></strong>
+              <span class="badge" data-variant="secondary" x-show="!p.available">Próximamente</span>
+            </div>
+            <p class="muted small" x-text="p.hint"></p>
+            <div x-show="p.available"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="openCreate(p.id)" :disabled="!!loadError">Conectar</button></div>
+          </li>
+        </template>
+      </ul>
+    </section>
+  </div>
+  </template>
+</section>
+
+<!-- Conexión: alta y panel -->
+<dialog class="drawer cn-drawer" data-side="right" x-ref="drawer" aria-labelledby="cn-drawer-title" @click.self="closeDrawer()" @close="onClosed()">
+  <article>
+    <template x-if="draft">
+    <header>
+      <div class="row xs muted">
+        <svg class="i sm"><use href="/ui/icons.svg#link"/></svg>
+        <span x-text="(draft.id ? 'Conexión' : 'Conectar') + '\u00a0· ' + (provider?.label || '')"></span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="closeDrawer()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+      <div class="row wrap cn-title-row">
+        <h2 class="cn-title" id="cn-drawer-title" x-text="draft.id ? (cur?.name || draft.name) : 'Nueva conexión'"></h2>
+        <template x-if="curSummary">
+          <span class="badge" data-variant="outline" :class="curSummary.tone"><svg class="i xs"><use :href="'/ui/icons.svg#' + STATUS_ICON[curSummary.status]"/></svg><span x-text="curSummary.statusText"></span></span>
+        </template>
+      </div>
+    </header>
+    </template>
+
+    <template x-if="draft">
+    <section class="drawer-body">
+      <!-- Datos -->
+      <form class="stack" id="cn-form" @submit.prevent="save()">
+        <p class="muted small" x-show="!draft.id" x-text="provider?.hint"></p>
+        <div class="field" :data-invalid="!!errs.name"><label class="label" for="cn-name">Nombre</label>
+          <input class="input" id="cn-name" maxlength="80" x-model="draft.name" placeholder="Meta Ads de la agencia" autocomplete="off" :aria-invalid="!!errs.name" aria-describedby="cn-name-err">
+          <p class="field-error" id="cn-name-err" role="alert" x-show="errs.name" x-text="errs.name"></p></div>
+        <div class="field" :data-invalid="!!errs.endpoint_url"><label class="label" for="cn-url">Dirección del servidor</label>
+          <input class="input mono" id="cn-url" type="url" inputmode="url" maxlength="500" x-model="draft.endpoint_url" placeholder="https://mcp.ejemplo.com/mcp" autocomplete="off" spellcheck="false"
+            :aria-invalid="!!errs.endpoint_url" aria-describedby="cn-url-err cn-url-help">
+          <p class="field-error" id="cn-url-err" role="alert" x-show="errs.endpoint_url" x-text="errs.endpoint_url"></p>
+          <span class="field-help" id="cn-url-help">Tiene que empezar con https://. El token se carga aparte, no va en la dirección.</span></div>
+        <div class="alert" data-variant="warning" x-show="willLoseToken"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+          <section><p>Si cambiás la dirección, se borran el token guardado y la última prueba: vas a tener que cargar el token de nuevo.</p></section></div>
+        <p class="muted small" x-show="!draft.id">Después de crearla cargás el token y la probás.</p>
+      </form>
+
+      <template x-if="draft.id && cur">
+      <div class="stack-lg">
+        <!-- Token -->
+        <section class="cn-sec" aria-labelledby="cn-token-t">
+          <h3 class="section-title" id="cn-token-t">Token</h3>
+          <div class="cn-token-set" x-show="hasToken && !replacing">
+            <span class="state" data-tone="ok"><svg class="i sm"><use href="/ui/icons.svg#check"/></svg><span>Token cargado</span></span>
+            <span class="muted small" x-show="tokenHint">(termina en <span class="mono" x-text="tokenHint"></span>)</span>
+            <span class="grow"></span>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="startReplace()">Reemplazar</button>
+          </div>
+          <form class="stack-sm" x-show="showTokenField" @submit.prevent="saveToken()">
+            <div class="field" :data-invalid="!!tokenError"><label class="label" for="cn-token" x-text="hasToken ? 'Token nuevo' : 'Token del servidor'"></label>
+              <div class="cn-inline">
+                <input class="input mono" id="cn-token" type="password" autocomplete="off" spellcheck="false" maxlength="4000" x-model="token" placeholder="Pegá el token"
+                  :aria-invalid="!!tokenError" aria-describedby="cn-token-err cn-token-help">
+                <button type="submit" class="btn" data-variant="outline" data-size="sm" :disabled="tokenBusy"><span x-text="tokenBusy ? 'Guardando…' : 'Guardar token'"></span></button>
+                <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="replacing" @click="cancelReplace()" :disabled="tokenBusy">Cancelar</button>
+              </div>
+              <p class="field-error" id="cn-token-err" role="alert" x-show="tokenError" x-text="tokenError"></p>
+              <span class="field-help" id="cn-token-help" x-text="hasToken ? 'Reemplaza al token guardado. Se guarda cifrado y no se vuelve a mostrar.' : 'Se guarda cifrado y no se vuelve a mostrar: si lo perdés, generá otro en el servicio y reemplazalo acá.'"></span></div>
+          </form>
+        </section>
+
+        <!-- Prueba -->
+        <section class="cn-sec" aria-labelledby="cn-test-t">
+          <div class="row wrap">
+            <h3 class="section-title" id="cn-test-t">Prueba</h3>
+            <span class="grow"></span>
+            <span class="muted xs" x-show="!hasToken">Cargá el token para poder probarla.</span>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="test()" :disabled="!hasToken || testing || formDirty"><span x-text="testing ? 'Probando…' : 'Probar conexión'"></span></button>
+          </div>
+          <span class="muted xs" x-show="hasToken && formDirty">Guardá los cambios antes de probar.</span>
+          <div class="alert" data-variant="destructive" role="alert" x-show="testError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <section><p x-text="testError"></p></section></div>
+          <div class="alert" data-variant="success" x-show="!testError && cur.last_check_at && cur.last_check_ok"><svg class="i"><use href="/ui/icons.svg#circle-check"/></svg>
+            <section><p x-text="lastCheck(cur)"></p><p class="xs" x-text="'Probada el ' + when(cur.last_check_at)"></p></section></div>
+          <div class="alert" data-variant="destructive" role="alert" x-show="!testError && cur.last_check_at && cur.last_check_ok === false"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <section><p x-text="lastCheck(cur)"></p><p class="xs" x-text="'Probada el ' + when(cur.last_check_at)"></p></section></div>
+          <p class="muted small" x-show="!testError && !cur.last_check_at && hasToken">Todavía no se probó con este token.</p>
+        </section>
+
+        <!-- Herramientas -->
+        <section class="cn-sec" aria-labelledby="cn-tools-t">
+          <h3 class="section-title" id="cn-tools-t">Herramientas del servidor <span class="tab-count" x-show="curTools.length" x-text="curTools.length"></span></h3>
+          <ul class="cn-tools" x-show="curTools.length">
+            <template x-for="t in curTools" :key="t.name">
+              <li><code class="cn-code" x-text="t.name"></code><span class="muted small" x-show="t.description" x-text="t.description"></span></li>
+            </template>
+          </ul>
+          <p class="muted small" x-show="!curTools.length">Las herramientas que expone el servidor se ven acá después de probar la conexión.</p>
+        </section>
+
+        <!-- Cuentas -->
+        <section class="cn-sec" aria-labelledby="cn-acc-t">
+          <h3 class="section-title" id="cn-acc-t">Cuentas <span class="tab-count" x-show="curAccounts.length" x-text="curAccounts.length"></span></h3>
+          <p class="muted small">Cargá cada cuenta de este servicio y asignala a un cliente: así un dato que llega de afuera sabe de quién es.</p>
+          <ul class="cn-accounts" x-show="curAccounts.length">
+            <template x-for="a in curAccounts" :key="a.id">
+              <li class="cn-acc">
+                <span class="cn-acc-main">
+                  <code class="cn-code" x-text="a.external_id"></code>
+                  <span class="muted xs" x-show="a.name" x-text="a.name"></span>
+                </span>
+                <label class="cn-acc-client"><span class="sr-only" x-text="'Cliente de la cuenta ' + (a.name || a.external_id)"></span>
+                  <select class="select" :value="a.client_id || ''" :disabled="rowBusy === a.id" @change="setAccountClient(a, $event.target.value)">
+                    <option value="" :selected="!a.client_id">Sin asignar</option>
+                    <template x-for="o in choicesFor(a)" :key="o.id"><option :value="o.id" x-text="o.label" :selected="o.id === a.client_id"></option></template>
+                  </select></label>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :aria-label="'Quitar la cuenta ' + (a.name || a.external_id)" title="Quitar la cuenta" :disabled="rowBusy === a.id" @click="removeAccount(a)"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
+              </li>
+            </template>
+          </ul>
+          <p class="muted small" x-show="!curAccounts.length">Todavía no hay cuentas en esta conexión.</p>
+
+          <form class="cn-add stack-sm" x-ref="accForm" @submit.prevent="addAccount()" aria-labelledby="cn-add-t">
+            <strong class="small" id="cn-add-t">Agregar una cuenta</strong>
+            <div class="grid2">
+              <div class="field" :data-invalid="!!accErrs.external_id"><label class="label" for="cn-acc-id" x-text="'Identificador de la ' + (provider?.accountLabel || 'Cuenta').toLowerCase()"></label>
+                <input class="input" id="cn-acc-id" maxlength="200" x-model="acc.external_id" autocomplete="off" spellcheck="false" :aria-invalid="!!accErrs.external_id" aria-describedby="cn-acc-id-err cn-acc-id-help">
+                <p class="field-error" id="cn-acc-id-err" role="alert" x-show="accErrs.external_id" x-text="accErrs.external_id"></p></div>
+              <div class="field" :data-invalid="!!accErrs.name"><label class="label" for="cn-acc-name">Nombre <span class="muted">(opcional)</span></label>
+                <input class="input" id="cn-acc-name" maxlength="80" x-model="acc.name" autocomplete="off" :aria-invalid="!!accErrs.name" aria-describedby="cn-acc-name-err">
+                <p class="field-error" id="cn-acc-name-err" role="alert" x-show="accErrs.name" x-text="accErrs.name"></p></div>
+            </div>
+            <span class="field-help" id="cn-acc-id-help" x-text="provider?.accountHint"></span>
+            <div class="cn-inline">
+              <label class="grow"><span class="sr-only">Cliente de la cuenta nueva</span>
+                <select class="select" x-model="acc.client_id">
+                  <option value="">Sin asignar</option>
+                  <template x-for="o in choicesFor(null)" :key="o.id"><option :value="o.id" x-text="o.label"></option></template>
+                </select></label>
+              <button type="submit" class="btn" data-variant="outline" data-size="sm" :disabled="accBusy"><svg class="i"><use href="/ui/icons.svg#plus"/></svg><span x-text="accBusy ? 'Agregando…' : 'Agregar cuenta'"></span></button>
+            </div>
+            <p class="field-error" role="alert" x-show="accError" x-text="accError"></p>
+          </form>
+        </section>
+      </div>
+      </template>
+    </section>
+    </template>
+
+    <template x-if="draft">
+    <footer>
+      <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="draft.id" @click="askDelete()" :disabled="busy"><svg class="i"><use href="/ui/icons.svg#trash"/></svg>Quitar conexión</button>
+      <span class="grow"></span>
+      <div class="form-summary" role="alert" x-show="errCount || error">
+        <span x-text="errCount ? errSummary : error"></span>
+        <button type="button" x-show="errCount" @click="showError()">Ver</button></div>
+      <span class="form-summary muted hide-sm" x-show="!errCount && !error && draft.id && !formDirty">Sin cambios</span>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="closeDrawer()" x-text="!draft.id || dirty ? 'Cancelar' : 'Cerrar'"></button>
+      <button type="submit" form="cn-form" class="btn" data-size="sm" :disabled="busy">
+        <span x-text="busy ? 'Guardando…' : draft.id ? 'Guardar' : 'Crear conexión'"></span><kbd class="kbd ml-xs hide-sm" x-text="$store.app.isMac ? '⌘↵' : 'Ctrl↵'"></kbd></button>
+    </footer>
+    </template>
+  </article>
+</dialog>
+
+<dialog class="alert-dialog" x-ref="confirm" aria-labelledby="cn-del-title" aria-describedby="cn-del-desc">
+  <div>
+    <header>
+      <h2 id="cn-del-title">¿Quitar esta conexión?</h2>
+      <p id="cn-del-desc"><strong x-text="toDelete?.name"></strong>: se borran su token y sus cuentas<span x-show="toDelete?.accounts" x-text="' (' + plural(toDelete?.accounts || 0, 'cuenta', 'cuentas') + ', con el cliente que tenían asignado)'"></span>. No se puede deshacer.</p>
+    </header>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
+      <button type="button" class="btn" data-variant="destructive" @click="confirmDelete()" :disabled="busy" x-text="busy ? 'Quitando…' : 'Quitar conexión'"></button>
+    </footer>
+  </div>
+</dialog>

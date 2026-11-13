@@ -1,0 +1,50 @@
+/* Conexiones (js/modules/connections.js): lista de conexiones, catálogo y panel de una conexión. */
+.cn-list { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+.cn-list > li + li { border-top: 1px solid var(--border); }
+.cn-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 0.875rem; width: 100%; padding: 0.875rem 1rem; cursor: pointer; }
+.cn-row:hover { background: var(--subtle); }
+.cn-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.cn-ic { display: inline-grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; border-radius: 0.5rem; border: 1px solid var(--border); background: var(--card); color: var(--muted-foreground); }
+.cn-main { display: grid; gap: 0.125rem; flex: 1 1 0; min-width: 0; }
+.cn-name { font-size: 0.9375rem; font-weight: 600; overflow-wrap: anywhere; }
+.cn-sub, .cn-check, .cn-counts { font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.cn-sub .mono { font-size: 0.75rem; }
+.cn-side { display: grid; gap: 0.375rem; justify-items: end; flex: none; text-align: right; }
+.cn-go { flex: none; color: var(--muted-foreground); }
+
+.cn-catalog { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0.75rem; }
+.cn-card { display: grid; gap: 0.625rem; align-content: start; padding: 1rem; background: var(--card); }
+.cn-card p { margin: 0; }
+.cn-card-head { display: flex; align-items: center; gap: 0.625rem; min-width: 0; }
+.cn-card-head strong { flex: 1 1 auto; min-width: 0; font-size: 0.9375rem; font-weight: 600; }
+.cn-card-head .badge { flex: none; }
+.cn-card.soon .cn-ic { background: var(--subtle); }
+
+/* Panel */
+.drawer.cn-drawer[data-side="right"] > article { width: min(100vw, 38rem); }
+.cn-title-row { margin-top: 0.25rem; gap: 0.5rem; align-items: center; }
+.cn-title { margin: 0; font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
+.cn-sec { display: grid; gap: 0.625rem; padding-top: 1.25rem; border-top: 1px solid var(--border); min-width: 0; }
+.cn-sec > p { margin: 0; }
+.cn-sec .section-title { display: flex; align-items: center; gap: 0.375rem; }
+.cn-token-set { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.cn-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.cn-inline > .input, .cn-inline > .grow { flex: 1 1 12rem; min-width: 0; }
+.cn-inline .select { width: 100%; }
+.cn-tools, .cn-accounts { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 0.5rem; }
+.cn-tools > li { display: grid; gap: 0.125rem; padding: 0.5rem 0.75rem; overflow-wrap: anywhere; }
+.cn-tools > li + li, .cn-accounts > li + li { border-top: 1px solid var(--border); }
+.cn-acc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(9rem, 13rem) auto; align-items: center; gap: 0.5rem; padding: 0.5rem 0.5rem 0.5rem 0.75rem; }
+.cn-acc-main { display: grid; gap: 0.125rem; min-width: 0; overflow-wrap: anywhere; }
+.cn-acc-client .select { width: 100%; }
+.cn-add { padding: 0.75rem; border-radius: 0.5rem; background: var(--subtle); }
+.cn-add .field-error { margin: 0; }
+
+@media (max-width: 40rem) {
+  .cn-row { flex-wrap: wrap; align-items: flex-start; padding: 0.75rem; gap: 0.625rem 0.75rem; }
+  .cn-go { display: none; }
+  .cn-side { flex: 1 1 100%; justify-items: start; text-align: left; padding-left: 3rem; }
+  .cn-acc { grid-template-columns: minmax(0, 1fr) auto; }
+  .cn-acc-main { grid-column: 1 / -1; }
+}
+code.cn-code { font-size: 0.8125rem; }

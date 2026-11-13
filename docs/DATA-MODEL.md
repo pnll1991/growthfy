@@ -1054,3 +1054,31 @@ Se lee con `proyectos:view` y **solo se escribe con la RPC** `set_deliverable_do
 ### Pendiente
 - `agency_metrics`, `agency_reports` y `A.profitability` siguen restando el costo de las horas que ya estén cargadas: una agencia que cargó horas y después apagó el módulo ve ese costo en los meses viejos.
 - Las herramientas del asistente (`assistant_tools`) todavía no exponen entregables.
+
+## Conexiones (migración 20261127000100)
+
+Conexiones de la **agencia** con servicios externos. Módulo `connections` (base: viene encendido). Todo con `agencia:manage`. Reglas puras y catálogo de proveedores en `js/data/connections.js` (copia idéntica en `supabase/functions/connections/connections.js`).
+
+### connection
+`id`, `tenant_id`, `provider` (`mcp` | `search_console` | `ga4` | `google_ads` | `meta_ads`; hoy solo `mcp` se puede conectar), `name` (1–80, único por agencia sin distinguir mayúsculas), `endpoint_url` (https, sin usuario ni contraseña; obligatorio en `mcp`), `created_by`, `created_at`, `updated_at`.
+Solo las escribe la Edge Function: `secret_set_at`, `secret_hint` («…a1b2»), `last_check_at`, `last_check_ok`, `last_check_message`, `tools` (jsonb `[{ name, description }]`, lo que el servidor MCP expone).
+- El navegador inserta `provider`, `name`, `endpoint_url` y actualiza `name`, `endpoint_url`. Tope: 20 por agencia. No se cambia el `provider`.
+- **Cambiar `endpoint_url` borra el token y la última prueba**: quien edita no puede mandar a otro servidor un token que cargó otra persona.
+- Estado que se muestra (`connectionStatus`): `needs_secret` (sin token) · `untested` · `ok` · `error`.
+
+### connection_account — cuentas externas de una conexión
+`id`, `tenant_id`, `connection_id` (cascade), `external_id` (1–200, único por conexión), `name` (opcional), `client_id` (nullable, `ON DELETE SET NULL`), `created_at`. Tope: 200 por conexión.
+Dice a qué cliente pertenece cada cuenta del servicio externo: es lo que va a usar un conector para guardar un dato en el cliente correcto.
+
+### El token
+`private.connection_secret` (`connection_id`, `token_enc`): cifrado con AES-256-GCM por la Edge Function `connections` (secreto `CONNECTIONS_SECRET_KEY`, fuera de la base). Ningún rol de la API lee esa tabla; el token nunca vuelve al navegador.
+`public.connection_service(p_action, p_tenant, p_args)` (solo `service_role`): `get` → `{ connection, token_enc }` · `set_secret { token_enc, hint }` (invalida la prueba anterior) · `set_check { ok, message, tools }`.
+
+### Edge Function `connections` (JWT de la persona, `agencia:manage`)
+- `set_secret { connection_id, token }` → `{ connection }`.
+- `test { connection_id }` → `{ ok, message, connection }`: `initialize` + `tools/list` contra el servidor MCP (Streamable HTTP, respuesta JSON o SSE). Una prueba que falla no es un error HTTP. Solo llama a servidores públicos por https, sin seguir redirecciones, con tope de tiempo y de tamaño.
+
+### Pendiente
+- Conectores con OAuth (Search Console, GA4, Google Ads, Meta Ads): están en el catálogo como «Próximamente».
+- Nadie usa todavía las conexiones para traer datos (`kpi_snapshot`) ni desde el asistente: eso es el primer conector y el asistente como cliente MCP.
+

@@ -9,8 +9,8 @@ import { SERVICES, TEAM_SIZES, BASE_MODULES, PHASE2_MODULES, MODULE_INFO, normal
 
 const sqlTest = fs.readFileSync(new URL('../supabase/tests/30_onboarding.test.sql', import.meta.url), 'utf8');
 const migration = fs.readFileSync(new URL('../supabase/migrations/20261117000100_onboarding.sql', import.meta.url), 'utf8');
-// La regla de módulos vigente (Horas opcional) la redefine la migración de entregables.
-const modulesMigration = fs.readFileSync(new URL('../supabase/migrations/20261125000100_deliverables.sql', import.meta.url), 'utf8');
+// La regla de módulos vigente (Horas opcional, Conexiones base) la redefine la última migración que la toca.
+const modulesMigration = fs.readFileSync(new URL('../supabase/migrations/20261127000100_connections.sql', import.meta.url), 'utf8');
 
 /** Lee las filas (profile, modules, normalized) del test SQL. */
 function sqlCases() {

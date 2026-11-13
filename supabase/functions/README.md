@@ -3,6 +3,7 @@
 | Función | Qué hace | Quién la llama |
 |---|---|---|
 | `arca` | Factura electrónica: emite en ARCA (WSAA + WSFEv1), nota de crédito al anular, certificados cifrados por emisor | Facturación (`js/modules/invoices.js`), quien tiene `facturacion:manage` (o `agencia:manage` para configurar) |
+| `connections` | Conexiones con servicios externos: cifra y guarda el token de una conexión y la prueba contra el servidor MCP (`initialize` + `tools/list`) | Módulo Conexiones (`js/modules/connections.js`), quien tiene `agencia:manage` |
 | `fx-sync` | Baja las cotizaciones del día (dolarapi.com: BNA, MEP, EUR, BRL) y las guarda en `fx_rate` de cada agencia con tipos de cambio automáticos | `pg_cron`, con la clave de servicio |
 | `calendar-events` | Eventos del calendario de la persona (Google Calendar, Outlook…) para «Del calendario» y «Proponer mi semana» en Horas | Módulo Horas (`js/modules/time.js`), con el JWT de la persona |
 | `invite-member` | Invita a una persona por email: crea su cuenta de Supabase Auth y su fila en `member` juntas (si falla la fila, borra la cuenta) | Módulo Equipo (`js/modules/team.js`), quien tiene `equipo:manage` |
@@ -167,3 +168,19 @@ supabase functions deploy arca --project-ref <ref> --use-api                    
   Digitales», asociar `wsfe` en «Administrador de Relaciones de Clave Fiscal» y dar de alta en ARCA un punto de venta «Factura electrónica - Web
   Services» (es el que se carga en Growthfy).
 - Pruebas: `node --test tests/arca.test.mjs` (armado de la solicitud, XML, respuestas, reintento, QR, cifrado) y `supabase/tests/34_arca.test.sql`.
+
+## Desplegar `connections` (conexiones con servicios externos)
+
+Guarda cifrado el token de cada conexión y prueba el servidor MCP. Contrato en [docs/DATA-MODEL.md](../../docs/DATA-MODEL.md) → «Conexiones».
+
+```bash
+supabase secrets set CONNECTIONS_SECRET_KEY=$(openssl rand -base64 32) --project-ref <ref>   # clave AES-256 para cifrar los tokens
+supabase functions deploy connections --project-ref <ref> --use-api                          # verify_jwt queda activo (la llama la persona)
+```
+
+- `CONNECTIONS_SECRET_KEY` no se guarda en la base ni en el repo. Si se pierde o se cambia, los tokens guardados ya no se pueden leer: hay que volver a cargarlos en cada conexión.
+- `POST { action, connection_id, … }` con el JWT de la persona (`agencia:manage`): `set_secret { token }` y `test`. Quién llama sale de `current_context`; después todo pasa por `connection_service` con la clave de servicio, que valida de nuevo la agencia.
+- La prueba solo sale a servidores públicos por https: se rechazan nombres locales e IPs privadas (también si el nombre resuelve a una), no se siguen redirecciones y hay tope de 12 s y 1 MB.
+- El token no se escribe en los logs ni vuelve en ninguna respuesta.
+- Pruebas: `node --test tests/connections.test.mjs` y `supabase/tests/39_connections.test.sql`.
+

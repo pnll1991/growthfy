@@ -24,6 +24,7 @@ import './modules/agency.js';
 import './modules/assistant.js';
 import './modules/notifications.js';
 import './modules/import.js';
+import './modules/connections.js';
 import './modules/dev.js';
 import { loadAlpine } from './alpine.js';
 

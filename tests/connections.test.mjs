@@ -1,0 +1,253 @@
+// node --test tests/connections.test.mjs — Conexiones: reglas y MCP (js/data/connections.js), cifrado del token (supabase/functions/connections/crypto.js)
+// y funciones puras y demo del módulo (js/modules/connections.js).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as D from '../js/data/connections.js';
+import * as K from '../supabase/functions/connections/crypto.js';
+
+// core.js lee window/location al importarse: se simula un navegador mínimo en modo demo.
+globalThis.window ??= globalThis;
+globalThis.location ??= { search: '?demo', hash: '', pathname: '/' };
+const M = await import('../js/modules/connections.js');
+const { table } = await import('../js/demo/db.js');
+
+// ---------------------------------------------------------------- js/data/connections.js
+test('la Edge Function usa una copia idéntica de las reglas', () => {
+  assert.equal(readFileSync(new URL('../js/data/connections.js', import.meta.url), 'utf8'), readFileSync(new URL('../supabase/functions/connections/connections.js', import.meta.url), 'utf8'));
+});
+
+test('catálogo: hoy solo se conecta un servidor MCP', () => {
+  assert.deepEqual(D.PROVIDERS.filter(p => p.available).map(p => p.id), ['mcp']);
+  assert.equal(D.providerOf('ga4').label, 'Google Analytics 4');
+  assert.equal(D.providerOf('otro'), null);
+  for (const p of D.PROVIDERS) assert.ok(p.label && p.hint && p.icon && p.accountLabel && p.accountHint, p.id);
+});
+
+test('endpointError: solo https hacia un servidor público', () => {
+  for (const ok of ['https://mcp.windsor.ai/mcp', 'https://mcp.facebook.com/ads', '  https://api.ejemplo.com.ar:8443/mcp?x=1  ', 'https://8.8.8.8/mcp', 'https://172.32.0.1/mcp', 'https://100.63.0.1/']) assert.equal(D.endpointError(ok), '', ok);
+  assert.match(D.endpointError(''), /Escribí la dirección/);
+  assert.match(D.endpointError(null), /Escribí la dirección/);
+  assert.match(D.endpointError('mcp.windsor.ai'), /no es válida/);
+  assert.match(D.endpointError('http://mcp.windsor.ai/mcp'), /https:\/\//);
+  assert.match(D.endpointError('ftp://mcp.windsor.ai'), /https:\/\//);
+  assert.match(D.endpointError('https://usuario:clave@mcp.windsor.ai/mcp'), /usuario ni contraseña/);
+  assert.match(D.endpointError('https://token@mcp.windsor.ai/mcp'), /usuario ni contraseña/);
+  for (const bad of ['https://localhost/mcp', 'https://localhost:8080', 'https://app.localhost/', 'https://servidor/mcp', 'https://nas.local/mcp', 'https://db.internal/', 'https://router.lan/',
+    'https://10.0.0.5/mcp', 'https://192.168.1.10/mcp', 'https://172.16.0.1/', 'https://172.31.255.255/', 'https://169.254.169.254/latest', 'https://127.0.0.1:3000/mcp', 'https://0.0.0.0/',
+    'https://100.64.0.1/', 'https://224.0.0.1/', 'https://[::1]/mcp', 'https://[2001:db8::1]/mcp', 'https://2130706433/'])
+    assert.match(D.endpointError(bad), /servidor público/, bad);
+  assert.match(D.endpointError('https://a.com/' + 'x'.repeat(D.URL_MAX)), /hasta 500/);
+});
+
+test('isPrivateHost', () => {
+  for (const h of ['', 'localhost', 'LOCALHOST', 'x.localhost', 'impresora.local', 'svc.internal', 'pc.lan', 'intranet', '10.1.2.3', '127.0.0.1', '172.20.0.1', '192.168.0.1', '169.254.1.1',
+    '100.100.0.1', '0.1.2.3', '239.1.1.1', '255.255.255.255', '::1', '[::1]', 'fe80::1', '2130706433', 'localhost.']) assert.equal(D.isPrivateHost(h), true, h);
+  for (const h of ['mcp.windsor.ai', 'ejemplo.com.', '8.8.8.8', '172.15.0.1', '172.32.0.1', '192.169.0.1', '11.0.0.1', '169.253.0.1']) assert.equal(D.isPrivateHost(h), false, h);
+});
+
+test('connectionErrors: proveedor, nombre y dirección por campo', () => {
+  assert.deepEqual(D.connectionErrors({ provider: 'mcp', name: 'Windsor', endpoint_url: 'https://mcp.windsor.ai/mcp' }), {});
+  const e = D.connectionErrors({ provider: 'mcp', name: '  ', endpoint_url: 'http://x.com' });
+  assert.match(e.name, /Ponele un nombre/); assert.match(e.endpoint_url, /https/); assert.equal(e.provider, undefined);
+  assert.match(D.connectionErrors({ provider: 'mcp', name: 'x'.repeat(81), endpoint_url: 'https://a.com' }).name, /hasta 80/);
+  assert.match(D.connectionErrors({ provider: 'nada', name: 'x' }).provider, /Elegí qué querés conectar/);
+  assert.match(D.connectionErrors({ provider: 'ga4', name: 'GA' }).provider, /todavía no se puede conectar/);
+  assert.equal(D.connectionErrors({ provider: 'ga4', name: 'GA' }).endpoint_url, undefined, 'la dirección solo se pide para MCP');
+  assert.ok(D.connectionErrors(null).provider && D.connectionErrors(undefined).name);
+});
+
+test('tokenError', () => {
+  assert.equal(D.tokenError('  abcdefgh  '), '');
+  assert.match(D.tokenError(''), /Pegá el token/);
+  assert.match(D.tokenError(null), /Pegá el token/);
+  assert.match(D.tokenError('abc'), /corto/);
+  assert.match(D.tokenError('x'.repeat(D.TOKEN_MAX + 1)), /largo/);
+  assert.match(D.tokenError('abcdefgh\nijklmnop'), /una sola línea/);
+});
+
+test('accountErrors', () => {
+  assert.deepEqual(D.accountErrors({ external_id: 'act_123', name: '' }), {});
+  assert.deepEqual(D.accountErrors({ external_id: 'act_123' }), {});
+  assert.match(D.accountErrors({ external_id: '  ' }).external_id, /Escribí el identificador/);
+  assert.match(D.accountErrors(null).external_id, /Escribí el identificador/);
+  assert.match(D.accountErrors({ external_id: 'x'.repeat(201) }).external_id, /hasta 200/);
+  assert.match(D.accountErrors({ external_id: 'a', name: 'x'.repeat(81) }).name, /hasta 80/);
+});
+
+test('connectionStatus: cada estado tiene palabra y tono', () => {
+  assert.equal(D.connectionStatus(null), 'needs_secret');
+  assert.equal(D.connectionStatus({ secret_set_at: null, last_check_ok: true }), 'needs_secret');
+  assert.equal(D.connectionStatus({ secret_set_at: 't', last_check_ok: null }), 'untested');
+  assert.equal(D.connectionStatus({ secret_set_at: 't' }), 'untested');
+  assert.equal(D.connectionStatus({ secret_set_at: 't', last_check_ok: true }), 'ok');
+  assert.equal(D.connectionStatus({ secret_set_at: 't', last_check_ok: false }), 'error');
+  for (const s of ['needs_secret', 'untested', 'ok', 'error']) assert.ok(D.STATUS_TEXT[s] && D.STATUS_TONE[s], s);
+});
+
+test('parseMcpResponse: JSON, SSE y errores', () => {
+  assert.deepEqual(D.parseMcpResponse('{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18"}}', 'application/json', 1), { protocolVersion: '2025-06-18' });
+  assert.deepEqual(D.parseMcpResponse('[{"jsonrpc":"2.0","id":7,"result":{"a":1}},{"jsonrpc":"2.0","id":2,"result":{"tools":[]}}]', 'application/json; charset=utf-8', 2), { tools: [] });
+  assert.deepEqual(D.parseMcpResponse('{"jsonrpc":"2.0","id":1}', '', 1), {}, 'sin result devuelve un objeto vacío');
+  const sse = 'event: message\ndata: {"jsonrpc":"2.0","method":"notifications/progress"}\n\n: comentario\n\ndata: no es json\n\nevent: message\r\ndata: {"jsonrpc":"2.0","id":2,\r\ndata: "result":{"tools":[{"name":"t"}]}}\r\n\r\n';
+  assert.deepEqual(D.parseMcpResponse(sse, 'text/event-stream', 2), { tools: [{ name: 't' }] });
+  assert.throws(() => D.parseMcpResponse(sse, 'text/event-stream', 9), /no respondió como un servidor MCP/);
+  assert.throws(() => D.parseMcpResponse('<html>404</html>', 'text/html', 1), /no respondió como un servidor MCP/);
+  assert.throws(() => D.parseMcpResponse('{"jsonrpc":"2.0","id":3,"result":{}}', 'application/json', 1), /no respondió como un servidor MCP/);
+  assert.throws(() => D.parseMcpResponse('{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"Method not found"}}', 'application/json', 1), /respondió con un error: Method not found/);
+  assert.throws(() => D.parseMcpResponse('data: {"jsonrpc":"2.0","id":1,"error":{"code":-1}}\n\n', 'text/event-stream', 1), /sin detalle/);
+  const long = (() => { try { D.parseMcpResponse(JSON.stringify({ id: 1, error: { message: 'x'.repeat(900) } }), '', 1); } catch (e) { return e.message; } })();
+  assert.ok(long.length < 260, 'el mensaje del servidor se recorta');
+});
+
+test('toolsFrom: limpia, recorta y limita', () => {
+  assert.deepEqual(D.toolsFrom(null), []);
+  assert.deepEqual(D.toolsFrom({ tools: 'no' }), []);
+  const t = D.toolsFrom({ tools: [{ name: ' get_insights ', description: 'Métricas\n  de una   cuenta', inputSchema: {} }, null, { name: '' }, { name: 5 }, { description: 'sin nombre' }, { name: 'x'.repeat(300), description: 'y'.repeat(900) }, { name: 'sin_desc' }] });
+  assert.deepEqual(t[0], { name: 'get_insights', description: 'Métricas de una cuenta' });
+  assert.equal(t.length, 3);
+  assert.equal(t[1].name.length, 120); assert.ok(t[1].name.endsWith('…')); assert.equal(t[1].description.length, 240);
+  assert.deepEqual(t[2], { name: 'sin_desc', description: '' });
+  assert.equal(D.toolsFrom({ tools: Array.from({ length: 250 }, (_, i) => ({ name: 't' + i })) }).length, D.MAX_TOOLS);
+});
+
+test('httpFailure, checkMessage y tokenHint', () => {
+  assert.match(D.httpFailure(401), /rechazó el token \(401\)/);
+  assert.match(D.httpFailure(403), /rechazó el token \(403\)/);
+  assert.match(D.httpFailure(404), /no hay un servidor MCP/);
+  assert.match(D.httpFailure(429), /esperar/);
+  assert.match(D.httpFailure(503), /falló \(503\)/);
+  assert.equal(D.httpFailure(400), 'El servidor respondió 400.');
+  assert.equal(D.checkMessage('Meta Ads', [{}, {}, {}]), 'Conectó con Meta Ads: 3 herramientas.');
+  assert.equal(D.checkMessage('', [{}]), 'Conectó con el servidor: 1 herramienta.');
+  assert.equal(D.tokenHint('sk-live-0000a1b2'), '…a1b2');
+  assert.equal(D.tokenHint('corto123'), '…', 'un token corto no deja ver nada');
+  assert.equal(D.mcpHeaders('abc').Authorization, 'Bearer abc');
+  assert.equal(D.mcpInitialize().params.protocolVersion, D.MCP_PROTOCOL);
+  assert.equal(D.mcpListTools(2).method, 'tools/list');
+});
+
+// ---------------------------------------------------------------- cifrado del token
+test('el token se cifra con AES-GCM (la base nunca lo guarda en claro)', async () => {
+  const key = K.randomKey(), token = 'sk-live-0000a1b2-ñandú';
+  const box = await K.encrypt(token, key);
+  assert.match(box, /^v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$/);
+  assert.equal(box.includes('sk-live'), false);
+  assert.notEqual(box, await K.encrypt(token, key), 'cada cifrado usa un vector nuevo');
+  assert.equal(await K.decrypt(box, key), token);
+  await assert.rejects(K.decrypt(box, K.randomKey()));
+  await assert.rejects(K.decrypt('v2:a:b', key), /formato desconocido/);
+  await assert.rejects(K.decrypt('', key), /formato desconocido/);
+  await assert.rejects(K.encrypt('x', 'corta'), /CONNECTIONS_SECRET_KEY/);
+});
+
+// ---------------------------------------------------------------- js/modules/connections.js
+test('hostOf', () => {
+  assert.equal(M.hostOf('https://mcp.windsor.ai/mcp?x=1'), 'mcp.windsor.ai');
+  assert.equal(M.hostOf(' https://api.ejemplo.com:8443/a '), 'api.ejemplo.com:8443');
+  assert.equal(M.hostOf('sin esquema'), '');
+  assert.equal(M.hostOf(null), '');
+});
+
+test('accountCounts y countsText', () => {
+  const k = M.accountCounts([{ connection_id: 'a', client_id: 'c1' }, { connection_id: 'a', client_id: null }, { connection_id: 'b', client_id: null }]);
+  assert.deepEqual(k, { a: { total: 2, unassigned: 1 }, b: { total: 1, unassigned: 1 } });
+  assert.deepEqual(M.accountCounts(), {});
+  assert.equal(M.countsText({ tools: 3, accounts: 3, unassigned: 1 }), '3 herramientas · 3 cuentas · 1 sin asignar');
+  assert.equal(M.countsText({ tools: 1, accounts: 1 }), '1 herramienta · 1 cuenta');
+  assert.equal(M.countsText({}), 'Sin cuentas');
+  assert.equal(M.countsText(), 'Sin cuentas');
+});
+
+test('connectionSummary: estado con palabra y tono, host y contadores', () => {
+  const c = { id: 'a', provider: 'mcp', name: 'Meta', endpoint_url: 'https://mcp.facebook.com/ads', secret_set_at: 't', last_check_ok: true, tools: [{ name: 'x' }, { name: 'y' }] };
+  const s = M.connectionSummary(c, { a: { total: 3, unassigned: 1 } });
+  assert.deepEqual({ status: s.status, statusText: s.statusText, tone: s.tone, provider: s.provider, host: s.host, tools: s.tools, accounts: s.accounts, unassigned: s.unassigned },
+    { status: 'ok', statusText: 'Conectada', tone: 'ok', provider: 'Servidor MCP', host: 'mcp.facebook.com', tools: 2, accounts: 3, unassigned: 1 });
+  assert.equal(s.counts, '2 herramientas · 3 cuentas · 1 sin asignar');
+  const n = M.connectionSummary({ id: 'b', provider: 'raro', endpoint_url: null, tools: null });
+  assert.deepEqual([n.status, n.statusText, n.tone, n.provider, n.host, n.tools, n.accounts, n.counts], ['needs_secret', 'Falta el token', 'warn', 'raro', '', 0, 0, 'Sin cuentas']);
+  assert.equal(M.connectionSummary({ ...c, last_check_ok: false }).statusText, 'Con error');
+});
+
+test('clientChoices: ni internos ni archivados, por nombre; el asignado se conserva', () => {
+  const clients = [{ id: 'c2', name: 'Zeta' }, { id: 'c0', name: 'Agencia', is_internal: true }, { id: 'c1', name: 'ábaco' }, { id: 'c3', name: 'Viejo', archived_at: '2026-01-01' }];
+  assert.deepEqual(M.clientChoices(clients), [{ id: 'c1', label: 'ábaco' }, { id: 'c2', label: 'Zeta' }]);
+  assert.deepEqual(M.clientChoices(clients, 'c3').map(o => o.label), ['ábaco', 'Viejo (archivado)', 'Zeta']);
+  assert.deepEqual(M.clientChoices(clients, 'c0').map(o => o.id), ['c1', 'c2'], 'el interno nunca');
+  assert.deepEqual(M.clientChoices(), []);
+});
+
+test('losesToken: solo si cambia la dirección de una conexión con token', () => {
+  const saved = { secret_set_at: 't', endpoint_url: 'https://a.com/mcp' };
+  assert.equal(M.losesToken(saved, { endpoint_url: 'https://b.com/mcp' }), true);
+  assert.equal(M.losesToken(saved, { endpoint_url: '  https://a.com/mcp ' }), false);
+  assert.equal(M.losesToken({ ...saved, secret_set_at: null }, { endpoint_url: 'https://b.com/mcp' }), false);
+  assert.equal(M.losesToken(null, { endpoint_url: 'https://b.com' }), false);
+});
+
+test('nameTaken, writeError y sortAccounts', () => {
+  const list = [{ id: 'a', name: 'Windsor.ai' }, { id: 'b', name: 'Meta' }];
+  assert.equal(M.nameTaken(list, '  WINDSOR.AI '), true);
+  assert.equal(M.nameTaken(list, 'windsor.ai', 'a'), false, 'la propia no cuenta');
+  assert.equal(M.nameTaken(list, 'Otra'), false);
+  assert.equal(M.writeError({ code: '23505' }), 'Ya hay una conexión con ese nombre.');
+  assert.equal(M.writeError({ code: '23505' }, 'account'), 'Esa cuenta ya está cargada en esta conexión.');
+  assert.match(M.writeError({ code: '42501' }), /No tenés permiso/);
+  assert.equal(M.writeError({ code: '23514', message: 'x' }), null);
+  const acc = [{ id: 1, connection_id: 'a', external_id: 'act_9', name: 'Zeta', client_id: 'c' }, { id: 2, connection_id: 'a', external_id: 'act_5', name: null, client_id: 'c' },
+    { id: 3, connection_id: 'a', external_id: 'act_1', name: 'Nueva', client_id: null }, { id: 4, connection_id: 'b', external_id: 'x', client_id: null }];
+  assert.deepEqual(M.sortAccounts(acc, 'a').map(a => a.id), [3, 2, 1], 'sin asignar primero, después por nombre o identificador');
+  assert.deepEqual(M.sortAccounts(acc, 'z'), []);
+});
+
+// ---------------------------------------------------------------- demo: las mismas reglas que la base
+test('demo: alta, nombres únicos y cambio de dirección', async () => {
+  const api = M.demoApi, seed = (await api.load()).connections;
+  assert.ok(seed.length >= 2 && (await api.load()).clients.length);
+  await assert.rejects(api.createConnection({ provider: 'mcp', name: ' ' + seed[0].name.toUpperCase(), endpoint_url: 'https://mcp.ejemplo.com/mcp' }), e => e.code === '23505' && /Ya hay una conexión/.test(e.message));
+  await assert.rejects(api.createConnection({ provider: 'mcp', name: 'Local', endpoint_url: 'https://localhost/mcp' }), /servidor público/);
+  await assert.rejects(api.createConnection({ provider: 'ga4', name: 'GA', endpoint_url: '' }), /todavía no se puede conectar/);
+  const c = await api.createConnection({ provider: 'mcp', name: '  Propio ', endpoint_url: ' https://mcp.ejemplo.com/mcp ' });
+  assert.deepEqual([c.name, c.endpoint_url, c.secret_set_at, c.last_check_ok, c.tools], ['Propio', 'https://mcp.ejemplo.com/mcp', null, null, []]);
+
+  await assert.rejects(api.test(c.id), /Falta cargar el token de esta conexión\./);
+  await assert.rejects(api.setSecret(c.id, 'corto'), /demasiado corto/);
+  const token = 'sk-demo-secreto-9f3a';
+  const s = await api.setSecret(c.id, token);
+  assert.ok(s.secret_set_at); assert.equal(s.secret_hint, '…9f3a');
+  assert.equal(JSON.stringify(table('connection').rows()).includes(token), false, 'el token no queda guardado en ningún lado');
+  const t = await api.test(c.id);
+  assert.equal(t.ok, true); assert.match(t.message, /Conectó con Propio: 2 herramientas\./);
+  assert.equal(t.connection.last_check_ok, true); assert.equal(t.connection.tools.length, 2);
+
+  const same = await api.updateConnection(c.id, { name: 'Propio 2', endpoint_url: 'https://mcp.ejemplo.com/mcp' });
+  assert.ok(same.secret_set_at && same.last_check_ok, 'cambiar solo el nombre no toca el token');
+  await assert.rejects(api.updateConnection(c.id, { name: seed[1].name, endpoint_url: same.endpoint_url }), e => e.code === '23505');
+  const moved = await api.updateConnection(c.id, { name: 'Propio 2', endpoint_url: 'https://otro.ejemplo.com/mcp' });
+  assert.deepEqual([moved.secret_set_at, moved.secret_hint, moved.last_check_at, moved.last_check_ok, moved.last_check_message, moved.tools], [null, null, null, null, null, []]);
+
+  // cuentas
+  const a = await api.addAccount({ connection_id: c.id, external_id: ' act_1 ', name: ' ', client_id: '' });
+  assert.deepEqual([a.external_id, a.name, a.client_id], ['act_1', null, null]);
+  await assert.rejects(api.addAccount({ connection_id: c.id, external_id: 'act_1' }), e => e.code === '23505' && /ya está cargada/.test(e.message));
+  await assert.rejects(api.addAccount({ connection_id: c.id, external_id: '' }), /Escribí el identificador/);
+  const client = (await api.load()).clients.find(x => !x.is_internal);
+  assert.equal((await api.setAccountClient(a.id, client.id)).client_id, client.id);
+  assert.equal((await api.setAccountClient(a.id, '')).client_id, null);
+  await api.removeConnection(c.id);
+  const after = await api.load();
+  assert.equal(after.connections.some(x => x.id === c.id), false);
+  assert.equal(after.accounts.some(x => x.connection_id === c.id), false, 'quitar la conexión se lleva sus cuentas');
+});
+
+test('demo: topes de conexiones y de cuentas', async () => {
+  const api = M.demoApi, rows = table('connection').rows(), made = [];
+  while (rows.length < D.MAX_CONNECTIONS) { const r = table('connection').insert({ provider: 'mcp', name: 'Relleno ' + rows.length, endpoint_url: 'https://a.com/' + rows.length, tools: [] }); made.push(r.id); }
+  await assert.rejects(api.createConnection({ provider: 'mcp', name: 'Una más', endpoint_url: 'https://mcp.ejemplo.com/mcp' }), /máximo de 20 conexiones/);
+  const id = made[0], acc = table('connection_account');
+  for (let i = 0; i < D.MAX_ACCOUNTS; i++) acc.insert({ connection_id: id, external_id: 'x' + i, name: null, client_id: null });
+  await assert.rejects(api.addAccount({ connection_id: id, external_id: 'otra' }), /máximo de 200 cuentas/);
+  for (const a of acc.list(a => made.includes(a.connection_id))) acc.remove(a.id);
+  for (const m of made) table('connection').remove(m);
+});

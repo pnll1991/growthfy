@@ -34,6 +34,7 @@ Es SaaS multi-agencia: cada agencia es un tenant, aislado por RLS en Supabase. U
 | **Reportes** (Fase 2) | Movimientos de MRR, rentabilidad y LTV por cliente, realización del equipo, comercial, y KPIs de performance cargados a mano |
 | **Portal del cliente** (Fase 2) | `portal.html`: página pública por link privado (sin login) para aceptar propuestas, aprobar contenidos y ver avance, facturas y KPIs |
 | **Conectar con IA** | Cada persona crea un token personal (solo lectura, con sus mismos permisos) para que Grok, Claude o ChatGPT consulten los datos de su agencia por MCP; ve y revoca sus tokens y la actividad del asistente |
+| **Conexiones** | Servicios externos de la agencia: hoy, cualquier servidor MCP remoto con token (se guarda cifrado y no se vuelve a mostrar), con prueba de conexión, herramientas que expone y cuentas externas asignadas a cada cliente. Search Console, GA4, Google Ads y Meta Ads figuran como «Próximamente» |
 | **Importar datos** | Clientes, proyectos, horas y facturas históricas desde CSV o lo pegado de Google Sheets / Excel, con presets para Harvest y ClickUp: mapeo de columnas, revisión fila por fila con errores en español, importación por tandas y «Deshacer esta importación» |
 | Alertas (campana) | Agrupadas por cliente, con el número rojo solo para las críticas. Retainer pasado de horas, factura vencida, mes sin facturar, contrato por vencer, ajuste de fee, horas sin cargar, onboarding demorado, oportunidades sin seguimiento, propuestas por vencer, contenidos esperando al cliente o por publicar, sobreasignación |
 
