@@ -20,7 +20,8 @@ Implementación: `supabase/migrations/20261207000100_webhooks.sql` (outbox y dis
 | `task.updated` | Cambia el responsable (`assigned_to`), el estado (`status`) o el vencimiento (`end_date`). Cambiar título, prioridad, orden o descripción no avisa. |
 | `task.overdue` | `end_date` < hoy (zona horaria de la agencia) y `status` ≠ `done`. **Una sola vez por tarea**, aunque después cambie la fecha y vuelva a vencer. |
 | `content.status_changed` | Una pieza pasa a `client_review` («Esperando al cliente»), `changes_requested` («Cambios pedidos») o `approved` («Aprobado»), salvo `scheduled → approved`. |
-| `content.scheduled` | Una pieza pasa a `scheduled`, o cambia `publish_on`/`publish_time` de una ya programada (con `previous_publish_at`). |
+| `content.scheduled` | Una pieza pasa a `scheduled`. |
+| `content.rescheduled` | Cambia `publish_on`/`publish_time` de una pieza que **sigue** programada (con `previous_publish_at`). Desde la migración 20261208000100; antes salía como `content.scheduled` (ver «Compatibilidad»). |
 | `content.unscheduled` | `scheduled → approved` (`reason: "unscheduled"`) o se borra una pieza programada (`reason: "deleted"`, `status: null`). |
 | `content.publish_missed` | Sigue `scheduled` 1 h después de su horario (sin hora: 23:59 en la zona de la agencia). Una vez por horario. |
 | `post.published` | Una pieza pasa a `published` (con `published_url` si está cargado). |
@@ -54,9 +55,30 @@ Lo que ya estaba vencido el día que se aplicó la migración (tareas, facturas,
 | Evento | `entity` | `responsible` | `dates` | `url` | `detail` |
 |---|---|---|---|---|---|
 | `task.*` | `task`, título | asignada | `start_date`, `due_date`, `done_at` | `#/tareas/<id>` | `task.updated`: `changes` con `from`/`to` de `status`, `due_date` y `assigned_to` (`{id, name}`); `task.overdue`: `days_overdue` |
-| `content.*`, `post.published` | `content`, título | asignada | `publish_at`, `previous_publish_at`, `approved_at` (ISO UTC) | `#/contenidos/<id>` | `channel`, `format`; si cambió el estado `changes.status` con `from`, `to`, `from_label`, `to_label`; `reason`; `published_url` |
+| `content.*`, `post.published` | `content`, título | asignada | `publish_at`, `previous_publish_at`, `approved_at`, `published_at` (ISO UTC) | `#/contenidos/<id>` | `channel`, `format`, `calendar_status`, `status_label`; si cambió el estado `changes.status` con `from`, `to`, `from_label`, `to_label`; `reason`; `published_url` |
 | `invoice.overdue` | `invoice`, «Factura <número>» | responsable del cliente | `issue_date`, `due_date` | `#/facturacion/<id>` | `number`, `days_overdue`. **Sin montos** |
 | `system.error` | `app_log` / `notify_outbox` / `arca_document` / `connection`, nombre = origen | `null` | — | `#/dev`; ARCA → `#/facturacion/<factura>`; conexión → `#/conexiones` | `origin` (`app_log`, `notify`, `arca`, `connection`), `source`, `count`; `page` (app_log), `kind`/`channel` (notify), `provider`/`kind`/`environment`/`invoice_id` (arca), `provider`/`check` (`sync` o `check`, conexión). **Sin el texto del error**: se lee en la consola |
+
+### Contenidos: los mismos campos que `list_content_calendar` del MCP
+Para que el bot cruce un aviso con la lectura del calendario sin traducir nombres (migración 20261208000100):
+
+| `list_content_calendar` | payload |
+|---|---|
+| `id`, `title` | `entity_id`, `entity.name` |
+| `client` `{ id, name }`, `responsible` `{ id, name }` | `client`, `responsible` |
+| `status`, `status_label`, `calendar_status` | `status`, `detail.status_label`, `detail.calendar_status` |
+| `channel`, `format` | `detail.channel`, `detail.format` |
+| `publish_at`, `approved_at`, `published_at` | `dates.publish_at`, `dates.approved_at`, `dates.published_at` |
+| `path` | `url` (= `APP_URL` + `path`) |
+
+`calendar_status` ∈ `draft` (borrador: idea, en producción o revisión interna), `pending_approval` (por aprobar: esperando al cliente),
+`approved`, `scheduled`, `published`, `rejected` (el cliente pidió cambios). En un `content.unscheduled` por borrado, `status`, `calendar_status` y
+`status_label` son `null`. `published_at` es la fecha real de publicación (solo en piezas publicadas).
+
+### Compatibilidad
+Todo lo nuevo se **suma** al payload v1 (`version` sigue en 1). El único cambio de comportamiento: la reprogramación de una pieza programada ahora es
+`content.rescheduled` y ya no `content.scheduled`. Los `content.scheduled` que estaban en la cola antes de aplicar la migración se entregan como estaban:
+un `content.scheduled` con `dates.previous_publish_at` es una reprogramación del formato anterior y se trata igual que un `content.rescheduled`.
 
 **Nunca sale**: descripciones de tareas, copys, notas, comentarios (`review_note` incluido), emails, teléfonos, montos, tokens ni mensajes de error
 (`last_*_message`, `app_log.message`). Lo verifica `supabase/tests/49_webhooks.test.sql`.

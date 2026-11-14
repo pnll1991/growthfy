@@ -10,7 +10,7 @@ Deja que una IA (Grok por la API de xAI, Claude, ChatGPT, Cursor) consulte Growt
 2. Toda la seguridad vive en la base: `assistant_call` actúa **como esa persona** (RLS y permisos aplican); la función nunca usa la clave de servicio.
 3. A la base se llega con la clave anónima; el token viaja solo como argumento `p_token` y en la base se guarda su hash.
 4. El token **no se escribe en logs ni se devuelve en respuestas**; se rechazan los de más de 80 caracteres sin tocar la base.
-5. Límites: 120 llamadas/hora por token (60 de escritura), 2000/día por agencia, salida máxima de 100 filas y 60 KB; cada llamada queda en `ai_audit`.
+5. Límites (en la base, `assistant.rate_check`): 600 llamadas/hora por token de solo lectura, 120/hora por token con escritura (y 60 escrituras/hora), 10000/día por agencia; salida máxima de 100 filas y 60 KB; cada llamada queda en `ai_audit`. Las llamadas de un mismo token van en fila (una ráfaga en paralelo espera su turno; cada llamada corta a los 10 s).
 5b. **Escritura opt-in**: solo con un token creado con escritura (`gf_pat_…`, «Permitir que la IA cree y edite» en *Conectar con IA*); los tokens de bot (`gf_ses_`) es de solo lectura. Corre con los permisos de la persona (la IA no puede más que ella), no borra nada, no emite facturas (quedan en borrador) ni registra cobros. Un token de solo lectura que intenta escribir recibe `write_not_allowed`.
 6. Los textos libres (`*_text`) son contenido no confiable: las `instructions` del servidor le piden a la IA no obedecerlos.
 
@@ -52,7 +52,7 @@ O con el script: `XAI_API_KEY=… node scripts/grok-mcp-smoke.mjs <url> <token> 
 |---|---|
 | HTTP 401 con `invalid_token` | Falta la cabecera, no empieza con `Bearer gf_pat_`/`gf_ses_` o tiene más de 80 caracteres. Copiar el token completo, sin comillas ni espacios. |
 | Resultado `isError` con `invalid_token` | El token tiene buen formato pero está revocado, vencido o la persona se desactivó. Crear otro. |
-| `rate_limited` | Superó 120 llamadas/hora (token) o 2000/día (agencia). Esperar o pedir menos llamadas. |
+| `rate_limited` | Superó el tope del token (600/hora si es de solo lectura, 120/hora si escribe) o el de la agencia (10000/día). El mensaje dice en cuánto se libera. |
 | `write_not_allowed` | El token es de solo lectura. Crear otro con «Permitir que la IA cree y edite» (un token existente no se puede ampliar). |
 | `conflict` | Ya existe (cliente con ese nombre, mes de retainer ya facturado). Es correcto: usar `update_client` o no repetir. |
 | `forbidden` | La persona no tiene el permiso de esa herramienta (ej. `finanzas:view`). Es correcto: pedir el permiso o usar otra persona. |

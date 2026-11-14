@@ -409,6 +409,7 @@ El deal (si hay) pasa a `won` con `won_at` y `client_id`; la propuesta a `accept
 | approved_at | timestamptz null | |
 | approved_by_name | text null | nombre de quien aprobó (cliente desde el link o persona de la agencia) |
 | published_url | text null | |
+| published_at | timestamptz null | cuándo se publicó de verdad (migración 20261208000100). Lo fija la base: al pasar a `published`, ahora; mientras siga publicada no cambia (no se edita a mano); si deja de estarlo, null. Una fila nueva ya publicada (ejemplo, importación) toma la que trae o su horario programado, nunca en el futuro |
 
 Transiciones permitidas (`TRANSITIONS` en `js/modules/content.js`; la base valida las mismas): idea → in_progress · in_progress → idea, internal_review · internal_review → in_progress, client_review · client_review → approved, changes_requested, internal_review · changes_requested → in_progress, internal_review, client_review · approved → scheduled, published, in_progress, client_review · scheduled → published, approved · published → (final). Sin `contenidos:manage`, la persona asignada solo puede mover su pieza **a** `in_progress` o `internal_review` (desde un estado que lo permita).
 Reglas: `client_review` → `approved` o `changes_requested` (desde el link del cliente o desde la app con `contenidos:manage`); editar `copy`/`asset_url` de una pieza `approved` la vuelve a `internal_review` (trigger) y borra la aprobación.
@@ -726,7 +727,7 @@ RLS: cada persona ve (y revoca) los suyos sin `token_hash`; con `equipo:manage` 
 ### assistant_call
 `SECURITY DEFINER`, `search_path` fijo. Pasos:
 1. Busca el token por `sha256(p_token)` (comparación exacta por índice único). Si no existe, está revocado, vencido, sin scope `read` o su persona no puede usarlo → `{ ok: false, error: { code: 'invalid_token', message: 'Token inválido o vencido.' } }` (**mismo mensaje en todos los casos**).
-2. Límite de uso: 120 llamadas por hora por token y 2000 por día por agencia → `rate_limited`.
+2. Límite de uso (`assistant.rate_check`, desde la migración 20261208000100): un token de **solo lectura** 600 llamadas por hora, uno **con escritura** 120 por hora (y 60 escrituras por hora), y 10000 por día por agencia → `rate_limited` con el tope y en cuánto se libera («Probá de nuevo en 12 minutos.»). Antes: 120 por hora por token y 2000 por día.
 3. Valida el nombre de la herramienta (`unknown_tool`) y los argumentos contra su `input_schema` (tipos, `required`, `enum`, largos, rangos; ignora nada: los campos extra se rechazan) → `invalid_args` con el motivo.
 4. Se pone a actuar como la persona: `SET LOCAL ROLE authenticated` y `set_config('request.jwt.claims', …, true)` con `sub` = su `auth_user_id`. Ejecuta la herramienta (una función en el esquema privado `assistant`, **SECURITY INVOKER**: RLS y `has_perm` aplican). Si la persona no tiene el permiso → `{ ok: false, error: { code: 'forbidden', message: 'No tenés permiso para <qué>.' } }`.
 5. Limita la salida: máximo 100 filas por lista y 60 KB de JSON; si recorta, agrega `truncated: true`.
@@ -749,6 +750,9 @@ Todas usan fechas `AAAA-MM-DD`, meses `AAAA-MM`, dinero en **centavos** con su m
 | `get_my_day` | — | mis tareas abiertas que vencen en ≤ 7 días, mis horas de la semana contra mi capacidad, mis alertas | — |
 | `search_clients` | `q` (2–60), `limit?` | id, nombre, estado, salud, responsable | `clientes:view` |
 | `get_client_overview` | `client` (id o nombre) | estado, salud, fee mensual, proyectos con consumo, saldo por cobrar y vencido, piezas por aprobar, última actividad | `clientes:view` (y lo que corresponda a cada dato) |
+| `list_content_calendar` | `from`, `to` (≤ 366 días), `client?`, `channel?`, `status?` (del calendario), `limit?` (1–100, 100) | piezas por fecha programada (ver «Lecturas para Growthfy Watch») | `contenidos:view` (sin él, solo las asignadas) |
+| `get_last_published` | `client?`, `channel?`, `limit?` | última publicación por cliente y red | `contenidos:view` (sin él, solo las asignadas) |
+| `list_tasks` | `assignee?` (nombre, email, id o `none`), `status?` (`open` por defecto, `pending`, `in_progress`, `review`, `done`, `all`), `due_before?`, `client?`, `limit?` (1–100, 100) | tareas de todo el equipo | `tareas:view` (sin él, solo las propias) |
 
 ### Herramientas de escritura (migración `20261112000100_assistant_write.sql`)
 Se ven en `tools/list` con `read_only: false`. Solo andan con un token **con escritura** (`create_assistant_token(label, días, p_write := true)` → `scopes {read,write}`); con uno de solo lectura responden `write_not_allowed`. Los tokens de sesión (bot) y OAuth siguen siendo de solo lectura. Cada una corre **como la persona** (RLS, disparadores y permisos de la app), así que «lo que no podés hacer en la app, tu IA tampoco». Importes en centavos, horas en minutos, fechas `AAAA-MM-DD`. Límite: 60 llamadas de escritura por hora y por token.
@@ -1167,7 +1171,7 @@ receptor (eventos, payload, headers, reintentos, duplicados): **`docs/WEBHOOKS.m
 | columna | tipo | notas |
 |---|---|---|
 | id | uuid | = `id` del payload; estable entre reintentos (para descartar duplicados) |
-| event_type | text | `task.created`, `task.updated`, `task.overdue`, `content.status_changed`, `content.scheduled`, `content.unscheduled`, `content.publish_missed`, `post.published`, `invoice.overdue`, `system.error` |
+| event_type | text | `task.created`, `task.updated`, `task.overdue`, `content.status_changed`, `content.scheduled`, `content.rescheduled` (desde 20261208000100), `content.unscheduled`, `content.publish_missed`, `post.published`, `invoice.overdue`, `system.error` |
 | tenant_id, client_id | uuid | sin FK (un borrado nunca falla por la cola) |
 | entity_type, entity_id | text | `entity_id` es texto porque `app_log.id` es bigint |
 | occurred_at | timestamptz | cuándo pasó |
@@ -1199,3 +1203,48 @@ siembra con lo ya vencido el día que se aplica, para que la primera corrida no 
 `#/<pantalla>/<uuid>` (`js/data/deeplink.js`) abre la entidad con el método del módulo (`TARGETS` de `js/alerts.js`: `openTask`, `openItem`,
 `openInvoice`…) y deja el hash en `#/<pantalla>`. Sin permiso para esa pantalla se muestra el aviso de acceso de siempre.
 
+## Lecturas para Growthfy Watch (migración 20261208000100)
+
+Tres herramientas MCP de **solo lectura** para el bot, un cupo de lecturas más alto y `content.rescheduled`. Todo corre como la persona dueña del
+token (RLS y permisos de siempre) y nada devuelve copys, descripciones, comentarios, emails ni montos: solo ids, estados, fechas, nombres y la ruta.
+
+### Estado del calendario (`private.content_calendar_status`)
+El vocabulario del bot a partir del estado real de la pieza. Es el mismo en `list_content_calendar` y en los webhooks de contenidos (`detail.calendar_status`).
+
+| `calendar_status` | en el bot | `content_item.status` |
+|---|---|---|
+| `draft` | borrador | `idea`, `in_progress`, `internal_review` |
+| `pending_approval` | por aprobar | `client_review` |
+| `approved` | aprobada | `approved` |
+| `scheduled` | programada | `scheduled` |
+| `published` | publicada | `published` |
+| `rejected` | rechazada | `changes_requested` (el cliente pidió cambios: no hay un estado «rechazada» definitivo) |
+
+### Herramientas
+- **`list_content_calendar(from, to, client?, channel?, status?, limit?)`** → `{ from, to, scope (all | assigned), total, truncated, items }`. Una pieza:
+  `{ id, title, client: { id, name }, channel, format, status, status_label, calendar_status, publish_on, publish_time ("HH:MM"), publish_at, published_at,
+  approved_at, responsible: { id, name } | null, path: "#/contenidos/<id>" }`. Fechas con hora en ISO UTC; `publish_at` es `publish_on` + `publish_time`
+  en la zona de la agencia (sin hora: 23:59), igual que en los webhooks. Filtra por **fecha programada** (`from`–`to` inclusive); las piezas sin fecha no aparecen.
+  Orden: fecha, hora (las sin hora al final del día), id.
+- **`get_last_published(client?, channel?, limit?)`** → `{ as_of, scope, total, truncated, channels }`. Uno por cliente y red con al menos una pieza
+  publicada: `{ client: { id, name }, channel, last_published_at, days_since, published_last_30d, content: { id, title, format, path } }`. Las que hace
+  más tiempo que no publican van primero. Sin clientes internos ni archivados. Usa `content_item.published_at`.
+- **`list_tasks(assignee?, status?, due_before?, client?, limit?)`** → `{ as_of, scope (all | own), status, total, truncated, tasks }`. Una tarea:
+  `{ id, title_text, status, priority, assignee: { id, name } | null, client, project, start_date, due_date, overdue, days_overdue, done_at, path: "#/tareas/<id>" }`.
+  `due_before` = vencimiento **anterior** a esa fecha (con hoy: las vencidas). Orden: vencimiento (las sin fecha al final), prioridad, id.
+
+### Límites de uso (`assistant.rate_limits()`, `assistant.rate_check`)
+| quién | antes | ahora |
+|---|---|---|
+| token de solo lectura (`gf_pat_` sin escritura, `gf_ses_`) | 120 por hora | **600 por hora** |
+| token con escritura | 120 por hora | 120 por hora |
+| escrituras de un token | 60 por hora | 60 por hora |
+| agencia (todos sus tokens) | 2000 por día | **10000 por día** |
+
+Ventana deslizante sobre `ai_audit` (los rechazos por límite no cuentan). Vale también para las herramientas de las conexiones (`assistant_external_begin`).
+El mensaje dice el tope y en cuánto se libera. Las llamadas de un mismo token siguen **en fila** (bloqueo de la fila del token): una ráfaga en paralelo
+espera su turno, no se rechaza; el servidor MCP corta una llamada a los 10 s.
+
+### Webhooks
+`content.rescheduled` es la reprogramación (antes, `content.scheduled` con `previous_publish_at`); `content.scheduled` queda para «pasó a programada».
+Los eventos de contenidos suman `detail.calendar_status`, `detail.status_label` y `dates.published_at`. Detalle y compatibilidad: `docs/WEBHOOKS.md`.
