@@ -1,6 +1,6 @@
 -- Asistente con IA · herramientas de ESCRITURA (create_client, update_client, create_project, log_hours, create_invoice, create_retainer_invoice, create_task, create_deal):
 -- catálogo, alcance del token (un token de solo lectura no escribe), paridad de permisos con la app (quien no puede en la app, tampoco por IA), aislamiento entre
--- agencias, validación (listas anidadas, 16 KB), errores legibles, límite de 60 cambios por hora, auditoría y que la IA solo deja facturas en borrador. Hoy = 2026-11-12.
+-- agencias, validación (listas anidadas, 16 KB), errores legibles, límite de cambios por hora (1000 desde 20261209000100_mcp_limits), auditoría y que la IA solo deja facturas en borrador. Hoy = 2026-11-12.
 BEGIN;
 \ir _setup.sql
 \ir _fixture_metrics.sql
@@ -185,12 +185,12 @@ SELECT t.eq('sin cliente ni empresa', t.err(t.c('a2', 'create_deal', '{"title":"
 SELECT t.eq('email inválido: regla de la base con su nombre', t.err(t.c('a2', 'create_deal', '{"title":"Mala","company":"X","contact_email":"no-es-email"}'), 'invalid_args', 'deal_contact_email_check'), 'ok');
 SELECT t.eq('finanzas (solo crm:view): prohibido', t.err(t.c('a4', 'create_deal', '{"title":"Nueva","company":"X"}'), 'forbidden', 'crear oportunidades'), 'ok');
 
--- ---------------------------------------------------------------- límite de escritura: 60 por hora y por token
+-- ---------------------------------------------------------------- límite de escritura: 1000 por hora y por token (60 antes de 20261209000100_mcp_limits)
 SELECT t.as_postgres();
 INSERT INTO public.ai_audit (tenant_id, member_id, token_id, tool, args, ok, duration_ms)
-SELECT t.id('A'), t.id('a2'), (SELECT id FROM public.assistant_token WHERE label = 'a2'), 'create_task', '{}', true, 1 FROM generate_series(1, 60);
+SELECT t.id('A'), t.id('a2'), (SELECT id FROM public.assistant_token WHERE label = 'a2'), 'create_task', '{}', true, 1 FROM generate_series(1, 1000);
 SELECT t.as_anon();
-SELECT t.eq('con 60 cambios en la última hora: rate_limited', t.err(t.c('a2', 'create_task', '{"title":"Una más"}'), 'rate_limited', 'máximo 60'), 'ok');
+SELECT t.eq('con 1000 cambios en la última hora: rate_limited (20261209000100_mcp_limits; antes 60)', t.err(t.c('a2', 'create_task', '{"title":"Una más"}'), 'rate_limited', 'máximo 1000 por hora'), 'ok');
 SELECT t.eq('las lecturas de ese token siguen andando (el tope de lecturas es otro)', t.c('a2', 'list_alerts') ->> 'ok', 'true');
 SELECT t.eq('otro token de escritura no se ve afectado', t.c('a1', 'update_client', '{"client":"Panadería La Espiga","health":"good"}') ->> 'ok', 'true');
 SELECT t.as_postgres();

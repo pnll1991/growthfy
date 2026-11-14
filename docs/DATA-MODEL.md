@@ -727,7 +727,7 @@ RLS: cada persona ve (y revoca) los suyos sin `token_hash`; con `equipo:manage` 
 ### assistant_call
 `SECURITY DEFINER`, `search_path` fijo. Pasos:
 1. Busca el token por `sha256(p_token)` (comparación exacta por índice único). Si no existe, está revocado, vencido, sin scope `read` o su persona no puede usarlo → `{ ok: false, error: { code: 'invalid_token', message: 'Token inválido o vencido.' } }` (**mismo mensaje en todos los casos**).
-2. Límite de uso (`assistant.rate_check`, desde la migración 20261208000100): un token de **solo lectura** 600 llamadas por hora, uno **con escritura** 120 por hora (y 60 escrituras por hora), y 10000 por día por agencia → `rate_limited` con el tope y en cuánto se libera («Probá de nuevo en 12 minutos.»). Antes: 120 por hora por token y 2000 por día.
+2. Límite de uso (`assistant.rate_check`, topes en `assistant.rate_limits()`; migración 20261209000100): **5000 llamadas por hora por token**, sea de solo lectura o con escritura; las escrituras, además, 1000 por hora por token; y 50000 por día por agencia → `rate_limited` con el tope y en cuánto se libera («Probá de nuevo en 12 minutos.»). Antes: 120 por hora por token y 2000 por día; con 20261208000100, 600 / 120 / 60 / 10000.
 3. Valida el nombre de la herramienta (`unknown_tool`) y los argumentos contra su `input_schema` (tipos, `required`, `enum`, largos, rangos; ignora nada: los campos extra se rechazan) → `invalid_args` con el motivo.
 4. Se pone a actuar como la persona: `SET LOCAL ROLE authenticated` y `set_config('request.jwt.claims', …, true)` con `sub` = su `auth_user_id`. Ejecuta la herramienta (una función en el esquema privado `assistant`, **SECURITY INVOKER**: RLS y `has_perm` aplican). Si la persona no tiene el permiso → `{ ok: false, error: { code: 'forbidden', message: 'No tenés permiso para <qué>.' } }`.
 5. Limita la salida: máximo 100 filas por lista y 60 KB de JSON; si recorta, agrega `truncated: true`.
@@ -755,7 +755,7 @@ Todas usan fechas `AAAA-MM-DD`, meses `AAAA-MM`, dinero en **centavos** con su m
 | `list_tasks` | `assignee?` (nombre, email, id o `none`), `status?` (`open` por defecto, `pending`, `in_progress`, `review`, `done`, `all`), `due_before?`, `client?`, `limit?` (1–100, 100) | tareas de todo el equipo | `tareas:view` (sin él, solo las propias) |
 
 ### Herramientas de escritura (migración `20261112000100_assistant_write.sql`)
-Se ven en `tools/list` con `read_only: false`. Solo andan con un token **con escritura** (`create_assistant_token(label, días, p_write := true)` → `scopes {read,write}`); con uno de solo lectura responden `write_not_allowed`. Los tokens de sesión (bot) y OAuth siguen siendo de solo lectura. Cada una corre **como la persona** (RLS, disparadores y permisos de la app), así que «lo que no podés hacer en la app, tu IA tampoco». Importes en centavos, horas en minutos, fechas `AAAA-MM-DD`. Límite: 60 llamadas de escritura por hora y por token.
+Se ven en `tools/list` con `read_only: false`. Solo andan con un token **con escritura** (`create_assistant_token(label, días, p_write := true)` → `scopes {read,write}`); con uno de solo lectura responden `write_not_allowed`. Los tokens de sesión (bot) y OAuth siguen siendo de solo lectura. Cada una corre **como la persona** (RLS, disparadores y permisos de la app), así que «lo que no podés hacer en la app, tu IA tampoco». Importes en centavos, horas en minutos, fechas `AAAA-MM-DD`. Límite: 1000 llamadas de escritura por hora y por token (60 antes de la migración 20261209000100).
 
 | Herramienta | Argumentos (`*` = obligatorio) | Qué hace | Permiso |
 |---|---|---|---|
@@ -1111,7 +1111,7 @@ El servidor MCP de Growthfy (Edge Function `mcp`) le ofrece a la IA, además de 
 Qué ve un token (`assistant_external_tools(p_token)` → `[{ name, title, description, input_schema, read_only }]`): conexión `mcp` habilitada, con token cargado y cuya última prueba no falló; persona con `clientes:view`; herramienta de lectura, o cualquiera si la conexión permite modificar **y** el token de IA tiene permiso de escritura; nombre compuesto dentro de `^[A-Za-z0-9_-]{1,64}$`.
 
 Llamada (`tools/call` con un nombre `<slug>__<herramienta>`; solo la Edge Function, con la clave de servicio):
-1. `assistant_external_begin(p_token, p_tool, p_args)` valida el token y las mismas reglas, aplica los límites del asistente (120 por hora por token, 2000 por día por agencia; 60 por hora para las que modifican), deja la llamada en `ai_audit` (`pending`) y devuelve `{ ok, audit_id, endpoint_url, token_enc, remote_tool }` o `{ ok: false, error: { code, message } }` (`invalid_token`, `rate_limited`, `unknown_tool`, `invalid_args`, `not_configured`). Los rechazos también se auditan.
+1. `assistant_external_begin(p_token, p_tool, p_args)` valida el token y las mismas reglas, aplica los límites del asistente (los de `assistant.rate_limits()`: 5000 por hora por token, 50000 por día por agencia; 1000 por hora para las que modifican), deja la llamada en `ai_audit` (`pending`) y devuelve `{ ok, audit_id, endpoint_url, token_enc, remote_tool }` o `{ ok: false, error: { code, message } }` (`invalid_token`, `rate_limited`, `unknown_tool`, `invalid_args`, `not_configured`). Los rechazos también se auditan.
 2. La función descifra el token de la conexión (`CONNECTIONS_SECRET_KEY`), llama al servidor remoto (`js/data/mcp-client.js`: `initialize` + `tools/call`, solo servidores públicos por https, sin redirecciones) y devuelve solo texto, con tope de tamaño (`connections.toolContent`).
 3. `assistant_external_end(p_audit_id, p_ok, p_error_code)` cierra la auditoría (`remote_error`: falló el servicio; `remote_tool_error`: la herramienta respondió con error).
 
@@ -1234,12 +1234,12 @@ El vocabulario del bot a partir del estado real de la pieza. Es el mismo en `lis
   `due_before` = vencimiento **anterior** a esa fecha (con hoy: las vencidas). Orden: vencimiento (las sin fecha al final), prioridad, id.
 
 ### Límites de uso (`assistant.rate_limits()`, `assistant.rate_check`)
-| quién | antes | ahora |
-|---|---|---|
-| token de solo lectura (`gf_pat_` sin escritura, `gf_ses_`) | 120 por hora | **600 por hora** |
-| token con escritura | 120 por hora | 120 por hora |
-| escrituras de un token | 60 por hora | 60 por hora |
-| agencia (todos sus tokens) | 2000 por día | **10000 por día** |
+| quién | antes | 20261208000100 | ahora (20261209000100_mcp_limits) |
+|---|---|---|---|
+| token de solo lectura (`gf_pat_` sin escritura, `gf_ses_`) | 120 por hora | 600 por hora | **5000 por hora** |
+| token con escritura (todas sus llamadas, lecturas incluidas) | 120 por hora | 120 por hora | **5000 por hora** |
+| escrituras de un token | 60 por hora | 60 por hora | **1000 por hora** |
+| agencia (todos sus tokens) | 2000 por día | 10000 por día | **50000 por día** |
 
 Ventana deslizante sobre `ai_audit` (los rechazos por límite no cuentan). Vale también para las herramientas de las conexiones (`assistant_external_begin`).
 El mensaje dice el tope y en cuánto se libera. Las llamadas de un mismo token siguen **en fila** (bloqueo de la fila del token): una ráfaga en paralelo

@@ -274,12 +274,12 @@ SELECT t.eq('los desconocidos no dejan fila (no se pueden atribuir a nadie): sol
 SELECT t.eq('los conocidos sí: una fila invalid_token por intento, con el token', t.val($$SELECT count(*) || '/' || count(DISTINCT token_id) FROM public.ai_audit WHERE error_code = 'invalid_token'$$), '7/5');
 SELECT t.eq('y no suman uso', t.val($$SELECT sum(use_count) FROM public.assistant_token WHERE id IN ('$$ || t.id('tid_rev') || $$', '$$ || t.id('tid_exp') || $$', '$$ || t.id('tid_scope') || $$', '$$ || t.id('tid_ina') || $$')$$), '0');
 
--- ---------------------------------------------------------------- límites de uso: token de solo lectura 600 por hora, agencia 10000 por día
--- (20261208000100_mcp_watch_reads; el detalle de los topes —token con escritura, escrituras— está en 50_mcp_watch_reads.test.sql)
-INSERT INTO public.ai_audit (tenant_id, member_id, token_id, tool, ok) SELECT t.id('A'), t.id('a2'), t.id('tid_a2'), 'list_alerts', true FROM generate_series(1, 600);
+-- ---------------------------------------------------------------- límites de uso: 5000 llamadas por hora por token, agencia 50000 por día
+-- (20261208000100_mcp_watch_reads y 20261209000100_mcp_limits; el detalle de los topes —token con escritura, escrituras— está en 50_mcp_watch_reads.test.sql)
+INSERT INTO public.ai_audit (tenant_id, member_id, token_id, tool, ok) SELECT t.id('A'), t.id('a2'), t.id('tid_a2'), 'list_alerts', true FROM generate_series(1, 5000);
 SELECT t.as_anon();
-SELECT t.eq('la llamada 601 de la hora: rate_limited', t.c('a2', 'list_alerts') #>> '{error,code}', 'rate_limited');
-SELECT t.ok(t.c('a2', 'list_alerts') #>> '{error,message}' ~ '^Demasiadas consultas seguidas: este token admite 600 por hora\. Probá de nuevo en \d+ (segundos|minutos)\.$', 'con su mensaje: el tope y en cuánto se libera');
+SELECT t.eq('la llamada 5001 de la hora: rate_limited', t.c('a2', 'list_alerts') #>> '{error,code}', 'rate_limited');
+SELECT t.ok(t.c('a2', 'list_alerts') #>> '{error,message}' ~ '^Demasiadas consultas seguidas: este token admite 5000 por hora\. Probá de nuevo en \d+ (segundos|minutos)\.$', 'con su mensaje: el tope y en cuánto se libera');
 SELECT t.eq('es por token: otra persona de la misma agencia sigue', t.c('a3', 'list_alerts') ->> 'ok', 'true');
 SELECT t.as_postgres();
 SELECT t.eq('el rechazo por límite queda en la auditoría y no cuenta para el límite', t.val($$SELECT count(*) FROM public.ai_audit WHERE token_id = '$$ || t.id('tid_a2') || $$' AND error_code = 'rate_limited'$$), '2');
@@ -287,10 +287,10 @@ UPDATE public.ai_audit SET created_at = now() - interval '2 hours' WHERE token_i
 SELECT t.as_anon();
 SELECT t.eq('pasada la hora vuelve a andar', t.c('a2', 'list_alerts') ->> 'ok', 'true');
 SELECT t.as_postgres();
-INSERT INTO public.ai_audit (tenant_id, member_id, tool, ok) SELECT t.id('A'), t.id('a1'), 'list_alerts', true FROM generate_series(1, 10000);
+INSERT INTO public.ai_audit (tenant_id, member_id, tool, ok) SELECT t.id('A'), t.id('a1'), 'list_alerts', true FROM generate_series(1, 50000);
 SELECT t.as_anon();
-SELECT t.eq('10000 por día por agencia: cualquier token de A queda limitado', t.c('a3', 'list_alerts') #>> '{error,code}', 'rate_limited');
-SELECT t.ok(t.c('a1', 'get_my_day') #>> '{error,message}' ~ '^La agencia llegó al máximo de 10000 consultas por día\. Probá de nuevo en \d+ (segundos|minutos)\.$', '(también el de la dueña, con el tope de la agencia)');
+SELECT t.eq('50000 por día por agencia: cualquier token de A queda limitado', t.c('a3', 'list_alerts') #>> '{error,code}', 'rate_limited');
+SELECT t.ok(t.c('a1', 'get_my_day') #>> '{error,message}' ~ '^La agencia llegó al máximo de 50000 consultas por día\. Probá de nuevo en \d+ (segundos|minutos)\.$', '(también el de la dueña, con el tope de la agencia)');
 SELECT t.eq('B no se ve afectada', t.c('b1', 'list_alerts') ->> 'ok', 'true');
 SELECT t.as_postgres();
 DELETE FROM public.ai_audit WHERE tool = 'list_alerts' AND token_id IS NULL;

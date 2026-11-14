@@ -261,7 +261,7 @@ test('el servidor no tiene límite propio: una ráfaga de lecturas llega entera 
 });
 
 test('rate_limited llega como resultado legible con el tope y la espera (no 401 ni -32603)', async () => {
-    const msg = 'Demasiadas consultas seguidas: este token admite 600 por hora. Probá de nuevo en 12 minutos.';
+    const msg = 'Demasiadas consultas seguidas: este token admite 5000 por hora. Probá de nuevo en 12 minutos.';
     const f = fake({ assistant_call: async () => ({ ok: false, error: { code: 'rate_limited', message: msg } }) });
     const r = await post(rq(1, 'tools/call', { name: 'list_tasks', arguments: {} }), f.ctx);
     assert.equal(r.status, 200);

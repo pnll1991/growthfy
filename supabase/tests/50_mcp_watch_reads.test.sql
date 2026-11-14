@@ -1,6 +1,6 @@
 -- Lecturas del MCP para «Growthfy Watch» (20261208000100_mcp_watch_reads): list_content_calendar, get_last_published y list_tasks con los
 -- permisos de cada persona y aislamiento entre agencias, sin copys, descripciones, emails ni montos; content_item.published_at; el cupo nuevo
--- del token de solo lectura (ráfagas sin cortarse, 600 por hora) sin abrir escrituras; y content.rescheduled con el payload alineado con
+-- del token de solo lectura (ráfagas sin cortarse; 600 por hora en 20261208000100, 5000 desde 20261209000100_mcp_limits) sin abrir escrituras; y content.rescheduled con el payload alineado con
 -- list_content_calendar. Hoy = 2026-11-12 (agencia en Buenos Aires, UTC-3).
 BEGIN;
 \ir _setup.sql
@@ -227,7 +227,7 @@ SELECT t.as_postgres();
 
 -- ================================================================= límites de uso del token de lectura
 DELETE FROM public.ai_audit;
-SELECT t.eq('los topes', assistant.rate_limits(), '{"read_token_per_hour": 600, "write_token_per_hour": 120, "writes_per_hour": 60, "tenant_per_day": 10000}'::jsonb);
+SELECT t.eq('los topes', assistant.rate_limits(), '{"read_token_per_hour": 5000, "write_token_per_hour": 5000, "writes_per_hour": 1000, "tenant_per_day": 50000}'::jsonb);  -- 20261209000100_mcp_limits
 SELECT t.as_anon();
 -- una ráfaga de lecturas seguidas (antes se cortaba a las pocas): 40 sin un solo rechazo
 SELECT t.eq('ráfaga de 40 lecturas seguidas con el token de solo lectura: ninguna se corta',
@@ -236,19 +236,19 @@ SELECT t.eq('ráfaga de 40 lecturas seguidas con el token de solo lectura: ningu
        FROM generate_series(1, 40) g), 40);
 SELECT t.as_postgres();
 INSERT INTO public.ai_audit (tenant_id, member_id, token_id, tool, ok, created_at)
-SELECT t.id('A'), t.id('a1'), t.id('tid_a1'), 'list_tasks', true, now() - interval '30 minutes' FROM generate_series(1, 150);
+SELECT t.id('A'), t.id('a1'), t.id('tid_a1'), 'list_tasks', true, now() - interval '30 minutes' FROM generate_series(1, 650);
 SELECT t.as_anon();
-SELECT t.eq('pasadas las 120 de antes, el token de solo lectura sigue', t.c('a1', 'list_tasks') ->> 'ok', 'true');
+SELECT t.eq('pasadas las 600 de antes, el token de solo lectura sigue', t.c('a1', 'list_tasks') ->> 'ok', 'true');
 SELECT t.as_postgres();
 INSERT INTO public.ai_audit (tenant_id, member_id, token_id, tool, ok, created_at)
-SELECT t.id('A'), t.id('a1'), t.id('tid_a1'), 'list_tasks', true, now() - interval '30 minutes' FROM generate_series(1, 600 - 191);
-SELECT t.eq('(600 en la última hora)', (SELECT count(*)::int FROM public.ai_audit WHERE token_id = t.id('tid_a1') AND error_code IS DISTINCT FROM 'rate_limited'), 600);
+SELECT t.id('A'), t.id('a1'), t.id('tid_a1'), 'list_tasks', true, now() - interval '30 minutes' FROM generate_series(1, 5000 - 691);
+SELECT t.eq('(5000 en la última hora)', (SELECT count(*)::int FROM public.ai_audit WHERE token_id = t.id('tid_a1') AND error_code IS DISTINCT FROM 'rate_limited'), 5000);
 SELECT t.as_anon();
-SELECT t.eq('la 601: rate_limited, con el tope y cuándo se libera (las más viejas tienen 30 min)', t.c('a1', 'list_tasks') #>> '{error,message}',
-    'Demasiadas consultas seguidas: este token admite 600 por hora. Probá de nuevo en 30 minutos.');
+SELECT t.eq('la 5001: rate_limited, con el tope y cuándo se libera (las más viejas tienen 30 min)', t.c('a1', 'list_tasks') #>> '{error,message}',
+    'Demasiadas consultas seguidas: este token admite 5000 por hora. Probá de nuevo en 30 minutos.');
 SELECT t.as_postgres();
 SELECT t.eq('las de las conexiones usan el mismo límite', public.assistant_external_begin((SELECT token FROM t.tok WHERE k = 'a1'), 'x__y', '{}') #>> '{error,message}',
-    'Demasiadas consultas seguidas: este token admite 600 por hora. Probá de nuevo en 30 minutos.');
+    'Demasiadas consultas seguidas: este token admite 5000 por hora. Probá de nuevo en 30 minutos.');
 UPDATE public.ai_audit SET created_at = now() - interval '61 minutes' WHERE token_id = t.id('tid_a1') AND tool = 'list_tasks' AND created_at < now() - interval '29 minutes';
 SELECT t.eq('cuando se liberan, la conexión responde lo de siempre (no hay límite)', public.assistant_external_begin((SELECT token FROM t.tok WHERE k = 'a1'), 'x__y', '{}') #>> '{error,code}', 'unknown_tool');
 SELECT t.as_anon();
@@ -257,24 +257,24 @@ SELECT t.eq('más cupo no abre escrituras: el token de solo lectura sigue sin es
 SELECT t.as_postgres();
 SELECT t.eq('(y no se creó nada)', (SELECT count(*)::int FROM public.task WHERE title = 'No'), 0);
 
--- un token con escritura conserva los topes de antes: 120 llamadas por hora y 60 escrituras por hora
+-- un token con escritura lee igual que uno de solo lectura (5000 por hora) y escribe hasta 1000 por hora (20261209000100_mcp_limits)
 INSERT INTO public.ai_audit (tenant_id, member_id, token_id, tool, ok, created_at)
-SELECT t.id('A'), t.id('a1'), t.id('tid_a1w'), 'list_tasks', true, now() - interval '10 minutes' FROM generate_series(1, 119);
+SELECT t.id('A'), t.id('a1'), t.id('tid_a1w'), 'list_tasks', true, now() - interval '10 minutes' FROM generate_series(1, 4999);
 SELECT t.as_anon();
-SELECT t.eq('token con escritura: la 120 pasa', t.c('a1w', 'list_tasks') ->> 'ok', 'true');
-SELECT t.eq('la 121 no', t.c('a1w', 'list_tasks') #>> '{error,message}', 'Demasiadas consultas seguidas: este token admite 120 por hora. Probá de nuevo en 50 minutos.');
+SELECT t.eq('token con escritura: la 5000 pasa (antes se cortaba en la 121)', t.c('a1w', 'list_tasks') ->> 'ok', 'true');
+SELECT t.eq('la 121 no', t.c('a1w', 'list_tasks') #>> '{error,message}', 'Demasiadas consultas seguidas: este token admite 5000 por hora. Probá de nuevo en 50 minutos.');
 SELECT t.as_postgres();
 DELETE FROM public.ai_audit WHERE token_id = t.id('tid_a1w');
-INSERT INTO public.ai_audit (tenant_id, member_id, token_id, tool, ok) SELECT t.id('A'), t.id('a1'), t.id('tid_a1w'), 'create_task', true FROM generate_series(1, 60);
+INSERT INTO public.ai_audit (tenant_id, member_id, token_id, tool, ok) SELECT t.id('A'), t.id('a1'), t.id('tid_a1w'), 'create_task', true FROM generate_series(1, 1000);
 SELECT t.as_anon();
-SELECT t.eq('60 escrituras por hora, como siempre', t.err(t.c('a1w', 'create_task', '{"title":"Una más"}'), 'rate_limited', 'máximo 60'), 'ok');
+SELECT t.eq('1000 escrituras por hora, con el tope en el mensaje', t.err(t.c('a1w', 'create_task', '{"title":"Una más"}'), 'rate_limited', 'máximo 1000 por hora'), 'ok');
 SELECT t.eq('pero puede seguir leyendo', t.c('a1w', 'list_tasks') ->> 'ok', 'true');
 
--- la agencia: 10000 por día
+-- la agencia: 50000 por día
 SELECT t.as_postgres();
-INSERT INTO public.ai_audit (tenant_id, member_id, tool, ok, created_at) SELECT t.id('A'), t.id('a2'), 'list_alerts', true, now() - interval '23 hours' FROM generate_series(1, 9990);
+INSERT INTO public.ai_audit (tenant_id, member_id, tool, ok, created_at) SELECT t.id('A'), t.id('a2'), 'list_alerts', true, now() - interval '23 hours' FROM generate_series(1, 49990);
 SELECT t.as_anon();
-SELECT t.eq('10000 por día por agencia', t.c('a3', 'list_tasks') #>> '{error,message}', 'La agencia llegó al máximo de 10000 consultas por día. Probá de nuevo en 60 minutos.');
+SELECT t.eq('50000 por día por agencia', t.c('a3', 'list_tasks') #>> '{error,message}', 'La agencia llegó al máximo de 50000 consultas por día. Probá de nuevo en 60 minutos.');
 SELECT t.eq('B no se ve afectada', t.c('b1', 'list_tasks') ->> 'ok', 'true');
 
 -- ================================================================= webhooks: content.rescheduled y el payload alineado con list_content_calendar
