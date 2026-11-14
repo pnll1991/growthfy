@@ -32,8 +32,8 @@ const demoRefsApi = {
 const CAT_SHORT = { burn: 'consumo de horas', billing: 'facturación', contracts: 'contratos y ajustes', work: 'tareas y horas', clients: 'onboarding',
   sales: 'comercial', content: 'contenidos', capacity: 'capacidad' };
 
-/** A qué módulo lleva cada tipo de entidad y con qué método del módulo se abre (docs/MODULES.md). */
-const TARGETS = {
+/** A qué módulo lleva cada tipo de entidad y con qué método del módulo se abre (docs/MODULES.md). También lo usan los links directos (shell.js). */
+export const TARGETS = {
   project: { module: 'projects', method: 'openProject', label: 'el proyecto' },
   client: { module: 'clients', method: 'openClient', label: 'el cliente' },
   invoice: { module: 'invoices', method: 'openInvoice', label: 'la factura' },

@@ -6,6 +6,8 @@ import { includes } from './rbac.js';
 import { readStoredTimer, fmtClock, clockAria, titleWithTimer } from './data/timer.js';
 import { SERVICES, TEAM_SIZES, normalizeProfile } from './data/onboarding.js';
 import { withThemeTransition } from './motion.js';
+import { TARGETS } from './alerts.js';
+import { deepLink } from './data/deeplink.js';
 
 // Módulos que la agencia tiene activos (null = todos). Inicio, Equipo y Agencia nunca se apagan: así nadie se queda sin poder volver a encenderlos.
 const ALWAYS_ON = ['home', 'team', 'agency'];
@@ -110,6 +112,18 @@ export function createShell() {
         this.routeNotice = { title: 'No tenés acceso a ' + want.label, text: 'Te llevamos a ' + (to?.label || 'Inicio') + '. Si lo necesitás, pedile permiso a quien administra la agencia.' };
       } else if (next !== this.page) this.routeNotice = null;   // al cambiar de pantalla, el aviso ya no aplica
       this.page = next;
+      this.openDeepLink();
+    },
+    /** «#/tareas/<id>» (links de los avisos): abre esa entidad con el método del módulo (como la campana) y deja el hash en «#/tareas»,
+     *  para que recargar no la vuelva a abrir. Sin acceso a la pantalla, fixRoute ya corrigió la URL y mostró el aviso. */
+    openDeepLink() {
+      const link = this.view === 'app' && deepLink(location.hash);
+      if (!link) return;
+      const m = modules.find(x => x.path === link.path);
+      history.replaceState(null, '', '#/' + (modules.find(x => x.id === this.page)?.path || link.path));
+      if (!m || m.id !== this.page) return;
+      const t = Object.values(TARGETS).find(x => x.module === m.id && x.method);
+      if (t) setTimeout(() => instanceOf(m.id)?.[t.method]?.(link.id), 50);
     },
 
     async enter(authId) {
