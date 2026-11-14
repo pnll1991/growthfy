@@ -1157,3 +1157,45 @@ Primer conector que no es de Google. Usa el mismo `state` de un solo uso, la mis
 - **Errores**: se traducen por el código de Meta (190 = acceso vencido → reconectar; 10/200 = sin permiso; 4/17/613/80000/80004 = demasiadas consultas), nunca por su texto.
 - Mismas reglas que los demás: no pisa lo cargado a mano, un mes editado pasa a `manual`, y la vuelta atrás borra las conexiones y deja sus KPIs como `manual`.
 
+## Webhooks salientes a «Growthfy Watch» (migración 20261207000100)
+
+Growthfy manda un `POST` JSON a un solo receptor (la rutina webhook de Grok Bot) cuando pasa algo relevante. Mismo patrón que `notify`: la base encola en
+una outbox dentro de la misma transacción del cambio y la Edge Function `webhook-dispatch` (pg_cron cada minuto) envía y reintenta. Contrato para el
+receptor (eventos, payload, headers, reintentos, duplicados): **`docs/WEBHOOKS.md`**.
+
+### private.webhook_event — la cola (sin acceso desde la API)
+| columna | tipo | notas |
+|---|---|---|
+| id | uuid | = `id` del payload; estable entre reintentos (para descartar duplicados) |
+| event_type | text | `task.created`, `task.updated`, `task.overdue`, `content.status_changed`, `content.scheduled`, `content.unscheduled`, `content.publish_missed`, `post.published`, `invoice.overdue`, `system.error` |
+| tenant_id, client_id | uuid | sin FK (un borrado nunca falla por la cola) |
+| entity_type, entity_id | text | `entity_id` es texto porque `app_log.id` es bigint |
+| occurred_at | timestamptz | cuándo pasó |
+| payload | jsonb | payload v1 con `path` (la ruta); la función lo cambia por `url` absoluta con `APP_URL` |
+| dedupe_key | text único | `task.created:<id>`, `task.overdue:<id>`, `invoice.overdue:<id>`, `content.publish_missed:<id>:<publish_at>`, `system.error:<origen>:<source>:<agencia>:<bloque de 10 min>` |
+| status | text | `queued` · `delivered` · `dead` |
+| attempts, next_attempt_at, locked_until | | reclamo con `SKIP LOCKED` y bloqueo de 5 minutos; backoff `min(2^intentos, 60)` min + hasta 10 % |
+| last_status_code, last_error | | error genérico («Autorización rechazada (401)», «HTTP 500», «Sin respuesta del receptor»): nunca la respuesta ni la key |
+| delivered_at, created_at | timestamptz | retención: `delivered` 14 días, `dead` (y lo que nunca salió) 30 días |
+
+### private.webhook_once — lo que se avisa una sola vez
+`dedupe_key` (PK), `entity_type` (`task`, `invoice`, `content_item`), `entity_id`, `created_at`. No se purga mientras exista la entidad. La migración lo
+siembra con lo ya vencido el día que se aplica, para que la primera corrida no avise todo lo atrasado de todas las agencias.
+
+### Reglas
+- **Datos de ejemplo e importados**: `task.created` sale de un disparador de constraint **diferido** (`zz_task_created_webhook`), que corre al confirmar,
+  cuando `sample_record` / `import_row` ya registraron la fila (`private.webhook_is_seed`). Tampoco avisan `task.updated`, `task.overdue` ni
+  `invoice.overdue` de filas de ejemplo; una factura importada avisa solo si vence después de importada. `create_task` del asistente sí avisa.
+- **Nunca sale** en un payload: descripciones, copys, notas, comentarios, emails, teléfonos, montos, tokens ni mensajes de error.
+- **Un webhook nunca rompe una escritura**: los disparadores usan `private.webhook_emit_safe` (captura el error y deja un `WARNING`).
+- **Silencio por transacción** (reserva para cargas masivas): `set_config('growthfy.webhooks_mute', 'on', true)`.
+- Los fallos del envío quedan en la fila, nunca en `app_log` (no hay bucle de `system.error`).
+
+### RPC (solo `service_role`)
+`webhook_enqueue_due(p_now = now())` → `{ task_overdue, invoice_overdue, publish_missed }` · `webhook_claim(p_limit = 50, p_ids = null)` → filas
+`{ id, event_type, payload, attempts }` · `webhook_mark(p_id, p_ok, p_status_code, p_error)` → `delivered` / `queued` / `dead` · `webhook_purge()`.
+
+### En la app: links directos
+`#/<pantalla>/<uuid>` (`js/data/deeplink.js`) abre la entidad con el método del módulo (`TARGETS` de `js/alerts.js`: `openTask`, `openItem`,
+`openInvoice`…) y deja el hash en `#/<pantalla>`. Sin permiso para esa pantalla se muestra el aviso de acceso de siempre.
+

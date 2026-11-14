@@ -129,6 +129,58 @@ PERFORM private.enqueue_notification(v_member_id, 'mention',
 Kinds ya contemplados en preferencias, textos y plantillas: `mention` (`who`, `where`, `comment`, `path`) y `timesheet` (`event` ∈ `submitted`,
 `approved`, `returned`; `who`, `week_from`, `week_to`, `comment`, `path`). Respeta solo las preferencias, los canales de la agencia y el opt-in, y no
 avisa a personas inactivas ni con la invitación pendiente. En un disparador usá `private.enqueue_notification_safe(...)` (igual, pero nunca lanza).
+## Desplegar `webhook-dispatch` (eventos a «Growthfy Watch»)
+
+> Solo documentación: **no** está desplegada ni programada. Hacerlo necesita el OK de quien administra producción.
+
+La base deja cada evento en `private.webhook_event` (migración `20261207000100_webhooks.sql`; contrato para el receptor en `docs/WEBHOOKS.md`). La función
+encola lo programado (`webhook_enqueue_due`: tareas y facturas vencidas, posteos no publicados), reclama hasta 6 lotes de 50 con `FOR UPDATE SKIP LOCKED`
+(`webhook_claim`), hace el `POST` de cada uno (timeout 10 s, sin seguir redirecciones), marca el resultado (`webhook_mark`) y al final purga
+(`webhook_purge`). Responde `{ enqueued, delivered, retried, dead }`. La lógica pura (headers, firma, tabla de reintentos, lote que no se corta y
+que nunca devuelve la key) está en `webhook-dispatch/webhook.js` y se prueba con `npm test` (`tests/webhook.test.mjs`).
+
+```bash
+supabase secrets set --project-ref <ref> \
+  WATCH_WEBHOOK_URL='<URL de la rutina webhook>' \
+  WATCH_WEBHOOK_AUTH='<valor COMPLETO del header Authorization, tal cual lo da el panel>' \
+  WEBHOOK_DISPATCH_SECRET=$(openssl rand -hex 32) \
+  APP_URL=https://app.tu-dominio.com
+supabase functions deploy webhook-dispatch --project-ref <ref> --use-api --no-verify-jwt   # la función valida WEBHOOK_DISPATCH_SECRET
+```
+
+| Secreto | Para qué | Si falta |
+|---|---|---|
+| `WATCH_WEBHOOK_URL` | la URL de la rutina (un solo receptor para todas las agencias) | responde `{ skipped: 'not_configured' }` y los eventos esperan |
+| `WATCH_WEBHOOK_AUTH` | el header `Authorization` tal cual (la «sender key» del panel). Nunca se loguea ni se guarda en la base | igual que arriba |
+| `WEBHOOK_DISPATCH_SECRET` | lo manda pg_cron en `Authorization: Bearer …` (también en Vault como `webhook_dispatch_secret`) | el cron recibe 401 |
+| `APP_URL` | base de los links (`url` del evento = `APP_URL` + `#/tareas/<id>`); ya existe para `notify` | los eventos salen con `url: null` |
+| `WATCH_WEBHOOK_HMAC_SECRET` | opcional: suma `X-Growthfy-Signature: t=<unix>,v1=<hex>` (`HMAC-SHA256(secreto, "<t>.<cuerpo>")`) para un receptor propio; Grok Bot lo ignora | sin firma |
+
+**Rotar la key**: regenerarla en el panel de la rutina y volver a cargar `WATCH_WEBHOOK_AUTH` con `supabase secrets set` (sin redeploy). Mientras tanto
+los 401 se reintentan hasta 6 veces (~1 h).
+
+### Programarla (pg_cron + pg_net, cada minuto)
+
+```sql
+create extension if not exists pg_cron; create extension if not exists pg_net;
+select vault.create_secret('<el mismo WEBHOOK_DISPATCH_SECRET>', 'webhook_dispatch_secret');
+select cron.schedule('webhook-dispatch', '* * * * *', $$
+  select net.http_post(
+    url := 'https://<ref>.supabase.co/functions/v1/webhook-dispatch',
+    headers := jsonb_build_object('Content-Type', 'application/json',
+                                  'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'webhook_dispatch_secret')),
+    body := '{}'::jsonb
+  ) $$);
+```
+
+### Probar en local (nunca contra el remoto ni con receptores públicos)
+
+```bash
+node scripts/webhook-receiver.mjs --port 8787 --auth "Bearer test-key"     # --hmac <secreto>, --fail=500|401|down
+supabase functions serve webhook-dispatch --no-verify-jwt --env-file <.env local con WATCH_WEBHOOK_URL=http://host.docker.internal:8787/hook …>
+curl -X POST http://127.0.0.1:54321/functions/v1/webhook-dispatch -H "Authorization: Bearer <WEBHOOK_DISPATCH_SECRET local>"
+```
+
 ## Desplegar `calendar-events` (horas desde el calendario)
 
 ```bash
