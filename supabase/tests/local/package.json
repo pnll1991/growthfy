@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "description": "Postgres local (embedded-postgres) para correr las migraciones y pruebas SQL de Growthfy",
-  "scripts": { "test": "node run.mjs" },
+  "scripts": { "test": "node run.mjs", "e2e:webhooks": "node webhook-e2e.mjs" },
   "dependencies": { "embedded-postgres": "^18.6.0-beta.19", "pg": "^8.23.1" }
 }

@@ -1,0 +1,163 @@
+// Webhooks salientes hacia «Growthfy Watch»: armado del POST, firma opcional, tabla de reintentos, lote sin cortarse y sin filtrar la key
+// (supabase/functions/webhook-dispatch/webhook.js) y el receptor local de prueba (scripts/webhook-receiver.mjs).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as W from '../supabase/functions/webhook-dispatch/webhook.js';
+import { startReceiver, verifySignature, safeEqual, parseArgs } from '../scripts/webhook-receiver.mjs';
+
+const MIGRATION = readFileSync(new URL('../supabase/migrations/20261207000100_webhooks.sql', import.meta.url), 'utf8');
+const DOC = readFileSync(new URL('../docs/WEBHOOKS.md', import.meta.url), 'utf8');
+const KEY = 'Bearer sk-watch-ultra-secreta-123';
+const ID = '0b6c1c9e-1111-4222-8333-944455556666';
+const ENV = { WATCH_WEBHOOK_URL: 'http://127.0.0.1:8787/hook', WATCH_WEBHOOK_AUTH: KEY, APP_URL: 'https://app.test/' };
+const ev = (over = {}) => ({
+  id: ID, event_type: 'task.updated', attempts: 1,
+  payload: { id: ID, version: 1, event_type: 'task.updated', entity: { type: 'task', id: 'aaaaaaaa-0000-4000-8000-000000000001', name: 'Grilla' }, path: '#/tareas/aaaaaaaa-0000-4000-8000-000000000001' },
+  ...over,
+});
+
+test('los tipos de evento de la base están documentados en docs/WEBHOOKS.md', () => {
+  const types = MIGRATION.match(/webhook_event_type_check CHECK \(event_type IN \(([\s\S]*?)\)\)/)[1].match(/'([a-z_.]+)'/g).map(s => s.slice(1, -1));
+  assert.equal(types.length, 10);
+  for (const t of types) assert.ok(DOC.includes('`' + t + '`'), 'falta documentar ' + t);
+});
+
+test('appLink: APP_URL + ruta interna (con id), nunca una URL arbitraria', () => {
+  assert.equal(W.appLink('https://app.test/', '#/tareas/aaaaaaaa-0000-4000-8000-000000000001'), 'https://app.test/#/tareas/aaaaaaaa-0000-4000-8000-000000000001');
+  assert.equal(W.appLink('https://app.test', '#/conexiones'), 'https://app.test/#/conexiones');
+  assert.equal(W.appLink('https://app.test', 'https://malo.test'), 'https://app.test/#/inicio');
+  assert.equal(W.appLink('https://app.test', '#/tareas/../../x'), 'https://app.test/#/inicio');
+  assert.equal(W.appLink('', '#/tareas'), '');
+  assert.equal(W.appLink('javascript:alert(1)', '#/tareas'), '');
+});
+
+test('buildRequest: Authorization tal cual, headers del evento, url absoluta y sin la ruta', async () => {
+  const r = await W.buildRequest(ev(), ENV);
+  assert.equal(r.url, ENV.WATCH_WEBHOOK_URL);
+  assert.equal(r.method, 'POST');
+  assert.equal(r.headers.Authorization, KEY, 'se manda sin tocar');
+  assert.equal(r.headers['Content-Type'], 'application/json');
+  assert.equal(r.headers['X-Growthfy-Event'], 'task.updated');
+  assert.equal(r.headers['X-Growthfy-Event-Id'], ID);
+  assert.equal(r.headers['X-Growthfy-Signature'], undefined, 'sin secreto no hay firma');
+  const body = JSON.parse(r.body);
+  assert.equal(body.url, 'https://app.test/#/tareas/aaaaaaaa-0000-4000-8000-000000000001');
+  assert.equal(body.path, undefined);
+  assert.equal(body.id, ID);
+  assert.ok(!r.body.includes(KEY), 'la key no va en el cuerpo');
+  const noKeyAuth = await W.buildRequest(ev(), { ...ENV, WATCH_WEBHOOK_AUTH: 'Token abc' });
+  assert.equal(noKeyAuth.headers.Authorization, 'Token abc', 'no se le agrega «Bearer»');
+});
+
+test('HMAC opcional: t=<unix>,v1=<hex> de "<t>.<body>", verificable por el receptor', async () => {
+  const now = 1_763_000_000_000;
+  const r = await W.buildRequest(ev(), { ...ENV, WATCH_WEBHOOK_HMAC_SECRET: 'hmac-secreto' }, now);
+  const sig = r.headers['X-Growthfy-Signature'];
+  assert.match(sig, /^t=1763000000,v1=[0-9a-f]{64}$/);
+  assert.ok(verifySignature(sig, r.body, 'hmac-secreto', 1_763_000_010));
+  assert.ok(!verifySignature(sig, r.body + ' ', 'hmac-secreto', 1_763_000_010), 'otro cuerpo no verifica');
+  assert.ok(!verifySignature(sig, r.body, 'otro', 1_763_000_010), 'otro secreto no verifica');
+  assert.ok(!verifySignature(sig, r.body, 'hmac-secreto', 1_763_001_000), 'vieja (> 5 min) no verifica');
+});
+
+test('configured: hace falta la URL y la key', () => {
+  assert.ok(W.configured(ENV));
+  assert.ok(!W.configured({ ...ENV, WATCH_WEBHOOK_URL: '' }));
+  assert.ok(!W.configured({ ...ENV, WATCH_WEBHOOK_AUTH: '  ' }));
+  assert.ok(!W.configured({ ...ENV, WATCH_WEBHOOK_URL: 'ftp://x' }));
+});
+
+test('tabla de reintentos: 2xx delivered; red/408/429/5xx 20; 401/403 6; otros 4xx 3 (igual que la base)', () => {
+  assert.equal(W.classify(200), 'delivered');
+  assert.equal(W.classify(204, 19), 'delivered');
+  for (const s of [null, 0, 408, 429, 500, 502, 503]) { assert.equal(W.classify(s, 19), 'retry', String(s)); assert.equal(W.classify(s, 20), 'dead', String(s)); }
+  for (const s of [401, 403]) { assert.equal(W.classify(s, 5), 'retry'); assert.equal(W.classify(s, 6), 'dead'); }
+  for (const s of [400, 404, 410, 422, 301]) { assert.equal(W.classify(s, 2), 'retry'); assert.equal(W.classify(s, 3), 'dead'); }
+  assert.deepEqual([1, 2, 3, 5, 6, 10].map(W.backoffMinutes), [2, 4, 8, 32, 60, 60]);
+  // la base usa los mismos topes
+  assert.match(MIGRATION, /p_code IS NULL OR p_code = 0 OR p_code IN \(408, 429\) OR p_code BETWEEN 500 AND 599 THEN 20\s+WHEN p_code IN \(401, 403\) THEN 6\s+ELSE 3/);
+});
+
+test('errorText: genérico, nunca el cuerpo ni la key', () => {
+  assert.equal(W.errorText(401), 'Autorización rechazada (401)');
+  assert.equal(W.errorText(403), 'Autorización rechazada (403)');
+  assert.equal(W.errorText(500), 'HTTP 500');
+  assert.equal(W.errorText(null, Object.assign(new Error('x'), { name: 'TimeoutError' })), 'Sin respuesta del receptor (timeout)');
+  assert.equal(W.errorText(null, new TypeError('fetch failed ' + KEY)), 'Sin respuesta del receptor (error de red)');
+  assert.equal(W.redact('error con ' + KEY + ' adentro', [KEY]), 'error con [oculto] adentro');
+});
+
+const fakeMark = (calls, finals = {}) => async (id, ok, code, error) => { calls.push({ id, ok, code, error }); return finals[id] || (ok ? 'delivered' : 'queued'); };
+
+test('processBatch: un error no corta el lote y la key no aparece en resultados ni errores', async () => {
+  const calls = [], sent = [];
+  const items = ['1', '2', '3', '4'].map(n => ev({ id: n }));
+  const send = async (req) => {
+    sent.push(req);
+    if (req.headers['X-Growthfy-Event-Id'] === '2') throw new Error('se cayó con ' + KEY);
+    if (req.headers['X-Growthfy-Event-Id'] === '3') return { status: 401 };
+    return { status: 200 };
+  };
+  const r = await W.processBatch(items, { env: ENV, send, mark: fakeMark(calls, { 3: 'dead' }) });
+  assert.equal(sent.length, 4, 'se intentan todos');
+  assert.deepEqual({ d: r.delivered, r: r.retried, x: r.dead, a: r.aborted }, { d: 2, r: 1, x: 1, a: false });
+  assert.deepEqual(calls.map(c => [c.id, c.ok, c.code]), [['1', true, 200], ['2', false, null], ['3', false, 401], ['4', true, 200]]);
+  assert.equal(calls[1].error, 'Sin respuesta del receptor (error de red)');
+  assert.equal(calls[2].error, 'Autorización rechazada (401)');
+  assert.ok(!JSON.stringify(r).includes('sk-watch'), 'resultados sin la key');
+  assert.ok(!JSON.stringify(calls).includes('sk-watch'), 'errores sin la key');
+  assert.ok(sent.every(s => s.headers.Authorization === KEY));
+});
+
+test('processBatch: si se cae marcar, sigue con el resto', async () => {
+  const calls = [];
+  const mark = async (id, ok, code, error) => { calls.push(id); if (id === '1') throw new Error('PostgREST 500 ' + KEY); return 'delivered'; };
+  const r = await W.processBatch([ev({ id: '1' }), ev({ id: '2' })], { env: ENV, send: async () => ({ status: 200 }), mark });
+  assert.deepEqual(calls, ['1', '2']);
+  assert.deepEqual([r.delivered, r.retried], [1, 1]);
+  assert.ok(!JSON.stringify(r).includes('sk-watch'));
+});
+
+test('processBatch: receptor caído (3 fallos de red seguidos al empezar) corta la corrida', async () => {
+  const calls = []; let sends = 0;
+  const items = ['1', '2', '3', '4', '5'].map(n => ev({ id: n }));
+  const r = await W.processBatch(items, { env: ENV, send: async () => { sends++; throw new TypeError('fetch failed'); }, mark: fakeMark(calls) });
+  assert.equal(sends, 3, 'no sigue intentando');
+  assert.ok(r.aborted);
+  assert.equal(calls.length, 5, 'el resto se marca para reintentar con backoff');
+  assert.deepEqual(calls.slice(3).map(c => [c.ok, c.code, c.error]), [[false, null, 'Sin respuesta del receptor (corrida cortada)'], [false, null, 'Sin respuesta del receptor (corrida cortada)']]);
+  // un fallo de red entre envíos buenos no corta
+  let i = 0;
+  const r2 = await W.processBatch(items, { env: ENV, send: async () => { if (i++ === 1) throw new TypeError('fetch failed'); return { status: 200 }; }, mark: fakeMark([]) });
+  assert.ok(!r2.aborted);
+  assert.equal(r2.delivered, 4);
+});
+
+test('receptor local: Authorization en tiempo constante, 401 si no coincide, duplicados y caídas', async () => {
+  assert.ok(safeEqual('a', 'a')); assert.ok(!safeEqual('a', 'b')); assert.ok(!safeEqual('a', undefined));
+  assert.deepEqual(parseArgs(['--port', '9', '--auth', 'Bearer x y', '--fail=down']), { port: 9, host: '127.0.0.1', auth: 'Bearer x y', hmac: '', fail: 'down' });
+  const quiet = () => {};
+  const ok = await startReceiver({ port: 0, host: '127.0.0.1', auth: KEY, hmac: 'h', fail: '' }, quiet);
+  const down = await startReceiver({ port: 0, host: '127.0.0.1', auth: KEY, hmac: '', fail: 'down' }, quiet);
+  const env = { ...ENV, WATCH_WEBHOOK_URL: `http://127.0.0.1:${ok.port}/hook`, WATCH_WEBHOOK_HMAC_SECRET: 'h' };
+  const send = async (q) => { const res = await fetch(q.url, { method: q.method, headers: q.headers, body: q.body }); await res.text(); return { status: res.status }; };
+  try {
+    const calls = [];
+    const r = await W.processBatch([ev(), ev(), ev({ id: 'x2', payload: { ...ev().payload, id: 'x2' } })], { env, send, mark: fakeMark(calls) });
+    assert.equal(r.delivered, 3);
+    assert.deepEqual(ok.events.map(e => e._duplicate), [false, true, false], 'el mismo id dos veces se marca duplicado');
+    assert.equal(ok.events[0].url, 'https://app.test/#/tareas/aaaaaaaa-0000-4000-8000-000000000001');
+    assert.ok(ok.events[0]._headers.signed);
+    const bad = await W.processBatch([ev()], { env: { ...env, WATCH_WEBHOOK_AUTH: 'Bearer otra' }, send, mark: fakeMark(calls) });
+    assert.equal(calls.at(-1).code, 401);
+    assert.equal(calls.at(-1).error, 'Autorización rechazada (401)');
+    assert.equal(bad.retried, 1);
+    const unsigned = await W.processBatch([ev()], { env: { ...env, WATCH_WEBHOOK_HMAC_SECRET: '' }, send, mark: fakeMark(calls) });
+    assert.equal(unsigned.retried, 1, 'sin firma, el receptor con --hmac responde 401');
+    const fell = await W.processBatch([ev(), ev(), ev(), ev()], { env: { ...env, WATCH_WEBHOOK_URL: `http://127.0.0.1:${down.port}/hook` }, send, mark: fakeMark(calls) });
+    assert.ok(fell.aborted, 'caído: corta la corrida');
+  } finally {
+    ok.server.close(); down.server.close();
+  }
+});
