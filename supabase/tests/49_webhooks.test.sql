@@ -182,9 +182,10 @@ SELECT t.eq('motivo unscheduled', t.whp('true') #>> '{detail,reason}', 'unschedu
 SELECT public.set_content_status(t.id('ci1'), 'scheduled');
 SELECT t.wh_clear();
 UPDATE public.content_item SET publish_on = '2026-12-03', publish_time = '18:30' WHERE id = t.id('ci1');
-SELECT t.eq('reprogramar: content.scheduled con previous_publish_at',
-    (SELECT (p #>> '{dates,publish_at}') || ' ← ' || (p #>> '{dates,previous_publish_at}') FROM t.whp($$event_type = 'content.scheduled'$$) p),
-    '2026-12-03T21:30:00.000Z ← 2026-12-01T13:00:00.000Z');
+-- (desde 20261208000100_mcp_watch_reads la reprogramación es content.rescheduled; antes era content.scheduled con previous_publish_at)
+SELECT t.eq('reprogramar: content.rescheduled con previous_publish_at (y ningún content.scheduled)',
+    (SELECT (p #>> '{dates,publish_at}') || ' ← ' || (p #>> '{dates,previous_publish_at}') FROM t.whp($$event_type = 'content.rescheduled'$$) p) || ' ' || t.wh_n($$event_type = 'content.scheduled'$$),
+    '2026-12-03T21:30:00.000Z ← 2026-12-01T13:00:00.000Z 0');
 SELECT t.wh_clear();
 UPDATE public.content_item SET copy = 'Otro copy secreto', title = 'Reel de diciembre v2' WHERE id = t.id('ci1');
 SELECT t.eq('editar el texto o el título de una programada: no avisa', t.wh_n(), 0);

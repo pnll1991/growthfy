@@ -245,3 +245,28 @@ test('tools/call: un token de solo lectura que intenta escribir recibe un error 
     assert.match(res.content[0].text, /solo lectura/);
     assert.deepEqual(f.calls.at(-1).args, { p_token: TOKEN, p_tool: 'create_client', p_args: { name: 'Nuevo' } });
 });
+
+test('el servidor no tiene límite propio: una ráfaga de lecturas llega entera a la base (el cupo vive en assistant.rate_check)', async () => {
+    const f = fake();
+    const tools = ['list_content_calendar', 'get_last_published', 'list_tasks', 'list_alerts'];
+    for (let i = 0; i < 30; i++) {
+        const r = await post(rq(i, 'tools/call', { name: tools[i % 4], arguments: {} }), f.ctx);
+        assert.equal(r.status, 200);
+        assert.notEqual(JSON.parse(r.body).result.isError, true, 'llamada ' + (i + 1));
+    }
+    assert.equal(f.calls.filter(c => c.name === 'assistant_call').length, 30);
+    // y en un lote (máximo 20 mensajes): todas las respuestas, en orden
+    const batch = await post(Array.from({ length: 20 }, (_, i) => rq(100 + i, 'tools/call', { name: 'list_tasks', arguments: {} })), fake().ctx);
+    assert.deepEqual(JSON.parse(batch.body).map(m => m.id), Array.from({ length: 20 }, (_, i) => 100 + i));
+});
+
+test('rate_limited llega como resultado legible con el tope y la espera (no 401 ni -32603)', async () => {
+    const msg = 'Demasiadas consultas seguidas: este token admite 600 por hora. Probá de nuevo en 12 minutos.';
+    const f = fake({ assistant_call: async () => ({ ok: false, error: { code: 'rate_limited', message: msg } }) });
+    const r = await post(rq(1, 'tools/call', { name: 'list_tasks', arguments: {} }), f.ctx);
+    assert.equal(r.status, 200);
+    const res = JSON.parse(r.body).result;
+    assert.equal(res.isError, true);
+    assert.equal(res.structuredContent.error.code, 'rate_limited');
+    assert.equal(res.content[0].text, msg);
+});

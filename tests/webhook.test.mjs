@@ -161,3 +161,33 @@ test('receptor local: Authorization en tiempo constante, 401 si no coincide, dup
     ok.server.close(); down.server.close();
   }
 });
+
+// 20261208000100_mcp_watch_reads: content.rescheduled y los campos alineados con list_content_calendar del MCP.
+const WATCH = readFileSync(new URL('../supabase/migrations/20261208000100_mcp_watch_reads.sql', import.meta.url), 'utf8');
+
+test('content.rescheduled: tipo propio, los 10 de antes siguen y todos están documentados', () => {
+  const types = WATCH.match(/webhook_event_type_check CHECK \(event_type IN \(([\s\S]*?)\)\)/)[1].match(/'([a-z_.]+)'/g).map(s => s.slice(1, -1));
+  const before = MIGRATION.match(/webhook_event_type_check CHECK \(event_type IN \(([\s\S]*?)\)\)/)[1].match(/'([a-z_.]+)'/g).map(s => s.slice(1, -1));
+  assert.equal(types.length, 11);
+  assert.deepEqual(types.filter(t => !before.includes(t)), ['content.rescheduled']);
+  for (const t of before) assert.ok(types.includes(t), 'se mantiene ' + t);
+  for (const t of types) assert.ok(DOC.includes('`' + t + '`'), 'falta documentar ' + t);
+  assert.match(WATCH, /r := NEW; v_type := 'content\.rescheduled';/, 'la reprogramación sale como content.rescheduled');
+  for (const k of ['calendar_status', 'status_label', 'published_at']) assert.ok(DOC.includes('`' + k + '`'), 'falta documentar ' + k);
+});
+
+test('estados del calendario: los mismos seis en la base, el catálogo del MCP y docs/WEBHOOKS.md', () => {
+  const fn = WATCH.match(/FUNCTION private\.content_calendar_status[\s\S]*?\$\$([\s\S]*?)\$\$/)[1];
+  const mapped = [...fn.matchAll(/WHEN '([a-z_]+)' THEN '([a-z_]+)'/g)].map(m => [m[1], m[2]]);
+  assert.deepEqual(mapped.map(m => m[0]).sort(), ['approved', 'changes_requested', 'client_review', 'idea', 'in_progress', 'internal_review', 'published', 'scheduled']);
+  const cal = [...new Set(mapped.map(m => m[1]))].sort();
+  assert.deepEqual(cal, ['approved', 'draft', 'pending_approval', 'published', 'rejected', 'scheduled']);
+  const tool = WATCH.match(/"name":"list_content_calendar"[\s\S]*?"status":\{"type":"string","enum":\[([^\]]*)\]/)[1].match(/"([a-z_]+)"/g).map(s => s.slice(1, -1)).sort();
+  assert.deepEqual(tool, cal);
+  for (const c of cal) assert.ok(DOC.includes('`' + c + '`'), 'falta documentar ' + c);
+});
+
+test('las rutas nuevas son las mismas pantallas que ya usan los webhooks', () => {
+  const used = [...new Set([...WATCH.matchAll(/'#\/([a-z-]+)/g)].map(x => x[1]))].sort();
+  assert.deepEqual(used, ['contenidos', 'tareas']);
+});
