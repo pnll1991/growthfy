@@ -1413,3 +1413,11 @@ atajo (working → «En curso», done → «En revisión», failed → «Pendien
 tarea al agente del que sos dueño). Sin el botón «Que la haga la IA», el diálogo ni el modal. Al crear un agente, la app le crea el token y da las
 instrucciones para su rutina en el mismo paso.
 
+### Una IA es un integrante más (en la app)
+Un solo lugar: **Equipo**. «Invitar» pregunta **Persona** (entra por email) o **IA** (entra por el MCP). Una IA aparece en la misma lista que las
+personas (marca «IA», «Entra por MCP · de <persona>»), sin capacidad, horas ni costos, y su ficha tiene lo mismo que la de una persona (nombre, rol,
+de quién es, activa) más **«Acceso por MCP»**: generar y revocar su token (su «contraseña», se muestra una vez), copiar las instrucciones para su
+Grok Bot y, opcional, la rutina propia a la que avisarle. Al sumarla, la app ya le crea el token y muestra las instrucciones. «Conectar con IA»
+(el token para que una IA entre como una persona) salió del menú y de ⌘K; los tokens personales que ya existen siguen andando hasta que se
+revocan o vencen. El panel «Agentes de IA» se reemplazó por esto (`js/modules/agents.js` queda solo con los datos).
+

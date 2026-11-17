@@ -22,7 +22,6 @@ import './modules/reports.js';
 import './modules/team.js';
 import './modules/agency.js';
 import './modules/assistant.js';
-import './modules/agents.js';
 import './modules/notifications.js';
 import './modules/import.js';
 import './modules/connections.js';

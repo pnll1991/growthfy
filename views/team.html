@@ -6,9 +6,8 @@
       <p class="muted small" x-text="hoursOn ? 'Quiénes trabajan en la agencia, cuántas horas tienen por semana, cuánto cuestan y qué pueden hacer según su rol.' : 'Quiénes trabajan en la agencia y qué pueden hacer según su rol.'"></p>
     </div>
     <div class="page-actions" x-show="canManage">
-      <button type="button" class="btn" data-size="sm" x-show="tab === 'people'" @click="openInvite()"><svg class="i"><use href="/ui/icons.svg#send"/></svg>Invitar persona <kbd class="kbd hide-sm">C</kbd></button>
+      <button type="button" class="btn" data-size="sm" x-show="tab === 'people'" @click="openInvite()"><svg class="i"><use href="/ui/icons.svg#send"/></svg>Invitar <kbd class="kbd hide-sm">C</kbd></button>
       <button type="button" class="btn" data-size="sm" x-show="tab !== 'people'" @click="openRole()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nuevo rol</button>
-      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openAgents()"><svg class="i"><use href="/ui/icons.svg#sparkles"/></svg>Agentes de IA<span class="tab-count" x-show="agentCount" x-text="agentCount"></span></button>
     </div>
   </div>
 
@@ -54,7 +53,7 @@
 
       <div class="stack-sm" x-show="loading && !members.length"><template x-for="k in 5"><div class="skeleton row"></div></template></div>
 
-      <div class="list-wrap" x-show="filtered.length">
+      <div class="list-wrap" x-show="filtered.length || filteredAgents.length">
         <table class="tbl rows-stack tm-people">
           <thead><tr><th>Persona</th><th>Rol</th><th class="num" x-show="showCapacity">Capacidad</th><th x-show="canSeeUtil" class="tm-util-h">Utilización 30 días</th>
             <th class="num" x-show="canSeeCosts">Costo / h</th><th class="num" x-show="canSeeCosts">Tarifa / h</th><th class="actions"><span class="sr-only">Acciones</span></th></tr></thead>
@@ -84,6 +83,24 @@
                 <td class="actions"><div class="row-actions">
                   <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="canManage ? 'Editar a ' + m.name : 'Ver a ' + m.name" :title="canManage ? 'Editar' : 'Ver'" @click.stop="openMember(m.id)">
                     <svg class="i sm"><use :href="'/ui/icons.svg#' + (canManage ? 'pencil' : 'eye')"/></svg></button></div></td>
+              </tr>
+            </template>
+            <!-- integrantes de IA: entran por el MCP (su token) en vez de por email -->
+            <template x-for="a in filteredAgents" :key="a.id">
+              <tr @click="openAgent(a)" :class="{ 'tm-off': a.active === false }" tabindex="0" @keydown.enter="openAgent(a)">
+                <td class="c-main"><div class="row tm-person"><span class="av lg av-ai" aria-hidden="true"><svg class="i"><use href="/ui/icons.svg#sparkles"/></svg></span>
+                  <div class="minw-0"><div class="t-title row gap-sm"><span class="key" x-text="a.name"></span>
+                    <span class="badge ai-badge" data-variant="outline" data-ai="working">IA</span>
+                    <span class="badge warn" data-variant="outline" x-show="a.active !== false && a.can_admin && !(a.tokens || []).length" title="Todavía no tiene token: no puede entrar">Sin acceso</span>
+                    <span class="badge" data-variant="outline" x-show="a.active === false">Inactiva</span></div>
+                    <div class="t-sub cut" x-text="'Entra por MCP · de ' + (a.owner?.name || '—')"></div></div></div></td>
+                <td class="ctx tm-role-c" data-label="Rol"><span class="tm-role-v" x-text="a.role?.name || '—'"></span></td>
+                <td class="num" x-show="showCapacity" data-label="Capacidad"><span class="nil">—</span></td>
+                <td x-show="canSeeUtil" class="tm-util-c" data-label="Utilización 30 días"><span class="nil">—</span></td>
+                <td class="num" x-show="canSeeCosts" data-label="Costo / h"><span class="nil">—</span></td>
+                <td class="num" x-show="canSeeCosts" data-label="Tarifa / h"><span class="nil">—</span></td>
+                <td class="actions"><div class="row-actions">
+                  <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Abrir a ' + a.name" title="Abrir" @click.stop="openAgent(a)"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button></div></td>
               </tr>
             </template>
           </tbody>
@@ -170,29 +187,52 @@
 <dialog class="dialog" x-ref="invite" aria-labelledby="tm-inv-title" aria-describedby="tm-inv-desc">
   <form class="sm:max-w-md" @submit.prevent="saveInvite()" x-show="!invDone" novalidate>
     <button type="button" aria-label="Cerrar" @click="closeInvite()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
-    <header><h2 id="tm-inv-title">Invitar persona</h2><p id="tm-inv-desc">Le llega un email para elegir su contraseña y entrar a la agencia con el rol que elijas.</p></header>
+    <header><h2 id="tm-inv-title">Invitar</h2><p id="tm-inv-desc" x-text="inv.kind === 'ai' ? 'Una IA (por ejemplo, tu Grok) es un integrante más: entra por el MCP con su token en vez de por email, comenta y mueve tareas con su nombre y puede lo que su rol le permite.' : 'Le llega un email para elegir su contraseña y entrar a la agencia con el rol que elijas.'"></p></header>
     <section class="stack">
+      <div class="tm-kind" role="radiogroup" aria-label="Qué vas a invitar">
+        <button type="button" role="radio" class="btn" data-size="sm" :data-variant="inv.kind === 'ai' ? 'outline' : null" :aria-checked="inv.kind !== 'ai'" @click="setInvKind('human')"><svg class="i"><use href="/ui/icons.svg#user"/></svg>Persona <span class="muted xs">· entra por email</span></button>
+        <button type="button" role="radio" class="btn" data-size="sm" :data-variant="inv.kind === 'ai' ? null : 'outline'" :aria-checked="inv.kind === 'ai'" @click="setInvKind('ai')"><svg class="i"><use href="/ui/icons.svg#sparkles"/></svg>IA <span class="muted xs">· entra por MCP</span></button>
+      </div>
       <div class="field" :data-invalid="invTried && invErrors.name ? 'true' : null"><label class="label" for="tm-inv-name">Nombre</label>
         <input class="input" id="tm-inv-name" x-ref="invName" maxlength="100" autocomplete="off" x-model="inv.name" placeholder="Ana Gómez" :aria-invalid="invTried && invErrors.name ? 'true' : null" aria-describedby="tm-inv-name-err">
         <p class="field-error" id="tm-inv-name-err" x-show="invTried && invErrors.name" x-text="invErrors.name" role="alert"></p></div>
-      <div class="field" :data-invalid="invTried && invErrors.email ? 'true' : null"><label class="label" for="tm-inv-email">Email</label>
+      <div class="field" x-show="inv.kind === 'ai'" :data-invalid="invTried && invErrors.owner ? 'true' : null"><label class="label" for="tm-inv-owner">¿De quién es?</label>
+        <select class="select" id="tm-inv-owner" x-model="inv.owner"><template x-for="m in humanOwners" :key="m.id"><option :value="m.id" x-text="m.name" :selected="m.id === inv.owner"></option></template></select>
+        <p class="field-error" x-show="invTried && invErrors.owner" x-text="invErrors.owner" role="alert"></p></div>
+      <div class="field" x-show="inv.kind !== 'ai'" :data-invalid="invTried && invErrors.email ? 'true' : null"><label class="label" for="tm-inv-email">Email</label>
         <input class="input" id="tm-inv-email" type="email" autocomplete="off" x-model="inv.email" placeholder="ana@tuagencia.com" :aria-invalid="invTried && invErrors.email ? 'true' : null" aria-describedby="tm-inv-email-err">
         <p class="field-error" id="tm-inv-email-err" x-show="invTried && invErrors.email" x-text="invErrors.email" role="alert"></p></div>
       <div class="grid2">
         <div class="field" :data-invalid="invTried && invErrors.role_id ? 'true' : null"><label class="label" for="tm-inv-role">Rol</label>
-          <select class="select" id="tm-inv-role" x-model="inv.role_id" :aria-invalid="invTried && invErrors.role_id ? 'true' : null"><template x-for="r in roles" :key="r.id"><option :value="r.id" x-text="r.name" :selected="r.id === inv.role_id"></option></template></select>
+          <select class="select" id="tm-inv-role" x-model="inv.role_id" :aria-invalid="invTried && invErrors.role_id ? 'true' : null"><template x-for="r in (inv.kind === 'ai' ? aiRoles : roles)" :key="r.id"><option :value="r.id" x-text="r.name" :selected="r.id === inv.role_id"></option></template></select>
           <p class="field-error" x-show="invTried && invErrors.role_id" x-text="invErrors.role_id" role="alert"></p></div>
-        <div class="field"><label class="label" for="tm-inv-title">Puesto <span class="muted xs">(opcional)</span></label><input class="input" id="tm-inv-title" maxlength="80" x-model="inv.title" placeholder="Media buyer"></div>
+        <div class="field" x-show="inv.kind !== 'ai'"><label class="label" for="tm-inv-title">Puesto <span class="muted xs">(opcional)</span></label><input class="input" id="tm-inv-title" maxlength="80" x-model="inv.title" placeholder="Media buyer"></div>
       </div>
-      <p class="muted xs" x-show="showCapacity"><span x-text="hoursOn ? 'La capacidad semanal, el costo y la tarifa por hora se cargan después, desde su ficha.' : 'La capacidad semanal se carga después, desde su ficha.'"></span> Por defecto: <span x-text="hoursText(($store.app.settings?.weekly_hours_default || 40) * 60, 0) + ' por semana'"></span>.</p>
+      <p class="muted xs" x-show="inv.kind === 'ai'">Para trabajar tareas le alcanza un rol que vea y gestione tareas. No cuenta en capacidad, horas ni costos.</p>
+      <p class="muted xs" x-show="showCapacity && inv.kind !== 'ai'"><span x-text="hoursOn ? 'La capacidad semanal, el costo y la tarifa por hora se cargan después, desde su ficha.' : 'La capacidad semanal se carga después, desde su ficha.'"></span> Por defecto: <span x-text="hoursText(($store.app.settings?.weekly_hours_default || 40) * 60, 0) + ' por semana'"></span>.</p>
     </section>
     <footer>
       <span class="form-summary" :class="{ muted: !invTried }" x-show="invHint && !invError" x-text="invHint" :role="invTried ? 'alert' : null"></span>
       <span class="form-summary" role="alert" x-show="invError"><span x-text="invError"></span></span>
       <button type="button" class="btn" data-variant="outline" @click="closeInvite()">Cancelar</button>
-      <button type="submit" class="btn" :disabled="busy" x-text="busy ? 'Enviando…' : 'Enviar invitación'"></button></footer>
+      <button type="submit" class="btn" :disabled="busy" x-text="busy ? (inv.kind === 'ai' ? 'Creando…' : 'Enviando…') : (inv.kind === 'ai' ? 'Sumar al equipo' : 'Enviar invitación')"></button></footer>
   </form>
-  <div class="sm:max-w-md" x-show="invDone">
+  <!-- IA sumada: su acceso por MCP, una sola vez -->
+  <div class="sm:max-w-md" x-show="invDone?.kind === 'ai'">
+    <button type="button" aria-label="Cerrar" @click="closeInvite()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+    <header><h2 x-text="(invDone?.name || '') + ' ya está en el equipo'"></h2><p>Para que entre, cargá esto en su Grok Bot:</p></header>
+    <section class="stack-sm">
+      <p class="small"><b>1. Su token</b> → en la bóveda segura del Grok Bot, donde está conectado Growthfy (reemplazá el que haya). <strong>Se muestra una sola vez.</strong></p>
+      <div class="row as-token"><code class="grow ag-code" x-text="invDone?.token"></code>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" @click="copyText(invDone.token, 'Token copiado')"><svg class="i"><use href="/ui/icons.svg#copy"/></svg>Copiar</button></div>
+      <p class="small"><b>2. Sus instrucciones</b> → en la rutina de ese Grok Bot (reemplazá las que tenga).</p>
+      <pre class="ag-instr" x-text="invDone?.instructions"></pre>
+      <div class="row"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="copyText(invDone.instructions, 'Instrucciones copiadas')"><svg class="i"><use href="/ui/icons.svg#copy"/></svg>Copiar instrucciones</button></div>
+      <p class="muted xs">Listo: asignale una tarea (o usá «Dársela a mi Grok») y hablale con @ en los comentarios.</p>
+    </section>
+    <footer><button type="button" class="btn" @click="closeInvite()">Listo, ya lo cargué</button></footer>
+  </div>
+  <div class="sm:max-w-md" x-show="invDone && invDone.kind !== 'ai'">
     <button type="button" aria-label="Cerrar" @click="closeInvite()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
     <header><h2>Invitación enviada</h2><p><strong x-text="invDone?.name"></strong> ya figura en el equipo.</p></header>
     <section class="stack-md">
@@ -200,6 +240,65 @@
     </section>
     <footer><button type="button" class="btn" data-variant="outline" @click="openInvite()">Invitar a otra persona</button><button type="button" class="btn" @click="closeInvite()">Listo</button></footer>
   </div>
+</dialog>
+
+<!-- Ficha de una IA del equipo: lo mismo que una persona (nombre, rol, de quién es, activa) + su acceso por MCP -->
+<dialog class="drawer" data-side="right" x-ref="agent" aria-labelledby="tm-ag-title">
+  <article>
+    <header>
+      <div class="row xs muted"><svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg><span id="tm-ag-title">IA del equipo</span>
+        <span class="badge" data-variant="outline" x-show="ag && ag.active === false">Inactiva</span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="$refs.agent.close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button></div>
+    </header>
+    <template x-if="ag">
+      <section class="drawer-body stack-sm">
+        <input class="task-title-input" maxlength="100" x-model="ag.edName" aria-label="Nombre" :readonly="!canManage">
+        <p class="muted small">Entra por el MCP con su token (no por email). Comenta y mueve tareas con su nombre y puede lo que su rol le permite. No cuenta en capacidad, horas ni costos.</p>
+        <dl class="props">
+          <dt><svg class="i sm"><use href="/ui/icons.svg#key"/></svg>Rol</dt>
+          <dd><select class="select" x-model="ag.edRole" :disabled="!canManage" aria-label="Rol"><template x-for="r in aiRoles" :key="r.id"><option :value="r.id" x-text="r.name" :selected="r.id === ag.edRole"></option></template></select></dd>
+          <dt><svg class="i sm"><use href="/ui/icons.svg#user"/></svg>De quién es</dt>
+          <dd><select class="select" x-model="ag.edOwner" :disabled="!canManage" aria-label="De quién es"><template x-for="m in humanOwners" :key="m.id"><option :value="m.id" x-text="m.name" :selected="m.id === ag.edOwner"></option></template></select></dd>
+        </dl>
+
+        <!-- acceso por MCP: su «contraseña» -->
+        <section class="ag-hook stack-xs" x-show="ag.can_admin" aria-labelledby="tm-ag-mcp">
+          <h3 id="tm-ag-mcp" class="small">Acceso por MCP</h3>
+          <p class="xs" :class="(ag.tokens || []).length ? '' : 'muted'"
+            x-text="(ag.tokens || []).length ? 'Tiene acceso' + (ag.tokens[0]?.last_used_at ? ' · entró ' + relTime(ag.tokens[0].last_used_at) : ' · todavía no entró') : 'Sin token: todavía no puede entrar.'"></p>
+          <template x-if="agReveal">
+            <div class="stack-xs">
+              <p class="xs"><strong>Token nuevo (se muestra una sola vez):</strong> pegalo en la bóveda segura de su Grok Bot.</p>
+              <div class="row as-token"><code class="grow ag-code" x-text="agReveal.token"></code>
+                <button type="button" class="btn" data-variant="outline" data-size="sm" @click="copyText(agReveal.token, 'Token copiado')"><svg class="i"><use href="/ui/icons.svg#copy"/></svg>Copiar</button></div>
+            </div>
+          </template>
+          <div class="row wrap gap-xs">
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="newAgentToken()" :disabled="agBusy || ag.active === false"><svg class="i"><use href="/ui/icons.svg#key"/></svg><span x-text="(ag.tokens || []).length ? 'Generar otro token' : 'Generar token'"></span></button>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="copyText(instructions(ag.name), 'Instrucciones copiadas')"><svg class="i"><use href="/ui/icons.svg#copy"/></svg>Copiar instrucciones para su Grok Bot</button>
+            <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="(ag.tokens || []).length" @click="revokeAgentTokens()" :disabled="agBusy">Revocar acceso</button>
+          </div>
+          <details class="stack-xs" :open="agHook.open" @toggle="agHook.open = $event.target.open">
+            <summary class="xs muted" x-text="ag.endpoint ? 'Avisos: a su propia rutina (' + ag.endpoint.host + ')' : 'Avisos: por Growthfy Watch (opcional: su propia rutina)'"></summary>
+            <p class="xs muted">Si su Grok Bot es de otra persona (otra cuenta de Grok), cargá acá la URL y la key del webhook de su rutina, para que le lleguen solo a él sus tareas.</p>
+            <input class="input" type="url" placeholder="https://… (URL del webhook de su rutina)" x-model="agHook.url" autocomplete="off" aria-label="URL del webhook">
+            <input class="input" type="password" placeholder="Key del webhook" x-model="agHook.auth" autocomplete="off" aria-label="Key del webhook">
+            <p class="field-error" x-show="agHook.error" x-text="agHook.error" role="alert"></p>
+            <div class="row gap-xs"><button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="ag.endpoint" @click="clearAgentHook()" :disabled="agBusy">Volver a Growthfy Watch</button>
+              <span class="grow"></span><button type="button" class="btn" data-size="sm" @click="saveAgentHook()" :disabled="agBusy">Guardar</button></div>
+          </details>
+        </section>
+        <p class="field-error" x-show="agError" x-text="agError" role="alert"></p>
+      </section>
+    </template>
+    <footer x-show="canManage && ag">
+      <button type="button" class="btn" data-variant="ghost" data-size="sm" @click="toggleAgent()" :disabled="agBusy" x-text="ag?.active === false ? 'Activar' : 'Desactivar'"></button>
+      <span class="grow"></span>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="$refs.agent.close()">Cerrar</button>
+      <button type="button" class="btn" data-size="sm" @click="saveAgent()" :disabled="agBusy || !agDirty">Guardar cambios</button>
+    </footer>
+  </article>
 </dialog>
 
 <!-- Ficha de una persona -->

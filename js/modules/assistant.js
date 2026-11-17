@@ -213,7 +213,9 @@ function assistantDialog() {
     get inspectorText() { return inspectorCommand(); },
     get testText() { return listToolsCurl({ url: this.url, token: this.kitToken }); },
 
-    commands() { return [{ label: 'Conectar con IA', icon: 'key', run: () => this.openConnect() }]; },
+    // Sin entrada en el menú ni en ⌘K: una IA se suma como integrante desde Equipo → Invitar → IA. Los tokens personales que ya existen siguen
+    // andando hasta que se revocan o vencen.
+    commands() { return []; },
   };
 }
 

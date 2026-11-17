@@ -57,17 +57,21 @@ test('la app no muestra a los agentes como personas (selectores, capacidad, hora
     assert.match(s, /\.eq\('kind', 'human'\)/, f + ': la consulta real sin agentes');
     assert.match(s, /m\.kind !== 'ai'/, f + ': la demo sin agentes');
   }
-  assert.match(read('js/modules/team.js'), /members\.filter\(m => m\.kind !== 'ai'\)/);
+  assert.match(read('js/modules/team.js'), /members\.filter\(m => m\.kind !== 'ai'\)/, 'en Equipo las IA no cuentan como personas (capacidad, utilización, último admin): van aparte en la misma lista');
   assert.match(read('js/modules/tasks.js'), /get assignable\(\) \{ return this\.members\.filter\(m => m\.active \|\| m\.id === this\.draft\.assigned_to\); \},   \/\/ con los agentes de IA/, 'en tareas sí: asignársela es dársela');
   assert.match(SQL, /m\.kind = 'human'\s+AND \(m\.auth_user_id IS NULL/, 'no son invitaciones pendientes');
 });
 
-test('la vista: agentes, alta en un paso (token + instrucciones), rutina opcional; sin modal ni pedidos', () => {
-  const v = read('views/agents.html'), t = read('views/tasks.html');
-  assert.match(v, /Crear token/); assert.match(v, /Configurar rutina/); assert.match(v, /no se vuelve a mostrar/); assert.match(v, /Copiar instrucciones/);
-  assert.doesNotMatch(v, /x-ref="result"/);
-  assert.match(read('js/modules/agents.js'), /routineInstructions\(a\.name\)/);
+test('una IA es un integrante más (Equipo): se invita como IA, aparece en la lista y su panel tiene «Acceso por MCP»; un solo lugar', () => {
+  const v = read('views/team.html'), t = read('views/tasks.html'), j = read('js/modules/team.js');
+  assert.match(v, /setInvKind\('ai'\)/, 'Invitar → IA');
+  assert.match(v, /entra por MCP/);
+  assert.match(v, /x-for="a in filteredAgents"/, 'en la misma lista del equipo');
+  assert.match(v, /Acceso por MCP/); assert.match(v, /Copiar instrucciones/); assert.match(v, /Se muestra una sola vez/);
+  assert.match(j, /agentsApi\(\)\.createToken\(a\.id\)/, 'alta en un paso: el token al sumarla');
+  assert.doesNotMatch(v, /openAgents\(\)/, 'sin el panel aparte «Agentes de IA»');
+  assert.doesNotMatch(read('index.html'), />Conectar con IA</, 'sin «Conectar con IA» en el menú');
+  assert.doesNotMatch(read('js/main.js'), /modules\/agents\.js/);
   assert.doesNotMatch(t, /id="task-ai-agent"|id="task-ai-msg"/);
   assert.match(t, /replyAi\(\)/); assert.match(t, /isAgent\(c\.author_id\)/); assert.match(t, /u\.kind === 'ai' \? ' · IA'/);
-  assert.match(read('js/main.js'), /import '\.\/modules\/agents\.js';/);
 });

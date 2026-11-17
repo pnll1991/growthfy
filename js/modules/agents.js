@@ -1,12 +1,10 @@
-// Agentes de IA (20261214000100_ai_agents): cada persona puede tener su propio Grok dentro de Growthfy («Grok de Paolo», «Grok de Sol»), con su
-// nombre, su rol (permisos), su token (va a la bóveda de su Grok Bot) y su rutina (la URL y la key del webhook de su Grok Bot, a donde le llegan
-// las tareas que se le asignan). Módulo oculto (sin pantalla propia): se abre desde Equipo o con ⌘K. Desde 20261215000100_ai_teammates el agente
-// trabaja como un compañero más (asignar, @mencionar, mueve la tarea a «En curso» / «En revisión»): crear el agente ya le crea el token y da el
-// texto con las instrucciones para su rutina.
+// Integrantes de IA (20261214000100_ai_agents, 20261215000100_ai_teammates): datos para Equipo (js/modules/team.js). Una IA es un integrante más
+// que entra por el MCP en vez de por email: su «contraseña» es su token (va a la bóveda de su Grok Bot) y, opcional, la rutina (URL + key del
+// webhook de su Grok Bot) a donde le llegan las tareas que se le asignan y los mensajes con @. Sin pantalla propia: todo se hace en Equipo.
 // Permisos (la base los vuelve a validar): crear y editar agentes pide equipo:manage; el token y la rutina, equipo:manage o ser su dueño.
-import { app, demo, db, check, helpers, register, instanceOf, functionError, store, emitChange } from '../core.js';
+import { app, demo, db, check, functionError } from '../core.js';
 import { demoDb, table, requirePerm, demoHas, demoMeId, delay, fail, deny, nowIso } from '../demo/db.js';
-import { agentProblem, endpointProblem, routineInstructions } from '../data/agents.js';
+import { agentProblem, endpointProblem } from '../data/agents.js';
 
 const MANAGE = 'equipo:manage';
 
@@ -74,87 +72,5 @@ const demoApi = {
 };
 const api = () => (demo ? demoApi : realApi);
 
-// ---------------------------------------------------------------- componente
-function aiAgents() {
-  return {
-    ...helpers, demo,
-    agents: [], roles: [], people: [], loading: false, error: '', busy: '',
-    form: { name: '', owner: '', role: '' }, formError: '', creating: false,
-    reveal: null, hook: { id: null, url: '', auth: '', error: '' },
-
-    init() { window.addEventListener('gf:context', () => { this.agents = []; this.reveal = null; }); },
-    get canManage() { return app().has(MANAGE); },
-    get assignableRoles() { return this.roles.filter(r => !(r.perms || []).includes('*')); },
-    get active() { return this.agents.filter(a => a.active); },
-
-    // ---- administrar
-    async openAgents() {
-      this.$refs.dlg.showModal(); this.error = ''; this.reveal = null; this.hook = { id: null, url: '', auth: '', error: '' };
-      await this.load();
-    },
-    async load() {
-      if (!app().tenant) return;
-      this.loading = true;
-      try {
-        const tid = app().tenant.id;
-        const [agents, roles, people] = await Promise.all([api().list(tid), api().roles(tid), api().people(tid)]);
-        Object.assign(this, { agents, roles, people });
-        if (!this.form.owner) this.form.owner = app().me?.id || '';
-        if (!this.form.role) this.form.role = this.assignableRoles.find(r => /account|cuentas/i.test(r.name))?.id || this.assignableRoles[0]?.id || '';
-      } catch (e) { this.error = this.msg(e); }
-      this.loading = false;
-    },
-    suggestName() { const o = this.people.find(p => p.id === this.form.owner); return o ? 'Grok de ' + o.name.split(' ')[0] : 'Grok'; },
-    async create() {
-      if (this.creating) return;
-      if (!this.form.name.trim()) this.form.name = this.suggestName();
-      this.formError = agentProblem(this.form, { roles: this.roles, members: [...this.people, ...this.agents] });
-      if (this.formError) return;
-      this.creating = true;
-      try {
-        const a = await api().create(this.form);
-        this.form.name = ''; app().toast('success', 'Agente creado', a.name + ': ya tiene su token. Pegalo en su Grok Bot junto con las instrucciones.');
-        // alta en un paso: el token y las instrucciones para su rutina, juntos
-        try { const t = await api().createToken(a.id); this.reveal = { agent: a.name, instructions: routineInstructions(a.name), ...t }; } catch (e) { this.error = this.msg(e); }
-        emitChange('member', 'agents');   // tareas y comentarios ya lo pueden elegir y mencionar
-        await this.load();
-      } catch (e) { this.formError = this.msg(e); }
-      this.creating = false;
-    },
-    async setRole(a, role) { await this.run(a, () => api().update(a.id, { role }), 'Rol actualizado'); },
-    async toggle(a) { await this.run(a, () => api().update(a.id, { active: !a.active }), a.active ? 'Agente desactivado (sus tokens quedaron revocados)' : 'Agente activado'); },
-    async newToken(a) {
-      this.busy = a.id; this.error = '';
-      try { const t = await api().createToken(a.id); this.reveal = { agent: a.name, instructions: routineInstructions(a.name), ...t }; await this.load(); }
-      catch (e) { this.error = this.msg(e); }
-      this.busy = '';
-    },
-    async revoke(a) { await this.run(a, () => api().revokeTokens(a.id), 'Tokens revocados'); },
-    async copy(text) { try { await navigator.clipboard.writeText(text); app().toast('success', 'Copiado'); } catch (_) { app().toast('error', 'No se pudo copiar', 'Seleccionalo y copialo a mano.'); } },
-    editHook(a) { this.hook = { id: a.id, url: '', auth: '', error: '' }; },
-    async saveHook() {
-      const a = this.agents.find(x => x.id === this.hook.id); if (!a) return;
-      this.hook.error = endpointProblem(this.hook); if (this.hook.error) return;
-      this.busy = a.id;
-      try { await api().endpoint(a.id, { url: this.hook.url.trim(), auth: this.hook.auth.trim() }); this.hook = { id: null, url: '', auth: '', error: '' }; app().toast('success', 'Rutina guardada', 'Los pedidos a ' + a.name + ' van a llegar a esa rutina.'); await this.load(); }
-      catch (e) { this.hook.error = this.msg(e); }
-      this.busy = '';
-    },
-    async clearHook(a) { await this.run(a, () => api().endpoint(a.id, { clear: true }), 'Rutina quitada: sus pedidos van a Growthfy Watch'); },
-    async run(a, fn, ok) {
-      this.busy = a.id; this.error = '';
-      try { await fn(); app().toast('success', ok, a.name); emitChange('member', 'agents'); await this.load(); } catch (e) { this.error = this.msg(e); }
-      this.busy = '';
-    },
-
-    instructions(a) { return routineInstructions(a.name); },
-
-    commands() { return [{ label: 'Agentes de IA', icon: 'sparkles', run: () => this.openAgents() }]; },
-  };
-}
-
-register({
-  id: 'agents', label: 'Agentes de IA', icon: 'sparkles', group: 'Agencia', order: 97, hidden: true,
-  template: '/views/agents.html', component: aiAgents, dataName: 'aiAgents',
-  commands: () => instanceOf('agents')?.commands() || [],
-});
+/** Datos de los integrantes de IA (la pantalla es Equipo: js/modules/team.js). */
+export const agentsApi = () => api();

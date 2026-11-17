@@ -6,6 +6,8 @@ import { app, emitChange, demo, db, check, helpers, register, instanceOf, CURREN
 import { demoDb, table, requirePerm, demoHas, demoMeId, delay, clone, fail } from '../demo/db.js';
 import { CATALOG, GROUPS, PRESETS, CODES, effective, validPattern, sortPerms } from '../rbac.js';
 import * as A from '../data/agency.js';
+import { agentsApi } from './agents.js';
+import { agentProblem, endpointProblem, routineInstructions } from '../data/agents.js';
 
 const MANAGE = 'equipo:manage';
 const LABEL = Object.fromEntries(CATALOG.map(c => [c.code, c.label]));
@@ -161,7 +163,9 @@ function teamPage() {
   return {
     ...helpers, focusFirstError, LABEL, CURRENCIES, PRESETS,
     loaded: false, loading: false, loadError: '', busy: false, gen: 0,
-    tab: 'people', members: [], agentCount: 0, roles: [], pendingIds: [], resending: false, util: {}, utilTotal: null, q: '', show: 'active',
+    tab: 'people', members: [], agents: [], agentCount: 0, roles: [],
+    // integrantes de IA: su panel (ag), el token recién creado (agReveal) y la rutina opcional (agHook)
+    ag: null, agBusy: false, agError: '', agReveal: null, agHook: { open: false, url: '', auth: '', error: '' }, pendingIds: [], resending: false, util: {}, utilTotal: null, q: '', show: 'active',
     inv: {}, invError: '', invDone: null, invTried: false, invOrig: '',
     ed: null, edOrig: '', edError: '', edTried: false, calc: { salary: '', charges: '30' },
     rl: null, rlError: '', rlOrig: '', rlTried: false, delRole: null,
@@ -211,6 +215,7 @@ function teamPage() {
         // los agentes de IA no son personas del equipo: se administran en «Agentes de IA» (js/modules/agents.js)
         const people = members.filter(m => m.kind !== 'ai');
         this.members = people; this.roles = roles; this.pendingIds = pendingIds; this.agentCount = members.filter(m => m.kind === 'ai' && m.active).length;
+        this.loadAgents();
         const u = A.utilization(people, entries, from, to);
         this.util = Object.fromEntries(u.rows.map(r => [r.member_id, r])); this.utilTotal = u.total;
         this.resetMatrix();
@@ -224,7 +229,48 @@ function teamPage() {
     },
     refreshMe() { window.dispatchEvent(new CustomEvent('gf:context-refresh')); },
     get state() { return { members: this.members, roles: this.roles }; },
-    openAgents() { instanceOf('agents')?.openAgents(); },
+    // ---- integrantes de IA: entran por el MCP (su token) en vez de por email
+    async loadAgents() { try { this.agents = (await agentsApi().list(this.tid)) || []; } catch (_) { this.agents = []; } },
+    get filteredAgents() {
+      const q = this.q.trim().toLowerCase();
+      return this.agents.filter(a => (this.show === 'all' || (this.show === 'active') === (a.active !== false))
+        && (!q || `${a.name} ${a.owner?.name || ''} ${a.role?.name || ''} ia`.toLowerCase().includes(q)));
+    },
+    get aiRoles() { return this.roles.filter(r => !(r.perms || []).includes('*')); },
+    get humanOwners() { return this.members.filter(m => m.active !== false); },
+    instructions(name) { return routineInstructions(name); },
+    async copyText(text, what = 'Copiado') { try { await navigator.clipboard.writeText(text); app().toast('success', what); } catch (_) { app().toast('error', 'No se pudo copiar', 'Seleccionalo y copialo a mano.'); } },
+    openAgent(a) {
+      this.ag = { ...a, edName: a.name, edRole: a.role?.id || '', edOwner: a.owner?.id || '' };
+      this.agError = ''; this.agReveal = null; this.agHook = { open: false, url: '', auth: '', error: '' };
+      if (!this.$refs.agent.open) this.$refs.agent.showModal();
+    },
+    get agDirty() { const a = this.ag; return !!a && (a.edName.trim() !== a.name || a.edRole !== (a.role?.id || '') || a.edOwner !== (a.owner?.id || '')); },
+    async agRun(fn, ok) {
+      if (this.agBusy || !this.ag) return;
+      this.agBusy = true; this.agError = '';
+      try {
+        const out = await fn();
+        if (ok) app().toast('success', ok, this.ag.name);
+        emitChange('member', 'team'); await this.loadAgents();
+        const fresh = this.agents.find(x => x.id === this.ag.id); if (fresh) this.ag = { ...fresh, edName: fresh.name, edRole: fresh.role?.id || '', edOwner: fresh.owner?.id || '' };
+        return out;
+      } catch (e) { this.agError = this.explain(e); }
+      finally { this.agBusy = false; }
+    },
+    saveAgent() { const a = this.ag; return this.agRun(() => agentsApi().update(a.id, { name: a.edName.trim() !== a.name ? a.edName.trim() : null, role: a.edRole !== a.role?.id ? a.edRole : null, owner: a.edOwner !== a.owner?.id ? a.edOwner : null }), 'Cambios guardados'); },
+    toggleAgent() { const a = this.ag; return this.agRun(() => agentsApi().update(a.id, { active: !a.active }), a.active ? 'Desactivada: su token dejó de servir' : 'Activada: generale un token nuevo'); },
+    async newAgentToken() {
+      const t = await this.agRun(() => agentsApi().createToken(this.ag.id));
+      if (t?.token) this.agReveal = { token: t.token, instructions: routineInstructions(this.ag.name) };
+    },
+    revokeAgentTokens() { return this.agRun(() => agentsApi().revokeTokens(this.ag.id), 'Acceso revocado: su token ya no sirve'); },
+    async saveAgentHook() {
+      this.agHook.error = endpointProblem(this.agHook); if (this.agHook.error) return;
+      await this.agRun(() => agentsApi().endpoint(this.ag.id, { url: this.agHook.url.trim(), auth: this.agHook.auth.trim() }), 'Avisos configurados');
+      if (!this.agError) this.agHook = { open: false, url: '', auth: '', error: '' };
+    },
+    clearAgentHook() { return this.agRun(() => agentsApi().endpoint(this.ag.id, { clear: true }), 'Avisos por Growthfy Watch'); },
 
     // ---- derivados
     role(id) { return this.roles.find(r => r.id === id); },
@@ -264,15 +310,30 @@ function teamPage() {
     openInvite() {
       if (!this.canManage) return;
       this.invError = ''; this.invDone = null; this.invTried = false;
-      this.inv = { name: '', email: '', title: '', role_id: this.roles.find(r => r.preset === 'SPECIALIST')?.id || this.roles.find(r => !r.perms.includes('*'))?.id || this.roles[0]?.id || '' };
+      this.inv = { kind: 'human', name: '', email: '', title: '', owner: this.meId || '', role_id: this.roles.find(r => r.preset === 'SPECIALIST')?.id || this.roles.find(r => !r.perms.includes('*'))?.id || this.roles[0]?.id || '' };
       this.invOrig = JSON.stringify(this.inv);
       const d = this.$refs.invite; guardDialog(d, () => !this.invDone && JSON.stringify(this.inv) !== this.invOrig);
       if (!d.open) d.showModal();
       this.$nextTick(() => this.$refs.invName?.focus());
     },
-    /** Errores por campo de la invitación: { name, email, role_id }. */
+    /** Una IA entra por el MCP: sugiere el nombre («Grok de Ana») y un rol que gestione tareas. */
+    setInvKind(kind) {
+      this.inv.kind = kind;
+      if (kind === 'ai') {
+        const o = this.members.find(m => m.id === this.inv.owner);
+        if (!this.inv.name.trim() && o) this.inv.name = 'Grok de ' + o.name.split(' ')[0];
+        if (this.roles.find(r => r.id === this.inv.role_id)?.perms?.includes('*') || !this.aiRoles.some(r => r.id === this.inv.role_id))
+          this.inv.role_id = this.aiRoles.find(r => r.preset === 'ACCOUNT')?.id || this.aiRoles[0]?.id || '';
+      }
+    },
+    /** Errores por campo de la invitación: { name, email, role_id } (persona) o { name, owner, role_id } (IA). */
     get invErrors() {
       const v = this.inv || {}, e = {}, email = (v.email || '').trim().toLowerCase();
+      if (v.kind === 'ai') {
+        const p = agentProblem({ name: v.name, owner: v.owner, role: v.role_id }, { roles: this.roles, members: [...this.members, ...this.agents] });
+        if (/nombre/i.test(p)) e.name = p; else if (/de quién/i.test(p)) e.owner = p; else if (p) e.role_id = p;
+        return e;
+      }
       if ((v.name || '').trim().length < 2) e.name = 'Escribí el nombre (al menos 2 letras).';
       if (!email) e.email = 'Escribí el email de la persona.';
       else if (!EMAIL.test(email)) e.email = 'Revisá el email: tiene que ser como nombre@dominio.com.';
@@ -286,9 +347,20 @@ function teamPage() {
       const v = this.inv, name = v.name.trim(), email = v.email.trim().toLowerCase();
       if (Object.keys(this.invErrors).length) { this.invTried = true; this.$nextTick(() => focusFirstError(this.$refs.invite)); return; }
       this.busy = true; this.invError = '';
+      if (v.kind === 'ai') {
+        // una IA: se crea el integrante y su acceso por MCP (token) en el mismo paso
+        try {
+          const a = await agentsApi().create({ name, owner: v.owner, role: v.role_id });
+          const t = await agentsApi().createToken(a.id);
+          this.invDone = { kind: 'ai', name, token: t.token, instructions: routineInstructions(name) };
+          emitChange('member', 'team'); await this.reload();
+        } catch (e) { this.invError = this.explain(e); app().toast('error', 'No se pudo sumar la IA', this.invError); }
+        this.busy = false;
+        return;
+      }
       try {
         await api().invite({ name, email, role_id: v.role_id, title: v.title.trim() || null });
-        this.invDone = { name, email }; emitChange('member', 'team'); await this.reload();
+        this.invDone = { kind: 'human', name, email }; emitChange('member', 'team'); await this.reload();
       } catch (e) { this.invError = this.explain(e); app().toast('error', 'No se pudo enviar la invitación', this.invError); }
       this.busy = false;
     },
@@ -519,6 +591,7 @@ function teamPage() {
     commands() {
       return this.canManage ? [
         { label: 'Invitar a una persona', icon: 'send', run: async () => { if (!(await app().go('team'))) return; this.tab = 'people'; this.$nextTick(() => this.openInvite()); } },
+        { label: 'Sumar una IA al equipo', icon: 'sparkles', run: async () => { if (!(await app().go('team'))) return; this.tab = 'people'; this.$nextTick(() => { this.openInvite(); this.setInvKind('ai'); }); } },
         { label: 'Nuevo rol', icon: 'key', run: async () => { if (!(await app().go('team'))) return; this.tab = 'roles'; this.$nextTick(() => this.openRole()); } },
       ] : [];
     },
