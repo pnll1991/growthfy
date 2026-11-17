@@ -90,11 +90,8 @@ SELECT t.eq('working: arranca el cronómetro',
 SELECT t.as_postgres();
 SELECT t.eq('al arrancar la IA, la tarea pasa sola a «En curso» (desde 20261213000100) y sale el task.updated de siempre',
     t.sval(format('SELECT status FROM public.task WHERE id = %L', t.id('tk1'))) || ' / ' || t.wh_n($$event_type = 'task.updated' AND payload #>> '{detail,changes,status,to}' = 'in_progress'$$), 'in_progress / 1');
-UPDATE public.task SET status = 'pending' WHERE id = t.id('tk1');   -- una persona la vuelve a «Pendiente»
 SELECT t.as_anon();
-SELECT t.eq('otro working con la IA ya trabajando no vuelve a mover el tablero',
-    (SELECT (j #>> '{data,ai,status}') || ' / ' || t.sval(format('SELECT status FROM public.task WHERE id = %L', t.id('tk1')))
-       FROM (SELECT t.c('a1w', 'set_task_ai_status', jsonb_build_object('task_id', t.id('tk1'), 'status', 'working')) AS j) x), 'working / pending');
+-- (desde 20261215000100 set_task_ai_status es un atajo de update_task: el tablero lleva el cronómetro; ver 55_ai_teammates)
 SELECT t.shift(t.id('tk1'), interval '50 minutes', interval '45 minutes');   -- pedido hace 50 min, empezó hace 45
 SELECT t.eq('comentario de la IA en el hilo, con mención',
     (SELECT concat_ws(' / ', j #>> '{data,created}', j #>> '{data,comment,author,name}', j #>> '{data,comment,mentions,0,name}')
@@ -111,7 +108,6 @@ SELECT t.eq('done: cierra el cronómetro (en cola 5 min, trabajando 45, total 50
     (SELECT concat_ws(' / ', j #>> '{data,ai,status_label}', j #>> '{data,ai,live}', j #>> '{data,ai,queue_seconds}', j #>> '{data,ai,work_seconds}', j #>> '{data,ai,total_seconds}',
                       j #>> '{data,ai,note_text}', j #>> '{data,ai,to_done_seconds}') FROM fin),
     'Lista / false / 300 / 2700 / 3000 / Entregado en Drive');
-SELECT t.eq('done sin pedido activo: pide marcar working primero', t.err(t.c('a1w', 'set_task_ai_status', jsonb_build_object('task_id', t.id('tk1'), 'status', 'done')), 'invalid_args', 'working'), 'ok');
 
 -- de pedido a «Terminada»
 SELECT t.as_m('a2');
@@ -144,58 +140,17 @@ SELECT t.eq('task.ai_canceled sin la descripción',
     'task.ai_canceled / canceled / Beto Account / Beto Account / f / t');
 SELECT t.ok((SELECT count(*) = 1 FROM public.request_task_ai(t.id('tk_dani'))), 'después de cancelar se puede volver a pedir');
 
--- la IA arranca sola (sin el botón, por ejemplo con un task.approved): working abre un pedido
-SELECT t.as_m('a2');
-INSERT INTO public.task (id, project_id, title, description) VALUES (t.set_id('tk_bot', gen_random_uuid()), t.id('p1'), 'Arranca sola', 'Brief suficiente para la IA, sin botón.');
-SELECT t.as_anon();
-SELECT t.eq('working sin pedido: lo abre (source bot)',
-    (SELECT concat_ws(' / ', j #>> '{data,ai,status}', j #>> '{data,ai,source}', j #>> '{data,ai,requested_by,name}', j #>> '{data,ai,queue_seconds}')
-       FROM (SELECT t.c('a1w', 'set_task_ai_status', jsonb_build_object('task_id', t.id('tk_bot'), 'status', 'working')) AS j) x), 'working / bot / Ana Dueña / 0');
-SELECT t.eq('(y también la pasa a «En curso»)', t.sval(format('SELECT status FROM public.task WHERE id = %L', t.id('tk_bot'))), 'in_progress');
-SELECT t.as_m('a2');
-INSERT INTO public.task (id, project_id, title, status) VALUES (t.set_id('tk_rev', gen_random_uuid()), t.id('p1'), 'En revisión: la IA no la mueve hacia atrás', 'review');
-SELECT t.as_anon();
-SELECT t.eq('en revisión: la IA arranca pero la tarea sigue en revisión',
-    (SELECT (j #>> '{data,ai,status}') || ' / ' || t.sval(format('SELECT status FROM public.task WHERE id = %L', t.id('tk_rev')))
-       FROM (SELECT t.c('a1w', 'set_task_ai_status', jsonb_build_object('task_id', t.id('tk_rev'), 'status', 'working')) AS j) x), 'working / review');
-SELECT t.eq('failed con el motivo', (SELECT concat_ws(' / ', j #>> '{data,ai,status_label}', j #>> '{data,ai,note_text}')
-       FROM (SELECT t.c('a1w', 'set_task_ai_status', jsonb_build_object('task_id', t.id('tk_bot'), 'status', 'failed', 'note', 'Falta el logo')) AS j) x), 'Con problemas / Falta el logo');
-
--- ================================================================= la misma acción por MCP: request_task_ai / cancel_task_ai
-SELECT t.as_m('a2');
-INSERT INTO public.task (id, project_id, title, description, priority, end_date)
-VALUES (t.set_id('tk_mcp', gen_random_uuid()), t.id('p1'), 'Pedida desde el chat', 'Brief: banner para la home con la promo de verano.', 'urgent', '2026-11-11');
-SELECT t.as_postgres(); SELECT t.wh_clear();
-SELECT t.as_anon();
-SELECT t.eq('token de solo lectura: write_not_allowed', t.err(t.c('a1r', 'request_task_ai', jsonb_build_object('task_id', t.id('tk_mcp'))), 'write_not_allowed'), 'ok');
-SELECT t.eq('sin tareas:manage: forbidden', t.err(t.c('a4w', 'request_task_ai', jsonb_build_object('task_id', t.id('tk_dani'))), 'forbidden', 'No tenés permiso para pedirle a la IA'), 'ok');
-SELECT t.eq('sin brief: invalid_args con el motivo', t.err(t.c('a1w', 'request_task_ai', jsonb_build_object('task_id', t.id('tk_short'))), 'invalid_args', '20 caracteres'), 'ok');
-SELECT t.eq('otra agencia: not_found', t.err(t.c('b1w', 'request_task_ai', jsonb_build_object('task_id', t.id('tk_mcp'))), 'not_found'), 'ok');
-CREATE TEMP TABLE rq AS SELECT t.c('a1w', 'request_task_ai', jsonb_build_object('task_id', t.id('tk_mcp'))) AS j;
-GRANT SELECT ON rq TO anon, authenticated;
-SELECT t.eq('pedida: devuelve la tarea completa (título, brief, urgencia, vencida) y el pedido en cola',
-    (SELECT concat_ws(' / ', j #>> '{data,requested}', j #>> '{data,notified}', j #>> '{data,task,title_text}', j #>> '{data,task,description_text}',
-                      j #>> '{data,task,priority_label}', j #>> '{data,task,overdue}', j #>> '{data,ai,last,status}', j #>> '{data,ai,last,requested_by,name}') FROM rq),
-    'true / task.ai_requested / Pedida desde el chat / Brief: banner para la home con la promo de verano. / Urgente / true / queued / Ana Dueña');
-SELECT t.eq('dos veces: conflict', t.err(t.c('a1w', 'request_task_ai', jsonb_build_object('task_id', t.id('tk_mcp'))), 'conflict', 'en curso'), 'ok');
-SELECT t.eq('le avisa al bot igual que el botón (urgente y vencida hace 1 día)',
-    (SELECT concat_ws(' / ', p #>> '{detail,title}', p #>> '{detail,urgent}', p #>> '{detail,due_in_days}', p #>> '{detail,overdue}', p #>> '{detail,requested_by,name}')
-       FROM t.whp($$event_type = 'task.ai_requested'$$) p),
-    'Pedida desde el chat / true / -1 / true / Ana Dueña');
-SELECT t.eq('cancelar por MCP', (SELECT concat_ws(' / ', j #>> '{data,canceled}', j #>> '{data,ai,status}', j #>> '{data,ai,canceled_by,name}')
-       FROM (SELECT t.c('a1w', 'cancel_task_ai', jsonb_build_object('task_id', t.id('tk_mcp'))) AS j) x), 'true / canceled / Ana Dueña');
-SELECT t.eq('(y avisa)', t.wh_n($$event_type = 'task.ai_canceled'$$), 1);
-SELECT t.eq('cancelar sin pedido: not_found', t.err(t.c('a1w', 'cancel_task_ai', jsonb_build_object('task_id', t.id('tk_mcp'))), 'not_found'), 'ok');
+-- (lo que la IA hace sola y las tools por MCP, desde 20261215000100: ver 55_ai_teammates)
 
 -- ================================================================= list_tasks y catálogo
 SELECT t.eq('list_tasks: ai_status del último pedido (o null)',
     (SELECT string_agg((i ->> 'title_text') || '=' || coalesce(i ->> 'ai_status', '-'), ', ' ORDER BY i ->> 'title_text')
-       FROM jsonb_array_elements(t.c('a1r', 'list_tasks', '{"status":"all"}') #> '{data,tasks}') i WHERE i ->> 'title_text' IN ('Anuncio del Bodegón', 'Tarea de Dani', 'Arranca sola', 'Sin brief')),
-    'Anuncio del Bodegón=done, Arranca sola=failed, Sin brief=-, Tarea de Dani=queued');
-SELECT t.eq('las cuatro nuevas son de escritura y piden tareas:view (informativo)',
+       FROM jsonb_array_elements(t.c('a1r', 'list_tasks', '{"status":"all"}') #> '{data,tasks}') i WHERE i ->> 'title_text' IN ('Anuncio del Bodegón', 'Tarea de Dani', 'Sin brief')),
+    'Anuncio del Bodegón=done, Sin brief=-, Tarea de Dani=queued');
+SELECT t.eq('las de escritura de la IA (desde 20261215000100 sin request_task_ai ni cancel_task_ai: se asigna con update_task)',
     (SELECT string_agg((e ->> 'name') || '=' || (e ->> 'read_only') || (e ->> 'requires'), ',' ORDER BY e ->> 'name') FROM jsonb_array_elements(public.assistant_tools()) e
-      WHERE e ->> 'name' IN ('set_task_ai_status', 'add_task_comment', 'request_task_ai', 'cancel_task_ai')),
-    'add_task_comment=false["tareas:view"],cancel_task_ai=false["tareas:manage"],request_task_ai=false["tareas:manage"],set_task_ai_status=false["tareas:view"]');
+      WHERE e ->> 'name' IN ('set_task_ai_status', 'add_task_comment', 'request_task_ai', 'cancel_task_ai', 'update_task')),
+    'add_task_comment=false["tareas:view"],set_task_ai_status=false["tareas:view"],update_task=false["tareas:view"]');
 SELECT t.as_postgres();
 SELECT t.eq('etiquetas', concat_ws(',', private.task_ai_status_label('queued'), private.task_ai_status_label('working'), private.task_ai_status_label('done'),
     private.task_ai_status_label('failed'), private.task_ai_status_label('canceled')), 'En cola,Trabajando,Lista,Con problemas,Cancelada');

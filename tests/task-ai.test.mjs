@@ -75,18 +75,18 @@ test('latestRun / latestByTask / averageTotal', () => {
   assert.equal(AI.latestRun(tie, 't9').id, 'a', 'a igual horario, manda el activo (como en la base)');
 });
 
-test('la vista: botón, diálogo de lo que se envía, cronómetro, historial e insignia', () => {
-  assert.match(HTML, /@click="openAiConfirm\(\)"/);
-  assert.match(HTML, /x-ref="aiConfirm"/);
-  assert.match(HTML, /@click="confirmAi\(\)"/);
-  assert.match(HTML, /@click="cancelAi\(\)"/);
-  assert.match(HTML, /De pedido a «Terminada»/);
+test('la vista (20261215000100): «Dársela a mi Grok», lo que está haciendo, cronómetro desde el tablero, escribirle e insignia', () => {
+  assert.match(HTML, /@click="giveToMyGrok\(\)"/);
+  assert.match(HTML, /'Dársela a ' \+/);
+  assert.match(HTML, /x-text="aiLine"/);
+  assert.match(HTML, /Hasta «En revisión»/);
+  assert.match(HTML, /Hasta «Terminada»/);
   assert.match(HTML, /class="ai-clock tnum"/);
+  assert.match(HTML, /@click="replyAi\(\)"/);
   assert.match(HTML, /aiBadge\(t\)/);
-  assert.match(HTML, /No se envían montos, emails ni teléfonos/);
-  assert.match(HTML, /Antes se guardan los cambios/);
-  assert.match(JS, /saveDraft\(\{ keepOpen: true \}\)/);
+  assert.doesNotMatch(HTML, /x-ref="aiConfirm"|openAiConfirm|confirmAi/, 'sin el diálogo de pedido: se la das asignándosela');
   assert.match(ICONS, /<symbol id="sparkles"/);
-  assert.match(JS, /db\.rpc\('request_task_ai', \{ p_task: id, p_agent: agent, p_message: message \}\)/);
-  assert.match(JS, /db\.rpc\('cancel_task_ai', \{ p_task: id \}\)/);
+  assert.doesNotMatch(JS, /request_task_ai|cancel_task_ai/, 'la app ya no usa los pedidos: asigna');
+  assert.match(JS, /saveDraft\(\{ keepOpen: true \}\)/);
+  assert.match(JS, /mentions: \[a\.id\]/, 'escribirle = un comentario que lo menciona');
 });

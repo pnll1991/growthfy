@@ -179,4 +179,4 @@
 .ag-hook, .ag-new, .ag-reveal { padding: 0.75rem; border-radius: var(--radius); background: color-mix(in oklab, var(--muted) 40%, transparent); }
 .ag-new h3 { margin: 0; }
 .ag-code { overflow-wrap: anywhere; font-size: 0.75rem; }
-.ag-result h2 { margin: 0.25rem 0 0; }
+.ag-instr { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.75rem; max-height: 14rem; overflow: auto; margin: 0; padding: 0.5rem; border-radius: var(--radius); background: var(--background); border: 1px solid var(--border); }

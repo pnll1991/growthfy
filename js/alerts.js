@@ -46,7 +46,7 @@ export const TARGETS = {
   timesheet: { module: 'time', method: 'openTimesheet', label: 'la semana' },
 };
 const ICONS = { burn_warn: 'clock', burn_over: 'clock', budget_over: 'gauge', deliverables_behind: 'list-check', invoice_overdue: 'receipt-due', period_unbilled: 'receipt',
-  contract_ending: 'calendar', fee_adjust_due: 'trending-up', task_overdue: 'tasks', task_ai_failed: 'sparkles', task_ai_done: 'sparkles', timesheet_missing: 'timer', onboarding_stuck: 'building',
+  contract_ending: 'calendar', fee_adjust_due: 'trending-up', task_overdue: 'tasks', timesheet_missing: 'timer', onboarding_stuck: 'building',
   deal_stale: 'funnel', deal_close_overdue: 'funnel', proposal_expiring: 'file-text', proposal_viewed: 'eye', proposal_accepted: 'circle-check', proposal_changes: 'message', content_waiting_client: 'calendar-check',
   content_changes: 'message', content_due: 'calendar', overallocated: 'users',
   timesheet_review: 'calendar-check', timesheet_rejected: 'timer', task_mention: 'message' };

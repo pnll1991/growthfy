@@ -1388,3 +1388,28 @@ respuesta** apenas termina un pedido tuyo (`js/modules/agents.js`, mira cada 30 
 sí en el diálogo «Que la haga la IA» (siempre se elige a cuál), en @menciones y como autores de comentarios (con la marca «IA»). Se administran en
 **Equipo → Agentes de IA** (o ⌘K «Agentes de IA»).
 
+## Grok como compañero (migración 20261215000100)
+
+Reemplaza los «pedidos a la IA» con estados propios por el tablero de siempre (docs/WEBHOOKS.md → «Grok como compañero»):
+
+| hecho en el tablero | qué pasa |
+|---|---|
+| asignar la tarea a un agente (o crearla asignada) | `task_ai_run` en cola + `task.ai_requested` a su rutina (`private.task_ai_on_assign`) |
+| asignarla a otra persona u otro agente | el tramo en curso queda `canceled` + `task.ai_canceled` |
+| «En curso» | el tramo pasa a `working` (o, si el agente la retoma, empieza otro tramo) |
+| «En revisión» o «Terminada» | el tramo pasa a `done` (cronómetro cerrado) |
+| vuelve a «Pendiente» mientras trabajaba | el tramo queda `failed` («esperando respuesta») |
+| comentario con @agente | `task.ai_message` a ese agente (siempre; no crea tramos) |
+
+Los tiempos usan la hora real (`clock_timestamp()`). En la app se lee: «Hasta «En revisión»», «Hasta «Terminada»», «tardó en arrancar», y los
+tramos anteriores con el promedio.
+
+**MCP**: `update_task(task_id, status?, assignee?, note?)` (escritura) mueve o reasigna con las reglas de la app: quien tiene la tarea asignada
+(persona o agente) cambia su estado; reasignar y aprobar piden `tareas:manage`; `note` es la línea del tramo. `set_task_ai_status` queda como
+atajo (working → «En curso», done → «En revisión», failed → «Pendiente»). `request_task_ai` y `cancel_task_ai` salen del catálogo (las RPC siguen).
+`current_alerts` vuelve a ser la de antes (sin `task_ai_failed` / `task_ai_done`).
+
+**En la app**: los agentes vuelven a estar entre los responsables de las tareas (marcados «IA»), con el botón **«Dársela a mi Grok»** (asigna la
+tarea al agente del que sos dueño). Sin el botón «Que la haga la IA», el diálogo ni el modal. Al crear un agente, la app le crea el token y da las
+instrucciones para su rutina en el mismo paso.
+

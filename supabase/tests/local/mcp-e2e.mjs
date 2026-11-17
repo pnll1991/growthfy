@@ -87,12 +87,12 @@ try {
 
     // 1) catálogo
     const list = await mcp(owner.token, 'tools/list');
-    assert.equal(list.json.result.tools.length, 29);
+    assert.equal(list.json.result.tools.length, 28);
     const tl = list.json.result.tools;
     assert.ok(tl.every((t) => t.inputSchema.type === 'object' && !('x-max-bytes' in t.inputSchema)));
     assert.equal(tl.filter((t) => t.annotations.readOnlyHint).length, 15);
-    assert.equal(tl.filter((t) => !t.annotations.readOnlyHint && t.annotations.destructiveHint === false).length, 14);
-    ok('tools/list devuelve las 29 herramientas con esquema (15 de lectura con readOnlyHint, 14 de escritura sin destructiveHint)');
+    assert.equal(tl.filter((t) => !t.annotations.readOnlyHint && t.annotations.destructiveHint === false).length, 13);
+    ok('tools/list devuelve las 28 herramientas con esquema (15 de lectura con readOnlyHint, 13 de escritura sin destructiveHint)');
     assert.equal((await mcp(null, 'tools/list')).status, 401);
     ok('tools/list sin token: 401');
 
@@ -155,24 +155,30 @@ try {
     assert.equal(gs.json.result.structuredContent.error.code, 'not_found');
     ok('get_task por id y por título devuelve el brief completo y quién la creó; list_tasks trae created_by y el extracto; otra agencia: not_found');
 
-    // 2d) pedírselo a la IA por MCP (la acción del botón) → la IA informa: working → comentario → done; get_task trae el cronómetro
-    const rq = await call(ownerW.token, 'request_task_ai', { task_id: row.id });
-    assert.ok(!rq.json.result.isError, rq.body);
-    const rqd = rq.json.result.structuredContent;
-    assert.equal(rqd.task.description_text, brief); assert.equal(rqd.task.priority, 'high'); assert.equal(rqd.ai.last.status, 'queued');
-    assert.equal((await call(ownerW.token, 'request_task_ai', { task_id: row.id })).json.result.structuredContent.error.code, 'conflict');
-    const w1 = await call(ownerW.token, 'set_task_ai_status', { task_id: row.id, status: 'working', note: 'Armando las variantes' });
+    // 2d) Grok como compañero: un agente de IA (con su token) al que se le asigna la tarea; la mueve como una persona y comenta con su nombre
+    await c.query('BEGIN');
+    await c.query("SELECT set_config('role', 'authenticated', true), set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: '00000000-0000-0000-0000-000000000101', role: 'authenticated' })]);
+    const roleAcc = (await c.query("SELECT id FROM public.role WHERE preset = 'ACCOUNT' AND tenant_id = private.current_tenant()")).rows[0].id;
+    const agentId = (await c.query("SELECT public.create_ai_agent('Grok de Ana', private.current_member(), $1) ->> 'id' AS id", [roleAcc])).rows[0].id;
+    const agentTok = (await c.query('SELECT public.create_ai_agent_token($1) ->> \'token\' AS t', [agentId])).rows[0].t;
+    await c.query('COMMIT');
+    const asg = await call(ownerW.token, 'update_task', { task_id: row.id, assignee: 'Grok de Ana' });
+    assert.ok(!asg.json.result.isError, asg.body);
+    assert.equal(asg.json.result.structuredContent.task.assignee.name, 'Grok de Ana');
+    assert.equal(asg.json.result.structuredContent.ai.status, 'queued');
+    const w1 = await call(agentTok, 'update_task', { task_id: row.id, status: 'in_progress', note: 'Armando las variantes' });
     assert.ok(!w1.json.result.isError, w1.body);
-    assert.equal(w1.json.result.structuredContent.ai.source, 'button');
-    const cm = await call(ownerW.token, 'add_task_comment', { task_id: row.id, body: 'Listas las 3 variantes: https://drive.example.com/x' });
-    assert.ok(!cm.json.result.isError, cm.body);
-    const d1 = await call(ownerW.token, 'set_task_ai_status', { task_id: row.id, status: 'done' });
+    assert.equal(w1.json.result.structuredContent.ai.status, 'working');
+    const cm = await call(agentTok, 'add_task_comment', { task_id: row.id, body: 'Listas las 3 variantes: https://drive.example.com/x' });
+    assert.equal(cm.json.result.structuredContent.comment.author.name, 'Grok de Ana');
+    const d1 = await call(agentTok, 'update_task', { task_id: row.id, status: 'review' });
+    assert.equal(d1.json.result.structuredContent.task.status, 'review');
     assert.equal(d1.json.result.structuredContent.ai.status, 'done');
     assert.equal(typeof d1.json.result.structuredContent.ai.total_seconds, 'number');
     const g2 = (await call(owner.token, 'get_task', { task_id: row.id })).json.result.structuredContent;
-    assert.equal(g2.ai.last.status, 'done'); assert.equal(g2.comments_total, 1);
-    assert.equal((await call(owner.token, 'set_task_ai_status', { task_id: row.id, status: 'working' })).json.result.structuredContent.error.code, 'write_not_allowed');
-    ok('request_task_ai (con título, brief y prioridad), set_task_ai_status y add_task_comment por MCP: cronómetro en get_task; un token de solo lectura no escribe');
+    assert.equal(g2.ai.last.status, 'done'); assert.equal(g2.comments_total, 1); assert.equal(g2.comments[0].from_ai, true);
+    assert.equal((await call(owner.token, 'update_task', { task_id: row.id, status: 'done' })).json.result.structuredContent.error.code, 'write_not_allowed');
+    ok('Grok como compañero: se le asigna, la mueve (En curso → En revisión), comenta con su nombre y el cronómetro sale del tablero; un token de solo lectura no escribe');
 
     // 3) argumentos inválidos y herramienta desconocida: resultado isError, no error de protocolo
     const bad = await call(owner.token, 'get_hours', { from: 'x' });
@@ -225,7 +231,7 @@ try {
     });
     const s1 = await smoke([owner.token, 'get_my_day']);
     assert.equal(s1.code, 0, s1.stdout + s1.stderr);
-    assert.match(s1.stdout, /tools\/list OK: 29/);
+    assert.match(s1.stdout, /tools\/list OK: 28/);
     assert.ok(!s1.stdout.includes(owner.token));
     ok('scripts/mcp-smoke.mjs corre completo contra el servidor local (initialize, tools/list, tools/call)');
     const s2 = await smoke(['gf_pat_' + 'Q'.repeat(43), 'get_my_day']);

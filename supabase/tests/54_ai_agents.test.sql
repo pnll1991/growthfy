@@ -114,62 +114,12 @@ SELECT t.eq('get_task: from_ai distingue lo que escribió el agente de lo de las
 SELECT t.as_postgres(); SELECT t.wh_clear();
 SELECT t.as_m('a2');
 INSERT INTO public.task_comment (task_id, body, mentions) VALUES (t.id('tk1'), '@Grok de Ana 5000 por día en total, para los dos anuncios.', ARRAY[t.id('g_ana')]);
-SELECT t.eq('@agente mientras trabaja: le llega el mensaje (task.ai_message), sin otro pedido',
+SELECT t.eq('@agente: le llega el mensaje (task.ai_message), sin otro pedido',
     (SELECT concat_ws(' / ', p #>> '{detail,message}', p #>> '{detail,from,name}', p #>> '{detail,agent,name}') FROM t.whp($$event_type = 'task.ai_message'$$) p)
     || ' / ' || t.sval(format('SELECT count(*) FROM public.task_ai_run WHERE task_id = %L', t.id('tk1'))),
     '@Grok de Ana 5000 por día en total, para los dos anuncios. / Beto Account / Grok de Ana / 1');
 
--- falla: vuelve a «Pendiente» y le salta la alerta urgente a quien pidió
-SELECT t.as_anon();
-SELECT t.eq('failed: vuelve a «Pendiente»', (SELECT (j #>> '{data,ai,status}') || ' / ' || t.status(t.id('tk1'))
-       FROM (SELECT t.c('ana_bot', 'set_task_ai_status', jsonb_build_object('task_id', t.id('tk1'), 'status', 'failed', 'note', 'Faltan los links de los 2 posteos')) AS j) x), 'failed / pending');
-SELECT t.as_m('a2');
-SELECT t.eq('alerta urgente para quien pidió',
-    (SELECT concat_ws(' / ', a ->> 'severity', a ->> 'title', a ->> 'detail', a ->> 'entity_type', (a ->> 'entity_id') = t.id('tk1')::text)
-       FROM public.current_alerts() a WHERE a ->> 'rule' = 'task_ai_failed'),
-    'critical / Grok de Ana no pudo terminar «Anuncio del Bodegón» / Faltan los links de los 2 posteos / task / t');
-SELECT t.eq('es la primera de la campana (las urgentes primero)', (SELECT a ->> 'rule' FROM public.current_alerts() a LIMIT 1) IN ('task_ai_failed', 'burn_over', 'budget_over'), true);
-SELECT t.as_m('a3');
-SELECT t.eq('a otra persona no le salta', (SELECT count(*)::int FROM public.current_alerts() a WHERE a ->> 'rule' LIKE 'task_ai_%'), 0);
-
--- si una persona la movió mientras trabajaba, no se toca
-SELECT t.as_m('a2');
-SELECT public.request_task_ai(t.id('tk1'), t.id('g_ana'));
-SELECT t.as_anon();
-SELECT t.c('ana_bot', 'set_task_ai_status', jsonb_build_object('task_id', t.id('tk1'), 'status', 'working'));
-SELECT t.as_m('a2');
-UPDATE public.task SET status = 'review' WHERE id = t.id('tk1');
-SELECT t.as_anon();
-SELECT t.eq('failed después de que una persona la movió: queda donde la dejó', (SELECT t.status(t.id('tk1')) FROM (SELECT t.c('ana_bot', 'set_task_ai_status', jsonb_build_object('task_id', t.id('tk1'), 'status', 'failed')) AS j) x), 'review');
-
--- ================================================================= @agente sin pedido: lo pide (con el comentario como mensaje)
-SELECT t.as_postgres(); SELECT t.wh_clear();
-SELECT t.as_m('a3');   -- sin tareas:manage: el comentario queda, sin pedido
-INSERT INTO public.task_comment (task_id, body, mentions) VALUES (t.id('tk2'), '@Grok de Beto ¿lo podés hacer?', ARRAY[t.id('g_beto')]);
-SELECT t.eq('sin tareas:manage: el @agente no pide', t.sval(format('SELECT count(*) FROM public.task_ai_run WHERE task_id = %L', t.id('tk2'))), '0');
-SELECT t.as_m('a2');
-INSERT INTO public.task_comment (task_id, body, mentions) VALUES (t.id('tk2'), '@Grok de Beto armá un video de 30 s con lo que mandó el filmmaker.', ARRAY[t.id('g_beto')]);
-SELECT t.eq('@agente (quien gestiona tareas): un pedido a ese agente con el comentario como mensaje',
-    t.sval(format('SELECT concat_ws(%L, status, agent_id = %L, requested_by = %L, message) FROM public.task_ai_run WHERE task_id = %L', ' / ', t.id('g_beto'), t.id('a2'), t.id('tk2'))),
-    'queued / t / t / @Grok de Beto armá un video de 30 s con lo que mandó el filmmaker.');
-SELECT t.eq('(y el aviso va a su rutina)', t.sval($$SELECT agent_id::text FROM private.webhook_event WHERE event_type = 'task.ai_requested'$$), t.id('g_beto')::text);
-SELECT t.as_anon();
-SELECT t.eq('Grok de Ana no puede informar en el pedido de Grok de Beto (no gestiona esa tarea por el pedido, pero su rol sí): ok por permiso de rol',
-    t.c('ana_bot', 'set_task_ai_status', jsonb_build_object('task_id', t.id('tk2'), 'status', 'working')) ->> 'ok', 'true');
-SELECT t.c('beto_bot', 'set_task_ai_status', jsonb_build_object('task_id', t.id('tk2'), 'status', 'done', 'note', 'Video listo en Drive'));
-SELECT t.as_m('a2');
-SELECT t.eq('lista: alerta informativa para quien pidió', (SELECT concat_ws(' / ', a ->> 'severity', a ->> 'title') FROM public.current_alerts() a WHERE a ->> 'rule' = 'task_ai_done'),
-    'info / Grok de Beto terminó «Video para Priam con el material del filmmaker»');
-
--- ================================================================= MCP: elegir agente
-SELECT t.as_anon();
-SELECT t.eq('request_task_ai por MCP con agent por nombre y message',
-    (SELECT concat_ws(' / ', j #>> '{data,ai,last,agent,name}', j #>> '{data,ai,last,message_text}')
-       FROM (SELECT t.c('a1w', 'request_task_ai', jsonb_build_object('task_id', t.id('tk1'), 'agent', 'grok de beto', 'message', 'Probá otra vez con los links del comentario.')) AS j) x),
-    'Grok de Beto / Probá otra vez con los links del comentario.');
-SELECT t.eq('agente que no existe: not_found', t.err(t.c('a1w', 'request_task_ai', jsonb_build_object('task_id', t.id('tk2'), 'agent', 'Grok de Zoe')), 'not_found'), 'ok');
-SELECT t.eq('un agente que se pide a sí mismo (sin agent): queda a su nombre',
-    (SELECT j #>> '{data,ai,last,agent,name}' FROM (SELECT t.c('ana_bot', 'request_task_ai', jsonb_build_object('task_id', t.id('tk2'))) AS j) x), 'Grok de Ana');
+-- (desde 20261215000100: lo que pasa al asignar, mover y responder, en 55_ai_teammates)
 
 -- ================================================================= desactivar
 SELECT t.as_m('a1');

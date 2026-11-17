@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 
 const G = await import('../js/data/agents.js');
 const AI = await import('../js/data/task-ai.js');
-const { computeAlerts, CATEGORIES } = await import('../js/data/alerts.js');
+const { CATEGORIES } = await import('../js/data/alerts.js');
 const SQL = readFileSync(new URL('../supabase/migrations/20261214000100_ai_agents.sql', import.meta.url), 'utf8');
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
@@ -36,35 +36,18 @@ test('endpointProblem: https y la key completa', () => {
   assert.equal(G.endpointProblem({ url: 'https://hooks.example/x', auth: 'con espacios adentro' }), G.MSG.key);
 });
 
-test('freshResults y resultTitle', () => {
-  const rows = [{ id: 'b', status: 'done', finished_at: '2026-11-12T10:00:00Z' }, { id: 'a', status: 'failed', finished_at: '2026-11-12T09:00:00Z' },
-    { id: 'c', status: 'working', finished_at: null }, { id: 'd', status: 'done', finished_at: '2026-11-12T11:00:00Z' }];
-  assert.deepEqual(G.freshResults(rows, new Set(['d']), ['x']).map(r => r.id), ['a', 'b'], 'sin las vistas ni las en curso, de la más vieja a la más nueva');
-  assert.equal(G.resultTitle({ status: 'failed', task: { title: 'Anuncio' } }, 'Grok de Ana'), 'Grok de Ana no pudo terminar «Anuncio»');
-  assert.equal(G.resultTitle({ status: 'done', task: { title: 'Anuncio' } }, 'Grok de Ana'), 'Grok de Ana terminó «Anuncio»');
+test('routineInstructions: el agente trabaja como un compañero (update_task, @mención, nunca «Terminada»)', () => {
+  const t = G.routineInstructions('Grok de Sol');
+  assert.match(t, /«Grok de Sol»/);
+  for (const k of ['task.ai_requested', 'task.ai_message', 'task.ai_canceled', 'get_task', 'update_task', '"in_progress"', '"review"', '"pending"', 'add_task_comment', 'Nunca la pases a «Terminada»'])
+    assert.ok(t.includes(k), k);
+  assert.ok(!t.includes('set_task_ai_status'), 'sin la tool obsoleta');
 });
 
-test('alertas de la IA en la demo: urgente si falló (14 días), informativa si terminó (3 días), solo para quien pidió y el último pedido', () => {
-  const ago = h => new Date(Date.now() - h * 3600e3).toISOString();
-  const data = {
-    members: [{ id: 'me', name: 'Yo', active: true }, { id: 'g1', name: 'Grok de Ana', kind: 'ai', active: true }],
-    task: [{ id: 't1', title: 'Anuncio', status: 'pending' }, { id: 't2', title: 'Video', status: 'pending' }, { id: 't3', title: 'Vieja', status: 'pending' }, { id: 't4', title: 'Reintentada', status: 'pending' }],
-    task_ai_run: [
-      { id: 'r1', task_id: 't1', status: 'failed', requested_by: 'me', agent_id: 'g1', requested_at: ago(3), finished_at: ago(2), note: 'Faltan los links' },
-      { id: 'r2', task_id: 't2', status: 'done', requested_by: 'me', agent_id: 'g1', requested_at: ago(2), finished_at: ago(1), note: null },
-      { id: 'r3', task_id: 't3', status: 'done', requested_by: 'me', agent_id: 'g1', requested_at: ago(100), finished_at: ago(99) },
-      { id: 'r4', task_id: 't4', status: 'failed', requested_by: 'me', agent_id: 'g1', requested_at: ago(5), finished_at: ago(4) },
-      { id: 'r5', task_id: 't4', status: 'working', requested_by: 'me', agent_id: 'g1', requested_at: ago(1), finished_at: null },
-    ],
-  };
-  const list = computeAlerts(data, { id: 'me', permissions: ['*'] }, { today: new Date().toISOString().slice(0, 10) }).filter(a => a.rule.startsWith('task_ai_'));
-  assert.deepEqual(list.map(a => [a.rule, a.severity, a.title, a.detail]), [
-    ['task_ai_failed', 'critical', 'Grok de Ana no pudo terminar «Anuncio»', 'Faltan los links'],
-    ['task_ai_done', 'info', 'Grok de Ana terminó «Video»', 'Revisá el resultado en la tarea.'],
-  ]);
-  assert.equal(computeAlerts(data, { id: 'otro', permissions: ['*'] }, { today: '2026-11-12' }).filter(a => a.rule.startsWith('task_ai_')).length, 0);
-  assert.ok(CATEGORIES.find(c => c.key === 'work').rules.includes('task_ai_failed'));
-  assert.ok(SQL.includes("'task_ai_failed:' || r.id") && SQL.includes("'severity', 'critical'"), 'la base, igual');
+test('sin alertas especiales de la IA (20261215000100): avisa la @mención del agente', () => {
+  assert.ok(!CATEGORIES.some(c => c.rules.includes('task_ai_failed')));
+  const T = read('supabase/migrations/20261215000100_ai_teammates.sql');
+  assert.match(T, /CREATE OR REPLACE FUNCTION public\.current_alerts\(\)[\s\S]*private\.current_alerts_pre_ai\(\)/);
 });
 
 test('la app no muestra a los agentes como personas (selectores, capacidad, horas, equipo)', () => {
@@ -75,14 +58,16 @@ test('la app no muestra a los agentes como personas (selectores, capacidad, hora
     assert.match(s, /m\.kind !== 'ai'/, f + ': la demo sin agentes');
   }
   assert.match(read('js/modules/team.js'), /members\.filter\(m => m\.kind !== 'ai'\)/);
-  assert.match(read('js/modules/tasks.js'), /get assignable\(\) \{ return this\.members\.filter\(m => m\.kind !== 'ai'/);
+  assert.match(read('js/modules/tasks.js'), /get assignable\(\) \{ return this\.members\.filter\(m => m\.active \|\| m\.id === this\.draft\.assigned_to\); \},   \/\/ con los agentes de IA/, 'en tareas sí: asignársela es dársela');
   assert.match(SQL, /m\.kind = 'human'\s+AND \(m\.auth_user_id IS NULL/, 'no son invitaciones pendientes');
 });
 
-test('la vista: agentes, token una sola vez, rutina, modal con la respuesta y «Responder a…»', () => {
+test('la vista: agentes, alta en un paso (token + instrucciones), rutina opcional; sin modal ni pedidos', () => {
   const v = read('views/agents.html'), t = read('views/tasks.html');
-  assert.match(v, /Crear token/); assert.match(v, /Configurar rutina/); assert.match(v, /no se vuelve a mostrar/);
-  assert.match(v, /x-ref="result"/); assert.match(v, /Responder a/); assert.match(v, /Abrir tarea/);
-  assert.match(t, /id="task-ai-agent"/); assert.match(t, /id="task-ai-msg"/); assert.match(t, /replyAi\(\)/); assert.match(t, /isAgent\(c\.author_id\)/);
+  assert.match(v, /Crear token/); assert.match(v, /Configurar rutina/); assert.match(v, /no se vuelve a mostrar/); assert.match(v, /Copiar instrucciones/);
+  assert.doesNotMatch(v, /x-ref="result"/);
+  assert.match(read('js/modules/agents.js'), /routineInstructions\(a\.name\)/);
+  assert.doesNotMatch(t, /id="task-ai-agent"|id="task-ai-msg"/);
+  assert.match(t, /replyAi\(\)/); assert.match(t, /isAgent\(c\.author_id\)/); assert.match(t, /u\.kind === 'ai' \? ' · IA'/);
   assert.match(read('js/main.js'), /import '\.\/modules\/agents\.js';/);
 });
