@@ -392,6 +392,7 @@
 
           <footer class="gantt-legend" x-show="gv.count">
             <span class="g-key" data-st="pending">Pendiente</span>
+            <span class="g-key" data-st="approved">Aprobada</span>
             <span class="g-key" data-st="in_progress">En curso</span>
             <span class="g-key" data-st="review">En revisión</span>
             <span class="g-key" data-st="done">Terminada</span>
@@ -450,7 +451,7 @@
           <p class="small task-doc-desc" x-show="draft.description" x-text="draft.description"></p>
           <hr class="hr">
           <dl class="props">
-            <dt><svg class="i sm"><use href="/ui/icons.svg#st-in_progress"/></svg>Estado</dt><dd x-text="lbl('taskStatus', draft.status)"></dd>
+            <dt><svg class="i sm"><use href="/ui/icons.svg#st-in_progress"/></svg>Estado</dt><dd><span x-text="lbl('taskStatus', draft.status)"></span><span class="muted xs" x-show="approvalText(original)" x-text="' · ' + approvalText(original)"></span></dd>
             <dt><svg class="i sm"><use href="/ui/icons.svg#pr-high"/></svg>Prioridad</dt><dd x-text="lbl('priority', draft.priority)"></dd>
             <dt><svg class="i sm"><use href="/ui/icons.svg#user"/></svg>Responsable</dt><dd x-text="userName(draft.assigned_to)"></dd>
             <dt><svg class="i sm"><use href="/ui/icons.svg#folder"/></svg>Proyecto</dt><dd x-text="draft.project_id ? (projectChoices.find(p => p.id === draft.project_id)?.label || '—') : 'Sin proyecto'"></dd>
@@ -471,8 +472,9 @@
         <dl class="props" x-show="!readOnly">
           <dt id="tp-st"><svg class="i sm"><use href="/ui/icons.svg#st-in_progress"/></svg>Estado</dt>
           <dd><select class="select" aria-labelledby="tp-st" x-model="draft.status" :disabled="!(draft.id ? canChangeStatus(original) : canManage)">
-            <template x-for="c in columns" :key="c.key"><option :value="c.key" x-text="c.label" :selected="c.key === draft.status"></option></template>
-          </select></dd>
+            <template x-for="c in columns" :key="c.key"><option :value="c.key" x-text="c.label" :selected="c.key === draft.status" :disabled="draft.id && !canMoveTo(original, c.key)"></option></template>
+          </select>
+            <p class="muted xs" x-show="approvalText(original)" x-text="approvalText(original)"></p></dd>
 
           <dt id="tp-pr"><svg class="i sm"><use href="/ui/icons.svg#pr-high"/></svg>Prioridad</dt>
           <dd><select class="select" aria-labelledby="tp-pr" x-model="draft.priority" :disabled="!canManage">

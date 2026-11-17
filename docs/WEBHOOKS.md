@@ -3,7 +3,7 @@
 Growthfy manda un `POST` JSON a **un solo receptor** (la rutina webhook «Growthfy Watch») cada vez que pasa algo relevante en cualquier agencia.
 Es el contrato para quien recibe: qué eventos salen, con qué datos, cómo se autentican, cuándo se reintentan y cómo descartar duplicados.
 
-Implementación: `supabase/migrations/20261207000100_webhooks.sql` (outbox y disparadores), `supabase/functions/webhook-dispatch/` (envío),
+Implementación: `supabase/migrations/20261207000100_webhooks.sql` (outbox y disparadores; `task.approved` en `20261210000100_task_approved.sql`), `supabase/functions/webhook-dispatch/` (envío),
 `scripts/webhook-receiver.mjs` (receptor local de prueba). Despliegue: `supabase/functions/README.md` → «Desplegar `webhook-dispatch`».
 
 ## Cómo funciona
@@ -19,6 +19,7 @@ Implementación: `supabase/migrations/20261207000100_webhooks.sql` (outbox y dis
 | `task.created` | Se crea una tarea. **No** sale para los datos de ejemplo (`load_sample_data`) ni para filas importadas (se mira `sample_record` / `import_row` al confirmar la transacción). Sí sale para `create_task` del asistente. |
 | `task.updated` | Cambia el responsable (`assigned_to`), el estado (`status`) o el vencimiento (`end_date`). Cambiar título, prioridad, orden o descripción no avisa. |
 | `task.overdue` | `end_date` < hoy (zona horaria de la agencia) y `status` ≠ `done`. **Una sola vez por tarea**, aunque después cambie la fecha y vuelva a vencer. |
+| `task.approved` | Una tarea **entra** a la columna «Aprobada» (`status = approved`) o se crea directamente aprobada (al confirmar). **La señal para que el bot arranque a trabajarla.** Uno por transición: volver a guardar una aprobada no avisa. Lleva el brief (ver «`task.approved`»). Desde la migración 20261210000100; también sale el `task.updated` del cambio de estado. |
 | `content.status_changed` | Una pieza pasa a `client_review` («Esperando al cliente»), `changes_requested` («Cambios pedidos») o `approved` («Aprobado»), salvo `scheduled → approved`. |
 | `content.scheduled` | Una pieza pasa a `scheduled`. |
 | `content.rescheduled` | Cambia `publish_on`/`publish_time` de una pieza que **sigue** programada (con `previous_publish_at`). Desde la migración 20261208000100; antes salía como `content.scheduled` (ver «Compatibilidad»). |
@@ -55,6 +56,7 @@ Lo que ya estaba vencido el día que se aplicó la migración (tareas, facturas,
 | Evento | `entity` | `responsible` | `dates` | `url` | `detail` |
 |---|---|---|---|---|---|
 | `task.*` | `task`, título | asignada | `start_date`, `due_date`, `done_at` | `#/tareas/<id>` | `task.updated`: `changes` con `from`/`to` de `status`, `due_date` y `assigned_to` (`{id, name}`); `task.overdue`: `days_overdue` |
+| `task.approved` | `task`, título | asignada | `start_date`, `due_date`, `approved_at`, `created_at` | `#/tareas/<id>` | `status_label`, `description`, `description_truncated`, `priority`, `priority_label`, `project`, `estimate_minutes`, `out_of_scope`, `approved_by`, `created_by`, `links` (ver abajo) |
 | `content.*`, `post.published` | `content`, título | asignada | `publish_at`, `previous_publish_at`, `approved_at`, `published_at` (ISO UTC) | `#/contenidos/<id>` | `channel`, `format`, `calendar_status`, `status_label`; si cambió el estado `changes.status` con `from`, `to`, `from_label`, `to_label`; `reason`; `published_url` |
 | `invoice.overdue` | `invoice`, «Factura <número>» | responsable del cliente | `issue_date`, `due_date` | `#/facturacion/<id>` | `number`, `days_overdue`. **Sin montos** |
 | `system.error` | `app_log` / `notify_outbox` / `arca_document` / `connection`, nombre = origen | `null` | — | `#/dev`; ARCA → `#/facturacion/<factura>`; conexión → `#/conexiones` | `origin` (`app_log`, `notify`, `arca`, `connection`), `source`, `count`; `page` (app_log), `kind`/`channel` (notify), `provider`/`kind`/`environment`/`invoice_id` (arca), `provider`/`check` (`sync` o `check`, conexión). **Sin el texto del error**: se lee en la consola |
@@ -75,13 +77,81 @@ Para que el bot cruce un aviso con la lectura del calendario sin traducir nombre
 `approved`, `scheduled`, `published`, `rejected` (el cliente pidió cambios). En un `content.unscheduled` por borrado, `status`, `calendar_status` y
 `status_label` son `null`. `published_at` es la fecha real de publicación (solo en piezas publicadas).
 
+### `task.approved`: la señal para que el bot arranque una tarea
+Sale cuando alguien con `tareas:manage` mueve una tarea a la columna **Aprobada** del tablero (Pendiente → **Aprobada** → En curso → En revisión →
+Terminada), o la crea directamente aprobada. Ejemplo (como llega, con `url` en lugar de `path`):
+
+```json
+{
+  "id": "5d0f3a52-…",
+  "version": 1,
+  "event_type": "task.approved",
+  "occurred_at": "2026-11-17T13:42:05.120Z",
+  "tenant":      { "id": "…", "name": "Agencia Norte" },
+  "client":      { "id": "…", "name": "Cliente Uno" },
+  "entity":      { "type": "task", "id": "8e6c…", "name": "Landing de Black Friday" },
+  "entity_id":   "8e6c…",
+  "status":      "approved",
+  "responsible": { "id": "…", "name": "Caro Especialista" },
+  "actor":       { "id": "…", "name": "Beto Account" },
+  "dates":       { "start_date": "2026-11-17", "due_date": "2026-11-20", "approved_at": "2026-11-17T13:42:05.120Z", "created_at": "2026-11-17T13:30:11.004Z" },
+  "url":         "https://app…/#/tareas/8e6c…",
+  "detail": {
+    "status_label": "Aprobada",
+    "description": "Brief: landing con 3 secciones, CTA a WhatsApp.\nTono: cercano.",
+    "description_truncated": false,
+    "priority": "high",
+    "priority_label": "Alta",
+    "project": { "id": "…", "name": "Retainer Uno" },
+    "estimate_minutes": 240,
+    "out_of_scope": false,
+    "approved_by": { "id": "…", "name": "Beto Account" },
+    "created_by":  { "id": "…", "name": "Beto Account" },
+    "links": [
+      { "type": "content", "id": "…", "name": "Reel de Black Friday", "status": "idea", "status_label": "Idea", "channel": "instagram",
+        "format": "reel", "path": "#/contenidos/…", "asset_url": "https://drive.example.com/carpeta-bf" }
+    ]
+  }
+}
+```
+- **Una vez por transición**: entrar a `approved` desde otro estado (o crearla aprobada) da un evento; volver a guardarla aprobada (título, brief,
+  prioridad, orden) no. Si la sacan de «Aprobada» y la vuelven a aprobar, es otro evento con otro `approved_at` (y otro `id`).
+- **Descartar duplicados** por `id`, como siempre. Para no arrancar dos veces la misma aprobación, usar además `entity_id` + `dates.approved_at`
+  (la `dedupe_key` de la base es `task.approved:<id>:<approved_at>`).
+- `approved_by` es quien la aprobó (lo fija la base, no se edita); `actor` es quien hizo el cambio (el mismo, salvo una carga del sistema: `null`).
+  `client`, `responsible`, `project`, `estimate_minutes` y `description` pueden ser `null`.
+- `description`: la descripción de la tarea tal cual (el brief), hasta 8000 caracteres; si era más larga, `description_truncated: true` y el texto
+  completo se lee en Growthfy (`url`).
+- `links`: hasta 20 piezas de contenido vinculadas a la tarea (las más nuevas primero), con su ruta (`APP_URL` + `path` para abrirlas), el link del
+  material (`asset_url`) y, si ya salió, `published_url`. Nunca el copy. Las tareas de Growthfy **no tienen etiquetas ni adjuntos propios**: no
+  hay campos `labels` ni `attachments`.
+- Junto con `task.approved` llega el `task.updated` del cambio de estado (`changes.status.to = "approved"`): el bot debe reaccionar a `task.approved`.
+- No sale para datos de ejemplo ni importados, ni con `growthfy.webhooks_mute`.
+
+**Cómo habilitarlo.** No hay suscripción por evento: Growthfy tiene **un solo receptor** (`WATCH_WEBHOOK_URL` + `WATCH_WEBHOOK_AUTH` en la Edge
+Function `webhook-dispatch`) y le manda todos los eventos. Con la migración aplicada y la función desplegada, `task.approved` sale solo; el receptor
+elige qué atender por `event_type` o por el header `X-Growthfy-Event`. Mismo `POST`, misma firma (`X-Growthfy-Signature` si está
+`WATCH_WEBHOOK_HMAC_SECRET`) y mismos reintentos que el resto.
+
+**Qué tiene que hacer el bot al recibirlo**: responder 2xx rápido (antes de 10 s; el trabajo, después), verificar `Authorization` y, si se usa, la
+firma; descartar por `id` y por `entity_id` + `dates.approved_at`; trabajar con `entity.name`, `detail.description`, `detail.priority`, `dates.due_date`,
+`client`, `detail.project` y `detail.links`; y abrir la tarea con `url`. Para leer el estado actual de la tarea (si ya la movieron) puede usar
+`list_tasks` del MCP con `status: "approved"`. El MCP hoy no tiene una herramienta para mover tareas de estado: el bot no puede pasarla a «En curso»
+por su cuenta.
+
 ### Compatibilidad
 Todo lo nuevo se **suma** al payload v1 (`version` sigue en 1). El único cambio de comportamiento: la reprogramación de una pieza programada ahora es
 `content.rescheduled` y ya no `content.scheduled`. Los `content.scheduled` que estaban en la cola antes de aplicar la migración se entregan como estaban:
 un `content.scheduled` con `dates.previous_publish_at` es una reprogramación del formato anterior y se trata igual que un `content.rescheduled`.
+Desde 20261210000100 hay un tipo nuevo (`task.approved`) y un estado de tarea nuevo: `status`, `changes.status.from` y `changes.status.to` de los
+`task.*` pueden valer `approved`. Un receptor tiene que ignorar los `event_type` y los estados que no conoce.
 
 **Nunca sale**: descripciones de tareas, copys, notas, comentarios (`review_note` incluido), emails, teléfonos, montos, tokens ni mensajes de error
 (`last_*_message`, `app_log.message`). Lo verifica `supabase/tests/49_webhooks.test.sql`.
+
+**Única excepción: `task.approved` lleva `detail.description`** (el brief que el bot necesita para trabajar la tarea; lo pide el producto).
+Es texto libre que escribe la agencia: puede traer lo que la persona haya escrito ahí. Ningún otro evento lo lleva, y `task.approved` sigue sin
+comentarios, copys, emails de personas, teléfonos, montos ni tokens (`supabase/tests/51_task_approved.test.sql`). `privacidad.html` (punto 5) lo informa.
 
 ## Headers y autenticación
 | Header | Valor |

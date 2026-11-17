@@ -177,6 +177,26 @@ try {
   assert.equal(good.events.find((e) => e.event_type === 'task.overdue').detail.days_overdue, 2);
   ok('tarea vencida: un solo task.overdue en tres corridas');
 
+  // 8) task.approved (20261210000100): pasar a «Aprobada» en una transacción confirmada → firmado, con el brief; volver a guardarla no avisa;
+  //    crearla aprobada avisa al confirmar
+  const signed2 = await startReceiver({ port: 0, host: '127.0.0.1', auth: 'Bearer test-key', hmac: 'firma-local', fail: '' }, quiet); receivers.push(signed2);
+  const SIGNED = { ...ENV, WATCH_WEBHOOK_URL: `http://127.0.0.1:${signed2.port}/hook`, WATCH_WEBHOOK_HMAC_SECRET: 'firma-local' };
+  const [{ id: ta }] = await owner(`INSERT INTO public.task (project_id, title, description, priority, end_date) VALUES ($1, 'Landing E2E', 'Brief E2E: 3 secciones', 'high', current_date + 3) RETURNING id`, [project]);
+  await dispatch(SIGNED); signed2.events.length = 0;
+  await owner(`UPDATE public.task SET status = 'approved' WHERE id = $1`, [ta]);
+  await owner(`UPDATE public.task SET status = 'approved', title = 'Landing E2E (v2)' WHERE id = $1`, [ta]);
+  await owner(`INSERT INTO public.task (project_id, title, status) VALUES ($1, 'Creada aprobada E2E', 'approved')`, [project]);
+  await dispatch(SIGNED);
+  const ap = signed2.events.filter((e) => e.event_type === 'task.approved');
+  assert.deepEqual(ap.map((e) => e.entity.name), ['Landing E2E', 'Creada aprobada E2E'], 'uno por aprobación; volver a guardarla no avisa');
+  assert.ok(ap.every((e) => e._headers.signed && e._headers.event === 'task.approved'), 'firmados, con X-Growthfy-Event');
+  assert.equal(ap[0].url, `http://127.0.0.1:5173/#/tareas/${ta}`);
+  assert.equal(ap[0].detail.description, 'Brief E2E: 3 secciones');
+  assert.equal(ap[0].detail.approved_by.name, 'Dora Dueña');
+  assert.equal(ap[0].detail.project.name, 'Retainer E2E');
+  assert.ok(!('path' in ap[0]), 'sale con url, sin la ruta');
+  ok('task.approved de punta a punta: firmado, con url, brief y quién aprobó; uno por transición y también al crearla aprobada');
+
   console.log(`\nWEBHOOKS E2E OK: ${checks} verificaciones.`);
 } catch (e) {
   process.exitCode = 1;

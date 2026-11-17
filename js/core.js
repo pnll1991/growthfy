@@ -78,7 +78,7 @@ export const LABELS = {
   pricing: { fixed: 'Precio fijo', hourly: 'Por hora', capped: 'Por hora con tope' },
   rollover: { none: 'Las horas no usadas se pierden', next_month: 'Pasan al mes siguiente', capped: 'Pasan al mes siguiente, con tope' },
   adjustIndex: { none: 'Sin ajuste', ipc: 'IPC (inflación)', usd: 'Dólar', fixed_pct: 'Porcentaje fijo' },
-  taskStatus: { pending: 'Pendiente', in_progress: 'En curso', review: 'En revisión', done: 'Terminada' },
+  taskStatus: { pending: 'Pendiente', approved: 'Aprobada', in_progress: 'En curso', review: 'En revisión', done: 'Terminada' },
   priority: { urgent: 'Urgente', high: 'Alta', normal: 'Normal', low: 'Baja' },
   accessPlatform: { meta_bm: 'Meta Business Manager', meta_ads: 'Meta Ads', google_ads: 'Google Ads', ga4: 'Google Analytics 4', gtm: 'Google Tag Manager',
     search_console: 'Search Console', tiktok_ads: 'TikTok Ads', linkedin_ads: 'LinkedIn Ads', cms: 'Web / CMS', other: 'Otro' },

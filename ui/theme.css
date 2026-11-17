@@ -24,6 +24,7 @@
   --skeu: inset 0 -2px 0 rgb(10 13 18 / 5%);   /* el filo de abajo de los botones de Untitled UI */
   --sidebar: var(--canvas);
   --status-pending: oklch(0.6 0 0);
+  --status-approved: oklch(0.52 0.16 265);   /* índigo: «lista para arrancar» (ni el verde de terminada ni el azul verdoso de en curso) */
   --status-in_progress: oklch(0.55 0.12 225);   /* azul verdoso, no ámbar: el ámbar es «atención» (--warning) en todo el sistema (STYLE-GUIDE §3); 4,6:1 sobre blanco */
   --status-done: oklch(0.55 0.15 155);
   --status-review: oklch(0.55 0.18 300);
@@ -125,6 +126,7 @@
   --status-review: oklch(0.72 0.14 300);
   --muted-foreground: oklch(0.708 0 0);
   --status-in_progress: oklch(0.74 0.11 225);
+  --status-approved: oklch(0.72 0.13 265);
   --priority-urgent: oklch(0.65 0.2 40);
   --warning: oklch(0.68 0.16 65);
   --success: oklch(0.6 0.15 155);

@@ -195,6 +195,7 @@ body { margin: 0; min-height: 100dvh; background: var(--background); color: var(
 
 /* ---------- Íconos de estado, prioridad y avatares ---------- */
 .st-pending { color: var(--status-pending); }
+.st-approved { color: var(--status-approved); }
 .st-in_progress { color: var(--status-in_progress); }
 .st-done { color: var(--status-done); }
 .st-review { color: var(--status-review); }
@@ -991,6 +992,7 @@ button.stat[aria-pressed]:not(.static):is(:hover, :focus-visible, [aria-pressed=
   background: color-mix(in srgb, var(--c) 18%, var(--card)); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
   border-left: 3px solid var(--c); border-radius: calc(var(--radius) - 2px); color: var(--foreground); font-size: 0.75rem; font-weight: 500;
   transition: box-shadow .12s, border-color .12s; touch-action: pan-x pan-y; }
+.g-bar[data-st="approved"] { --c: var(--status-approved); }
 .g-bar[data-st="in_progress"] { --c: var(--status-in_progress); }
 .g-bar[data-st="done"] { --c: var(--status-done); color: var(--muted-foreground); background: color-mix(in srgb, var(--c) 10%, var(--card)); }
 .g-bar.late { --c: var(--danger); }
@@ -1025,6 +1027,7 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 .g-key::before { content: ""; width: 0.875rem; height: 0.625rem; border-radius: 2px; box-sizing: border-box;
   background: color-mix(in srgb, var(--c) 18%, var(--card)); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); border-left: 3px solid var(--c); }
 .g-key[data-st="pending"] { --c: var(--status-pending); }
+.g-key[data-st="approved"] { --c: var(--status-approved); }
 .g-key[data-st="in_progress"] { --c: var(--status-in_progress); }
 .g-key[data-st="done"] { --c: var(--status-done); }
 .g-key.late::before { border: 1px dashed color-mix(in srgb, var(--danger) 55%, transparent);
@@ -1221,6 +1224,7 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 
 /* Tablero: cada columna con el color de su estado */
 .column[data-col] { --c: var(--status-pending); box-shadow: inset 0 3px 0 var(--c); background: color-mix(in oklab, var(--c) 5%, color-mix(in oklab, var(--muted) 45%, transparent)); }
+.column[data-col="approved"] { --c: var(--status-approved); }
 .column[data-col="in_progress"] { --c: var(--status-in_progress); }
 .column[data-col="done"] { --c: var(--status-done); }
 .column[data-col].drop { background: color-mix(in oklab, var(--brand) 8%, transparent); }

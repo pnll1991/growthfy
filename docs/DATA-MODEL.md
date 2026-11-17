@@ -134,7 +134,7 @@ El fee de un período = el de la fila con mayor `effective_on ≤ período`. Al 
 | client_id | uuid null | se completa desde el proyecto (trigger) |
 | title | text | 1–200 |
 | description | text null | |
-| status | text | `pending`, `in_progress`, `review`, `done` |
+| status | text | `pending`, `approved` (desde 20261210000100), `in_progress`, `review`, `done` (Pendiente → Aprobada → En curso → En revisión → Terminada) |
 | priority | text | `urgent`, `high`, `normal`, `low` |
 | assigned_to | uuid null | → member |
 | start_date, end_date | date | end ≥ start |
@@ -143,6 +143,8 @@ El fee de un período = el de la fila con mayor `effective_on ≤ período`. Al 
 | out_of_scope | bool | default false: pedido fuera de alcance (para medir sobreservicio) |
 | created_by | uuid | → member |
 | done_at | timestamptz null | |
+| approved_at | timestamptz null | cuándo **entró** a `approved` (lo fija la base; se conserva después y se limpia si vuelve a `pending`). Desde 20261210000100 |
+| approved_by | uuid null | → member: quien la aprobó (lo fija la base). Aprobar pide `tareas:manage` |
 
 ### time_entry
 | columna | tipo | notas |
@@ -1171,12 +1173,12 @@ receptor (eventos, payload, headers, reintentos, duplicados): **`docs/WEBHOOKS.m
 | columna | tipo | notas |
 |---|---|---|
 | id | uuid | = `id` del payload; estable entre reintentos (para descartar duplicados) |
-| event_type | text | `task.created`, `task.updated`, `task.overdue`, `content.status_changed`, `content.scheduled`, `content.rescheduled` (desde 20261208000100), `content.unscheduled`, `content.publish_missed`, `post.published`, `invoice.overdue`, `system.error` |
+| event_type | text | `task.created`, `task.updated`, `task.overdue`, `task.approved` (desde 20261210000100), `content.status_changed`, `content.scheduled`, `content.rescheduled` (desde 20261208000100), `content.unscheduled`, `content.publish_missed`, `post.published`, `invoice.overdue`, `system.error` |
 | tenant_id, client_id | uuid | sin FK (un borrado nunca falla por la cola) |
 | entity_type, entity_id | text | `entity_id` es texto porque `app_log.id` es bigint |
 | occurred_at | timestamptz | cuándo pasó |
 | payload | jsonb | payload v1 con `path` (la ruta); la función lo cambia por `url` absoluta con `APP_URL` |
-| dedupe_key | text único | `task.created:<id>`, `task.overdue:<id>`, `invoice.overdue:<id>`, `content.publish_missed:<id>:<publish_at>`, `system.error:<origen>:<source>:<agencia>:<bloque de 10 min>` |
+| dedupe_key | text único | `task.created:<id>`, `task.overdue:<id>`, `task.approved:<id>:<approved_at>`, `invoice.overdue:<id>`, `content.publish_missed:<id>:<publish_at>`, `system.error:<origen>:<source>:<agencia>:<bloque de 10 min>` |
 | status | text | `queued` · `delivered` · `dead` |
 | attempts, next_attempt_at, locked_until | | reclamo con `SKIP LOCKED` y bloqueo de 5 minutos; backoff `min(2^intentos, 60)` min + hasta 10 % |
 | last_status_code, last_error | | error genérico («Autorización rechazada (401)», «HTTP 500», «Sin respuesta del receptor»): nunca la respuesta ni la key |
@@ -1190,7 +1192,8 @@ siembra con lo ya vencido el día que se aplica, para que la primera corrida no 
 - **Datos de ejemplo e importados**: `task.created` sale de un disparador de constraint **diferido** (`zz_task_created_webhook`), que corre al confirmar,
   cuando `sample_record` / `import_row` ya registraron la fila (`private.webhook_is_seed`). Tampoco avisan `task.updated`, `task.overdue` ni
   `invoice.overdue` de filas de ejemplo; una factura importada avisa solo si vence después de importada. `create_task` del asistente sí avisa.
-- **Nunca sale** en un payload: descripciones, copys, notas, comentarios, emails, teléfonos, montos, tokens ni mensajes de error.
+- **Nunca sale** en un payload: descripciones, copys, notas, comentarios, emails, teléfonos, montos, tokens ni mensajes de error. **Única excepción**:
+  `task.approved` lleva la descripción de la tarea (el brief para el bot; ver «Tareas aprobadas» abajo).
 - **Un webhook nunca rompe una escritura**: los disparadores usan `private.webhook_emit_safe` (captura el error y deja un `WARNING`).
 - **Silencio por transacción** (reserva para cargas masivas): `set_config('growthfy.webhooks_mute', 'on', true)`.
 - Los fallos del envío quedan en la fila, nunca en `app_log` (no hay bucle de `system.error`).
@@ -1229,7 +1232,8 @@ El vocabulario del bot a partir del estado real de la pieza. Es el mismo en `lis
 - **`get_last_published(client?, channel?, limit?)`** → `{ as_of, scope, total, truncated, channels }`. Uno por cliente y red con al menos una pieza
   publicada: `{ client: { id, name }, channel, last_published_at, days_since, published_last_30d, content: { id, title, format, path } }`. Las que hace
   más tiempo que no publican van primero. Sin clientes internos ni archivados. Usa `content_item.published_at`.
-- **`list_tasks(assignee?, status?, due_before?, client?, limit?)`** → `{ as_of, scope (all | own), status, total, truncated, tasks }`. Una tarea:
+- **`list_tasks(assignee?, status?, due_before?, client?, limit?)`** → `{ as_of, scope (all | own), status, total, truncated, tasks }`. `status`: `open`
+  (por defecto: todo lo no terminado, aprobadas incluidas), `pending`, `approved` (desde 20261210000100), `in_progress`, `review`, `done`, `all`. Una tarea:
   `{ id, title_text, status, priority, assignee: { id, name } | null, client, project, start_date, due_date, overdue, days_overdue, done_at, path: "#/tareas/<id>" }`.
   `due_before` = vencimiento **anterior** a esa fecha (con hoy: las vencidas). Orden: vencimiento (las sin fecha al final), prioridad, id.
 
@@ -1248,3 +1252,29 @@ espera su turno, no se rechaza; el servidor MCP corta una llamada a los 10 s.
 ### Webhooks
 `content.rescheduled` es la reprogramación (antes, `content.scheduled` con `previous_publish_at`); `content.scheduled` queda para «pasó a programada».
 Los eventos de contenidos suman `detail.calendar_status`, `detail.status_label` y `dates.published_at`. Detalle y compatibilidad: `docs/WEBHOOKS.md`.
+
+## Tareas aprobadas: columna «Aprobada» y `task.approved` (migración 20261210000100)
+
+La señal para que el bot de Growthfy arranque una tarea: alguien con `tareas:manage` la pasa a **Aprobada** en el tablero
+(Pendiente → **Aprobada** → En curso → En revisión → Terminada). Contrato del evento y payload de ejemplo: `docs/WEBHOOKS.md` → «`task.approved`».
+
+### Reglas
+- `task.status` suma `approved`. `c_task_approval` (BEFORE INSERT/UPDATE, sin `SECURITY DEFINER`, después de `b_task_assignee_guard`) fija
+  `approved_at = now()` y `approved_by = current_member()` al **entrar** a `approved`; los conserva mientras la tarea sigue (en curso, revisión,
+  terminada) y los limpia si vuelve a `pending`. Lo que mande el cliente en esas columnas se ignora.
+- **Aprobar pide `tareas:manage`**: la persona asignada sin ese permiso mueve su tarea entre los demás estados (y puede tomar una aprobada y pasarla a
+  En curso), pero no aprobarla: «Solo quien gestiona las tareas puede aprobarlas.» (42501). La app y la demo aplican la misma regla (`approves`,
+  `approvalFor`, `canMoveTo` en `js/modules/tasks.js`).
+- **Un `task.approved` por transición**: `z_task_approved_webhook` (AFTER UPDATE OF status, `WHEN NEW.status = 'approved' AND OLD.status IS DISTINCT FROM 'approved'`).
+  Volver a guardar una aprobada no avisa; sacarla y volver a aprobarla (en otra transacción) es otro evento.
+- **Creada aprobada**: `zz_task_approved_created_webhook` (constraint diferido, como `task.created`) avisa al confirmar si la fila sigue aprobada.
+  `dedupe_key = task.approved:<id>:<approved_at>`: crear y aprobar (o salir y volver a entrar) en la misma transacción da un solo evento.
+- No avisa datos de ejemplo ni importados (`private.webhook_is_seed`), respeta `growthfy.webhooks_mute` y nunca corta la escritura (`webhook_emit_safe`).
+- **Excepción de privacidad (documentada)**: `detail.description` lleva la descripción de la tarea (hasta 8000 caracteres, con
+  `detail.description_truncated`). Ningún otro evento la lleva. Siguen sin salir comentarios (`task_comment`), copys de las piezas, emails, teléfonos,
+  montos, tokens y textos de error. `privacidad.html` (punto 5) lo dice.
+- `detail.links`: hasta 20 piezas de contenido vinculadas (`content_item.task_id`), con ruta, `asset_url` y `published_url`, nunca el copy. Las tareas
+  de Growthfy no tienen etiquetas ni adjuntos propios: no van en el payload.
+- Ayudantes: `private.task_status_label` / `private.task_priority_label` (las etiquetas de `LABELS` en `js/core.js`), `private.webhook_task_approved_emit(task)`.
+- Vuelta atrás: `rollback/20261210000100_task_approved_drop.sql` (las tareas aprobadas vuelven a `pending` en silencio, se borran `approved_at` /
+  `approved_by` y los `task.approved` de la cola).

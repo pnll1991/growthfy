@@ -191,3 +191,44 @@ test('las rutas nuevas son las mismas pantallas que ya usan los webhooks', () =>
   const used = [...new Set([...WATCH.matchAll(/'#\/([a-z-]+)/g)].map(x => x[1]))].sort();
   assert.deepEqual(used, ['contenidos', 'tareas']);
 });
+
+// 20261210000100_task_approved: task.approved (la señal para el bot) y la excepción de privacidad documentada.
+const APPROVED = readFileSync(new URL('../supabase/migrations/20261210000100_task_approved.sql', import.meta.url), 'utf8');
+const PRIVACY = readFileSync(new URL('../privacidad.html', import.meta.url), 'utf8');
+const ROLLBACK = readFileSync(new URL('../supabase/rollback/20261210000100_task_approved_drop.sql', import.meta.url), 'utf8');
+const typesOf = sql => sql.match(/webhook_event_type_check CHECK \(event_type IN \(([\s\S]*?)\)\)/)[1].match(/'([a-z_.]+)'/g).map(s => s.slice(1, -1));
+
+test('task.approved: tipo propio, los 11 de antes siguen, todos documentados y la vuelta atrás deja los 11', () => {
+  const types = typesOf(APPROVED), before = typesOf(WATCH);
+  assert.equal(types.length, 12);
+  assert.deepEqual(types.filter(t => !before.includes(t)), ['task.approved']);
+  for (const t of before) assert.ok(types.includes(t), 'se mantiene ' + t);
+  for (const t of types) assert.ok(DOC.includes('`' + t + '`'), 'falta documentar ' + t);
+  assert.deepEqual(typesOf(ROLLBACK).sort(), [...before].sort());
+});
+
+test('task.approved: los campos del payload están documentados con un ejemplo', () => {
+  const detail = [...APPROVED.match(/jsonb_build_object\(\s*'status_label'[\s\S]*?'links', v_links\)/)[0].matchAll(/'([a-z_]+)',/g)].map(m => m[1]);
+  assert.deepEqual(detail, ['status_label', 'description', 'description_truncated', 'priority', 'priority_label', 'project', 'estimate_minutes',
+    'out_of_scope', 'approved_by', 'created_by', 'links']);
+  const example = JSON.parse(DOC.match(/```json\n(\{\n  "id": "5d0f3a52[\s\S]*?\n\})\n```/)[1].replace(/…/g, ''));
+  assert.equal(example.event_type, 'task.approved');
+  assert.deepEqual(Object.keys(example.detail), detail, 'el ejemplo tiene los mismos campos que arma la base');
+  for (const k of ['approved_at', 'start_date', 'due_date', 'created_at']) assert.ok(k in example.dates, 'dates.' + k);
+  assert.ok(DOC.includes('Cómo habilitarlo'), 'dice cómo se habilita');
+});
+
+test('task.approved: la descripción es la única excepción de privacidad y está informada', () => {
+  assert.match(DOC, /Única excepción: `task\.approved` lleva `detail\.description`/);
+  assert.match(PRIVACY, /aprueba una tarea[\s\S]*descripción de esa tarea/);
+  assert.match(APPROVED, /left\(v_desc, 8000\)/, 'el brief va recortado');
+  // los demás eventos siguen sin descripción: la migración de webhooks original nunca la nombra
+  assert.doesNotMatch(MIGRATION.replace(/^--.*$/gm, ''), /description/);
+  assert.doesNotMatch(APPROVED.replace(/^--.*$/gm, ''), /\.copy\b|review_note|email|_cents/);
+});
+
+test('las rutas de task.approved son las pantallas que ya abren los links directos', () => {
+  const used = [...new Set([...APPROVED.matchAll(/'#\/([a-z-]+)/g)].map(x => x[1]))].sort();
+  assert.deepEqual(used, ['contenidos', 'tareas']);
+});
+

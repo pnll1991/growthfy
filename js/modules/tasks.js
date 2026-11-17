@@ -5,6 +5,8 @@
 // Permisos (la base los vuelve a validar; la demo aplica las mismas reglas y mensajes):
 //  * tareas:view → ve todas las tareas; sin él, solo las asignadas a la persona.
 //  * tareas:manage → crea, edita y borra cualquier tarea; sin él, solo cambia estado y orden de las suyas.
+//  * Aprobar (pasar a «Aprobada») pide tareas:manage. La base fija approved_at / approved_by y avisa a Growthfy Watch con el
+//    webhook task.approved (docs/WEBHOOKS.md): es la señal para que el bot arranque la tarea.
 // Comentarios (task_comment): los ve y escribe quien ve la tarea; edita quien lo escribió y borra quien lo escribió o tareas:manage.
 // Las @menciones generan un aviso en la campana (alerta task_mention). Al terminar una tarea sin horas de la persona asignada,
 // pregunta «¿Cuánto te llevó?» (tenant_settings.ask_hours_on_done) y carga la hora con Horas (instanceOf('time').quickLog).
@@ -17,6 +19,7 @@ import { cap } from '../data/text.js';
 
 const VIEW = 'tareas:view', MANAGE = 'tareas:manage';
 const NO_EDIT = 'No tenés permiso para editar esta tarea.';
+export const NO_APPROVE = 'Solo quien gestiona las tareas puede aprobarlas.';
 const RANK = { urgent: 3, high: 2, normal: 1, low: 0 };
 export const PRIORITIES = Object.keys(RANK).map(key => ({ key, label: LABELS.priority[key] }));
 export const COLUMNS = Object.keys(LABELS.taskStatus).map(key => ({ key, label: LABELS.taskStatus[key] }));
@@ -49,6 +52,12 @@ export function positionBetween(prev, next) {
 }
 /** done_at según el cambio de estado: se fija al pasar a «Terminada» y se limpia si sale de ahí. */
 export const doneAtFor = (status, prev) => status === 'done' ? (prev?.status === 'done' && prev.done_at ? prev.done_at : nowIso()) : null;
+/** ¿Este cambio aprueba la tarea? (entra a «Aprobada» desde otro estado o se crea aprobada). Pide tareas:manage. */
+export const approves = (status, prev) => status === 'approved' && prev?.status !== 'approved';
+/** approved_at / approved_by como los fija la base (c_task_approval): al entrar a «Aprobada», ahora y quien la mueve; al volver a «Pendiente»,
+ *  nada; en el resto, lo que tenía. */
+export const approvalFor = (status, prev, meId) => approves(status, prev) ? { approved_at: nowIso(), approved_by: meId || null }
+  : (status === 'pending' || !prev) ? { approved_at: null, approved_by: null } : { approved_at: prev.approved_at ?? null, approved_by: prev.approved_by ?? null };
 const WRITABLE = ['title', 'description', 'status', 'priority', 'assigned_to', 'project_id', 'start_date', 'end_date', 'estimate_minutes', 'out_of_scope', 'position'];
 
 
@@ -165,17 +174,19 @@ const demoApi = {
     demoValidate(next);
     if ('project_id' in values) values.client_id = values.project_id ? table('project').get(values.project_id).client_id : null;   // trigger de la base
     if ('status' in values) values.done_at = doneAtFor(values.status, prev);
+    Object.assign(values, approvalFor(next.status, prev, demoMeId()));
     if (prev) return T().update(task.id, values);
     if (!('position' in values)) values.position = Math.max(0, ...T().list(t => t.status === next.status).map(t => t.position + 1));
     const { id: _id, ...blank } = EMPTY_TASK;
-    return T().insert({ ...blank, client_id: null, done_at: null, ...values, created_by: demoMeId() });
+    return T().insert({ ...blank, client_id: null, done_at: null, approved_at: null, approved_by: null, ...values, created_by: demoMeId() });
   },
   async move(_, id, { status, position }) {
     await delay(150);
     const t = demoGet(id);
     if (!demoHas(MANAGE) && t.assigned_to !== demoMeId()) deny(NO_EDIT);
     if (!LABELS.taskStatus[status] || !Number.isFinite(position)) fail('Estado o posición inválidos.');
-    return T().update(id, { status, position, done_at: doneAtFor(status, t) });
+    if (approves(status, t) && !demoHas(MANAGE)) deny(NO_APPROVE);
+    return T().update(id, { status, position, done_at: doneAtFor(status, t), ...approvalFor(status, t, demoMeId()) });
   },
   async remove(_, id) {
     await delay(); requirePerm(MANAGE, NO_EDIT); demoGet(id);
@@ -227,7 +238,7 @@ function tasksPage() {
     tasks: [], members: [], projects: [], clients: [],
     columns: COLUMNS, priorities: PRIORITIES,
     filters: EMPTY_FILTERS(),
-    visible: { pending: 20, in_progress: 20, review: 20, done: 20 }, listVisible: 50,
+    visible: { pending: 20, approved: 20, in_progress: 20, review: 20, done: 20 }, listVisible: 50,
     sort: { key: 'priority', dir: -1 },
     draft: { ...EMPTY_TASK }, original: { ...EMPTY_TASK }, draftError: '', tried: false, estimateText: '',
     logged: null, loggedFor: null,
@@ -272,6 +283,14 @@ function tasksPage() {
     /** Sin ninguna tarea (y sin filtros): un solo aviso en vez de columnas y métricas vacías. */
     get noTasks() { return this.loaded && !this.loading && !this.tasks.length && !this.activeFilters; },
     canChangeStatus(t) { return this.canManage || (!!t?.id && !!this.me && t.assigned_to === this.me.id); },
+    /** ¿Puede llevar la tarea `t` al estado `status`? Aprobarla (entrar a «Aprobada») pide tareas:manage. */
+    canMoveTo(t, status) { return this.canChangeStatus(t) && (this.canManage || !approves(status, t)); },
+    /** «Aprobada por Beto el 12 nov» (o «Aprobada el 12 nov») si la tarea pasó por «Aprobada» (lo fija la base); '' si no. */
+    approvalText(t) {
+      if (!t?.approved_at) return '';
+      const who = t.approved_by ? this.members.find(u => u.id === t.approved_by)?.name : '';
+      return 'Aprobada ' + (who ? 'por ' + who + ' ' : '') + 'el ' + this.fmtShort(dayIn(t.approved_at, cfg.TIMEZONE));
+    },
     /** ¿La agencia carga horas? Con el módulo Horas apagado la tarea no muestra estimación, horas cargadas ni cronómetro (la estimación guardada no se pierde). */
     get hoursOn() { void app().settings; return app().hoursOn !== false; },   // `settings` es reactivo: al guardar los módulos la vista se entera
     get canLogTime() { return this.hoursOn && app().has('horas:own') && app().isEnabled('time'); },
@@ -497,6 +516,7 @@ function tasksPage() {
       this.tried = true;
       if (this.statusOnly) {
         if (!this.canChangeStatus(this.original)) return (this.draftError = NO_EDIT);
+        if (!this.canMoveTo(this.original, d.status)) return (this.draftError = NO_APPROVE);
       } else {
         if (this.errCount) { this.draftError = ''; this.$nextTick(() => this.focusErr()); return; }
         const txt = this.estimateText.trim();
@@ -669,6 +689,7 @@ function tasksPage() {
       const t = this.tasks.find(x => x.id === id); this.dropCol = null; this.dragId = null; this.dropBefore = null;
       if (!t || !LABELS.taskStatus[status]) return;
       if (!this.canChangeStatus(t)) return app().toast('error', 'Sin permiso', NO_EDIT);
+      if (!this.canMoveTo(t, status)) return app().toast('error', 'Sin permiso', NO_APPROVE);
       const list = this.byStatus(status).filter(x => x.id !== t.id);
       const i = beforeId ? list.findIndex(x => x.id === beforeId) : -1, idx = i < 0 ? list.length : i;
       if (t.status === status && this.byStatus(status).indexOf(t) === idx) return;   // mismo lugar
