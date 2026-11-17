@@ -218,9 +218,9 @@ test('task.approved: los campos del payload están documentados con un ejemplo',
   assert.ok(DOC.includes('Cómo habilitarlo'), 'dice cómo se habilita');
 });
 
-test('task.approved: la descripción es la única excepción de privacidad y está informada', () => {
-  assert.match(DOC, /Única excepción: `task\.approved` lleva `detail\.description`/);
-  assert.match(PRIVACY, /aprueba una tarea[\s\S]*descripción de esa tarea/);
+test('task.approved y task.ai_requested: la descripción es la única excepción de privacidad y está informada', () => {
+  assert.match(DOC, /Única excepción: `task\.approved` y `task\.ai_requested` llevan `detail\.description`/);
+  assert.match(PRIVACY, /aprueba una tarea[\s\S]*le pide a la IA que la trabaje[\s\S]*descripción de esa tarea/);
   assert.match(APPROVED, /left\(v_desc, 8000\)/, 'el brief va recortado');
   // los demás eventos siguen sin descripción: la migración de webhooks original nunca la nombra
   assert.doesNotMatch(MIGRATION.replace(/^--.*$/gm, ''), /description/);

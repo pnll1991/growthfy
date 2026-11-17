@@ -5,7 +5,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const AI = await import('../js/data/task-ai.js');
-const SQL = readFileSync(new URL('../supabase/migrations/20261212000100_task_ai.sql', import.meta.url), 'utf8');
+const SQL0 = readFileSync(new URL('../supabase/migrations/20261212000100_task_ai.sql', import.meta.url), 'utf8');
+// la regla del brief vive en 20261213000100 (título + descripción); el resto, en 20261212000100
+const BRIEF_SQL = readFileSync(new URL('../supabase/migrations/20261213000100_task_ai_brief.sql', import.meta.url), 'utf8');
+const SQL = SQL0 + BRIEF_SQL;
 const HTML = readFileSync(new URL('../views/tasks.html', import.meta.url), 'utf8');
 const JS = readFileSync(new URL('../js/modules/tasks.js', import.meta.url), 'utf8');
 const ICONS = readFileSync(new URL('../ui/icons.svg', import.meta.url), 'utf8');
@@ -30,7 +33,9 @@ test('requestBlock: permiso, guardada, terminada, brief y uno activo', () => {
   assert.equal(AI.requestBlock(t, [], false), AI.MSG.noManage);
   assert.equal(AI.requestBlock({ ...t, id: null }, []), 'Guardá la tarea primero.');
   assert.equal(AI.requestBlock({ ...t, status: 'done' }, []), AI.MSG.done);
-  assert.equal(AI.requestBlock({ ...t, description: '   corto   ' }, []), AI.MSG.brief);
+  assert.equal(AI.requestBlock({ ...t, title: 'Video', description: '   corto   ' }, []), AI.MSG.brief, 'título y descripción cortos');
+  assert.equal(AI.requestBlock({ ...t, title: 'Subir y hacer anuncio con las imágenes que mandó Mariano', description: null }, []), '', 'sin descripción pero con un título que dice qué hacer: sí');
+  assert.ok(BRIEF_SQL.includes("coalesce(v_t.title, '') || ' ' || coalesce(v_t.description, '')"), 'la base cuenta título + descripción');
   assert.equal(AI.requestBlock(t, [{ task_id: 't1', status: 'working' }]), AI.MSG.busy);
   assert.equal(AI.requestBlock(t, [{ task_id: 't1', status: 'done' }, { task_id: 't2', status: 'queued' }]), '', 'uno terminado o de otra tarea no bloquea');
 });
@@ -79,6 +84,8 @@ test('la vista: botón, diálogo de lo que se envía, cronómetro, historial e i
   assert.match(HTML, /class="ai-clock tnum"/);
   assert.match(HTML, /aiBadge\(t\)/);
   assert.match(HTML, /No se envían montos, emails ni teléfonos/);
+  assert.match(HTML, /Antes se guardan los cambios/);
+  assert.match(JS, /saveDraft\(\{ keepOpen: true \}\)/);
   assert.match(ICONS, /<symbol id="sparkles"/);
   assert.match(JS, /db\.rpc\('request_task_ai', \{ p_task: id \}\)/);
   assert.match(JS, /db\.rpc\('cancel_task_ai', \{ p_task: id \}\)/);

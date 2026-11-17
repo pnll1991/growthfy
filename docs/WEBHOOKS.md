@@ -160,7 +160,8 @@ de una tarea que todavía no se aprobó, el bot usa `get_task` del MCP.
 ## `task.ai_requested` y `task.ai_canceled` («Que la haga la IA», migración 20261212000100)
 
 La señal explícita para que el bot trabaje una tarea: alguien con `tareas:manage` toca **«Que la haga la IA»** en la tarea (o una IA llama a
-`request_task_ai` por MCP). Sale uno por pedido (`dedupe_key` = `task.ai_requested:<run_id>`), sin cambiar el estado de la tarea en el tablero.
+`request_task_ai` por MCP). Sale uno por pedido (`dedupe_key` = `task.ai_requested:<run_id>`). Pedir no mueve la tarea; cuando el bot avisa
+`working`, Growthfy la pasa a «En curso» (si estaba en «Pendiente» o «Aprobada») y sale el `task.updated` de siempre.
 `task.approved` sigue saliendo al aprobar: **conviene que Growthfy Watch arranque con `task.ai_requested`** y trate `task.approved` como aviso.
 
 `detail` trae todo lo que el bot necesita para trabajar: `title`, `description` (hasta 8000, con `description_truncated`), `priority` /

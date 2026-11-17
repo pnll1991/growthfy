@@ -222,7 +222,15 @@ const demoApi = {
       if (!cur || !AI.isActive(cur)) return;
       table('task_ai_run').update(run.id, { ...patch(), updated_at: nowIso() }); emitChange('task_ai_run', 'demo');
     }, ms);
-    step(4000, () => ({ status: 'working', started_at: nowIso(), note: 'Leyendo el brief (simulado en la demo).' }));
+    step(4000, () => {
+      // como private.task_ai_start_task: al arrancar la IA, la tarea pasa a «En curso» si estaba en Pendiente o Aprobada
+      const cur = T().get(id);
+      if (cur && ['pending', 'approved'].includes(cur.status)) {
+        T().update(id, { status: 'in_progress', position: Math.max(-1, ...T().list(x => x.status === 'in_progress').map(x => x.position)) + 1, done_at: null });
+        emitChange('task', 'demo');
+      }
+      return { status: 'working', started_at: nowIso(), note: 'Leyendo el brief (simulado en la demo).' };
+    });
     step(25000, () => ({ status: 'done', finished_at: nowIso(), note: 'Listo (simulado en la demo: en Growthfy real lo informa Grok).' }));
     return run;
   },
@@ -361,7 +369,19 @@ function tasksPage() {
       if (this.openId) this.openPending();
     },
     async loadAiRuns(gen = this.gen) {
-      try { const r = await api().aiRuns(app().tenant.id); if (gen === this.gen) this.aiRuns = r || []; } catch (_) { /* sin pedidos: sin insignias */ }
+      try {
+        const r = await api().aiRuns(app().tenant.id) || [];
+        if (gen !== this.gen) return;
+        // si la IA arrancó una tarea (pasó a «trabajando»), la base ya la movió a «En curso»: se recarga el tablero para verlo
+        const was = Object.fromEntries(this.aiRuns.map(x => [x.id, x.status]));
+        const started = this.aiRuns.length && r.some(x => x.status === 'working' && was[x.id] !== 'working');
+        this.aiRuns = r;
+        if (started) {
+          await this.refresh(true);
+          const t = this.tasks.find(x => x.id === this.original.id);
+          if (t && this.$refs.drawer?.open && !this.dirty) { this.original = { ...t }; this.draft = { ...this.draft, status: t.status, position: t.position }; }
+        }
+      } catch (_) { /* sin pedidos: sin insignias */ }
     },
     async refreshCount() {
       if (!app().tenant || !this.me) return;
@@ -558,19 +578,21 @@ function tasksPage() {
     get saveHint() { return this.draft.id && !this.dirty ? 'Sin cambios' : ''; },
     closeDrawer() { return closeGuarded(this.$refs.drawer); },
     focusErr() { focusFirstError(this.$refs.drawer); },
-    async saveDraft() {
-      if (this.busy) return;   // un segundo clic o Ctrl+Enter mantenido no duplica la tarea
+    /** Guarda el panel. `keepOpen`: deja el panel abierto con lo guardado (lo usa «Que la haga la IA»). Devuelve true si guardó (o no había nada que guardar). */
+    async saveDraft({ keepOpen = false } = {}) {
+      if (this.busy) return false;   // un segundo clic o Ctrl+Enter mantenido no duplica la tarea
       const d = this.normalize(this.draft);
       this.tried = true;
       if (this.statusOnly) {
-        if (!this.canChangeStatus(this.original)) return (this.draftError = NO_EDIT);
-        if (!this.canMoveTo(this.original, d.status)) return (this.draftError = NO_APPROVE);
+        if (!this.canChangeStatus(this.original)) { this.draftError = NO_EDIT; return false; }
+        if (!this.canMoveTo(this.original, d.status)) { this.draftError = NO_APPROVE; return false; }
       } else {
-        if (this.errCount) { this.draftError = ''; this.$nextTick(() => this.focusErr()); return; }
+        if (this.errCount) { this.draftError = ''; this.$nextTick(() => this.focusErr()); return false; }
         const txt = this.estimateText.trim();
         d.estimate_minutes = txt ? A.parseDuration(txt) : null;
       }
       this.busy = true; this.draftError = '';
+      let ok = false;
       try {
         const tid = app().tenant.id, prev = this.original, isNew = !this.draft.id;
         let row;
@@ -582,11 +604,18 @@ function tasksPage() {
         }
         if (row) { const i = this.tasks.findIndex(x => x.id === row.id); i < 0 ? this.tasks.push(row) : (this.tasks[i] = row); }
         app().toast('success', isNew ? 'Tarea creada' : 'Cambios guardados', d.title || prev.title);
-        this.$refs.drawer.close(); emitChange('task', 'tasks');
-        if (row && row.status === 'done' && (isNew || prev.status !== 'done')) this.maybeAskHours(row);
+        ok = true;
+        if (keepOpen && row) {
+          this.original = { ...row }; this.draft = { ...row, assigned_to: row.assigned_to || '', project_id: row.project_id || '', description: row.description || '' };
+          this.estimateText = this.estimateOrig; this.tried = false; emitChange('task', 'tasks');
+        } else {
+          this.$refs.drawer.close(); emitChange('task', 'tasks');
+          if (row && row.status === 'done' && (isNew || prev.status !== 'done')) this.maybeAskHours(row);
+        }
         await this.refresh(true);
       } catch (e) { this.draftError = this.msg(e); app().toast('error', 'No se pudo guardar', this.msg(e)); }
       this.busy = false;
+      return ok;
     },
     askDelete() { this.$refs.confirm.showModal(); },
     async confirmDelete() {
@@ -611,11 +640,12 @@ function tasksPage() {
     get aiRun() { return this.original.id ? AI.latestRun(this.aiRuns, this.original.id) : null; },
     get aiT() { return AI.aiTimes(this.aiRun, this.original.done_at, this.nowTick); },
     get aiActive() { return AI.isActive(this.aiRun); },
-    /** Por qué no se puede pedir (o ''): además de las reglas de la base, que lo que lee la IA esté guardado. */
+    /** Por qué no se puede pedir (o ''). Mira lo que va a quedar guardado: si hay cambios sin guardar, el botón los guarda antes de pedir. */
+    get aiSaveFirst() { return this.dirty && this.canSaveDraft; },
+    /** Lo que va a leer la IA (con los cambios sin guardar, que se guardan al pedir). */
+    get aiPreview() { return this.aiSaveFirst ? { ...this.original, title: this.draft.title, description: this.draft.description } : this.original; },
     get aiBlock() {
-      const b = AI.requestBlock(this.original, this.aiRuns, this.canManage);
-      if (b) return b;
-      return this.dirty ? 'Guardá los cambios antes de pedírselo a la IA (la IA lee lo guardado).' : '';
+      return AI.requestBlock(this.aiPreview, this.aiRuns, this.canManage);
     },
     /** Historial: los pedidos anteriores al último, con lo que tardó cada uno. */
     get aiHistory() {
@@ -643,7 +673,10 @@ function tasksPage() {
     },
     async confirmAi() {
       if (this.aiBusy) return;
-      this.aiBusy = true; this.aiError = '';
+      this.aiError = '';
+      // primero lo que está escrito y sin guardar (la IA lee lo guardado)
+      if (this.aiSaveFirst && !(await this.saveDraft({ keepOpen: true }))) { this.aiError = this.draftError || 'No se pudieron guardar los cambios.'; return; }
+      this.aiBusy = true;
       try {
         const run = await api().requestAi(app().tenant.id, this.original.id);
         if (run?.id) this.aiRuns = [run, ...this.aiRuns.filter(r => r.id !== run.id)];

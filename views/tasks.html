@@ -669,11 +669,13 @@
       <section class="stack-sm">
         <div class="ai-brief">
           <p class="xs muted">Lo que va a leer</p>
-          <p class="small"><b x-text="original.title"></b></p>
-          <p class="small ai-brief-text" x-text="(original.description || '').slice(0, 600) + ((original.description || '').length > 600 ? '…' : '')"></p>
+          <p class="small"><b x-text="aiPreview.title"></b></p>
+          <p class="small ai-brief-text" x-show="(aiPreview.description || '').trim()" x-text="(aiPreview.description || '').slice(0, 600) + ((aiPreview.description || '').length > 600 ? '…' : '')"></p>
+          <p class="xs muted" x-show="!(aiPreview.description || '').trim()">Sin descripción: la IA trabaja con el título. Si querés que sepa más, agregá una descripción.</p>
           <p class="xs muted" x-text="['Prioridad ' + priorityLabel(original.priority).toLowerCase(), taskWhere(original), original.end_date ? 'vence ' + fmtShort(original.end_date) : '', comments.length ? plural(comments.length, 'comentario', 'comentarios') : ''].filter(Boolean).join(' · ')"></p>
         </div>
-        <p class="xs muted">Se envía la descripción, la prioridad, el proyecto, las fechas y las piezas vinculadas; con su acceso puede leer también los comentarios. No se envían montos, emails ni teléfonos.</p>
+        <p class="xs" x-show="aiSaveFirst">Antes se guardan los cambios que hiciste en la tarea.</p>
+        <p class="xs muted">Se envía el título, la descripción, la prioridad, el proyecto, las fechas y las piezas vinculadas; con su acceso puede leer también los comentarios. No se envían montos, emails ni teléfonos.</p>
         <p class="field-error" x-show="aiError" x-text="aiError" role="alert"></p>
       </section>
       <footer>

@@ -1309,7 +1309,8 @@ piezas vinculadas, con su RLS. Mismo límite de uso que el resto (`assistant.rat
 ## La IA trabaja una tarea: «Que la haga la IA» (migración 20261212000100)
 
 Desde la tarea, quien gestiona tareas (`tareas:manage`) le pide a Grok (Growthfy Watch) que la trabaje; la tarea muestra en qué está la IA y
-cuánto tardó. No cambia el estado de la tarea en el tablero (eso lo sigue haciendo una persona) y no depende de «Aprobada».
+cuánto tardó. No depende de «Aprobada». Cuando la IA arranca (`working`), la tarea pasa sola a **«En curso»** si estaba en «Pendiente» o
+«Aprobada» (desde 20261213000100; en revisión o terminada no se toca); pasarla a revisión o terminarla lo sigue haciendo una persona.
 
 ### `task_ai_run` (un registro por pedido)
 | campo | qué es |
@@ -1325,8 +1326,8 @@ Cronómetro: **en cola** = `started_at − requested_at`; **trabajando** = `fini
 escribe directo: solo `request_task_ai`, `cancel_task_ai` y `private.task_ai_report`.
 
 ### RPC
-- `request_task_ai(p_task)` → el pedido. Pide `tareas:manage`, que la tarea no esté terminada, una descripción de al menos 20 caracteres y que no
-  haya otro activo (`23505`). Avisa con el webhook `task.ai_requested` (docs/WEBHOOKS.md).
+- `request_task_ai(p_task)` → el pedido. Pide `tareas:manage`, que la tarea no esté terminada, que el título y la descripción juntos tengan al
+  menos 20 caracteres (desde 20261213000100; antes, 20 de descripción) y que no haya otro activo (`23505`). Avisa con el webhook `task.ai_requested` (docs/WEBHOOKS.md).
 - `cancel_task_ai(p_task)` → el pedido cancelado (`tareas:manage`). Avisa con `task.ai_canceled`.
 
 ### MCP (escritura: tokens con escritura)
@@ -1342,7 +1343,8 @@ canceled_by, note_text, live, queue_seconds, work_seconds, total_seconds, to_don
 finished_at, total_seconds`). `list_tasks` suma `ai_status` (el del último pedido, o `null`). «Último» = el activo si lo hay; si no, el más nuevo.
 
 ### En la app (`js/modules/tasks.js`, reglas en `js/data/task-ai.js`)
-Sección **IA** en el panel de la tarea: botón «Que la haga la IA» (con un diálogo que muestra lo que va a leer la IA y qué se envía), estado con
+Sección **IA** en el panel de la tarea: botón «Que la haga la IA» (con un diálogo que muestra lo que va a leer la IA y qué se envía; si hay
+cambios sin guardar, los guarda antes de pedir), estado con
 reloj en vivo mientras trabaja (y mira su avance cada 15 s), «La IA tardó…» (en cola / trabajando), «De pedido a «Terminada»», la nota de la IA,
 cancelar y el historial con el promedio. La tarjeta del tablero muestra «IA · Trabajando» (o el estado) mientras la tarea siga abierta. La demo
 aplica las mismas reglas y mensajes y simula a la IA (empieza a los 4 s y termina a los 25 s).

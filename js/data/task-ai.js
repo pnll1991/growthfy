@@ -12,7 +12,7 @@ export const MSG = {
   noManage: 'Solo quien gestiona las tareas puede pedirle a la IA que la trabaje.',
   noCancel: 'Solo quien gestiona las tareas puede cancelar el pedido a la IA.',
   done: 'La tarea ya está terminada.',
-  brief: 'Escribí en la descripción qué tiene que hacer la IA (al menos 20 caracteres).',
+  brief: 'Contale a la IA qué tiene que hacer: completá el título o la descripción (al menos 20 caracteres entre los dos).',
   busy: 'La IA ya tiene esta tarea en curso.',
   nothing: 'No hay un pedido a la IA en curso para esta tarea.',
 };
@@ -20,12 +20,14 @@ export const MSG = {
 export const isActive = run => !!run && ACTIVE.includes(run.status);
 export const aiLabel = status => AI_STATUS[status] || status || '';
 
+/** El brief que lee la IA: título y descripción (como en request_task_ai). */
+export const briefText = task => (String(task?.title ?? '') + ' ' + String(task?.description ?? '')).trim();
 /** Por qué no se le puede pedir a la IA (o '' si se puede). `runs` = los pedidos de esa tarea. */
 export function requestBlock(task, runs = [], canManage = true) {
   if (!canManage) return MSG.noManage;
   if (!task?.id) return 'Guardá la tarea primero.';
   if (task.status === 'done') return MSG.done;
-  if (String(task.description ?? '').trim().length < MIN_BRIEF) return MSG.brief;
+  if (briefText(task).length < MIN_BRIEF) return MSG.brief;
   if (runs.some(r => r.task_id === task.id && isActive(r))) return MSG.busy;
   return '';
 }

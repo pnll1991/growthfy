@@ -46,6 +46,11 @@ SELECT t.fails(format('SELECT public.request_task_ai(%L)', t.id('tk1')), 'Solo q
 SELECT t.as_m('a2');
 SELECT t.fails(format('SELECT public.request_task_ai(%L)', t.id('tk_short')), 'al menos 20 caracteres', 'sin brief suficiente: no');
 SELECT t.fails(format('SELECT public.request_task_ai(%L)', gen_random_uuid()), 'No existe o no tenés acceso', 'una tarea que no existe');
+-- desde 20261213000100: cuenta el título + la descripción (una tarea con un título que ya dice qué hacer, sin descripción, se puede pedir)
+INSERT INTO public.task (id, project_id, title) VALUES (t.set_id('tk_title', gen_random_uuid()), t.id('p1'), 'Subir y hacer anuncio con las imágenes que mandó Mariano');
+SELECT t.eq('solo con un título que dice qué hacer: sí', (SELECT status FROM public.request_task_ai(t.id('tk_title'))), 'queued');
+SELECT public.cancel_task_ai(t.id('tk_title'));
+SELECT t.as_postgres(); SELECT t.wh_clear(); SELECT t.as_m('a2');
 SELECT t.fails($$UPDATE public.task_ai_run SET status = 'done'$$, 'permission denied', 'nadie escribe el historial directo');
 SELECT t.fails(format($$INSERT INTO public.task_ai_run (tenant_id, task_id) VALUES (%L, %L)$$, t.id('A'), t.id('tk1')), 'permission denied', '(ni inserta)');
 CREATE TEMP TABLE run1 AS SELECT * FROM public.request_task_ai(t.id('tk1'));
@@ -82,6 +87,14 @@ SELECT t.eq('working: arranca el cronómetro',
     (SELECT concat_ws(' / ', j #>> '{data,ai,status}', j #>> '{data,ai,status_label}', (j #>> '{data,ai,started_at}') IS NOT NULL, j #>> '{data,ai,live}', j #>> '{data,ai,note_text}')
        FROM (SELECT t.c('a1w', 'set_task_ai_status', jsonb_build_object('task_id', t.id('tk1'), 'status', 'working', 'note', E'Armando las\n3 variantes')) AS j) x),
     'working / Trabajando / t / true / Armando las 3 variantes');
+SELECT t.as_postgres();
+SELECT t.eq('al arrancar la IA, la tarea pasa sola a «En curso» (desde 20261213000100) y sale el task.updated de siempre',
+    t.sval(format('SELECT status FROM public.task WHERE id = %L', t.id('tk1'))) || ' / ' || t.wh_n($$event_type = 'task.updated' AND payload #>> '{detail,changes,status,to}' = 'in_progress'$$), 'in_progress / 1');
+UPDATE public.task SET status = 'pending' WHERE id = t.id('tk1');   -- una persona la vuelve a «Pendiente»
+SELECT t.as_anon();
+SELECT t.eq('otro working con la IA ya trabajando no vuelve a mover el tablero',
+    (SELECT (j #>> '{data,ai,status}') || ' / ' || t.sval(format('SELECT status FROM public.task WHERE id = %L', t.id('tk1')))
+       FROM (SELECT t.c('a1w', 'set_task_ai_status', jsonb_build_object('task_id', t.id('tk1'), 'status', 'working')) AS j) x), 'working / pending');
 SELECT t.shift(t.id('tk1'), interval '50 minutes', interval '45 minutes');   -- pedido hace 50 min, empezó hace 45
 SELECT t.eq('comentario de la IA en el hilo, con mención',
     (SELECT concat_ws(' / ', j #>> '{data,created}', j #>> '{data,comment,author,name}', j #>> '{data,comment,mentions,0,name}')
@@ -138,6 +151,13 @@ SELECT t.as_anon();
 SELECT t.eq('working sin pedido: lo abre (source bot)',
     (SELECT concat_ws(' / ', j #>> '{data,ai,status}', j #>> '{data,ai,source}', j #>> '{data,ai,requested_by,name}', j #>> '{data,ai,queue_seconds}')
        FROM (SELECT t.c('a1w', 'set_task_ai_status', jsonb_build_object('task_id', t.id('tk_bot'), 'status', 'working')) AS j) x), 'working / bot / Ana Dueña / 0');
+SELECT t.eq('(y también la pasa a «En curso»)', t.sval(format('SELECT status FROM public.task WHERE id = %L', t.id('tk_bot'))), 'in_progress');
+SELECT t.as_m('a2');
+INSERT INTO public.task (id, project_id, title, status) VALUES (t.set_id('tk_rev', gen_random_uuid()), t.id('p1'), 'En revisión: la IA no la mueve hacia atrás', 'review');
+SELECT t.as_anon();
+SELECT t.eq('en revisión: la IA arranca pero la tarea sigue en revisión',
+    (SELECT (j #>> '{data,ai,status}') || ' / ' || t.sval(format('SELECT status FROM public.task WHERE id = %L', t.id('tk_rev')))
+       FROM (SELECT t.c('a1w', 'set_task_ai_status', jsonb_build_object('task_id', t.id('tk_rev'), 'status', 'working')) AS j) x), 'working / review');
 SELECT t.eq('failed con el motivo', (SELECT concat_ws(' / ', j #>> '{data,ai,status_label}', j #>> '{data,ai,note_text}')
        FROM (SELECT t.c('a1w', 'set_task_ai_status', jsonb_build_object('task_id', t.id('tk_bot'), 'status', 'failed', 'note', 'Falta el logo')) AS j) x), 'Con problemas / Falta el logo');
 
