@@ -1,6 +1,6 @@
 # Función `mcp`: servidor MCP (lectura y escritura)
 
-Deja que una IA (Grok por la API de xAI, Claude, ChatGPT, Cursor) consulte Growthfy con **herramientas de lectura** (resumen de la agencia, retainers en riesgo, facturas vencidas, horas, pipeline, contenidos, alertas, «mi día», clientes) y, si el token lo permite, de **escritura** (crear y editar clientes, proyectos, horas, tareas, oportunidades y borradores de factura). Contrato completo: `docs/DATA-MODEL.md` (última sección); diseño: `docs/ASSISTANT.md`.
+Deja que una IA (Grok por la API de xAI, Claude, ChatGPT, Cursor) consulte Growthfy con **herramientas de lectura** (resumen de la agencia, retainers en riesgo, facturas vencidas, horas, pipeline, contenidos, alertas, «mi día», clientes, tareas con su detalle completo: `get_task`) y, si el token lo permite, de **escritura** (crear y editar clientes, proyectos, horas, tareas, oportunidades y borradores de factura). Contrato completo: `docs/DATA-MODEL.md` (última sección); diseño: `docs/ASSISTANT.md`.
 
 - `handler.js`: el protocolo (JSON-RPC 2.0, Streamable HTTP sin estado). Módulo puro, probado con `node --test tests/mcp.test.mjs`.
 - `index.ts`: la entrada de Deno (`Deno.serve`) y la llamada a la base por `fetch`.

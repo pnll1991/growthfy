@@ -87,12 +87,12 @@ try {
 
     // 1) catálogo
     const list = await mcp(owner.token, 'tools/list');
-    assert.equal(list.json.result.tools.length, 24);
+    assert.equal(list.json.result.tools.length, 25);
     const tl = list.json.result.tools;
     assert.ok(tl.every((t) => t.inputSchema.type === 'object' && !('x-max-bytes' in t.inputSchema)));
-    assert.equal(tl.filter((t) => t.annotations.readOnlyHint).length, 14);
+    assert.equal(tl.filter((t) => t.annotations.readOnlyHint).length, 15);
     assert.equal(tl.filter((t) => !t.annotations.readOnlyHint && t.annotations.destructiveHint === false).length, 10);
-    ok('tools/list devuelve las 24 herramientas con esquema (14 de lectura con readOnlyHint, 10 de escritura sin destructiveHint)');
+    ok('tools/list devuelve las 25 herramientas con esquema (15 de lectura con readOnlyHint, 10 de escritura sin destructiveHint)');
     assert.equal((await mcp(null, 'tools/list')).status, 401);
     ok('tools/list sin token: 401');
 
@@ -136,6 +136,24 @@ try {
     const forb = await call(spw.token, 'create_client', { name: 'No debería existir' });
     assert.equal(forb.json.result.structuredContent.error.code, 'forbidden');
     ok('duplicado: conflict; la especialista con token de escritura sigue sin poder crear clientes: forbidden');
+
+    // 2c) detalle de una tarea: create_task → list_tasks (created_by, extracto) → get_task (brief completo); la otra agencia no la ve
+    const brief = 'Brief: anuncio para Meta.\nFormato: 1080x1350, 3 variantes.\nCTA: «Reservá tu mesa».';
+    const tk = await call(ownerW.token, 'create_task', { title: 'Anuncio del Bodegón', project: 'Retainer por IA', description: brief, priority: 'high' });
+    assert.ok(!tk.json.result.isError, tk.body);
+    const lt = await call(owner.token, 'list_tasks', { client: 'Cliente por IA' });
+    const row = lt.json.result.structuredContent.tasks.find((t) => t.title_text === 'Anuncio del Bodegón');
+    assert.ok(row && row.created_by?.name && row.created_at && row.description_excerpt_text.startsWith('Brief: anuncio para Meta. Formato'), lt.body);
+    const gt = await call(owner.token, 'get_task', { task_id: row.id });
+    assert.ok(!gt.json.result.isError, gt.body);
+    const det = gt.json.result.structuredContent.task;
+    assert.equal(det.description_text, brief);
+    assert.equal(det.client.name, 'Cliente por IA');
+    assert.equal(det.created_by.id, row.created_by.id);
+    assert.equal((await call(owner.token, 'get_task', { title: 'anuncio del bodegón' })).json.result.structuredContent.task.id, row.id);
+    const gs = await call(south.token, 'get_task', { task_id: row.id });
+    assert.equal(gs.json.result.structuredContent.error.code, 'not_found');
+    ok('get_task por id y por título devuelve el brief completo y quién la creó; list_tasks trae created_by y el extracto; otra agencia: not_found');
 
     // 3) argumentos inválidos y herramienta desconocida: resultado isError, no error de protocolo
     const bad = await call(owner.token, 'get_hours', { from: 'x' });
@@ -188,7 +206,7 @@ try {
     });
     const s1 = await smoke([owner.token, 'get_my_day']);
     assert.equal(s1.code, 0, s1.stdout + s1.stderr);
-    assert.match(s1.stdout, /tools\/list OK: 24/);
+    assert.match(s1.stdout, /tools\/list OK: 25/);
     assert.ok(!s1.stdout.includes(owner.token));
     ok('scripts/mcp-smoke.mjs corre completo contra el servidor local (initialize, tools/list, tools/call)');
     const s2 = await smoke(['gf_pat_' + 'Q'.repeat(43), 'get_my_day']);

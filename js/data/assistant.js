@@ -12,7 +12,7 @@ export const EXPIRY_OPTIONS = [
 ];
 export const DEFAULT_EXPIRY_DAYS = 90;
 
-/** Las herramientas del servidor MCP (14 de lectura y 10 de escritura), en español claro (nombre técnico → qué hace para la persona). */
+/** Las herramientas del servidor MCP (15 de lectura y 10 de escritura), en español claro (nombre técnico → qué hace para la persona). */
 export const TOOL_LABELS = {
   get_agency_summary: 'Resumen de la agencia',
   list_retainers_at_risk: 'Proyectos mensuales en riesgo',
@@ -25,7 +25,7 @@ export const TOOL_LABELS = {
   search_clients: 'Búsqueda de clientes',
   get_client_overview: 'Ficha de un cliente',
   list_deliverables: 'Entregables de los proyectos',
-  list_content_calendar: 'Calendario de contenidos', get_last_published: 'Última publicación por cliente y red', list_tasks: 'Tareas del equipo',
+  list_content_calendar: 'Calendario de contenidos', get_last_published: 'Última publicación por cliente y red', list_tasks: 'Tareas del equipo', get_task: 'Detalle de una tarea',
   create_client: 'Crear cliente', update_client: 'Editar cliente', create_project: 'Crear proyecto mensual o puntual', log_hours: 'Cargar horas',
   create_invoice: 'Crear borrador de factura', create_retainer_invoice: 'Crear borrador del fee mensual', create_task: 'Crear tarea', create_deal: 'Crear oportunidad',
   set_deliverable_done: 'Marcar entregables entregados', create_deliverable: 'Sumar un entregable',

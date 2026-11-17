@@ -55,7 +55,7 @@ Lo que ya estaba vencido el día que se aplicó la migración (tareas, facturas,
 
 | Evento | `entity` | `responsible` | `dates` | `url` | `detail` |
 |---|---|---|---|---|---|
-| `task.*` | `task`, título | asignada | `start_date`, `due_date`, `done_at` | `#/tareas/<id>` | `task.updated`: `changes` con `from`/`to` de `status`, `due_date` y `assigned_to` (`{id, name}`); `task.overdue`: `days_overdue` |
+| `task.*` | `task`, título | asignada | `start_date`, `due_date`, `done_at` | `#/tareas/<id>` | `task.created`: `created_by` (`{id, name}`, desde 20261211000100); `task.updated`: `changes` con `from`/`to` de `status`, `due_date` y `assigned_to` (`{id, name}`); `task.overdue`: `days_overdue` |
 | `task.approved` | `task`, título | asignada | `start_date`, `due_date`, `approved_at`, `created_at` | `#/tareas/<id>` | `status_label`, `description`, `description_truncated`, `priority`, `priority_label`, `project`, `estimate_minutes`, `out_of_scope`, `approved_by`, `created_by`, `links` (ver abajo) |
 | `content.*`, `post.published` | `content`, título | asignada | `publish_at`, `previous_publish_at`, `approved_at`, `published_at` (ISO UTC) | `#/contenidos/<id>` | `channel`, `format`, `calendar_status`, `status_label`; si cambió el estado `changes.status` con `from`, `to`, `from_label`, `to_label`; `reason`; `published_url` |
 | `invoice.overdue` | `invoice`, «Factura <número>» | responsable del cliente | `issue_date`, `due_date` | `#/facturacion/<id>` | `number`, `days_overdue`. **Sin montos** |
@@ -152,6 +152,8 @@ Desde 20261210000100 hay un tipo nuevo (`task.approved`) y un estado de tarea nu
 **Única excepción: `task.approved` lleva `detail.description`** (el brief que el bot necesita para trabajar la tarea; lo pide el producto).
 Es texto libre que escribe la agencia: puede traer lo que la persona haya escrito ahí. Ningún otro evento lo lleva, y `task.approved` sigue sin
 comentarios, copys, emails de personas, teléfonos, montos ni tokens (`supabase/tests/51_task_approved.test.sql`). `privacidad.html` (punto 5) lo informa.
+`task.created` suma `detail.created_by` desde 20261211000100, pero **sin** la descripción (`supabase/tests/52_mcp_get_task.test.sql`): para leer el brief
+de una tarea que todavía no se aprobó, el bot usa `get_task` del MCP.
 
 ## Headers y autenticación
 | Header | Valor |

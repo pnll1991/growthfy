@@ -183,15 +183,17 @@ SELECT t.eq('abiertas de todo el equipo: por vencimiento y prioridad, las sin fe
     t.tasks('a1'), 'Informe atrasado:pending:Caro Especialista | Urgente del mismo día:pending:Dani Finanzas | Grilla de diciembre:in_progress:Fede Diseño | Sin asignar ni fecha:pending:-');
 CREATE TEMP TABLE tk AS SELECT t.c('a1', 'list_tasks') AS j;
 GRANT SELECT ON tk TO anon, authenticated;
+-- (desde 20261211000100_mcp_get_task cada tarea suma created_by, created_at y description_excerpt_text: se prueban en 52_mcp_get_task)
 SELECT t.eq('una tarea: estado, prioridad, responsable, cliente, proyecto, fechas, vencida y ruta',
-    (SELECT i FROM tk, jsonb_array_elements(j #> '{data,tasks}') i WHERE i ->> 'id' = t.id('tk_late')::text),
+    (SELECT i - ARRAY['created_by', 'created_at', 'description_excerpt_text'] FROM tk, jsonb_array_elements(j #> '{data,tasks}') i WHERE i ->> 'id' = t.id('tk_late')::text),
     jsonb_build_object('id', t.id('tk_late'), 'title_text', 'Informe atrasado', 'status', 'pending', 'priority', 'high',
         'assignee', jsonb_build_object('id', t.id('a3'), 'name', 'Caro Especialista'), 'client', jsonb_build_object('id', t.id('c1'), 'name', 'Cliente Uno'),
         'project', jsonb_build_object('id', t.id('p1'), 'name', 'Retainer Uno'), 'start_date', '2026-11-01', 'due_date', '2026-11-10',
         'overdue', true, 'days_overdue', 2, 'done_at', NULL, 'path', '#/tareas/' || t.id('tk_late')));
 SELECT t.eq('sin cliente ni proyecto: null', (SELECT jsonb_typeof(i -> 'client') || jsonb_typeof(i -> 'project') || (i ->> 'overdue') FROM tk, jsonb_array_elements(j #> '{data,tasks}') i WHERE i ->> 'id' = t.id('tk_free')::text), 'nullnullfalse');
 SELECT t.eq('totales y alcance', (SELECT concat_ws('/', j #>> '{data,total}', j #>> '{data,scope}', j #>> '{data,status}', j #>> '{data,as_of}', j #>> '{data,truncated}') FROM tk), '4/all/open/2026-11-12/false');
-SELECT t.eq('nunca descripciones, emails ni montos', (SELECT j::text ~* '(descrip|secret|@|_cents)' FROM tk), false);
+SELECT t.eq('nunca descripciones (fuera del extracto de 20261211000100), emails ni montos',
+    (SELECT (SELECT jsonb_agg(i - 'description_excerpt_text') FROM jsonb_array_elements(j #> '{data,tasks}') i)::text ~* '(descrip|secret|@|_cents)' FROM tk), false);
 SELECT t.eq('de una persona (por nombre)', t.tasks('a1', '{"assignee":"Caro"}'), 'Informe atrasado:pending:Caro Especialista');
 SELECT t.eq('(por email: el email no vuelve en la respuesta)', t.tasks('a1', '{"assignee":"fede@norte.test"}'), 'Grilla de diciembre:in_progress:Fede Diseño');
 SELECT t.eq('las sin asignar', t.tasks('a1', '{"assignee":"none"}'), 'Sin asignar ni fecha:pending:-');

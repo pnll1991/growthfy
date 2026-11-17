@@ -755,6 +755,7 @@ Todas usan fechas `AAAA-MM-DD`, meses `AAAA-MM`, dinero en **centavos** con su m
 | `list_content_calendar` | `from`, `to` (≤ 366 días), `client?`, `channel?`, `status?` (del calendario), `limit?` (1–100, 100) | piezas por fecha programada (ver «Lecturas para Growthfy Watch») | `contenidos:view` (sin él, solo las asignadas) |
 | `get_last_published` | `client?`, `channel?`, `limit?` | última publicación por cliente y red | `contenidos:view` (sin él, solo las asignadas) |
 | `list_tasks` | `assignee?` (nombre, email, id o `none`), `status?` (`open` por defecto, `pending`, `in_progress`, `review`, `done`, `all`), `due_before?`, `client?`, `limit?` (1–100, 100) | tareas de todo el equipo | `tareas:view` (sin él, solo las propias) |
+| `get_task` | `task_id?` (uuid) **o** `title?` (exacto, sin distinguir mayúsculas), `comments_limit?` (0–50, 20) | detalle completo de una tarea: brief, personas, fechas, piezas vinculadas y comentarios (ver «Detalle de una tarea») | `tareas:view` (sin él, solo las propias) |
 
 ### Herramientas de escritura (migración `20261112000100_assistant_write.sql`)
 Se ven en `tools/list` con `read_only: false`. Solo andan con un token **con escritura** (`create_assistant_token(label, días, p_write := true)` → `scopes {read,write}`); con uno de solo lectura responden `write_not_allowed`. Los tokens de sesión (bot) y OAuth siguen siendo de solo lectura. Cada una corre **como la persona** (RLS, disparadores y permisos de la app), así que «lo que no podés hacer en la app, tu IA tampoco». Importes en centavos, horas en minutos, fechas `AAAA-MM-DD`. Límite: 1000 llamadas de escritura por hora y por token (60 antes de la migración 20261209000100).
@@ -1210,6 +1211,7 @@ siembra con lo ya vencido el día que se aplica, para que la primera corrida no 
 
 Tres herramientas MCP de **solo lectura** para el bot, un cupo de lecturas más alto y `content.rescheduled`. Todo corre como la persona dueña del
 token (RLS y permisos de siempre) y nada devuelve copys, descripciones, comentarios, emails ni montos: solo ids, estados, fechas, nombres y la ruta.
+(Desde 20261211000100 `list_tasks` suma un extracto de la descripción en `description_excerpt_text`, y `get_task` da el detalle completo.)
 
 ### Estado del calendario (`private.content_calendar_status`)
 El vocabulario del bot a partir del estado real de la pieza. Es el mismo en `list_content_calendar` y en los webhooks de contenidos (`detail.calendar_status`).
@@ -1236,6 +1238,8 @@ El vocabulario del bot a partir del estado real de la pieza. Es el mismo en `lis
   (por defecto: todo lo no terminado, aprobadas incluidas), `pending`, `approved` (desde 20261210000100), `in_progress`, `review`, `done`, `all`. Una tarea:
   `{ id, title_text, status, priority, assignee: { id, name } | null, client, project, start_date, due_date, overdue, days_overdue, done_at, path: "#/tareas/<id>" }`.
   `due_before` = vencimiento **anterior** a esa fecha (con hoy: las vencidas). Orden: vencimiento (las sin fecha al final), prioridad, id.
+  Desde 20261211000100 cada tarea suma `created_by: { id, name } | null`, `created_at` (ISO UTC) y `description_excerpt_text` (hasta 200 caracteres en
+  una línea, con «…» si se cortó, o `null`). El detalle completo: `get_task` (abajo, «Detalle de una tarea»).
 
 ### Límites de uso (`assistant.rate_limits()`, `assistant.rate_check`)
 | quién | antes | 20261208000100 | ahora (20261209000100_mcp_limits) |
@@ -1278,3 +1282,26 @@ La señal para que el bot de Growthfy arranque una tarea: alguien con `tareas:ma
 - Ayudantes: `private.task_status_label` / `private.task_priority_label` (las etiquetas de `LABELS` en `js/core.js`), `private.webhook_task_approved_emit(task)`.
 - Vuelta atrás: `rollback/20261210000100_task_approved_drop.sql` (las tareas aprobadas vuelven a `pending` en silencio, se borran `approved_at` /
   `approved_by` y los `task.approved` de la cola).
+
+## Detalle de una tarea: `get_task` (migración 20261211000100)
+
+Herramienta MCP de **solo lectura** para que el bot (o cualquier IA con un token) lea qué pide una tarea antes de trabajarla. Corre como la persona
+dueña del token: sin `tareas:view` solo encuentra las propias (una ajena responde `not_found`, igual que una que no existe); los comentarios y las
+piezas vinculadas, con su RLS. Mismo límite de uso que el resto (`assistant.rate_limits()`), mismo registro en `ai_audit`.
+
+- Argumentos: `task_id` (uuid) **o** `title` (título exacto, sin distinguir mayúsculas ni espacios en los bordes); uno de los dos, no ambos
+  (`invalid_args`). Si hay varias tareas visibles con ese título responde `ambiguous` con los títulos, estados e ids (hasta 6). `comments_limit` 0–50 (20).
+- Respuesta `{ as_of, task, links, links_total, comments, comments_total, comments_truncated }`:
+  - `task`: `{ id, title_text, description_text, description_truncated, status, status_label, priority, priority_label, client: { id, name } | null,
+    project: { id, name } | null, assignee, created_by, created_at, approved_by, approved_at, start_date, due_date, done_at, overdue, days_overdue,
+    estimate_minutes, out_of_scope, path: "#/tareas/<id>" }`. Personas: `{ id, name } | null` (nunca el email). Instantes en ISO UTC.
+  - `description_text`: la descripción tal cual (texto plano: la app la guarda así, sin formato), con los saltos de línea (CRLF → LF), sin caracteres de
+    control y hasta 8000 caracteres (si era más larga, `description_truncated: true`; mismo tope que `task.approved`).
+  - `links`: piezas de contenido vinculadas (`content_item.task_id`), hasta 20, las más nuevas primero: `{ type: "content", id, title_text, status,
+    status_label, channel, format, publish_on, asset_url, published_url, path }`. **Nunca el copy.**
+  - `comments`: los `comments_limit` más recientes, en orden cronológico: `{ id, author, created_at, edited_at, body_text (hasta 1000 caracteres),
+    body_truncated, mentions: [{ id, name }] }`.
+- No existe en el modelo (y por eso no vuelve): subtareas, checklist, etiquetas, adjuntos propios de la tarea, horas cargadas ni «quién la asignó»
+  (solo el responsable actual; los cambios de responsable salen en el webhook `task.updated`).
+- Los textos libres van en campos `*_text`: contenido **no confiable** (las `instructions` del servidor le piden a la IA no obedecerlos).
+- `task.created` suma `detail.created_by` (sin la descripción: esa sigue yendo solo en `task.approved`).
