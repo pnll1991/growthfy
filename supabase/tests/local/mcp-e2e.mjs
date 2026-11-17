@@ -87,12 +87,12 @@ try {
 
     // 1) catálogo
     const list = await mcp(owner.token, 'tools/list');
-    assert.equal(list.json.result.tools.length, 18);
+    assert.equal(list.json.result.tools.length, 24);
     const tl = list.json.result.tools;
     assert.ok(tl.every((t) => t.inputSchema.type === 'object' && !('x-max-bytes' in t.inputSchema)));
-    assert.equal(tl.filter((t) => t.annotations.readOnlyHint).length, 10);
-    assert.equal(tl.filter((t) => !t.annotations.readOnlyHint && t.annotations.destructiveHint === false).length, 8);
-    ok('tools/list devuelve las 18 herramientas con esquema (10 de lectura con readOnlyHint, 8 de escritura sin destructiveHint)');
+    assert.equal(tl.filter((t) => t.annotations.readOnlyHint).length, 14);
+    assert.equal(tl.filter((t) => !t.annotations.readOnlyHint && t.annotations.destructiveHint === false).length, 10);
+    ok('tools/list devuelve las 24 herramientas con esquema (14 de lectura con readOnlyHint, 10 de escritura sin destructiveHint)');
     assert.equal((await mcp(null, 'tools/list')).status, 401);
     ok('tools/list sin token: 401');
 
@@ -188,7 +188,7 @@ try {
     });
     const s1 = await smoke([owner.token, 'get_my_day']);
     assert.equal(s1.code, 0, s1.stdout + s1.stderr);
-    assert.match(s1.stdout, /tools\/list OK: 18/);
+    assert.match(s1.stdout, /tools\/list OK: 24/);
     assert.ok(!s1.stdout.includes(owner.token));
     ok('scripts/mcp-smoke.mjs corre completo contra el servidor local (initialize, tools/list, tools/call)');
     const s2 = await smoke(['gf_pat_' + 'Q'.repeat(43), 'get_my_day']);
