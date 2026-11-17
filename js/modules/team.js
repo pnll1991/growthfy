@@ -2,12 +2,13 @@
 // y roles con su matriz de permisos. La base protege lo importante (RLS + triggers): solo equipo:manage cambia personas y roles,
 // quien creó la agencia no se desactiva ni pierde el rol con «*», nadie se quita a sí mismo equipo:manage y siempre queda
 // alguien activo que administre el equipo. Acá se aplican las mismas reglas (teamProblem) para avisar antes de guardar.
-import { app, emitChange, demo, db, check, helpers, register, instanceOf, CURRENCIES, guardDialog, closeGuarded, focusFirstError, shortcutBlocked, functionError, isDenied } from '../core.js';
+import { app, cfg, emitChange, demo, db, check, helpers, register, instanceOf, CURRENCIES, guardDialog, closeGuarded, focusFirstError, shortcutBlocked, functionError, isDenied } from '../core.js';
 import { demoDb, table, requirePerm, demoHas, demoMeId, delay, clone, fail } from '../demo/db.js';
 import { CATALOG, GROUPS, PRESETS, CODES, effective, validPattern, sortPerms } from '../rbac.js';
 import * as A from '../data/agency.js';
 import { agentsApi } from './agents.js';
 import { agentProblem, endpointProblem, routineInstructions } from '../data/agents.js';
+import { mcpUrl, grokBotPrompt } from '../data/assistant.js';
 
 const MANAGE = 'equipo:manage';
 const LABEL = Object.fromEntries(CATALOG.map(c => [c.code, c.label]));
@@ -239,6 +240,9 @@ function teamPage() {
     get aiRoles() { return this.roles.filter(r => !(r.perms || []).includes('*')); },
     get humanOwners() { return this.members.filter(m => m.active !== false); },
     instructions(name) { return routineInstructions(name); },
+    /** La dirección del servidor MCP de Growthfy (la que se le da a Grok Bot) y lo que se le pide para que lo agregue. */
+    get mcpUrl() { return mcpUrl(cfg.SUPABASE_URL); },
+    get mcpPrompt() { return grokBotPrompt(this.mcpUrl); },
     async copyText(text, what = 'Copiado') { try { await navigator.clipboard.writeText(text); app().toast('success', what); } catch (_) { app().toast('error', 'No se pudo copiar', 'Seleccionalo y copialo a mano.'); } },
     openAgent(a) {
       this.ag = { ...a, edName: a.name, edRole: a.role?.id || '', edOwner: a.owner?.id || '' };

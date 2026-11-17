@@ -222,10 +222,14 @@
     <button type="button" aria-label="Cerrar" @click="closeInvite()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
     <header><h2 x-text="(invDone?.name || '') + ' ya está en el equipo'"></h2><p>Para que entre, cargá esto en su Grok Bot:</p></header>
     <section class="stack-sm">
-      <p class="small"><b>1. Su token</b> → en la bóveda segura del Grok Bot, donde está conectado Growthfy (reemplazá el que haya). <strong>Se muestra una sola vez.</strong></p>
+      <p class="small"><b>1. La dirección de Growthfy</b> → si ese Grok Bot todavía no tiene Growthfy conectado, pedile que agregue el servidor (si ya lo tiene, salteá este paso):</p>
+      <div class="row as-token"><code class="grow ag-code" x-text="mcpUrl"></code>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" @click="copyText(mcpUrl, 'Dirección copiada')"><svg class="i"><use href="/ui/icons.svg#copy"/></svg>Copiar</button></div>
+      <div class="row"><button type="button" class="btn" data-variant="ghost" data-size="sm" @click="copyText(mcpPrompt, 'Pedido copiado: pegáselo a Grok Bot')"><svg class="i"><use href="/ui/icons.svg#copy"/></svg>Copiar el pedido para Grok Bot</button></div>
+      <p class="small"><b>2. Su token</b> → cuando Grok Bot abra su bóveda segura, pegalo ahí (si ya estaba conectado, reemplazá el que tenga). Nunca en el chat. <strong>Se muestra una sola vez.</strong></p>
       <div class="row as-token"><code class="grow ag-code" x-text="invDone?.token"></code>
         <button type="button" class="btn" data-variant="outline" data-size="sm" @click="copyText(invDone.token, 'Token copiado')"><svg class="i"><use href="/ui/icons.svg#copy"/></svg>Copiar</button></div>
-      <p class="small"><b>2. Sus instrucciones</b> → en la rutina de ese Grok Bot (reemplazá las que tenga).</p>
+      <p class="small"><b>3. Sus instrucciones</b> → en la rutina de ese Grok Bot (reemplazá las que tenga).</p>
       <pre class="ag-instr" x-text="invDone?.instructions"></pre>
       <div class="row"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="copyText(invDone.instructions, 'Instrucciones copiadas')"><svg class="i"><use href="/ui/icons.svg#copy"/></svg>Copiar instrucciones</button></div>
       <p class="muted xs">Listo: asignale una tarea (o usá «Dársela a mi Grok») y hablale con @ en los comentarios.</p>
@@ -274,6 +278,8 @@
                 <button type="button" class="btn" data-variant="outline" data-size="sm" @click="copyText(agReveal.token, 'Token copiado')"><svg class="i"><use href="/ui/icons.svg#copy"/></svg>Copiar</button></div>
             </div>
           </template>
+          <p class="xs muted">Dirección del servidor MCP: <code class="ag-code" x-text="mcpUrl"></code>
+            <button type="button" class="btn" data-variant="ghost" data-size="sm" @click="copyText(mcpUrl, 'Dirección copiada')">Copiar</button></p>
           <div class="row wrap gap-xs">
             <button type="button" class="btn" data-variant="outline" data-size="sm" @click="newAgentToken()" :disabled="agBusy || ag.active === false"><svg class="i"><use href="/ui/icons.svg#key"/></svg><span x-text="(ag.tokens || []).length ? 'Generar otro token' : 'Generar token'"></span></button>
             <button type="button" class="btn" data-variant="outline" data-size="sm" @click="copyText(instructions(ag.name), 'Instrucciones copiadas')"><svg class="i"><use href="/ui/icons.svg#copy"/></svg>Copiar instrucciones para su Grok Bot</button>

@@ -67,7 +67,7 @@ test('una IA es un integrante más (Equipo): se invita como IA, aparece en la li
   assert.match(v, /setInvKind\('ai'\)/, 'Invitar → IA');
   assert.match(v, /entra por MCP/);
   assert.match(v, /x-for="a in filteredAgents"/, 'en la misma lista del equipo');
-  assert.match(v, /Acceso por MCP/); assert.match(v, /Copiar instrucciones/); assert.match(v, /Se muestra una sola vez/);
+  assert.match(v, /Acceso por MCP/); assert.match(v, /x-text="mcpUrl"/, 'la dirección del servidor MCP, para Grok Bot'); assert.match(v, /Copiar instrucciones/); assert.match(v, /Se muestra una sola vez/);
   assert.match(j, /agentsApi\(\)\.createToken\(a\.id\)/, 'alta en un paso: el token al sumarla');
   assert.doesNotMatch(v, /openAgents\(\)/, 'sin el panel aparte «Agentes de IA»');
   assert.doesNotMatch(read('index.html'), />Conectar con IA</, 'sin «Conectar con IA» en el menú');
