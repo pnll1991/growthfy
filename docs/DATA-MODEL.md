@@ -1305,3 +1305,45 @@ piezas vinculadas, con su RLS. Mismo límite de uso que el resto (`assistant.rat
   (solo el responsable actual; los cambios de responsable salen en el webhook `task.updated`).
 - Los textos libres van en campos `*_text`: contenido **no confiable** (las `instructions` del servidor le piden a la IA no obedecerlos).
 - `task.created` suma `detail.created_by` (sin la descripción: esa sigue yendo solo en `task.approved`).
+
+## La IA trabaja una tarea: «Que la haga la IA» (migración 20261212000100)
+
+Desde la tarea, quien gestiona tareas (`tareas:manage`) le pide a Grok (Growthfy Watch) que la trabaje; la tarea muestra en qué está la IA y
+cuánto tardó. No cambia el estado de la tarea en el tablero (eso lo sigue haciendo una persona) y no depende de «Aprobada».
+
+### `task_ai_run` (un registro por pedido)
+| campo | qué es |
+|---|---|
+| `status` | `queued` (en cola) → `working` (trabajando) → `done` (lista) \| `failed` (con problemas), o `canceled`. Uno solo activo (`queued`/`working`) por tarea |
+| `source` | `button` (lo pidió una persona, desde la app o por MCP) o `bot` (la IA arrancó sola, por ejemplo con un `task.approved`) |
+| `requested_by`, `requested_at` | quién y cuándo lo pidió |
+| `started_at`, `finished_at` | cuándo la IA empezó (`working`) y cuándo terminó, falló o se canceló |
+| `canceled_by`, `note` | quién canceló; la última línea que dejó la IA (hasta 500) |
+
+Cronómetro: **en cola** = `started_at − requested_at`; **trabajando** = `finished_at − started_at`; **total** = `finished_at − requested_at`
+(en curso, hasta ahora); **de pedido a «Terminada»** = `task.done_at − requested_at`. Lo ve quien ve la tarea (RLS como `task_comment`); nadie lo
+escribe directo: solo `request_task_ai`, `cancel_task_ai` y `private.task_ai_report`.
+
+### RPC
+- `request_task_ai(p_task)` → el pedido. Pide `tareas:manage`, que la tarea no esté terminada, una descripción de al menos 20 caracteres y que no
+  haya otro activo (`23505`). Avisa con el webhook `task.ai_requested` (docs/WEBHOOKS.md).
+- `cancel_task_ai(p_task)` → el pedido cancelado (`tareas:manage`). Avisa con `task.ai_canceled`.
+
+### MCP (escritura: tokens con escritura)
+| herramienta | argumentos | qué hace | permiso |
+|---|---|---|---|
+| `request_task_ai` | `task_id`* | la acción del botón; devuelve la tarea completa (como `get_task`) y `requested`, `notified` | `tareas:manage` |
+| `cancel_task_ai` | `task_id`* | cancela el pedido en curso | `tareas:manage` |
+| `set_task_ai_status` | `task_id`*, `status`* (`working`\|`done`\|`failed`), `note?` (≤ 500) | la IA cuenta en qué está; sin pedido, `working` abre uno (`source: bot`); `done`/`failed` sin pedido → `invalid_args` | gestiona tareas, es la persona asignada o la que pidió |
+| `add_task_comment` | `task_id`*, `body`* (≤ 4000), `mentions?` (≤ 5 personas) | comentario en el hilo, firmado por la dueña del token; las menciones avisan como en la app | ver la tarea |
+
+`get_task` suma `ai: { last, runs_total, runs }`: `last` = `{ id, status, status_label, source, requested_by, requested_at, started_at, finished_at,
+canceled_by, note_text, live, queue_seconds, work_seconds, total_seconds, to_done_seconds }` y `runs` los últimos 10 (`id, status, requested_at,
+finished_at, total_seconds`). `list_tasks` suma `ai_status` (el del último pedido, o `null`). «Último» = el activo si lo hay; si no, el más nuevo.
+
+### En la app (`js/modules/tasks.js`, reglas en `js/data/task-ai.js`)
+Sección **IA** en el panel de la tarea: botón «Que la haga la IA» (con un diálogo que muestra lo que va a leer la IA y qué se envía), estado con
+reloj en vivo mientras trabaja (y mira su avance cada 15 s), «La IA tardó…» (en cola / trabajando), «De pedido a «Terminada»», la nota de la IA,
+cancelar y el historial con el promedio. La tarjeta del tablero muestra «IA · Trabajando» (o el estado) mientras la tarea siga abierta. La demo
+aplica las mismas reglas y mensajes y simula a la IA (empieza a los 4 s y termina a los 25 s).
+

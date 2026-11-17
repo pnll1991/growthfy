@@ -185,7 +185,7 @@ CREATE TEMP TABLE tk AS SELECT t.c('a1', 'list_tasks') AS j;
 GRANT SELECT ON tk TO anon, authenticated;
 -- (desde 20261211000100_mcp_get_task cada tarea suma created_by, created_at y description_excerpt_text: se prueban en 52_mcp_get_task)
 SELECT t.eq('una tarea: estado, prioridad, responsable, cliente, proyecto, fechas, vencida y ruta',
-    (SELECT i - ARRAY['created_by', 'created_at', 'description_excerpt_text'] FROM tk, jsonb_array_elements(j #> '{data,tasks}') i WHERE i ->> 'id' = t.id('tk_late')::text),
+    (SELECT i - ARRAY['created_by', 'created_at', 'description_excerpt_text', 'ai_status'] FROM tk, jsonb_array_elements(j #> '{data,tasks}') i WHERE i ->> 'id' = t.id('tk_late')::text),
     jsonb_build_object('id', t.id('tk_late'), 'title_text', 'Informe atrasado', 'status', 'pending', 'priority', 'high',
         'assignee', jsonb_build_object('id', t.id('a3'), 'name', 'Caro Especialista'), 'client', jsonb_build_object('id', t.id('c1'), 'name', 'Cliente Uno'),
         'project', jsonb_build_object('id', t.id('p1'), 'name', 'Retainer Uno'), 'start_date', '2026-11-01', 'due_date', '2026-11-10',

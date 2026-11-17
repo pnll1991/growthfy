@@ -534,6 +534,10 @@ export function buildSeed(today) {
     [taskByTitle('Calendario de contenidos del mes próximo'), 'm2', 'Ojo: el cliente pidió sumar la promo de medialunas en la segunda semana.', [], 2],
     [taskByTitle('Calendario de contenidos del mes próximo'), 'm5', '@Tomás Herrera listo, ya la sumé al calendario.', ['m2'], 1],
   ].filter(c => c[0]).map(([task_id, author_id, body, mentions, d], i) => ({ ...base, id: 'tc-' + (i + 1), task_id, author_id, body, mentions, edited_at: null, created_at: ts(ago(d)) }));
+  // pedidos a la IA («Que la haga la IA»): uno terminado de ejemplo, para que se vea el cronómetro (en cola 4 min, trabajando 1 h 36 min)
+  const task_ai_run = [taskByTitle('Piezas para remarketing')].filter(Boolean).map((task_id, i) => ({ ...base, id: 'air-' + (i + 1), task_id, status: 'done', source: 'button',
+    requested_by: 'm1', requested_at: ago(10) + 'T13:00:00.000Z', started_at: ago(10) + 'T13:04:00.000Z', finished_at: ago(10) + 'T14:40:00.000Z',
+    canceled_by: null, note: 'Entregué 6 piezas de remarketing en la carpeta del cliente.', created_at: ago(10) + 'T13:00:00.000Z' }));
   const member_calendar = ['m1', 'm3'].map(mid => ({ ...base, member_id: mid, ics_url: `https://calendar.google.com/calendar/ical/${mid}%40impulso.digital/private-demo/basic.ics`, updated_at: ts(ago(30)), created_at: ts(ago(30)) }));
 
   // ---------------------------------------------------------------- entregables: lo pactado por proyecto y lo entregado por mes
@@ -592,7 +596,7 @@ export function buildSeed(today) {
   ];
 
   return { tenant, settings, roles, members, clients, contacts, client_access, onboarding_item, activity, projects, project_fee, project_deliverable, deliverable_log, connection, connection_account, fx_rate,
-    time_entry, task, expense, invoice, invoice_line, payment, billing_entity: [], timesheet, task_comment, member_calendar,
+    time_entry, task, expense, invoice, invoice_line, payment, billing_entity: [], timesheet, task_comment, task_ai_run, member_calendar,
     // ARCA (factura electrónica): la agencia ya configurada en homologación, así «Emitir en ARCA» se puede probar (simula el CAE)
     arca_config: [{ ...base, id: 'arca-cfg', billing_entity_id: null, point_of_sale: 3, export_point_of_sale: 4, environment: 'homologacion', provider: 'wsfe', credentials_set_at: ts(ago(20)),
       cert_expires_at: ts(A.addDays(today, 710)), cert_subject: 'C=AR, O=Impulso Digital S.R.L., CN=growthfy3, serialNumber=CUIT 30716549875', csr_pending_at: null,

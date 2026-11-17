@@ -56,6 +56,8 @@ Lo que ya estaba vencido el día que se aplicó la migración (tareas, facturas,
 | Evento | `entity` | `responsible` | `dates` | `url` | `detail` |
 |---|---|---|---|---|---|
 | `task.*` | `task`, título | asignada | `start_date`, `due_date`, `done_at` | `#/tareas/<id>` | `task.created`: `created_by` (`{id, name}`, desde 20261211000100); `task.updated`: `changes` con `from`/`to` de `status`, `due_date` y `assigned_to` (`{id, name}`); `task.overdue`: `days_overdue` |
+| `task.ai_requested` | `task`, título | asignada | `start_date`, `due_date`, `created_at`, `requested_at` | `#/tareas/<id>` | `run_id`, `ai_status`, `ai_status_label`, `status_label`, `title`, `description`, `description_truncated`, `priority`, `priority_label`, `urgent`, `due_in_days`, `overdue`, `project`, `estimate_minutes`, `out_of_scope`, `requested_by`, `created_by`, `approved_by`, `links` (ver «`task.ai_requested`») |
+| `task.ai_canceled` | `task`, título | asignada | `requested_at`, `finished_at` | `#/tareas/<id>` | `run_id`, `ai_status`, `status_label`, `requested_by`, `canceled_by` |
 | `task.approved` | `task`, título | asignada | `start_date`, `due_date`, `approved_at`, `created_at` | `#/tareas/<id>` | `status_label`, `description`, `description_truncated`, `priority`, `priority_label`, `project`, `estimate_minutes`, `out_of_scope`, `approved_by`, `created_by`, `links` (ver abajo) |
 | `content.*`, `post.published` | `content`, título | asignada | `publish_at`, `previous_publish_at`, `approved_at`, `published_at` (ISO UTC) | `#/contenidos/<id>` | `channel`, `format`, `calendar_status`, `status_label`; si cambió el estado `changes.status` con `from`, `to`, `from_label`, `to_label`; `reason`; `published_url` |
 | `invoice.overdue` | `invoice`, «Factura <número>» | responsable del cliente | `issue_date`, `due_date` | `#/facturacion/<id>` | `number`, `days_overdue`. **Sin montos** |
@@ -149,11 +151,27 @@ Desde 20261210000100 hay un tipo nuevo (`task.approved`) y un estado de tarea nu
 **Nunca sale**: descripciones de tareas, copys, notas, comentarios (`review_note` incluido), emails, teléfonos, montos, tokens ni mensajes de error
 (`last_*_message`, `app_log.message`). Lo verifica `supabase/tests/49_webhooks.test.sql`.
 
-**Única excepción: `task.approved` lleva `detail.description`** (el brief que el bot necesita para trabajar la tarea; lo pide el producto).
+**Única excepción: `task.approved` y `task.ai_requested` llevan `detail.description`** (el brief que el bot necesita para trabajar la tarea; lo pide el producto).
 Es texto libre que escribe la agencia: puede traer lo que la persona haya escrito ahí. Ningún otro evento lo lleva, y `task.approved` sigue sin
-comentarios, copys, emails de personas, teléfonos, montos ni tokens (`supabase/tests/51_task_approved.test.sql`). `privacidad.html` (punto 5) lo informa.
+comentarios, copys, emails de personas, teléfonos, montos ni tokens (`supabase/tests/51_task_approved.test.sql`, `53_task_ai.test.sql`). `privacidad.html` (punto 5) lo informa.
 `task.created` suma `detail.created_by` desde 20261211000100, pero **sin** la descripción (`supabase/tests/52_mcp_get_task.test.sql`): para leer el brief
 de una tarea que todavía no se aprobó, el bot usa `get_task` del MCP.
+
+## `task.ai_requested` y `task.ai_canceled` («Que la haga la IA», migración 20261212000100)
+
+La señal explícita para que el bot trabaje una tarea: alguien con `tareas:manage` toca **«Que la haga la IA»** en la tarea (o una IA llama a
+`request_task_ai` por MCP). Sale uno por pedido (`dedupe_key` = `task.ai_requested:<run_id>`), sin cambiar el estado de la tarea en el tablero.
+`task.approved` sigue saliendo al aprobar: **conviene que Growthfy Watch arranque con `task.ai_requested`** y trate `task.approved` como aviso.
+
+`detail` trae todo lo que el bot necesita para trabajar: `title`, `description` (hasta 8000, con `description_truncated`), `priority` /
+`priority_label` / `urgent` (prioridad «Urgente»), `due_in_days` (días hasta `dates.due_date` en la zona de la agencia; negativo = vencida) y
+`overdue`, `project`, `estimate_minutes`, `out_of_scope`, `requested_by`, `created_by`, `approved_by`, `links` (las piezas vinculadas, como en
+`task.approved`) y `run_id` (el pedido). Cliente y responsable van en `client` y `responsible`, como en todos los eventos. Los comentarios no van:
+el bot los lee con `get_task`.
+
+Lo que el bot hace después, por MCP (token **con escritura**): `set_task_ai_status(task_id, "working")` al empezar, `add_task_comment` con el
+avance o el resultado y `set_task_ai_status(task_id, "done" | "failed", note)` al terminar. Growthfy lo muestra en la tarea y cronometra.
+`task.ai_canceled` avisa que la persona canceló el pedido (`detail.canceled_by`): el bot tiene que dejar de trabajarla.
 
 ## Headers y autenticación
 | Header | Valor |

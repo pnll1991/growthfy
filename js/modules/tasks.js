@@ -6,7 +6,10 @@
 //  * tareas:view → ve todas las tareas; sin él, solo las asignadas a la persona.
 //  * tareas:manage → crea, edita y borra cualquier tarea; sin él, solo cambia estado y orden de las suyas.
 //  * Aprobar (pasar a «Aprobada») pide tareas:manage. La base fija approved_at / approved_by y avisa a Growthfy Watch con el
-//    webhook task.approved (docs/WEBHOOKS.md): es la señal para que el bot arranque la tarea.
+//    webhook task.approved (docs/WEBHOOKS.md).
+//  * «Que la haga la IA» (task_ai_run, 20261212000100_task_ai): quien gestiona tareas le pide a Grok (Growthfy Watch) que la trabaje, con el
+//    webhook task.ai_requested; la tarea muestra en qué está la IA (lo informa ella por MCP) y cuánto tardó (en cola, trabajando, total y de
+//    pedido a «Terminada»). Reglas y cronómetro en js/data/task-ai.js.
 // Comentarios (task_comment): los ve y escribe quien ve la tarea; edita quien lo escribió y borra quien lo escribió o tareas:manage.
 // Las @menciones generan un aviso en la campana (alerta task_mention). Al terminar una tarea sin horas de la persona asignada,
 // pregunta «¿Cuánto te llevó?» (tenant_settings.ask_hours_on_done) y carga la hora con Horas (instanceOf('time').quickLog).
@@ -16,6 +19,7 @@ import * as A from '../data/agency.js';
 import { dragCard, trackPointer } from '../drag.js';
 import { mentionQuery, mentionMatches, insertMention, mentionsIn, splitMentions } from '../data/timesheets.js';
 import { cap } from '../data/text.js';
+import * as AI from '../data/task-ai.js';
 
 const VIEW = 'tareas:view', MANAGE = 'tareas:manage';
 const NO_EDIT = 'No tenés permiso para editar esta tarea.';
@@ -91,6 +95,15 @@ const realApi = {
     return check(await db.from('task').update({ status, position, done_at: doneAtFor(status, prev) }).eq('tenant_id', tid).eq('id', id).select().single());
   },
   async remove(tid, id) { check(await db.from('task').delete().eq('tenant_id', tid).eq('id', id).select('id').single()); },
+  // ---- pedidos a la IA (solo lectura directa; pedir y cancelar van por RPC, que validan y avisan con el webhook)
+  async aiRuns(tid) {
+    const { data, error } = await db.from('task_ai_run').select('id, task_id, status, source, requested_by, requested_at, started_at, finished_at, canceled_by, note')
+      .eq('tenant_id', tid).order('requested_at', { ascending: false }).limit(5000);
+    if (error) return [];   // sin la migración 20261212000100: sin pedidos
+    return data || [];
+  },
+  async requestAi(_, id) { return check(await db.rpc('request_task_ai', { p_task: id })); },
+  async cancelAi(_, id) { return check(await db.rpc('cancel_task_ai', { p_task: id })); },
   /** Minutos cargados en la tarea por todo el equipo (project_usage, con tareas:view o proyectos:view); sin esos permisos, solo los propios. */
   // ---- comentarios
   async commentCounts(tid) {
@@ -193,6 +206,34 @@ const demoApi = {
     for (const e of table('time_entry').rows()) if (e.task_id === id) e.task_id = null;   // en la base: ON DELETE SET NULL
     T().remove(id);
   },
+  // ---- pedidos a la IA (mismas reglas y mensajes que request_task_ai / cancel_task_ai). En la demo no hay bot: se simula que la IA
+  //      empieza a los pocos segundos y termina un rato después, para ver el estado y el cronómetro.
+  async aiRuns() { return table('task_ai_run').list(r => { const t = T().get(r.task_id); return t && demoVisible(t); }); },
+  async requestAi(_, id) {
+    await delay(200);
+    const t = demoGet(id);
+    if (!demoHas(MANAGE)) deny(AI.MSG.noManage);
+    const block = AI.requestBlock(t, table('task_ai_run').list());
+    if (block) fail(block, block === AI.MSG.busy ? '23505' : '22023');
+    const run = table('task_ai_run').insert({ task_id: id, status: 'queued', source: 'button', requested_by: demoMeId(), requested_at: nowIso(),
+      started_at: null, finished_at: null, canceled_by: null, note: null });
+    const step = (ms, patch) => setTimeout(() => {
+      const cur = table('task_ai_run').get(run.id);
+      if (!cur || !AI.isActive(cur)) return;
+      table('task_ai_run').update(run.id, { ...patch(), updated_at: nowIso() }); emitChange('task_ai_run', 'demo');
+    }, ms);
+    step(4000, () => ({ status: 'working', started_at: nowIso(), note: 'Leyendo el brief (simulado en la demo).' }));
+    step(25000, () => ({ status: 'done', finished_at: nowIso(), note: 'Listo (simulado en la demo: en Growthfy real lo informa Grok).' }));
+    return run;
+  },
+  async cancelAi(_, id) {
+    await delay(150);
+    demoGet(id);
+    if (!demoHas(MANAGE)) deny(AI.MSG.noCancel);
+    const cur = table('task_ai_run').find(r => r.task_id === id && AI.isActive(r));
+    if (!cur) fail(AI.MSG.nothing, 'P0002');
+    return table('task_ai_run').update(cur.id, { status: 'canceled', finished_at: nowIso(), canceled_by: demoMeId(), updated_at: nowIso() });
+  },
   // ---- comentarios (mismas reglas y mensajes que private.task_comment_biu y la RLS)
   async commentCounts() { const out = {}; for (const c of table('task_comment').list(c => { const t = T().get(c.task_id); return t && demoVisible(t); })) out[c.task_id] = (out[c.task_id] || 0) + 1; return out; },
   async comments(_, taskId) { await delay(120); demoGet(taskId); return table('task_comment').list(c => c.task_id === taskId).sort((a, b) => a.created_at.localeCompare(b.created_at)); },
@@ -253,13 +294,15 @@ function tasksPage() {
     cmEdit: { id: null, body: '', picked: [], busy: false, error: '' }, cmDel: null, mention: { open: false, start: 0, query: '', idx: 0, list: [], target: '' },
     // «¿Cuánto te llevó?» al terminar una tarea
     doneAsk: null,
+    // pedidos a la IA: todos los de la agencia que la persona ve (para las tarjetas) y el reloj del panel
+    aiRuns: [], aiBusy: false, aiError: '', nowTick: Date.now(), aiTick: null, aiStatus: AI.AI_STATUS,
 
     init() {
       const active = () => app().view === 'app' && app().page === 'tasks';
       const maybeLoad = () => { if (active() && !this.loaded) this.load(); };
       this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
       window.addEventListener('gf:context', () => {
-        this.loaded = false; this.tasks = []; this.gen++; clearInterval(this.timer); this.doneAsk = null; this.counts = {};
+        this.loaded = false; this.tasks = []; this.gen++; clearInterval(this.timer); this.doneAsk = null; this.counts = {}; this.aiRuns = [];
         if (this.$refs.drawer?.open) this.$refs.drawer.close();
         this.refreshCount(); maybeLoad();
       });
@@ -267,6 +310,7 @@ function tasksPage() {
         const t = e.detail?.table;
         if (t === 'time_entry' && this.$refs.drawer?.open && this.draft.id) this.loadLogged(this.draft.id);
         if (e.detail?.source === 'tasks') return;
+        if (t === 'task_ai_run' && this.loaded) { this.loadAiRuns(); return; }
         if (['task', 'project', 'client', 'member'].includes(t)) this.loaded ? this.refresh(true) : this.refreshCount();
       });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
@@ -309,11 +353,15 @@ function tasksPage() {
         if (gen !== this.gen) return;   // respuesta vieja (cambió la persona o hubo otra carga)
         Object.assign(this, { tasks: d.tasks, members: d.members, projects: d.projects, clients: d.clients });
         api().commentCounts(app().tenant.id).then(c => { if (gen === this.gen) this.counts = c; }).catch(() => {});
+        this.loadAiRuns(gen);
         Alpine.store('counts').tasks = this.myOpenCount || null;
       } catch (e) { if (gen === this.gen && !quiet) app().toast('error', 'No se pudieron cargar las tareas', this.msg(e)); }
       if (gen !== this.gen) return;
       this.loading = false;
       if (this.openId) this.openPending();
+    },
+    async loadAiRuns(gen = this.gen) {
+      try { const r = await api().aiRuns(app().tenant.id); if (gen === this.gen) this.aiRuns = r || []; } catch (_) { /* sin pedidos: sin insignias */ }
     },
     async refreshCount() {
       if (!app().tenant || !this.me) return;
@@ -444,7 +492,7 @@ function tasksPage() {
       }
       this.original = { ...t }; this.draft = { ...t, assigned_to: t.assigned_to || '', project_id: t.project_id || '', description: t.description || '' };
       this.estimateText = this.estimateOrig; this.draftError = ''; this.tried = false;
-      this.loadLogged(t.id); this.loadComments(t.id);
+      this.loadLogged(t.id); this.loadComments(t.id); this.startAiClock();
       if (!this.$refs.drawer.open) this.$refs.drawer.showModal();
       guardDialog(this.$refs.drawer, () => (this.dirty && this.canSaveDraft) || !!this.cm.body.trim() || (!!this.cmEdit.id && this.cmEdit.body.trim() !== (this.comments.find(c => c.id === this.cmEdit.id)?.body || '')));
     },
@@ -549,6 +597,72 @@ function tasksPage() {
         app().toast('success', 'Tarea eliminada', this.original.title); emitChange('task', 'tasks'); await this.refresh(true);
       } catch (e) { this.$refs.confirm.close(); this.draftError = this.msg(e); }
       this.busy = false;
+    },
+
+    // ---- «Que la haga la IA»
+    get aiByTask() { return AI.latestByTask(this.aiRuns); },
+    /** Insignia de la tarjeta: el pedido en curso, o el último si la tarea sigue abierta. */
+    aiBadge(t) {
+      const r = this.aiByTask[t.id];
+      if (!r || (!AI.isActive(r) && (t.status === 'done' || r.status === 'canceled'))) return null;
+      return { status: r.status, text: 'IA · ' + AI.aiLabel(r.status) };
+    },
+    get aiRunsOpen() { return this.aiRuns.filter(r => r.task_id === this.original.id); },
+    get aiRun() { return this.original.id ? AI.latestRun(this.aiRuns, this.original.id) : null; },
+    get aiT() { return AI.aiTimes(this.aiRun, this.original.done_at, this.nowTick); },
+    get aiActive() { return AI.isActive(this.aiRun); },
+    /** Por qué no se puede pedir (o ''): además de las reglas de la base, que lo que lee la IA esté guardado. */
+    get aiBlock() {
+      const b = AI.requestBlock(this.original, this.aiRuns, this.canManage);
+      if (b) return b;
+      return this.dirty ? 'Guardá los cambios antes de pedírselo a la IA (la IA lee lo guardado).' : '';
+    },
+    /** Historial: los pedidos anteriores al último, con lo que tardó cada uno. */
+    get aiHistory() {
+      const last = this.aiRun;
+      return this.aiRunsOpen.filter(r => r.id !== last?.id).sort((a, b) => b.requested_at.localeCompare(a.requested_at)).slice(0, 5)
+        .map(r => ({ ...r, label: AI.aiLabel(r.status), took: AI.fmtDuration(AI.aiTimes(r, null, this.nowTick)?.total) }));
+    },
+    get aiAvg() { return AI.fmtDuration(AI.averageTotal(this.aiRunsOpen)); },
+    aiLabel(s) { return AI.aiLabel(s); },
+    dur(s) { return AI.fmtDuration(s); },
+    clock(s) { return AI.fmtClock(s); },
+    startAiClock() {
+      clearInterval(this.aiTick); this.nowTick = Date.now();
+      let n = 0;
+      this.aiTick = setInterval(() => {
+        if (!this.$refs.drawer?.open) { clearInterval(this.aiTick); this.aiTick = null; return; }
+        this.nowTick = Date.now();
+        if (this.aiActive && ++n % 15 === 0) this.loadAiRuns();   // mientras la IA trabaja, se mira su avance cada 15 s
+      }, 1000);
+    },
+    openAiConfirm() {
+      this.aiError = this.aiBlock;
+      if (this.aiError) return;
+      this.$refs.aiConfirm.showModal();
+    },
+    async confirmAi() {
+      if (this.aiBusy) return;
+      this.aiBusy = true; this.aiError = '';
+      try {
+        const run = await api().requestAi(app().tenant.id, this.original.id);
+        if (run?.id) this.aiRuns = [run, ...this.aiRuns.filter(r => r.id !== run.id)];
+        this.$refs.aiConfirm.close();
+        app().toast('success', 'Se lo pedimos a la IA', 'Vas a ver acá en qué está y cuánto tarda.');
+        emitChange('task_ai_run', 'tasks'); this.startAiClock();
+      } catch (e) { this.aiError = this.msg(e); }
+      this.aiBusy = false;
+    },
+    async cancelAi() {
+      if (this.aiBusy) return;
+      this.aiBusy = true; this.aiError = '';
+      try {
+        const run = await api().cancelAi(app().tenant.id, this.original.id);
+        if (run?.id) this.aiRuns = this.aiRuns.map(r => (r.id === run.id ? run : r));
+        app().toast('success', 'Pedido a la IA cancelado', this.original.title);
+        emitChange('task_ai_run', 'tasks');
+      } catch (e) { this.aiError = this.msg(e); }
+      this.aiBusy = false;
     },
 
     // ---- comentarios

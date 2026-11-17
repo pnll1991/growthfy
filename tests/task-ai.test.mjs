@@ -1,0 +1,85 @@
+// «Que la haga la IA» (20261212000100_task_ai): reglas y cronómetro de js/data/task-ai.js, que la app, la demo y la base digan lo mismo
+// (estados, etiquetas y mensajes) y que la vista tenga el botón, el diálogo y la insignia.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const AI = await import('../js/data/task-ai.js');
+const SQL = readFileSync(new URL('../supabase/migrations/20261212000100_task_ai.sql', import.meta.url), 'utf8');
+const HTML = readFileSync(new URL('../views/tasks.html', import.meta.url), 'utf8');
+const JS = readFileSync(new URL('../js/modules/tasks.js', import.meta.url), 'utf8');
+const ICONS = readFileSync(new URL('../ui/icons.svg', import.meta.url), 'utf8');
+
+test('los mismos estados y etiquetas en la base y en la app', () => {
+  const check = SQL.match(/task_ai_run_status_check CHECK \(status IN \(([^)]*)\)\)/)[1].match(/'([a-z_]+)'/g).map(s => s.slice(1, -1));
+  assert.deepEqual(check, Object.keys(AI.AI_STATUS));
+  const labels = Object.fromEntries([...SQL.match(/FUNCTION private\.task_ai_status_label[\s\S]*?\$\$([\s\S]*?)\$\$/)[1].matchAll(/WHEN '([a-z_]+)' THEN '([^']+)'/g)].map(m => [m[1], m[2]]));
+  assert.deepEqual(labels, AI.AI_STATUS);
+  assert.deepEqual(AI.ACTIVE, ['queued', 'working']);
+  assert.match(SQL, /task_ai_run_active_idx ON public\.task_ai_run \(task_id\) WHERE status IN \('queued', 'working'\)/);
+});
+
+test('los mismos mensajes que request_task_ai / cancel_task_ai', () => {
+  for (const k of ['noManage', 'noCancel', 'done', 'brief', 'busy', 'nothing']) assert.ok(SQL.includes(`'${AI.MSG[k]}'`), k);
+  assert.ok(SQL.includes(`< ${AI.MIN_BRIEF} THEN`), 'el mismo mínimo de brief');
+});
+
+test('requestBlock: permiso, guardada, terminada, brief y uno activo', () => {
+  const t = { id: 't1', status: 'pending', description: 'Brief suficiente para la IA, de verdad.' };
+  assert.equal(AI.requestBlock(t, [], true), '');
+  assert.equal(AI.requestBlock(t, [], false), AI.MSG.noManage);
+  assert.equal(AI.requestBlock({ ...t, id: null }, []), 'Guardá la tarea primero.');
+  assert.equal(AI.requestBlock({ ...t, status: 'done' }, []), AI.MSG.done);
+  assert.equal(AI.requestBlock({ ...t, description: '   corto   ' }, []), AI.MSG.brief);
+  assert.equal(AI.requestBlock(t, [{ task_id: 't1', status: 'working' }]), AI.MSG.busy);
+  assert.equal(AI.requestBlock(t, [{ task_id: 't1', status: 'done' }, { task_id: 't2', status: 'queued' }]), '', 'uno terminado o de otra tarea no bloquea');
+});
+
+test('aiTimes: en cola, trabajando, total y de pedido a «Terminada» (como assistant.ai_run_json)', () => {
+  const run = { requested_at: '2026-11-12T13:00:00.000Z', started_at: '2026-11-12T13:05:00.000Z', finished_at: '2026-11-12T13:50:00.000Z' };
+  assert.deepEqual(AI.aiTimes(run, '2026-11-12T15:00:00.000Z'), { live: false, queue: 300, work: 2700, total: 3000, toDone: 7200 });
+  const now = Date.parse('2026-11-12T13:10:00.000Z');
+  assert.deepEqual(AI.aiTimes({ requested_at: run.requested_at, started_at: null, finished_at: null }, null, now), { live: true, queue: 600, work: null, total: 600, toDone: null });
+  assert.deepEqual(AI.aiTimes({ ...run, finished_at: null }, null, now), { live: true, queue: 300, work: 300, total: 600, toDone: null });
+  assert.equal(AI.aiTimes(run, '2026-11-11T10:00:00.000Z').toDone, null, 'terminada antes del pedido: no cuenta');
+  assert.equal(AI.aiTimes(null), null);
+});
+
+test('fmtDuration y fmtClock', () => {
+  assert.equal(AI.fmtDuration(45), '45 s');
+  assert.equal(AI.fmtDuration(12 * 60 + 30), '12 min');
+  assert.equal(AI.fmtDuration(80 * 60), '1 h 20 min');
+  assert.equal(AI.fmtDuration(3600), '1 h');
+  assert.equal(AI.fmtDuration(51 * 3600), '2 d 3 h');
+  assert.equal(AI.fmtDuration(null), '');
+  assert.equal(AI.fmtClock(65), '1:05');
+  assert.equal(AI.fmtClock(3725), '1:02:05');
+});
+
+test('latestRun / latestByTask / averageTotal', () => {
+  const runs = [
+    { id: 'a', task_id: 't1', status: 'done', requested_at: '2026-11-10T10:00:00.000Z', finished_at: '2026-11-10T11:00:00.000Z' },
+    { id: 'b', task_id: 't1', status: 'working', requested_at: '2026-11-11T10:00:00.000Z', finished_at: null },
+    { id: 'c', task_id: 't2', status: 'done', requested_at: '2026-11-09T10:00:00.000Z', finished_at: '2026-11-09T10:30:00.000Z' },
+  ];
+  assert.equal(AI.latestRun(runs, 't1').id, 'b');
+  assert.equal(AI.latestRun(runs, 'zz'), null);
+  assert.deepEqual(Object.fromEntries(Object.entries(AI.latestByTask(runs)).map(([k, v]) => [k, v.id])), { t1: 'b', t2: 'c' });
+  assert.equal(AI.averageTotal(runs), 2700, 'promedio de los terminados: (3600 + 1800) / 2');
+  const tie = [{ id: 'z', task_id: 't9', status: 'canceled', requested_at: '2026-11-12T10:00:00.000Z' }, { id: 'a', task_id: 't9', status: 'queued', requested_at: '2026-11-12T10:00:00.000Z' }];
+  assert.equal(AI.latestRun(tie, 't9').id, 'a', 'a igual horario, manda el activo (como en la base)');
+});
+
+test('la vista: botón, diálogo de lo que se envía, cronómetro, historial e insignia', () => {
+  assert.match(HTML, /@click="openAiConfirm\(\)"/);
+  assert.match(HTML, /x-ref="aiConfirm"/);
+  assert.match(HTML, /@click="confirmAi\(\)"/);
+  assert.match(HTML, /@click="cancelAi\(\)"/);
+  assert.match(HTML, /De pedido a «Terminada»/);
+  assert.match(HTML, /class="ai-clock tnum"/);
+  assert.match(HTML, /aiBadge\(t\)/);
+  assert.match(HTML, /No se envían montos, emails ni teléfonos/);
+  assert.match(ICONS, /<symbol id="sparkles"/);
+  assert.match(JS, /db\.rpc\('request_task_ai', \{ p_task: id \}\)/);
+  assert.match(JS, /db\.rpc\('cancel_task_ai', \{ p_task: id \}\)/);
+});

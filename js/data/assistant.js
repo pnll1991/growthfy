@@ -12,7 +12,7 @@ export const EXPIRY_OPTIONS = [
 ];
 export const DEFAULT_EXPIRY_DAYS = 90;
 
-/** Las herramientas del servidor MCP (15 de lectura y 10 de escritura), en español claro (nombre técnico → qué hace para la persona). */
+/** Las herramientas del servidor MCP (15 de lectura y 14 de escritura), en español claro (nombre técnico → qué hace para la persona). */
 export const TOOL_LABELS = {
   get_agency_summary: 'Resumen de la agencia',
   list_retainers_at_risk: 'Proyectos mensuales en riesgo',
@@ -29,9 +29,11 @@ export const TOOL_LABELS = {
   create_client: 'Crear cliente', update_client: 'Editar cliente', create_project: 'Crear proyecto mensual o puntual', log_hours: 'Cargar horas',
   create_invoice: 'Crear borrador de factura', create_retainer_invoice: 'Crear borrador del fee mensual', create_task: 'Crear tarea', create_deal: 'Crear oportunidad',
   set_deliverable_done: 'Marcar entregables entregados', create_deliverable: 'Sumar un entregable',
+  request_task_ai: 'Pedirle a la IA que trabaje una tarea', cancel_task_ai: 'Cancelar el pedido a la IA',
+  set_task_ai_status: 'Informar el avance de la IA en una tarea', add_task_comment: 'Comentar una tarea',
 };
 /** Las que cambian datos (el resto solo lee). */
-export const WRITE_TOOLS = ['create_client', 'update_client', 'create_project', 'log_hours', 'create_invoice', 'create_retainer_invoice', 'create_task', 'create_deal', 'set_deliverable_done', 'create_deliverable'];
+export const WRITE_TOOLS = ['create_client', 'update_client', 'create_project', 'log_hours', 'create_invoice', 'create_retainer_invoice', 'create_task', 'create_deal', 'set_deliverable_done', 'create_deliverable', 'request_task_ai', 'cancel_task_ai', 'set_task_ai_status', 'add_task_comment'];
 /** Las que dependen de horas cargadas: el servidor no las ofrece ni las ejecuta si la agencia apagó el módulo Horas (assistant.hours_tools en la base). */
 export const HOURS_TOOLS = ['get_hours', 'log_hours', 'list_retainers_at_risk'];
 export const canWrite = token => Array.isArray(token?.scopes) && token.scopes.includes('write');
