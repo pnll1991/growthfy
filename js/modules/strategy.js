@@ -186,7 +186,7 @@ const realApi = {
     const [clients, strategies, members, projects, items] = await Promise.all([
       db.from('client').select('id, name, status, owner_id, industry, archived_at, is_internal').eq('tenant_id', tid).eq('is_internal', false).order('name'),
       db.from('client_strategy').select('*').eq('tenant_id', tid),
-      db.from(app().memberTable).select('id, name, active').eq('tenant_id', tid).order('name'),
+      db.from(app().memberTable).select('id, name, active').eq('tenant_id', tid).eq('kind', 'human').order('name'),   // sin los agentes de IA
       app().has('proyectos:view') ? db.from('project').select('id, client_id, kind, status, archived_at').eq('tenant_id', tid).eq('kind', 'retainer') : none,
       app().has('contenidos:view') ? db.from('content_item').select('client_id').eq('tenant_id', tid).limit(5000) : none,
     ]).then(r => r.map(check));
@@ -219,7 +219,7 @@ export const demoApi = {
     return {
       clients: table('client').list(c => !c.is_internal).map(({ id, name, status, owner_id, industry, archived_at, is_internal }) => ({ id, name, status, owner_id, industry, archived_at, is_internal })),
       strategies: ST().list(),
-      members: table('member').list().map(({ id, name, active }) => ({ id, name, active })),
+      members: table('member').list(m => m.kind !== 'ai').map(({ id, name, active }) => ({ id, name, active })),
       projects: demoHas('proyectos:view') ? table('project').list(p => p.kind === 'retainer').map(({ id, client_id, kind, status, archived_at }) => ({ id, client_id, kind, status, archived_at })) : [],
       contentClients: demoHas('contenidos:view') ? [...new Set(table('content_item').list().map(i => i.client_id))] : [],
     };

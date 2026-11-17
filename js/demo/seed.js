@@ -595,7 +595,12 @@ export function buildSeed(today) {
     { ...base, id: 'ca8', connection_id: 'cn4', external_id: 'properties/402118356', name: 'Vinos del Sur · Tienda', client_id: null, created_at: ts(ago(9)) },
   ];
 
-  return { tenant, settings, roles, members, clients, contacts, client_access, onboarding_item, activity, projects, project_fee, project_deliverable, deliverable_log, connection, connection_account, fx_rate,
+  // agentes de IA (20261214000100_ai_agents): el Grok de Sofía y el de Tomás. Se suman al final para que no entren en horas, capacidad ni tareas.
+  const agents = [['ag1', 'Grok de Sofía', 'm1'], ['ag2', 'Grok de Tomás', 'm2']].map(([id, name, owner]) => ({ ...base, id, auth_user_id: 'ai-' + id, name,
+    email: `ia-${id}@agentes.growthfy.invalid`, role_id: 'r-ACCOUNT', grants: [], denies: [], title: 'Agente de IA', cost_rate_cents: 0, bill_rate_cents: 0, rate_currency: 'ARS',
+    weekly_capacity_minutes: 0, active: true, is_owner: false, kind: 'ai', ai_owner_id: owner, created_at: tenant.created_at, tokens: [], endpoint: null }));
+  for (const r of task_ai_run) r.agent_id = 'ag1';
+  return { tenant, settings, roles, members: [...members, ...agents], clients, contacts, client_access, onboarding_item, activity, projects, project_fee, project_deliverable, deliverable_log, connection, connection_account, fx_rate,
     time_entry, task, expense, invoice, invoice_line, payment, billing_entity: [], timesheet, task_comment, task_ai_run, member_calendar,
     // ARCA (factura electrónica): la agencia ya configurada en homologación, así «Emitir en ARCA» se puede probar (simula el CAE)
     arca_config: [{ ...base, id: 'arca-cfg', billing_entity_id: null, point_of_sale: 3, export_point_of_sale: 4, environment: 'homologacion', provider: 'wsfe', credentials_set_at: ts(ago(20)),

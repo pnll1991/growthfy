@@ -8,6 +8,7 @@
     <div class="page-actions" x-show="canManage">
       <button type="button" class="btn" data-size="sm" x-show="tab === 'people'" @click="openInvite()"><svg class="i"><use href="/ui/icons.svg#send"/></svg>Invitar persona <kbd class="kbd hide-sm">C</kbd></button>
       <button type="button" class="btn" data-size="sm" x-show="tab !== 'people'" @click="openRole()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nuevo rol</button>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openAgents()"><svg class="i"><use href="/ui/icons.svg#sparkles"/></svg>Agentes de IA<span class="tab-count" x-show="agentCount" x-text="agentCount"></span></button>
     </div>
   </div>
 

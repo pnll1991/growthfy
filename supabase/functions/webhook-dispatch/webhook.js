@@ -4,6 +4,8 @@
 // (20261207000100_webhooks.sql); acá llega cada fila ya reclamada por webhook_claim: { id, event_type, payload, attempts }.
 //
 // La sender key (WATCH_WEBHOOK_AUTH) va SOLO en el header Authorization del POST: nunca en un resultado, un error ni un log.
+// Agentes de IA (20261214000100_ai_agents): un evento dirigido a un agente que tiene su propia rutina trae `dest: { agent_id, url, auth_enc }`;
+// resolveDests descifra la key (CONNECTIONS_SECRET_KEY) y el POST va a esa rutina con esa key en lugar de a Growthfy Watch.
 
 /** Link a una pantalla de la app: «#/tareas» o «#/tareas/<uuid>». Solo rutas internas: nada que venga de afuera arma una URL arbitraria. */
 export function appLink(appUrl, path) {
@@ -34,9 +36,10 @@ export function eventBody(event, appUrl) {
  */
 export async function buildRequest(event, env, now = Date.now()) {
   const body = JSON.stringify(eventBody(event, env.APP_URL));
+  const dest = event?.dest?.url && event?.dest?.auth ? event.dest : null;   // la rutina del agente, si tiene
   const headers = {
     'Content-Type': 'application/json',
-    Authorization: env.WATCH_WEBHOOK_AUTH,
+    Authorization: dest ? dest.auth : env.WATCH_WEBHOOK_AUTH,
     'X-Growthfy-Event': String(event?.event_type || event?.payload?.event_type || ''),
     'X-Growthfy-Event-Id': String(event?.id || event?.payload?.id || ''),
   };
@@ -44,7 +47,22 @@ export async function buildRequest(event, env, now = Date.now()) {
     const t = Math.floor(now / 1000);
     headers['X-Growthfy-Signature'] = `t=${t},v1=${await sign(env.WATCH_WEBHOOK_HMAC_SECRET, t, body)}`;
   }
-  return { url: env.WATCH_WEBHOOK_URL, method: 'POST', headers, body };
+  return { url: dest ? dest.url : env.WATCH_WEBHOOK_URL, method: 'POST', headers, body };
+}
+
+/**
+ * Descifra la key de la rutina de cada evento dirigido a un agente. `decrypt(caja)` → texto. Si no se puede (clave cambiada, caja rota), el evento
+ * queda con `dest.error` y no se manda a ningún lado (vuelve con backoff): nunca cae a Growthfy Watch con datos que eran para otro.
+ */
+export async function resolveDests(items, decrypt) {
+  const out = [];
+  for (const ev of Array.isArray(items) ? items : []) {
+    if (!ev?.dest?.auth_enc) { out.push(ev); continue; }
+    const { auth_enc, ...rest } = ev.dest;
+    try { out.push({ ...ev, dest: { ...rest, auth: String(await decrypt(auth_enc)) } }); }
+    catch { out.push({ ...ev, dest: { ...rest, error: 'No se pudo leer la key de la rutina del agente' } }); }
+  }
+  return out;
 }
 
 /** ¿Está todo lo necesario para enviar? Sin URL o sin la key no se reclama nada (los eventos esperan). */
@@ -88,26 +106,29 @@ export function redact(text, secrets = []) {
  */
 export async function processBatch(items, deps) {
   const out = { delivered: 0, retried: 0, dead: 0, aborted: false, results: [] };
-  const secrets = [deps.env?.WATCH_WEBHOOK_AUTH, deps.env?.WATCH_WEBHOOK_HMAC_SECRET];
   const list = Array.isArray(items) ? items : [];
+  const secrets = [deps.env?.WATCH_WEBHOOK_AUTH, deps.env?.WATCH_WEBHOOK_HMAC_SECRET, ...list.map(ev => ev?.dest?.auth)];
   let tried = 0, netFails = 0;
   for (const ev of list) {
     let status = null, error = null;
-    if (out.aborted) {
+    const toAgent = !!ev?.dest;
+    if (ev?.dest?.error) {
+      error = ev.dest.error;
+    } else if (out.aborted && !toAgent) {
       error = 'Sin respuesta del receptor (corrida cortada)';
     } else {
-      tried++;
+      if (!toAgent) tried++;   // la rutina de un agente caída no corta los envíos a Growthfy Watch
       try {
         const res = await deps.send(await buildRequest(ev, deps.env, deps.now?.()));
         status = Number(res?.status) || null;
-        if (status == null) netFails++;
+        if (status == null && !toAgent) netFails++;
       } catch (e) {
-        netFails++;
+        if (!toAgent) netFails++;
         error = errorText(null, e);
       }
       if (status != null) error = (status >= 200 && status <= 299) ? null : errorText(status);
       else error ||= errorText(null);
-      if (tried === 3 && netFails === 3) out.aborted = true;
+      if (!toAgent && tried === 3 && netFails === 3) out.aborted = true;
     }
     let outcome;
     try {

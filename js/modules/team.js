@@ -122,7 +122,7 @@ const demoApi = {
     if (!m) fail('No se encontró a esa persona.', 'P0002');
     if (m.auth_user_id) fail('Esa persona ya aceptó la invitación: si no puede entrar, que use «¿Olvidaste tu contraseña?».');
   },
-  async pendingInvites() { return table('member').list(m => !m.auth_user_id).map(m => m.id); },
+  async pendingInvites() { return table('member').list(m => !m.auth_user_id && m.kind !== 'ai').map(m => m.id); },
   async updateMember(_, id, patch) {
     await delay(); requirePerm(MANAGE, 'No tenés permiso para cambiar los datos del equipo.');
     const cur = demoDb.members.find(m => m.id === id); if (!cur) fail('No existe o no tenés acceso.', 'P0002');
@@ -161,7 +161,7 @@ function teamPage() {
   return {
     ...helpers, focusFirstError, LABEL, CURRENCIES, PRESETS,
     loaded: false, loading: false, loadError: '', busy: false, gen: 0,
-    tab: 'people', members: [], roles: [], pendingIds: [], resending: false, util: {}, utilTotal: null, q: '', show: 'active',
+    tab: 'people', members: [], agentCount: 0, roles: [], pendingIds: [], resending: false, util: {}, utilTotal: null, q: '', show: 'active',
     inv: {}, invError: '', invDone: null, invTried: false, invOrig: '',
     ed: null, edOrig: '', edError: '', edTried: false, calc: { salary: '', charges: '30' },
     rl: null, rlError: '', rlOrig: '', rlTried: false, delRole: null,
@@ -208,8 +208,10 @@ function teamPage() {
       try {
         const [members, roles, entries, pendingIds] = await Promise.all([api().members(this.tid), api().roles(this.tid), this.hoursOn ? api().entries(this.tid, from, to) : [], api().pendingInvites(this.tid)]);
         if (gen !== this.gen) return;
-        this.members = members; this.roles = roles; this.pendingIds = pendingIds;
-        const u = A.utilization(members, entries, from, to);
+        // los agentes de IA no son personas del equipo: se administran en «Agentes de IA» (js/modules/agents.js)
+        const people = members.filter(m => m.kind !== 'ai');
+        this.members = people; this.roles = roles; this.pendingIds = pendingIds; this.agentCount = members.filter(m => m.kind === 'ai' && m.active).length;
+        const u = A.utilization(people, entries, from, to);
         this.util = Object.fromEntries(u.rows.map(r => [r.member_id, r])); this.utilTotal = u.total;
         this.resetMatrix();
       } catch (e) { if (strict) throw e; app().toast('error', 'No se pudo actualizar el equipo', this.explain(e)); }
@@ -222,6 +224,7 @@ function teamPage() {
     },
     refreshMe() { window.dispatchEvent(new CustomEvent('gf:context-refresh')); },
     get state() { return { members: this.members, roles: this.roles }; },
+    openAgents() { instanceOf('agents')?.openAgents(); },
 
     // ---- derivados
     role(id) { return this.roles.find(r => r.id === id); },

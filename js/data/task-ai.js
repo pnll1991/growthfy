@@ -15,6 +15,8 @@ export const MSG = {
   brief: 'Contale a la IA qué tiene que hacer: completá el título o la descripción (al menos 20 caracteres entre los dos).',
   busy: 'La IA ya tiene esta tarea en curso.',
   nothing: 'No hay un pedido a la IA en curso para esta tarea.',
+  pickAgent: 'Elegí qué IA la trabaja.',
+  noAgent: 'Ese agente de IA no existe o está desactivado.',
 };
 
 export const isActive = run => !!run && ACTIVE.includes(run.status);

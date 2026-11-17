@@ -87,6 +87,6 @@ test('la vista: botón, diálogo de lo que se envía, cronómetro, historial e i
   assert.match(HTML, /Antes se guardan los cambios/);
   assert.match(JS, /saveDraft\(\{ keepOpen: true \}\)/);
   assert.match(ICONS, /<symbol id="sparkles"/);
-  assert.match(JS, /db\.rpc\('request_task_ai', \{ p_task: id \}\)/);
+  assert.match(JS, /db\.rpc\('request_task_ai', \{ p_task: id, p_agent: agent, p_message: message \}\)/);
   assert.match(JS, /db\.rpc\('cancel_task_ai', \{ p_task: id \}\)/);
 });

@@ -6,9 +6,12 @@
 //   3) POST de cada evento (timeout 10 s);  4) webhook_mark de cada uno.  Al final webhook_purge.  Responde { enqueued, delivered, retried, dead }.
 // Secretos: WATCH_WEBHOOK_URL, WATCH_WEBHOOK_AUTH (el valor COMPLETO del header Authorization, tal cual lo da el panel), APP_URL,
 // WEBHOOK_DISPATCH_SECRET y opcional WATCH_WEBHOOK_HMAC_SECRET. Sin URL o sin la key responde { skipped: 'not_configured' } y no reclama nada.
-// La key nunca se loguea ni va en la respuesta.
+// La key nunca se loguea ni va en la respuesta. Los avisos para un agente de IA con rutina propia van a esa rutina (su key se guarda cifrada en la
+// base y se descifra acá con CONNECTIONS_SECRET_KEY, el mismo secreto de la función connections).
 // @ts-ignore: módulo JS sin tipos
-import { processBatch, configured } from './webhook.js';
+import { processBatch, configured, resolveDests } from './webhook.js';
+// @ts-ignore: módulo JS sin tipos
+import { decrypt } from './crypto.js';
 
 declare const Deno: {
     env: { get(name: string): string | undefined };
@@ -77,7 +80,9 @@ Deno.serve(async (req: Request) => {
         for (let i = 0; i < MAX_BATCHES && Date.now() - t0 < BUDGET_MS; i++) {
             const items = (await service('webhook_claim', { p_limit: BATCH })) as unknown[];
             if (!items?.length) break;
-            const r = await processBatch(items, deps);
+            const key = Deno.env.get('CONNECTIONS_SECRET_KEY') ?? '';
+            const ready = await resolveDests(items, (box: string) => (key ? decrypt(box, key) : Promise.reject(new Error('sin clave'))));
+            const r = await processBatch(ready, deps);
             total.delivered += r.delivered; total.retried += r.retried; total.dead += r.dead;
             if (r.aborted || items.length < BATCH) break;
         }

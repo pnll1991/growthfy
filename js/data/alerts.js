@@ -22,7 +22,7 @@ export const CATEGORIES = [
   { key: 'deliverables', label: 'Entregables atrasados de proyectos mensuales y puntuales', rules: ['deliverables_behind'] },
   { key: 'billing', label: 'Facturas vencidas y meses sin facturar', rules: ['invoice_overdue', 'period_unbilled'] },
   { key: 'contracts', label: 'Contratos por vencer y ajustes de fee', rules: ['contract_ending', 'fee_adjust_due'] },
-  { key: 'work', label: 'Tareas vencidas, menciones y horas (sin cargar, para aprobar o rechazadas)', rules: ['task_overdue', 'timesheet_missing', 'task_mention', 'timesheet_review', 'timesheet_rejected'] },
+  { key: 'work', label: 'Tareas vencidas, menciones y horas (sin cargar, para aprobar o rechazadas)', rules: ['task_overdue', 'timesheet_missing', 'task_mention', 'timesheet_review', 'timesheet_rejected', 'task_ai_failed', 'task_ai_done'] },
   { key: 'clients', label: 'Onboarding de clientes demorado', rules: ['onboarding_stuck'] },
   { key: 'sales', label: 'Oportunidades sin seguimiento y propuestas por vencer, aceptadas o con cambios pedidos', rules: ['deal_stale', 'deal_close_overdue', 'proposal_expiring', 'proposal_viewed', 'proposal_accepted', 'proposal_changes'] },
   { key: 'content', label: 'Contenidos esperando al cliente, con cambios o por publicar', rules: ['content_waiting_client', 'content_changes', 'content_due'] },
@@ -223,6 +223,19 @@ export function computeAlerts(data, who, { today, config = {} } = {}) {
       detail: alertSnippet(c.body), entity_type: 'task', entity_id: t.id });
   }
 
+  // ---------------------------------------------------------------- la IA (migración 20261214): el último pedido de cada tarea que pedí yo
+  // con problemas (14 días, urgente) o lista (3 días). Al final, como en la base (current_alerts suma estas después de las anteriores).
+  const aiLast = {};
+  for (const r of data.task_ai_run || []) {
+    const b = aiLast[r.task_id], act = x => ['queued', 'working'].includes(x.status);
+    if (!b || act(r) > act(b) || (act(r) === act(b) && String(r.requested_at) > String(b.requested_at))) aiLast[r.task_id] = r;
+  }
+  const nowMs = Date.now();
+  const aiOut = Object.values(aiLast).filter(r => r.requested_by === me && r.finished_at
+      && ((r.status === 'failed' && nowMs - Date.parse(r.finished_at) <= 14 * 864e5) || (r.status === 'done' && nowMs - Date.parse(r.finished_at) <= 3 * 864e5)))
+    .sort((a, b) => String(a.finished_at).localeCompare(String(b.finished_at)) || String(a.id).localeCompare(String(b.id)));
+  const aiAgentName = id => memberName(id) || 'La IA';
+
   // ---------------------------------------------------------------- entregables atrasados (migración 20261125): al final, como en la base
   if (deliverables.length) for (const p of data.projects || []) {
     if (p.archived_at || internal(p) || p.status !== 'active') continue;
@@ -233,6 +246,15 @@ export function computeAlerts(data, who, { today, config = {} } = {}) {
         title: `«${p.name}» viene atrasado con los entregables`,
         detail: `${cname(p)} · ${d.done}\u00a0de\u00a0${d.planned} · ${monthly ? 'mes' : 'plazo'} al\u00a0${Math.round(d.elapsed_pct)}\u00a0%`, entity_type: 'project', entity_id: p.id });
     }
+  }
+
+  for (const r of aiOut) {
+    const t = tasksById.get(r.task_id); if (!t) continue;
+    push(r.status === 'failed'
+      ? { event_key: `task_ai_failed:${r.id}`, rule: 'task_ai_failed', severity: 'critical', title: `${aiAgentName(r.agent_id)} no pudo terminar «${t.title}»`,
+          detail: alertSnippet(r.note) || 'Revisá qué necesita en la tarea.', entity_type: 'task', entity_id: t.id }
+      : { event_key: `task_ai_done:${r.id}`, rule: 'task_ai_done', severity: 'info', title: `${aiAgentName(r.agent_id)} terminó «${t.title}»`,
+          detail: alertSnippet(r.note) || 'Revisá el resultado en la tarea.', entity_type: 'task', entity_id: t.id });
   }
 
   const rank = { critical: 0, warning: 1, info: 2 };

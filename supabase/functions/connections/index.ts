@@ -7,7 +7,9 @@
 //   oauth_start { provider, return_to }   → { url }                      Search Console, GA4 y Google Ads: dirección de Google donde la persona autoriza (PKCE). Meta Ads: la de Facebook.
 //                                                                        La vuelta la atiende la función `connections-hook`.
 //   sync       { connection_id }          → { ok, message, written, skipped, connection }   trae los datos de las cuentas asignadas (Search Console, GA4, Google Ads, Meta Ads)
-// Solo quien tiene agencia:manage. El token nunca vuelve al navegador ni se escribe en los logs.
+//   agent_endpoint { agent_id, url, auth } → { endpoint }                 la rutina (webhook) del Grok Bot de un agente de IA: cifra la key y la guarda
+//   agent_endpoint { agent_id, clear: true } → { endpoint: null }         (20261214000100_ai_agents). Puede quien administra el equipo o el dueño del agente.
+// El resto, solo quien tiene agencia:manage. El token nunca vuelve al navegador ni se escribe en los logs.
 // Errores: 400/401/403/404/409/500 { error } (textos en español para mostrar tal cual). Una prueba que falla no es un error HTTP: vuelve ok: false.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import * as C from './connections.js';
@@ -44,11 +46,36 @@ Deno.serve(async (req: Request) => {
   const tenant: string | undefined = ctx?.member?.tenant_id;
   const perms: string[] = ctx?.permissions ?? [];
   if (!tenant) return json({ error: 'No autorizado.' }, 401);
-  if (!perms.includes('agencia:manage')) return json({ error: 'No tenés permiso para administrar las conexiones.' }, 403);
 
   let body: Json;
   try { body = await req.json(); } catch { return json({ error: 'El cuerpo no es un JSON válido.' }, 400); }
   const action = String(body.action || ''), id = String(body.connection_id || '');
+
+  // La rutina de un agente de IA: la base valida que quien llama administre el equipo o sea el dueño del agente.
+  if (action === 'agent_endpoint') {
+    const agentId = String(body.agent_id || '');
+    if (!UUID.test(agentId)) return json({ error: 'Falta el agente.' }, 400);
+    const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+    const base = { agent_id: agentId, caller_id: ctx.member.id, can_manage: perms.includes('equipo:manage') };
+    const call = async (a: string, args: Json) => {
+      const { data, error } = await admin.rpc('ai_agent_service', { p_action: a, p_tenant: tenant, p_args: { ...base, ...args } });
+      if (error) throw Object.assign(new Error(error.message), { code: error.code });
+      return data as Json;
+    };
+    try {
+      if (body.clear === true) return json(await call('clear_endpoint', {}));
+      const hook = String(body.url || '').trim(), key = String(body.auth || '').trim();
+      if (!/^https:\/\/\S+$/.test(hook) || hook.length > 500) return json({ error: 'La dirección del webhook tiene que empezar con https://.' }, 400);
+      if (key.length < 8 || key.length > 2000 || /\s/.test(key.replace(/^Bearer /, ''))) return json({ error: 'Pegá la key del webhook completa, tal cual la da el panel de la rutina.' }, 400);
+      await call('check', {});
+      return json(await call('set_endpoint', { url: hook, auth_enc: await encrypt(key, secret), hint: '…' + key.slice(-4) }));
+    } catch (e) {
+      const code = (e as Json).code;
+      return json({ error: (e as Error).message }, code === '42501' ? 403 : code === 'P0002' ? 404 : code ? 409 : 500);
+    }
+  }
+
+  if (!perms.includes('agencia:manage')) return json({ error: 'No tenés permiso para administrar las conexiones.' }, 403);
   if (!['set_secret', 'test', 'oauth_start', 'sync'].includes(action)) return json({ error: 'Acción desconocida.' }, 400);
   if (action !== 'oauth_start' && !UUID.test(id)) return json({ error: 'Falta la conexión.' }, 400);
   const googleId = Deno.env.get('GOOGLE_OAUTH_CLIENT_ID'), googleSecret = Deno.env.get('GOOGLE_OAUTH_CLIENT_SECRET');

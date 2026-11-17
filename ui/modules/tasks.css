@@ -115,6 +115,8 @@
 .ai-badge[data-ai="done"] { color: var(--success); border-color: color-mix(in oklab, var(--success) 45%, var(--border)); }
 .ai-badge[data-ai="failed"] { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 45%, var(--border)); }
 .ai-badge[data-ai="canceled"] { color: var(--muted-foreground); }
+.ai-reply { display: grid; gap: 0.375rem; }
+.av.av-ai { background: color-mix(in oklab, var(--status-in_progress) 16%, transparent); color: var(--status-in_progress); }
 .ai-brief { padding: 0.625rem 0.75rem; border-radius: var(--radius); background: color-mix(in oklab, var(--muted) 45%, transparent); display: grid; gap: 0.25rem; }
 .ai-brief p { margin: 0; }
 .ai-brief-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }

@@ -216,7 +216,7 @@ export function projectDelivery(p, deliverables, logs, today) {
 const PROJECT_COLS = 'id, client_id, name, kind, status, currency, fee_cents, pricing, hourly_rate_cents, hours_budget_minutes, rollover, rollover_cap_minutes, start_on, end_on, owner_id, archived_at';
 const realApi = {
   async list(tid) { return check(await db.from('client').select('*').eq('tenant_id', tid).eq('is_internal', false).order('name')); },
-  async members(tid) { return check(await db.from(app().memberTable).select('id, name, email, title, active').eq('tenant_id', tid).order('name')); },
+  async members(tid) { return check(await db.from(app().memberTable).select('id, name, email, title, active').eq('tenant_id', tid).eq('kind', 'human').order('name')); },   // sin los agentes de IA
   async projects(tid) { return check(await db.from('project').select(PROJECT_COLS).eq('tenant_id', tid)); },
   async fees(tid) { return check(await db.from('project_fee').select('project_id, effective_on, fee_cents').eq('tenant_id', tid)); },
   async invoices(tid) { return check(await db.from('invoice').select('id, client_id, number, status, issue_date, due_date, currency, total_cents, paid_cents, fiscal_type, created_at').eq('tenant_id', tid)); },
@@ -308,7 +308,7 @@ const demoApi = {
   async list() { await delay(); requirePerm('clientes:view', 'No tenés permiso para ver clientes.'); return table('client').list(c => !c.is_internal); },
   async members() {
     await delay(60);
-    return table('member').list().map(({ id, name, email, title, active }) => ({ id, name, email, title, active })).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    return table('member').list(m => m.kind !== 'ai').map(({ id, name, email, title, active }) => ({ id, name, email, title, active })).sort((a, b) => a.name.localeCompare(b.name, 'es'));
   },
   async projects() { await delay(60); return demoHas('proyectos:view') ? table('project').list() : []; },
   async fees() { return demoHas('proyectos:view') ? table('project_fee').list() : []; },

@@ -529,7 +529,7 @@
           <!-- en curso -->
           <template x-if="aiActive">
             <div class="stack-2xs">
-              <p class="small" x-text="aiRun.status === 'queued' ? 'Esperando que la IA la tome…' : 'La IA está trabajando en esta tarea.'"></p>
+              <p class="small" x-text="aiRun.status === 'queued' ? 'Esperando que ' + agentName(aiRun.agent_id) + ' la tome…' : agentName(aiRun.agent_id) + ' está trabajando en esta tarea.'"></p>
               <p class="muted xs tnum">
                 <span x-text="'Pedida el ' + when(aiRun.requested_at) + (aiRun.requested_by ? ' por ' + userName(aiRun.requested_by) : '')"></span>
                 <span x-show="aiRun.started_at" x-text="' · en cola ' + dur(aiT?.queue) + ' · trabajando ' + dur(aiT?.work)"></span>
@@ -541,9 +541,9 @@
           <!-- terminado (lista, con problemas o cancelada): lo que tardó -->
           <template x-if="aiRun && !aiActive">
             <div class="stack-2xs">
-              <p class="small" x-show="aiRun.status === 'done'"><span>La IA tardó </span><b class="tnum" x-text="dur(aiT?.total)"></b>
+              <p class="small" x-show="aiRun.status === 'done'"><span x-text="agentName(aiRun.agent_id) + ' tardó '"></span><b class="tnum" x-text="dur(aiT?.total)"></b>
                 <span class="muted xs tnum" x-show="aiRun.started_at" x-text="' (en cola ' + dur(aiT?.queue) + ', trabajando ' + dur(aiT?.work) + ')'"></span></p>
-              <p class="small" x-show="aiRun.status === 'failed'"><span>La IA no pudo terminarla</span><span class="muted xs tnum" x-text="' · después de ' + dur(aiT?.total)"></span></p>
+              <p class="small" x-show="aiRun.status === 'failed'"><span x-text="agentName(aiRun.agent_id) + ' no pudo terminarla'"></span><span class="muted xs tnum" x-text="' · después de ' + dur(aiT?.total)"></span></p>
               <p class="small" x-show="aiRun.status === 'canceled'"><span x-text="'Pedido cancelado' + (aiRun.canceled_by ? ' por ' + userName(aiRun.canceled_by) : '')"></span><span class="muted xs tnum" x-text="' · a los ' + dur(aiT?.total)"></span></p>
               <p class="small" x-show="aiT?.toDone != null"><span>De pedido a «Terminada»: </span><b class="tnum" x-text="dur(aiT?.toDone)"></b></p>
               <p class="xs ai-note" x-show="aiRun.note" x-text="aiRun.note"></p>
@@ -559,6 +559,15 @@
             <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="aiActive" @click="cancelAi()" :disabled="aiBusy">Cancelar pedido</button>
           </div>
           <p class="field-error" x-show="aiError" x-text="aiError" role="alert"></p>
+
+          <!-- responderle estilo chat: un pedido nuevo al mismo agente con lo que le escribís -->
+          <div class="ai-reply" x-show="canManage && aiRun && !aiActive && original.status !== 'done'">
+            <label class="xs muted" for="task-ai-reply" x-text="'Responder a ' + agentName(aiRun?.agent_id)"></label>
+            <textarea class="textarea" id="task-ai-reply" rows="2" maxlength="2000" x-model="aiReply" placeholder="Contale lo que le falta o qué tiene que cambiar…"
+              @keydown.ctrl.enter.prevent="replyAi()" @keydown.meta.enter.prevent="replyAi()"></textarea>
+            <div class="row gap-xs" x-show="aiReply.trim()"><span class="grow"></span>
+              <button type="button" class="btn" data-size="sm" @click="replyAi()" :disabled="aiBusy"><svg class="i"><use href="/ui/icons.svg#sparkles"/></svg><span x-text="aiBusy ? 'Enviando…' : 'Enviar y que siga'"></span></button></div>
+          </div>
 
           <details class="ai-history" x-show="aiHistory.length">
             <summary class="xs muted" x-text="'Pedidos anteriores (' + aiHistory.length + ')' + (aiAvg ? ' · promedio ' + aiAvg : '')"></summary>
@@ -600,9 +609,11 @@
           <ol class="cm-list" x-show="comments.length">
             <template x-for="c in comments" :key="c.id">
               <li class="cm-item">
-                <span class="av" :style="'--h:' + hue(c.author_id)" x-text="initials(userName(c.author_id))" aria-hidden="true"></span>
+                <span class="av" :class="{ 'av-ai': isAgent(c.author_id) }" :style="'--h:' + hue(c.author_id)" aria-hidden="true">
+                  <template x-if="isAgent(c.author_id)"><svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg></template>
+                  <template x-if="!isAgent(c.author_id)"><span x-text="initials(userName(c.author_id))"></span></template></span>
                 <div class="cm-main">
-                  <div class="cm-meta"><b x-text="c.author_id ? userName(c.author_id) : 'Alguien'"></b><span class="muted" x-text="relTime(c.created_at)" :title="c.created_at"></span>
+                  <div class="cm-meta"><b x-text="c.author_id ? userName(c.author_id) : 'Alguien'"></b><span class="badge ai-badge sm" data-variant="outline" data-ai="working" x-show="isAgent(c.author_id)">IA</span><span class="muted" x-text="relTime(c.created_at)" :title="c.created_at"></span>
                     <span class="muted" x-show="c.edited_at">· editado</span>
                     <span class="grow"></span>
                     <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canEditComment(c) && cmEdit.id !== c.id" @click="startEditComment(c)" aria-label="Editar comentario" title="Editar"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
@@ -664,7 +675,7 @@
     <div>
       <header>
         <h2 id="task-ai-confirm-title">¿Se la pedimos a la IA?</h2>
-        <p id="task-ai-confirm-desc">Grok (Growthfy Watch) recibe esta tarea, avisa acá en qué está y deja el resultado en los comentarios.</p>
+        <p id="task-ai-confirm-desc">La IA recibe esta tarea, avisa acá en qué está y deja el resultado en los comentarios.</p>
       </header>
       <section class="stack-sm">
         <div class="ai-brief">
@@ -673,6 +684,17 @@
           <p class="small ai-brief-text" x-show="(aiPreview.description || '').trim()" x-text="(aiPreview.description || '').slice(0, 600) + ((aiPreview.description || '').length > 600 ? '…' : '')"></p>
           <p class="xs muted" x-show="!(aiPreview.description || '').trim()">Sin descripción: la IA trabaja con el título. Si querés que sepa más, agregá una descripción.</p>
           <p class="xs muted" x-text="['Prioridad ' + priorityLabel(original.priority).toLowerCase(), taskWhere(original), original.end_date ? 'vence ' + fmtShort(original.end_date) : '', comments.length ? plural(comments.length, 'comentario', 'comentarios') : ''].filter(Boolean).join(' · ')"></p>
+        </div>
+        <div class="field" x-show="agents.length">
+          <label class="small" for="task-ai-agent"><b>¿Qué IA la trabaja?</b></label>
+          <select class="select" id="task-ai-agent" x-model="aiAgent">
+            <option value="">Elegí un agente…</option>
+            <template x-for="a in agents" :key="a.id"><option :value="a.id" x-text="a.name" :selected="a.id === aiAgent"></option></template>
+          </select>
+        </div>
+        <div class="field">
+          <label class="small" for="task-ai-msg"><b>¿Algo más que le quieras decir?</b> <span class="muted xs">(opcional: queda como comentario tuyo)</span></label>
+          <textarea class="textarea" id="task-ai-msg" rows="3" maxlength="2000" x-model="aiMessage" placeholder="Ej.: los posteos son los del 15 y el 16; la promo termina el 30; 5000 por día."></textarea>
         </div>
         <p class="xs" x-show="aiSaveFirst">Antes se guardan los cambios que hiciste en la tarea.</p>
         <p class="xs muted">Se envía el título, la descripción, la prioridad, el proyecto, las fechas y las piezas vinculadas; con su acceso puede leer también los comentarios. No se envían montos, emails ni teléfonos.</p>

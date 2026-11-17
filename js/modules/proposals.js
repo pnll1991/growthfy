@@ -222,7 +222,7 @@ const demoApi = {
   async load() {
     await delay(); requirePerm(VIEW, 'No tenés permiso para ver propuestas.');
     return { proposals: table('proposal').list(), items: table('proposal_item').list(), deals: table('deal').list(), clients: table('client').list(c => !c.is_internal),
-      members: table('member').list().map(({ id, name, active }) => ({ id, name, active })), links: table('share_link').list(l => l.kind === 'proposal') };
+      members: table('member').list(m => m.kind !== 'ai').map(({ id, name, active }) => ({ id, name, active })), links: table('share_link').list(l => l.kind === 'proposal') };
   },
   _refs(f) {
     if (f.deal_id) { const d = table('deal').get(f.deal_id); if (!d) fail('La oportunidad no existe o no tenés acceso.', 'P0002'); if (d.client_id && f.client_id && d.client_id !== f.client_id) fail('El cliente no coincide con el de la oportunidad.'); }

@@ -151,6 +151,7 @@ supabase functions deploy webhook-dispatch --project-ref <ref> --use-api --no-ve
 | Secreto | Para qué | Si falta |
 |---|---|---|
 | `WATCH_WEBHOOK_URL` | la URL de la rutina (un solo receptor para todas las agencias) | responde `{ skipped: 'not_configured' }` y los eventos esperan |
+| `CONNECTIONS_SECRET_KEY` | (el de `connections`) descifra la key de la rutina de cada **agente de IA** (20261214000100): sus avisos van a esa rutina | los avisos de agentes con rutina quedan reintentando (nunca caen a Growthfy Watch) |
 | `WATCH_WEBHOOK_AUTH` | el header `Authorization` tal cual (la «sender key» del panel). Nunca se loguea ni se guarda en la base | igual que arriba |
 | `WEBHOOK_DISPATCH_SECRET` | lo manda pg_cron en `Authorization: Bearer …` (también en Vault como `webhook_dispatch_secret`) | el cron recibe 401 |
 | `APP_URL` | base de los links (`url` del evento = `APP_URL` + `#/tareas/<id>`); ya existe para `notify` | los eventos salen con `url: null` |

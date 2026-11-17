@@ -257,7 +257,7 @@ const realApi = {
     const [clients, projects, members, entries, invoices] = await Promise.all([
       n(real(db.from('client').select('id', head).eq('tenant_id', t).eq('is_internal', false), 'client')),
       n(real(db.from('project').select('id, client!inner(is_internal)', head).eq('tenant_id', t).eq('client.is_internal', false), 'project')),
-      n(db.from('member_public').select('id', head).eq('tenant_id', t).eq('active', true)),
+      n(db.from('member_public').select('id', head).eq('tenant_id', t).eq('active', true).eq('kind', 'human')),
       n(real(db.from('time_entry').select('id', head).eq('tenant_id', t).eq('member_id', meId), 'time_entry')),
       n(real(db.from('invoice').select('id', head).eq('tenant_id', t), 'invoice')),
     ]);
@@ -306,7 +306,7 @@ const demoApi = {
     await delay(60);
     const internal = new Set(demoDb.clients.filter(c => c.is_internal).map(c => c.id)), real = t => x => !sample?.has(t, x.id);
     return { clients: demoDb.clients.filter(c => !c.is_internal).filter(real('client')).length, projects: demoDb.projects.filter(p => !internal.has(p.client_id)).filter(real('project')).length,
-      members: demoDb.members.filter(m => m.active !== false).length, entries: demoDb.time_entry.filter(e => e.member_id === meId).filter(real('time_entry')).length,
+      members: demoDb.members.filter(m => m.active !== false && m.kind !== 'ai').length, entries: demoDb.time_entry.filter(e => e.member_id === meId).filter(real('time_entry')).length,
       invoices: demoDb.invoice.filter(real('invoice')).length };
   },
   async deliverables(month) {

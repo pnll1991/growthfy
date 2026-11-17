@@ -97,7 +97,7 @@ export const hText = min => helpers.num((Math.round(Number(min) || 0)) / 60, 2);
 const realApi = {
   async refs(tid) {
     const [members, clients, projects] = await Promise.all([
-      db.from(app().memberTable).select('id, name, title, weekly_capacity_minutes, active, auth_user_id').eq('tenant_id', tid).order('name').then(check),
+      db.from(app().memberTable).select('id, name, title, weekly_capacity_minutes, active, auth_user_id').eq('tenant_id', tid).eq('kind', 'human').order('name').then(check),   // sin los agentes de IA
       db.from('client').select('id, name, is_internal').eq('tenant_id', tid).order('name').then(check),
       db.from('project').select('id, client_id, name, kind, status, archived_at, hours_budget_minutes, start_on, end_on').eq('tenant_id', tid).order('name').then(check),
     ]);
@@ -126,7 +126,7 @@ const demoApi = {
   async refs() {
     await delay(160);
     return {
-      members: table('member').list().map(({ id, name, title, weekly_capacity_minutes, active, auth_user_id }) => ({ id, name, title, weekly_capacity_minutes, active, auth_user_id })),
+      members: table('member').list(m => m.kind !== 'ai').map(({ id, name, title, weekly_capacity_minutes, active, auth_user_id }) => ({ id, name, title, weekly_capacity_minutes, active, auth_user_id })),
       clients: table('client').list().map(({ id, name, is_internal }) => ({ id, name, is_internal })),
       projects: table('project').list().map(({ id, client_id, name, kind, status, archived_at, hours_budget_minutes, start_on, end_on }) =>
         ({ id, client_id, name, kind, status, archived_at, hours_budget_minutes, start_on, end_on })),

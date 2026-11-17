@@ -244,7 +244,7 @@ const realApi = {
     const [projects, clients, members, fees, recent] = await Promise.all([
       db.from('project').select('*').eq('tenant_id', t).order('name').then(check),
       db.from('client').select('id, name, currency, is_internal, status, archived_at').eq('tenant_id', t).order('name').then(check),
-      db.from(app().memberTable).select('id, name, active').eq('tenant_id', t).order('name').then(check),
+      db.from(app().memberTable).select('id, name, active').eq('tenant_id', t).eq('kind', 'human').order('name').then(check),   // sin los agentes de IA
       fetchAll(() => db.from('project_fee').select('id, project_id, effective_on, fee_cents, reason').eq('tenant_id', t).order('effective_on')),
       usage(prev, A.periodEnd(A.periodOf(today))),
     ]);
@@ -314,7 +314,7 @@ const demoApi = {
     return {
       projects: table('project').list().sort((a, b) => a.name.localeCompare(b.name)),
       clients: table('client').list().map(c => ({ id: c.id, name: c.name, currency: c.currency, is_internal: c.is_internal, status: c.status, archived_at: c.archived_at })),
-      members: table('member').list().map(m => ({ id: m.id, name: m.name, active: m.active })),
+      members: table('member').list(m => m.kind !== 'ai').map(m => ({ id: m.id, name: m.name, active: m.active })),
       fees: table('project_fee').list(),
       entries: table('time_entry').rows().map(light),
     };

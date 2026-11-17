@@ -127,7 +127,7 @@ const byDateDesc = (a, b) => b.date.localeCompare(a.date) || String(b.created_at
 const realApi = {
   async refs(tid) {
     const [members, clients, projects, tasks] = await Promise.all([
-      db.from(app().memberTable).select('id, name, title, weekly_capacity_minutes, active, auth_user_id').eq('tenant_id', tid).order('name').then(check),
+      db.from(app().memberTable).select('id, name, title, weekly_capacity_minutes, active, auth_user_id').eq('tenant_id', tid).eq('kind', 'human').order('name').then(check),   // sin los agentes de IA
       db.from('client').select('id, name, is_internal, archived_at').eq('tenant_id', tid).order('name').then(check),
       db.from('project').select('id, client_id, name, kind, status, archived_at').eq('tenant_id', tid).order('name').then(check),
       db.from('task').select('id, project_id, title, status, assigned_to').eq('tenant_id', tid).not('project_id', 'is', null).order('title').then(check),
@@ -222,7 +222,7 @@ const demoApi = {
   async refs() {
     await delay(160);
     return {
-      members: table('member').list().map(({ id, name, title, weekly_capacity_minutes, active, auth_user_id }) => ({ id, name, title, weekly_capacity_minutes, active, auth_user_id })),
+      members: table('member').list(m => m.kind !== 'ai').map(({ id, name, title, weekly_capacity_minutes, active, auth_user_id }) => ({ id, name, title, weekly_capacity_minutes, active, auth_user_id })),
       clients: table('client').list().map(({ id, name, is_internal, archived_at }) => ({ id, name, is_internal, archived_at })),
       projects: table('project').list().map(({ id, client_id, name, kind, status, archived_at }) => ({ id, client_id, name, kind, status, archived_at })),
       tasks: table('task').list(t => t.project_id).map(({ id, project_id, title, status, assigned_to }) => ({ id, project_id, title, status, assigned_to })),

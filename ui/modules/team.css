@@ -169,3 +169,14 @@
 .tab-flag.warning { color: var(--warning-on-soft); }
 .tab-flag.danger { color: var(--danger-on-soft); }
 @media (max-width: 40rem) { .ag-check { padding-inline: 1rem; } }   /* después de la regla base, que antes le ganaba */
+
+/* ---- Agentes de IA (js/modules/agents.js, views/agents.html) */
+.ag-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.625rem; }
+.ag-item { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); }
+.ag-item.off { opacity: 0.7; }
+.ag-item .av-ai, .ag-drawer .av-ai { display: inline-grid; place-items: center; }
+.ag-role { width: auto; max-width: 14rem; }
+.ag-hook, .ag-new, .ag-reveal { padding: 0.75rem; border-radius: var(--radius); background: color-mix(in oklab, var(--muted) 40%, transparent); }
+.ag-new h3 { margin: 0; }
+.ag-code { overflow-wrap: anywhere; font-size: 0.75rem; }
+.ag-result h2 { margin: 0.25rem 0 0; }

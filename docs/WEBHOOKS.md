@@ -151,7 +151,7 @@ Desde 20261210000100 hay un tipo nuevo (`task.approved`) y un estado de tarea nu
 **Nunca sale**: descripciones de tareas, copys, notas, comentarios (`review_note` incluido), emails, teléfonos, montos, tokens ni mensajes de error
 (`last_*_message`, `app_log.message`). Lo verifica `supabase/tests/49_webhooks.test.sql`.
 
-**Única excepción: `task.approved` y `task.ai_requested` llevan `detail.description`** (el brief que el bot necesita para trabajar la tarea; lo pide el producto).
+**Única excepción: `task.approved` y `task.ai_requested` llevan `detail.description`** (y `task.ai_requested` / `task.ai_message`, el mensaje que la persona le escribió a la IA) (el brief que el bot necesita para trabajar la tarea; lo pide el producto).
 Es texto libre que escribe la agencia: puede traer lo que la persona haya escrito ahí. Ningún otro evento lo lleva, y `task.approved` sigue sin
 comentarios, copys, emails de personas, teléfonos, montos ni tokens (`supabase/tests/51_task_approved.test.sql`, `53_task_ai.test.sql`). `privacidad.html` (punto 5) lo informa.
 `task.created` suma `detail.created_by` desde 20261211000100, pero **sin** la descripción (`supabase/tests/52_mcp_get_task.test.sql`): para leer el brief
@@ -173,6 +173,21 @@ el bot los lee con `get_task`.
 Lo que el bot hace después, por MCP (token **con escritura**): `set_task_ai_status(task_id, "working")` al empezar, `add_task_comment` con el
 avance o el resultado y `set_task_ai_status(task_id, "done" | "failed", note)` al terminar. Growthfy lo muestra en la tarea y cronometra.
 `task.ai_canceled` avisa que la persona canceló el pedido (`detail.canceled_by`): el bot tiene que dejar de trabajarla.
+
+## Agentes de IA: cada uno a su rutina (migración 20261214000100)
+
+Cada persona puede tener su propio agente («Grok de Paolo», «Grok de Sol»): un integrante de tipo IA con su token y, si se le carga, **su propia
+rutina** (URL + key del webhook de su Grok Bot, guardada cifrada). Los avisos de los pedidos a un agente (`task.ai_requested`, `task.ai_canceled`,
+`task.ai_message`) van a la rutina de ESE agente; si no tiene una, a Growthfy Watch como siempre. Todos los demás eventos siguen yendo solo a
+Growthfy Watch. Si la key de la rutina no se puede descifrar, el aviso queda reintentando: nunca cae en otra rutina.
+
+- Todos los avisos de la IA traen `detail.agent: { id, name, owner: { id, name } }` (o `null` si la agencia no tiene agentes).
+- `task.ai_requested` suma `detail.message` (lo que la persona le escribió a la IA en ese pedido, hasta 2000; también queda como comentario
+  suyo) y `detail.previous_attempt: { run_id, status, note, finished_at, agent }` (el pedido anterior, para no repetir la misma pregunta).
+- **`task.ai_message`** (nuevo): una persona le escribió al agente con **@agente** en un comentario mientras ya la está trabajando.
+  `detail: { run_id, ai_status, agent, title, message, comment_id, from }`. Si no la estaba trabajando, la @mención crea un pedido nuevo
+  (`task.ai_requested` con el comentario como `message`). Solo cuenta la @mención de quien gestiona tareas.
+- Cuando el agente informa `failed` y había sido él quien pasó la tarea a «En curso», Growthfy la vuelve a «Pendiente» (sale el `task.updated`).
 
 ## Headers y autenticación
 | Header | Valor |

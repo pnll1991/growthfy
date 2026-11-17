@@ -1349,3 +1349,42 @@ reloj en vivo mientras trabaja (y mira su avance cada 15 s), «La IA tardó…»
 cancelar y el historial con el promedio. La tarjeta del tablero muestra «IA · Trabajando» (o el estado) mientras la tarea siga abierta. La demo
 aplica las mismas reglas y mensajes y simula a la IA (empieza a los 4 s y termina a los 25 s).
 
+## Agentes de IA (migración 20261214000100)
+
+Cada persona puede tener su propio Grok dentro de Growthfy. Un agente es un integrante (`member.kind = 'ai'`) con:
+- **identidad propia sin login**: `auth_user_id` es un uuid que no es ningún usuario de auth (nadie puede entrar con él), así la base lo trata como
+  integrante en todo (RLS, permisos de su rol, autor de comentarios, token del MCP). Sin capacidad, tarifas ni dueño de agencia
+  (`member_ai_shape_check`); no es una invitación pendiente (`team_pending_invites`) y no recibe emails ni WhatsApp (la cola lo descarta).
+- `ai_owner_id`: la persona de quien es. El rol no puede ser el de dueño (`*`).
+- **token** (`create_ai_agent_token`, con escritura, hasta 3 activos): va a la bóveda del Grok Bot de su dueño. Desactivar el agente revoca sus tokens.
+- **rutina** (`private.ai_agent_endpoint`: URL https + key cifrada con `CONNECTIONS_SECRET_KEY`), que guarda la Edge Function `connections`
+  (`agent_endpoint`). `webhook-dispatch` le manda ahí los avisos de sus pedidos.
+
+| RPC | quién | qué |
+|---|---|---|
+| `list_ai_agents()` | todos | los agentes (para elegir a cuál pedir); rutina y tokens solo para quien los administra (`can_admin`) |
+| `create_ai_agent(p_name, p_owner, p_role, p_title?)` | `equipo:manage` | crea el agente |
+| `update_ai_agent(p_agent, p_name?, p_role?, p_owner?, p_active?)` | `equipo:manage` | edita o (des)activa |
+| `create_ai_agent_token(p_agent, p_expires_in_days?)` / `revoke_ai_agent_tokens(p_agent)` | `equipo:manage` o el dueño | token (se muestra una vez) / revocar todos |
+| `ai_agent_service(action, tenant, args)` | solo `service_role` | `check` / `set_endpoint` / `clear_endpoint` (lo usa `connections`) |
+
+**Pedidos a un agente**: `request_task_ai(p_task, p_agent?, p_message?)`. Con más de un agente activo hay que elegir (`Elegí qué IA la trabaja.`);
+con uno solo, va a ése; sin agentes, a Growthfy Watch. Si quien pide es un agente, se lo pide a sí mismo. El mensaje queda como comentario de quien
+pidió (mencionando al agente) y cuenta para el mínimo de 20 caracteres. `task_ai_run` suma `agent_id`, `message` y `moved_from` (de dónde lo movió
+la IA a «En curso»): si la IA falla y la tarea sigue en «En curso», vuelve a **«Pendiente»**.
+
+**Chat con @agente**: un comentario de quien gestiona tareas que menciona a un agente activo: sin pedido en curso → pedido nuevo a ese agente con el
+comentario como mensaje; si ese agente ya la está trabajando → `task.ai_message`. Lo que comenta un agente sale con su nombre (`get_task` marca cada
+comentario con `from_ai`).
+
+**Alertas** (`current_alerts`, y la demo en `js/data/alerts.js`): para quien pidió, el último pedido de cada tarea: `task_ai_failed` (crítica,
+14 días: «Grok de Ana no pudo terminar «…»», con la nota) y `task_ai_done` (informativa, 3 días). Además, la app muestra un **modal con la
+respuesta** apenas termina un pedido tuyo (`js/modules/agents.js`, mira cada 30 s), con la nota, el último comentario del agente,
+«Responder a …» (pedido nuevo con tu mensaje) y «Abrir tarea».
+
+**MCP**: `request_task_ai` acepta `agent` (nombre o id) y `message`; `get_task` → `ai.last.agent`, `ai.last.message_text` y `comments[].from_ai`.
+
+**En la app**: los agentes no aparecen como personas (responsables, filtros, capacidad, horas, reportes, importador, equipo, «¿Cuánto te llevó?»);
+sí en el diálogo «Que la haga la IA» (siempre se elige a cuál), en @menciones y como autores de comentarios (con la marca «IA»). Se administran en
+**Equipo → Agentes de IA** (o ⌘K «Agentes de IA»).
+

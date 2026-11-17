@@ -153,7 +153,7 @@ const realApi = {
       db.from('content_item').select('*').eq('tenant_id', tid).order('publish_on', { nullsFirst: false }),
       db.from('client').select('id, name, is_internal, archived_at, owner_id').eq('tenant_id', tid).order('name'),
       db.from('project').select('id, name, client_id, kind, status, archived_at').eq('tenant_id', tid).order('name'),
-      db.from(app().memberTable).select('id, name, title, active').eq('tenant_id', tid).order('name'),
+      db.from(app().memberTable).select('id, name, title, active').eq('tenant_id', tid).eq('kind', 'human').order('name'),   // sin los agentes de IA
       app().hasAny('tareas:view', 'tareas:manage') ? db.from('task').select('id, title, project_id, status').eq('tenant_id', tid).order('created_at', { ascending: false }).limit(1000) : none,
       app().has(MANAGE) ? db.from('share_link').select('*').eq('tenant_id', tid).eq('kind', 'content').is('revoked_at', null).order('created_at', { ascending: false }) : none,
     ]).then(r => r.map(check));
@@ -200,7 +200,7 @@ const demoApi = {
       items: CI().list(),
       clients: table('client').list().map(({ id, name, is_internal, archived_at, owner_id }) => ({ id, name, is_internal, archived_at, owner_id })),
       projects: table('project').list().map(({ id, name, client_id, kind, status, archived_at }) => ({ id, name, client_id, kind, status, archived_at })),
-      members: table('member').list().map(({ id, name, title, active }) => ({ id, name, title, active })),
+      members: table('member').list(m => m.kind !== 'ai').map(({ id, name, title, active }) => ({ id, name, title, active })),
       tasks: demoHas('tareas:view') || demoHas('tareas:manage') ? table('task').list().map(({ id, title, project_id, status }) => ({ id, title, project_id, status })) : [],
       links: demoHas(MANAGE) ? table('share_link').list(l => l.kind === 'content' && !l.revoked_at).sort((a, b) => b.created_at.localeCompare(a.created_at)) : [],
     };

@@ -74,7 +74,7 @@ const realApi = {
     if (!app().has(VIEW)) tq = tq.eq('assigned_to', meId);
     const [tasks, members, projects, clients] = await Promise.all([
       tq,
-      db.from(app().memberTable).select('id, name, title, active').eq('tenant_id', tid).order('name'),
+      db.from(app().memberTable).select('id, name, title, active, kind, ai_owner_id').eq('tenant_id', tid).order('name'),   // con los agentes de IA
       db.from('project').select('id, name, client_id, status, archived_at').eq('tenant_id', tid).order('name'),
       db.from('client').select('id, name, is_internal, archived_at').eq('tenant_id', tid).order('name'),
     ]).then(r => r.map(check));
@@ -97,12 +97,13 @@ const realApi = {
   async remove(tid, id) { check(await db.from('task').delete().eq('tenant_id', tid).eq('id', id).select('id').single()); },
   // ---- pedidos a la IA (solo lectura directa; pedir y cancelar van por RPC, que validan y avisan con el webhook)
   async aiRuns(tid) {
-    const { data, error } = await db.from('task_ai_run').select('id, task_id, status, source, requested_by, requested_at, started_at, finished_at, canceled_by, note')
+    const { data, error } = await db.from('task_ai_run').select('id, task_id, status, source, requested_by, requested_at, started_at, finished_at, canceled_by, note, agent_id, message')
       .eq('tenant_id', tid).order('requested_at', { ascending: false }).limit(5000);
     if (error) return [];   // sin la migración 20261212000100: sin pedidos
     return data || [];
   },
-  async requestAi(_, id) { return check(await db.rpc('request_task_ai', { p_task: id })); },
+  /** `agent`: qué agente de IA la trabaja (id; null = Growthfy Watch si la agencia no tiene agentes); `message`: lo que le decís (queda como comentario). */
+  async requestAi(_, id, { agent = null, message = null } = {}) { return check(await db.rpc('request_task_ai', { p_task: id, p_agent: agent, p_message: message })); },
   async cancelAi(_, id) { return check(await db.rpc('cancel_task_ai', { p_task: id })); },
   /** Minutos cargados en la tarea por todo el equipo (project_usage, con tareas:view o proyectos:view); sin esos permisos, solo los propios. */
   // ---- comentarios
@@ -167,12 +168,35 @@ function demoCommentFields(c) {
   if (mentions.some(id => !demoDb.members.find(m => m.id === id && m.active))) fail('Solo podés mencionar a personas activas de la agencia.', '22023');
   return { body, mentions };
 }
+// En la demo no hay bot: se simula que la IA empieza a los pocos segundos, comenta con su nombre y termina un rato después.
+function demoSimulateAi(runId, taskId, agentId) {
+  const step = (ms, fn) => setTimeout(() => {
+    const cur = table('task_ai_run').get(runId);
+    if (!cur || !AI.isActive(cur)) return;
+    table('task_ai_run').update(runId, { ...fn(), updated_at: nowIso() }); emitChange('task_ai_run', 'demo');
+  }, ms);
+  step(4000, () => {
+    // como private.task_ai_move: al arrancar la IA, la tarea pasa a «En curso» si estaba en Pendiente o Aprobada
+    const cur = T().get(taskId); let moved = null;
+    if (cur && ['pending', 'approved'].includes(cur.status)) {
+      moved = cur.status;
+      T().update(taskId, { status: 'in_progress', position: Math.max(-1, ...T().list(x => x.status === 'in_progress').map(x => x.position)) + 1, done_at: null });
+      emitChange('task', 'demo');
+    }
+    return { status: 'working', started_at: nowIso(), moved_from: moved, note: 'Leyendo el brief (simulado en la demo).' };
+  });
+  step(25000, () => {
+    if (agentId) { table('task_comment').insert({ task_id: taskId, author_id: agentId, body: 'Listo: dejé el borrador en la carpeta del cliente (simulado en la demo; en Growthfy real lo escribe tu Grok).', mentions: [], edited_at: null }); emitChange('task_comment', 'demo'); }
+    return { status: 'done', finished_at: nowIso(), note: 'Listo (simulado en la demo).' };
+  });
+}
+
 const demoApi = {
   async board() {
     await delay(320);
     return {
       tasks: T().list(demoVisible),
-      members: table('member').list().map(({ id, name, title, active }) => ({ id, name, title, active })),
+      members: table('member').list().map(({ id, name, title, active, kind, ai_owner_id }) => ({ id, name, title, active, kind: kind || 'human', ai_owner_id: ai_owner_id || null })),
       projects: table('project').list().map(({ id, name, client_id, status, archived_at }) => ({ id, name, client_id, status, archived_at })),
       clients: table('client').list().map(({ id, name, is_internal, archived_at }) => ({ id, name, is_internal, archived_at })),
     };
@@ -209,29 +233,21 @@ const demoApi = {
   // ---- pedidos a la IA (mismas reglas y mensajes que request_task_ai / cancel_task_ai). En la demo no hay bot: se simula que la IA
   //      empieza a los pocos segundos y termina un rato después, para ver el estado y el cronómetro.
   async aiRuns() { return table('task_ai_run').list(r => { const t = T().get(r.task_id); return t && demoVisible(t); }); },
-  async requestAi(_, id) {
+  async requestAi(_, id, { agent = null, message = null, viaComment = false } = {}) {
     await delay(200);
-    const t = demoGet(id);
+    const t = demoGet(id), msg = String(message || '').trim() || null;
     if (!demoHas(MANAGE)) deny(AI.MSG.noManage);
-    const block = AI.requestBlock(t, table('task_ai_run').list());
+    const block = AI.requestBlock({ ...t, description: [t.description, msg].filter(Boolean).join(' ') }, table('task_ai_run').list());
     if (block) fail(block, block === AI.MSG.busy ? '23505' : '22023');
-    const run = table('task_ai_run').insert({ task_id: id, status: 'queued', source: 'button', requested_by: demoMeId(), requested_at: nowIso(),
-      started_at: null, finished_at: null, canceled_by: null, note: null });
-    const step = (ms, patch) => setTimeout(() => {
-      const cur = table('task_ai_run').get(run.id);
-      if (!cur || !AI.isActive(cur)) return;
-      table('task_ai_run').update(run.id, { ...patch(), updated_at: nowIso() }); emitChange('task_ai_run', 'demo');
-    }, ms);
-    step(4000, () => {
-      // como private.task_ai_start_task: al arrancar la IA, la tarea pasa a «En curso» si estaba en Pendiente o Aprobada
-      const cur = T().get(id);
-      if (cur && ['pending', 'approved'].includes(cur.status)) {
-        T().update(id, { status: 'in_progress', position: Math.max(-1, ...T().list(x => x.status === 'in_progress').map(x => x.position)) + 1, done_at: null });
-        emitChange('task', 'demo');
-      }
-      return { status: 'working', started_at: nowIso(), note: 'Leyendo el brief (simulado en la demo).' };
-    });
-    step(25000, () => ({ status: 'done', finished_at: nowIso(), note: 'Listo (simulado en la demo: en Growthfy real lo informa Grok).' }));
+    const agents = demoDb.members.filter(m => m.kind === 'ai' && m.active);
+    if (agent && !agents.some(a => a.id === agent)) fail(AI.MSG.noAgent, '22023');
+    if (!agent && agents.length > 1) fail(AI.MSG.pickAgent, '22023');
+    const agentId = agent || agents[0]?.id || null;
+    const run = table('task_ai_run').insert({ task_id: id, status: 'queued', source: 'button', requested_by: demoMeId(), requested_at: nowIso(), agent_id: agentId, message: msg,
+      started_at: null, finished_at: null, canceled_by: null, note: null, moved_from: null });
+    // lo que le dijiste queda como comentario tuyo, mencionando al agente (como request_task_ai)
+    if (msg && !viaComment) table('task_comment').insert({ task_id: id, author_id: demoMeId(), body: msg, mentions: agentId ? [agentId] : [], edited_at: null });
+    demoSimulateAi(run.id, id, agentId);
     return run;
   },
   async cancelAi(_, id) {
@@ -247,7 +263,14 @@ const demoApi = {
   async comments(_, taskId) { await delay(120); demoGet(taskId); return table('task_comment').list(c => c.task_id === taskId).sort((a, b) => a.created_at.localeCompare(b.created_at)); },
   async addComment(_, c) {
     await delay(); demoGet(c.task_id);
-    return table('task_comment').insert({ task_id: c.task_id, author_id: demoMeId(), ...demoCommentFields(c), edited_at: null });
+    const row = table('task_comment').insert({ task_id: c.task_id, author_id: demoMeId(), ...demoCommentFields(c), edited_at: null });
+    // como private.task_comment_ai: @agente de alguien que gestiona tareas → se lo pide a ese agente (o, si ya la trabaja, le llega el mensaje)
+    const agent = (row.mentions || []).map(id => demoDb.members.find(m => m.id === id && m.kind === 'ai' && m.active)).find(Boolean);
+    const t = T().get(c.task_id);
+    if (agent && demoHas(MANAGE) && t && t.status !== 'done' && !table('task_ai_run').find(r => r.task_id === t.id && AI.isActive(r))) {
+      try { await this.requestAi(null, t.id, { agent: agent.id, message: row.body, viaComment: true }); emitChange('task_ai_run', 'demo'); } catch (_) { /* el comentario queda igual */ }
+    }
+    return row;
   },
   async editComment(_, id, c) {
     await delay();
@@ -304,6 +327,7 @@ function tasksPage() {
     doneAsk: null,
     // pedidos a la IA: todos los de la agencia que la persona ve (para las tarjetas) y el reloj del panel
     aiRuns: [], aiBusy: false, aiError: '', nowTick: Date.now(), aiTick: null, aiStatus: AI.AI_STATUS,
+    aiAgent: '', aiMessage: '', aiReply: '',
 
     init() {
       const active = () => app().view === 'app' && app().page === 'tasks';
@@ -395,7 +419,10 @@ function tasksPage() {
 
     // ---- datos derivados
     get myOpenCount() { return this.tasks.filter(t => t.status !== 'done' && t.assigned_to === this.me?.id).length; },
-    get assignable() { return this.members.filter(m => m.active || m.id === this.draft.assigned_to); },
+    get assignable() { return this.members.filter(m => m.kind !== 'ai' && (m.active || m.id === this.draft.assigned_to)); },
+    /** Los agentes de IA activos (para elegir a cuál pedirle la tarea). */
+    get agents() { return this.members.filter(m => m.kind === 'ai' && m.active); },
+    isAgent(id) { return this.members.find(m => m.id === id)?.kind === 'ai'; },
     get projectChoices() {
       return this.projects.filter(p => (!p.archived_at && !['done', 'cancelled'].includes(p.status)) || p.id === this.draft.project_id)
         .map(p => ({ ...p, label: this.clientName(p.client_id) + ' · ' + p.name }))
@@ -451,7 +478,7 @@ function tasksPage() {
       return [...list, { id: '', name: 'Sin proyecto', sub: '', count: this.openOf(t => !t.project_id) }];
     },
     get assigneeOptions() {
-      return [...this.members.filter(m => m.active || this.tasks.some(t => t.assigned_to === m.id))
+      return [...this.members.filter(m => m.kind !== 'ai' && (m.active || this.tasks.some(t => t.assigned_to === m.id)))
         .map(m => ({ id: m.id, name: m.name, count: this.openOf(t => t.assigned_to === m.id) })),
         { id: '', name: 'Sin asignar', count: this.openOf(t => !t.assigned_to) }];
     },
@@ -666,25 +693,55 @@ function tasksPage() {
         if (this.aiActive && ++n % 15 === 0) this.loadAiRuns();   // mientras la IA trabaja, se mira su avance cada 15 s
       }, 1000);
     },
+    /** El agente que se propone en el diálogo: el del último pedido, si no el de quien pide, si no el único. Siempre se puede cambiar. */
+    get aiDefaultAgent() {
+      const ids = this.agents.map(a => a.id), last = this.aiRun?.agent_id;
+      if (last && ids.includes(last)) return last;
+      const mine = this.agents.find(a => a.ai_owner_id === this.me?.id);
+      return mine?.id || (ids.length === 1 ? ids[0] : '');
+    },
+    agentName(id) { return this.members.find(m => m.id === id)?.name || 'La IA'; },
     openAiConfirm() {
       this.aiError = this.aiBlock;
       if (this.aiError) return;
+      this.aiAgent = this.aiDefaultAgent; this.aiMessage = '';
       this.$refs.aiConfirm.showModal();
     },
     async confirmAi() {
       if (this.aiBusy) return;
       this.aiError = '';
+      if (this.agents.length && !this.aiAgent) { this.aiError = AI.MSG.pickAgent; return; }
       // primero lo que está escrito y sin guardar (la IA lee lo guardado)
       if (this.aiSaveFirst && !(await this.saveDraft({ keepOpen: true }))) { this.aiError = this.draftError || 'No se pudieron guardar los cambios.'; return; }
       this.aiBusy = true;
       try {
-        const run = await api().requestAi(app().tenant.id, this.original.id);
+        const run = await api().requestAi(app().tenant.id, this.original.id, { agent: this.aiAgent || null, message: this.aiMessage.trim() || null });
+        if (this.aiMessage.trim()) this.loadComments(this.original.id);
         if (run?.id) this.aiRuns = [run, ...this.aiRuns.filter(r => r.id !== run.id)];
         this.$refs.aiConfirm.close();
         app().toast('success', 'Se lo pedimos a la IA', 'Vas a ver acá en qué está y cuánto tarda.');
         emitChange('task_ai_run', 'tasks'); this.startAiClock();
       } catch (e) { this.aiError = this.msg(e); }
       this.aiBusy = false;
+    },
+    /** «Responder a <agente>»: un pedido nuevo al mismo agente con lo que le escribís (queda como comentario tuyo). */
+    async replyAi() {
+      const msg = this.aiReply.trim();
+      if (!msg || this.aiBusy) return;
+      this.aiBusy = true; this.aiError = '';
+      try {
+        await this.askAi(this.original.id, this.aiRun?.agent_id || this.aiDefaultAgent || null, msg);
+        this.aiReply = ''; this.loadComments(this.original.id); this.startAiClock();
+      } catch (e) { this.aiError = this.msg(e); }
+      this.aiBusy = false;
+    },
+    /** Pide la tarea a un agente con un mensaje (lo usa también el aviso de resultado de js/modules/agents.js). Devuelve el pedido. */
+    async askAi(taskId, agent, message) {
+      const run = await api().requestAi(app().tenant.id, taskId, { agent: agent || null, message: message || null });
+      if (run?.id) this.aiRuns = [run, ...this.aiRuns.filter(r => r.id !== run.id)];
+      app().toast('success', 'Se lo mandamos a ' + (agent ? this.agentName(agent) : 'la IA'), 'Vas a ver en la tarea en qué está y cuánto tarda.');
+      emitChange('task_ai_run', 'tasks');
+      return run;
     },
     async cancelAi() {
       if (this.aiBusy) return;
@@ -711,7 +768,7 @@ function tasksPage() {
       if (this.cmFor === taskId) this.cmLoading = false;
     },
     commentParts(c) { return splitMentions(c.body, this.members); },
-    canEditComment(c) { return c.author_id === this.me?.id; },
+    canEditComment(c) { return c.author_id === this.me?.id && !this.isAgent(c.author_id); },
     canDeleteComment(c) { return c.author_id === this.me?.id || this.canManage; },
     /** @personas: abre la lista mientras se escribe «@…» en `which` ('cm' = caja nueva, 'edit' = edición). */
     onMentionInput(ev, which) {
@@ -786,7 +843,7 @@ function tasksPage() {
 
     // ---- «¿Cuánto te llevó?» (al pasar a Terminada una tarea sin horas de la persona asignada)
     async maybeAskHours(t) {
-      if (!t || app().settings?.ask_hours_on_done === false || !app().isEnabled('time') || !t.project_id || !t.assigned_to) return;
+      if (!t || app().settings?.ask_hours_on_done === false || !app().isEnabled('time') || !t.project_id || !t.assigned_to || this.isAgent(t.assigned_to)) return;
       const mine = t.assigned_to === this.me?.id;
       if (mine ? !app().has('horas:own') : !app().has('horas:manage_all')) return;   // si no puede cargarlas, no pregunta
       const p = this.projects.find(x => x.id === t.project_id); if (!p || p.archived_at || p.status === 'cancelled') return;

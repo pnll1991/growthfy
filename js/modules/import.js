@@ -44,7 +44,7 @@ const realApi = {
     const [clients, projects, members, invoices, rates] = await Promise.all([
       fetchAll(() => db.from('client').select('id, name, legal_name, currency, archived_at, is_internal').eq('tenant_id', t).order('id')),
       opt(kind !== 'clients', () => db.from('project').select('id, name, client_id, currency, archived_at').eq('tenant_id', t).order('id')),
-      db.from(app().memberTable).select('id, name, email, active').eq('tenant_id', t).then(check),
+      db.from(app().memberTable).select('id, name, email, active').eq('tenant_id', t).eq('kind', 'human').then(check),   // sin los agentes de IA
       opt(kind === 'invoices', () => db.from('invoice').select('external_number').eq('tenant_id', t).not('external_number', 'is', null).order('id')),
       opt(kind === 'invoices', () => db.from('fx_rate').select('currency, on_date, rate').eq('tenant_id', t).order('on_date')),
     ]);
@@ -195,7 +195,7 @@ const demoApi = {
     return {
       clients: table('client').list().map(c => ({ id: c.id, name: c.name, legal_name: c.legal_name, currency: c.currency, archived_at: c.archived_at, is_internal: c.is_internal })),
       projects: table('project').list().map(p => ({ id: p.id, name: p.name, client_id: p.client_id, currency: p.currency, archived_at: p.archived_at })),
-      members: table('member').list().map(m => ({ id: m.id, name: m.name, email: m.email, active: m.active })),
+      members: table('member').list(m => m.kind !== 'ai').map(m => ({ id: m.id, name: m.name, email: m.email, active: m.active })),
       invoices: table('invoice').list(i => i.external_number).map(i => ({ external_number: i.external_number })),
       rates: table('fx_rate').list(),
     };

@@ -232,3 +232,40 @@ test('las rutas de task.approved son las pantallas que ya abren los links direct
   assert.deepEqual(used, ['contenidos', 'tareas']);
 });
 
+
+// ---------------------------------------------------------------- agentes de IA con rutina propia (20261214000100_ai_agents)
+test('buildRequest: un evento para un agente con rutina va a su URL con su key (no a Growthfy Watch)', async () => {
+  const req = await W.buildRequest(ev({ id: 'a1', dest: { agent_id: 'g1', url: 'https://hooks.grok.example/sol', auth: 'sk-sol-1234' } }), ENV);
+  assert.equal(req.url, 'https://hooks.grok.example/sol');
+  assert.equal(req.headers.Authorization, 'sk-sol-1234');
+  const watch = await W.buildRequest(ev({ id: 'w1' }), ENV);
+  assert.equal(watch.headers.Authorization, KEY, 'los demás, a Growthfy Watch');
+  const half = await W.buildRequest(ev({ id: 'h1', dest: { agent_id: 'g1', url: 'https://x.example' } }), ENV);
+  assert.equal(half.headers.Authorization, KEY, 'sin key descifrada no se usa la rutina');
+});
+
+test('resolveDests: descifra la key; si no puede, el evento no sale a ningún lado (dest.error)', async () => {
+  const items = [ev({ id: '1' }), ev({ id: '2', dest: { agent_id: 'g', url: 'https://a.example', auth_enc: 'v1:ok' } }), ev({ id: '3', dest: { agent_id: 'g', url: 'https://a.example', auth_enc: 'v1:roto' } })];
+  const out = await W.resolveDests(items, async box => { if (box === 'v1:roto') throw new Error('mal'); return 'sk-agente'; });
+  assert.equal(out[0].dest, undefined);
+  assert.deepEqual(out[1].dest, { agent_id: 'g', url: 'https://a.example', auth: 'sk-agente' });
+  assert.equal(out[2].dest.error, 'No se pudo leer la key de la rutina del agente');
+  assert.ok(!JSON.stringify(out).includes('auth_enc'), 'la caja cifrada no sigue viaje');
+  const calls = [], sent = [];
+  const r = await W.processBatch(out, { env: ENV, send: async req => { sent.push(req); return { status: 200 }; }, mark: fakeMark(calls) });
+  assert.equal(sent.length, 2, 'el que no se pudo descifrar no se manda');
+  assert.deepEqual(calls.map(c => [c.id, c.ok, c.ok ? '' : c.error]), [['1', true, ''], ['2', true, ''], ['3', false, 'No se pudo leer la key de la rutina del agente']]);
+  assert.equal(r.retried, 1);
+});
+
+test('processBatch: la rutina de un agente caída no corta los avisos a Growthfy Watch, y su key no aparece en errores', async () => {
+  const calls = [], sent = [];
+  const agent = n => ev({ id: 'g' + n, dest: { agent_id: 'g', url: 'https://caido.example', auth: 'sk-agente-secreta' } });
+  const items = [agent(1), agent(2), agent(3), ev({ id: 'w1' })];
+  const send = async req => { sent.push(req); if (req.url === 'https://caido.example') throw new Error('fetch failed sk-agente-secreta'); return { status: 200 }; };
+  const r = await W.processBatch(items, { env: ENV, send, mark: fakeMark(calls) });
+  assert.equal(r.aborted, false);
+  assert.equal(sent.length, 4);
+  assert.deepEqual(calls.map(c => [c.id, c.ok]), [['g1', false], ['g2', false], ['g3', false], ['w1', true]]);
+  assert.ok(!JSON.stringify(calls).includes('sk-agente-secreta'));
+});

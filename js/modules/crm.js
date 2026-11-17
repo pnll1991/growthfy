@@ -199,7 +199,7 @@ const realApi = {
   async board(tid) {
     const [deals, members, clients, proposals, rates] = await Promise.all([
       db.from('deal').select('*').eq('tenant_id', tid).order('position'),
-      db.from(app().memberTable).select('id, name, title, active').eq('tenant_id', tid).order('name'),
+      db.from(app().memberTable).select('id, name, title, active').eq('tenant_id', tid).eq('kind', 'human').order('name'),   // sin los agentes de IA
       app().has('clientes:view') ? db.from('client').select('id, name, currency, archived_at').eq('tenant_id', tid).eq('is_internal', false).order('name') : null,
       db.from('proposal').select(PROPOSAL_COLS).eq('tenant_id', tid).not('deal_id', 'is', null),
       db.from('fx_rate').select('currency, on_date, rate').eq('tenant_id', tid),
@@ -235,7 +235,7 @@ const demoApi = {
     await delay(); requirePerm(VIEW, NO_VIEW);
     return {
       deals: table('deal').list(),
-      members: table('member').list().map(({ id, name, title, active }) => ({ id, name, title, active })).sort((a, b) => a.name.localeCompare(b.name, 'es')),
+      members: table('member').list(m => m.kind !== 'ai').map(({ id, name, title, active }) => ({ id, name, title, active })).sort((a, b) => a.name.localeCompare(b.name, 'es')),
       clients: demoHas('clientes:view') ? table('client').list(c => !c.is_internal).map(({ id, name, currency, archived_at }) => ({ id, name, currency, archived_at })) : [],
       proposals: table('proposal').list(p => p.deal_id).map(({ id, deal_id, client_id, number, title, status, currency, valid_until, monthly_cents, one_off_cents, created_at }) =>
         ({ id, deal_id, client_id, number, title, status, currency, valid_until, monthly_cents, one_off_cents, created_at })),
