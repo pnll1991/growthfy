@@ -228,3 +228,8 @@
 .done-ask-foot { display: flex; justify-content: flex-end; margin-top: -0.25rem; }
 .done-ask .danger { margin: 0; }
 @media (max-width: 40rem) { .done-ask { right: 0.75rem; left: 0.75rem; bottom: 0.75rem; width: auto; } }
+
+/* Revisar lo que se hizo (aprobar / pedir cambios) y plantillas de brief */
+.task-review { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid color-mix(in oklab, var(--status-review) 45%, var(--border)); border-radius: var(--radius); background: color-mix(in oklab, var(--status-review) 6%, transparent); }
+.task-review h3 { margin: 0; }
+.task-brief .btn { padding-inline: 0.5rem; }

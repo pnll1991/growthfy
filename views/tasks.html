@@ -468,6 +468,10 @@
             <p class="field-error" id="tk-err-title" x-show="errs.title" x-text="errs.title" role="alert"></p>
           </div>
           <textarea class="task-desc-input" placeholder="Agregá una descripción…" maxlength="5000" x-model="draft.description" :readonly="!canManage" aria-label="Descripción"></textarea>
+          <div class="row wrap gap-xs task-brief" x-show="canManage">
+            <span class="xs muted">Plantilla de brief:</span>
+            <template x-for="b in briefTemplates" :key="b.key"><button type="button" class="btn" data-variant="ghost" data-size="sm" @click="addBrief(b.key)" x-text="b.label" :title="'Agregar a la descripción las preguntas para: ' + b.label"></button></template>
+          </div>
         </div>
         <hr class="hr" x-show="!readOnly">
         <dl class="props" x-show="!readOnly">
@@ -515,6 +519,24 @@
             <span class="muted xs">Pedido fuera del alcance acordado: sirve para medir sobreservicio.</span>
           </span>
         </label>
+
+        <!-- Revisar lo que se hizo: aprobar o pedir cambios (20261217000100) -->
+        <section class="task-review" x-show="canReview" aria-labelledby="task-rv-t">
+          <div class="row"><svg class="i sm"><use href="/ui/icons.svg#st-review"/></svg><h3 id="task-rv-t" class="small" x-text="taskAgent ? taskAgent.name + ' la terminó: revisala' : 'Está en revisión'"></h3></div>
+          <div class="row wrap gap-xs" x-show="!changesOpen">
+            <button type="button" class="btn" data-size="sm" @click="approveTask()" :disabled="aiBusy || dirty"><svg class="i"><use href="/ui/icons.svg#check"/></svg>Aprobar</button>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="changesOpen = true; $nextTick(() => $refs.changes?.focus())" :disabled="aiBusy">Pedir cambios</button>
+            <span class="muted xs" x-show="dirty">Guardá los cambios antes de aprobar.</span>
+          </div>
+          <div class="stack-xs" x-show="changesOpen">
+            <label class="xs muted" for="task-changes" x-text="'Qué hay que cambiar' + (taskAgent ? ' (le llega a ' + taskAgent.name + ' y la retoma)' : '')"></label>
+            <textarea class="textarea" id="task-changes" x-ref="changes" rows="3" maxlength="2000" x-model="changesText" placeholder="Ej.: la música más tranquila y el logo al final."
+              @keydown.ctrl.enter.prevent="requestChanges()" @keydown.meta.enter.prevent="requestChanges()"></textarea>
+            <div class="row gap-xs"><span class="grow"></span>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="changesOpen = false; changesText = ''">Cancelar</button>
+              <button type="button" class="btn" data-size="sm" @click="requestChanges()" :disabled="aiBusy || !changesText.trim()" x-text="aiBusy ? 'Enviando…' : 'Pedir cambios'"></button></div>
+          </div>
+        </section>
 
         <!-- Grok como compañero: se la das asignándosela; la mueve él en el tablero; le hablás con @ (20261215000100_ai_teammates) -->
         <section class="task-ai" x-show="draft.id && (taskAgent || canGiveToMyGrok || aiRun)" aria-labelledby="task-ai-t" :data-ai="taskAgent ? (aiRun?.status || 'queued') : 'none'">

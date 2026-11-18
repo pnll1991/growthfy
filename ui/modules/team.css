@@ -182,3 +182,4 @@
 .ag-instr { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.75rem; max-height: 14rem; overflow: auto; margin: 0; padding: 0.5rem; border-radius: var(--radius); background: var(--background); border: 1px solid var(--border); }
 .tm-kind { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .tm-person .av-ai { display: inline-grid; place-items: center; background: color-mix(in oklab, var(--status-in_progress) 16%, transparent); color: var(--status-in_progress); }
+.tm-ok { color: var(--success); }

@@ -1421,3 +1421,16 @@ Grok Bot y, opcional, la rutina propia a la que avisarle. Al sumarla, la app ya 
 (el token para que una IA entre como una persona) salió del menú y de ⌘K; los tokens personales que ya existen siguen andando hasta que se
 revocan o vencen. El panel «Agentes de IA» se reemplazó por esto (`js/modules/agents.js` queda solo con los datos).
 
+## Revisar lo que hizo la IA (migración 20261217000100)
+- **En la tarea**, cuando está «En revisión» (y podés gestionar tareas): **«Aprobar»** la pasa a Terminada; **«Pedir cambios»** la devuelve con un
+  comentario que menciona a quien la tenía (a una IA, a «Pendiente»: le llega `task.ai_message` y la retoma sola, con otro tramo del cronómetro;
+  a una persona, a «En curso»). Primero se mueve y después se comenta, así el aviso sale con el estado nuevo.
+- **Alertas** (`current_alerts`, y la demo en `js/data/alerts.js`): `task_ai_review` («Grok de Paolo terminó «…»: revisala», para quien se la dio,
+  mientras siga en revisión) y `ai_notice_failing` (crítica: los avisos a una IA vienen fallando —401/403 o ya sin reintentos— en las últimas
+  24 h; para quien administra el equipo o es su dueño; abre su ficha).
+- **Probar avisos** (ficha de la IA): `test_ai_agent(p_agent)` encola `agent.test` a su rutina (o a Growthfy Watch) y `ai_agent_test_status(p_event)`
+  dice si llegó (`ok` / `failed` con el motivo / `pending`); una prueba fallida no se reintenta.
+- **Plantillas de brief** en la descripción de la tarea (video, anuncio, posteo, diseño, texto): las preguntas de entrada, para que nadie tenga que
+  ir preguntando de a una. Las instrucciones de la rutina piden preguntar todo junto antes de arrancar, mencionar a quien se la dio al terminar y
+  retomar cuando le piden cambios.
+

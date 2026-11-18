@@ -330,7 +330,7 @@ function tasksPage() {
     doneAsk: null,
     // pedidos a la IA: todos los de la agencia que la persona ve (para las tarjetas) y el reloj del panel
     aiRuns: [], aiBusy: false, aiError: '', nowTick: Date.now(), aiTick: null, aiStatus: AI.AI_STATUS,
-    aiReply: '', rt: null, rtBoard: null, rtWait: {},
+    aiReply: '', rt: null, rtBoard: null, rtWait: {}, changesText: '', changesOpen: false,
 
     init() {
       const active = () => app().view === 'app' && app().page === 'tasks';
@@ -728,6 +728,40 @@ function tasksPage() {
       const ok = await this.saveDraft({ keepOpen: true });
       if (ok) { app().toast('success', 'Se la diste a ' + a.name, 'Le llegó con el brief: la va a pasar a «En curso» cuando arranque.'); await this.loadAiRuns(); this.startAiClock(); }
       else this.aiError = this.draftError || 'No se pudo asignar.';
+      this.aiBusy = false;
+    },
+    // ---- revisar lo que hizo (20261217000100): «Aprobar» la pasa a Terminada; «Pedir cambios» se la devuelve con un comentario que menciona a
+    //      quien la tenía (si es una IA, le llega y la retoma sola)
+    get canReview() { return this.canManage && !!this.original.id && (this.tasks.find(x => x.id === this.original.id) || this.original).status === 'review'; },
+    briefTemplates: AI.BRIEF_TEMPLATES,
+    addBrief(key) { this.draft.description = AI.withBrief(this.draft.description, key); },
+    async approveTask() {
+      if (this.aiBusy || !this.canReview) return;
+      this.aiBusy = true; this.aiError = '';
+      try {
+        const prev = this.tasks.find(x => x.id === this.original.id) || this.original;
+        const row = await api().move(app().tenant.id, prev.id, { status: 'done', position: this.endPosition('done', prev.id) }, prev);
+        if (row) { const i = this.tasks.findIndex(x => x.id === row.id); if (i >= 0) this.tasks[i] = row; this.original = { ...row }; this.draft = { ...this.draft, status: row.status, position: row.position }; }
+        app().toast('success', 'Aprobada', prev.title + ' pasó a Terminada.'); emitChange('task', 'tasks'); this.loadAiRuns();
+      } catch (e) { this.aiError = this.msg(e); }
+      this.aiBusy = false;
+    },
+    async requestChanges() {
+      const msg = this.changesText.trim(); if (!msg || this.aiBusy || !this.canReview) return;
+      this.aiBusy = true; this.aiError = '';
+      try {
+        const prev = this.tasks.find(x => x.id === this.original.id) || this.original;
+        const who = this.members.find(m => m.id === prev.assigned_to);
+        const body = who && !msg.startsWith('@' + who.name) ? '@' + who.name + ' ' + msg : msg;
+        // primero se la devuelve (a una IA, a «Pendiente»: la retoma ella y el cronómetro abre otro tramo; a una persona, a «En curso») y
+        // después el comentario, así el aviso le llega con el estado nuevo
+        const status = this.isAgent(prev.assigned_to) ? 'pending' : 'in_progress';
+        const row = await api().move(app().tenant.id, prev.id, { status, position: this.endPosition(status, prev.id) }, prev);
+        await api().addComment(app().tenant.id, { task_id: prev.id, body, mentions: who ? [who.id] : [] });
+        if (row) { const i = this.tasks.findIndex(x => x.id === row.id); if (i >= 0) this.tasks[i] = row; this.original = { ...row }; this.draft = { ...this.draft, status: row.status, position: row.position }; }
+        this.changesText = ''; this.changesOpen = false; this.refreshComments(prev.id);
+        app().toast('success', 'Le pediste cambios' + (who ? ' a ' + who.name : ''), 'Le llegó tu comentario.'); emitChange('task', 'tasks');
+      } catch (e) { this.aiError = this.msg(e); }
       this.aiBusy = false;
     },
     /** «Responder a <agente>»: un comentario que lo menciona (le llega al momento). */

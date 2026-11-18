@@ -166,7 +166,7 @@ function teamPage() {
     loaded: false, loading: false, loadError: '', busy: false, gen: 0,
     tab: 'people', members: [], agents: [], agentCount: 0, roles: [],
     // integrantes de IA: su panel (ag), el token recién creado (agReveal) y la rutina opcional (agHook)
-    ag: null, agBusy: false, agError: '', agReveal: null, agHook: { open: false, url: '', auth: '', error: '' }, pendingIds: [], resending: false, util: {}, utilTotal: null, q: '', show: 'active',
+    ag: null, agBusy: false, agError: '', agReveal: null, agHook: { open: false, url: '', auth: '', error: '' }, agTest: { busy: false, text: '', tone: '' }, pendingIds: [], resending: false, util: {}, utilTotal: null, q: '', show: 'active',
     inv: {}, invError: '', invDone: null, invTried: false, invOrig: '',
     ed: null, edOrig: '', edError: '', edTried: false, calc: { salary: '', charges: '30' },
     rl: null, rlError: '', rlOrig: '', rlTried: false, delRole: null,
@@ -246,7 +246,7 @@ function teamPage() {
     async copyText(text, what = 'Copiado') { try { await navigator.clipboard.writeText(text); app().toast('success', what); } catch (_) { app().toast('error', 'No se pudo copiar', 'Seleccionalo y copialo a mano.'); } },
     openAgent(a) {
       this.ag = { ...a, edName: a.name, edRole: a.role?.id || '', edOwner: a.owner?.id || '' };
-      this.agError = ''; this.agReveal = null; this.agHook = { open: false, url: '', auth: '', error: '' };
+      this.agError = ''; this.agReveal = null; this.agHook = { open: false, url: '', auth: '', error: '' }; this.agTest = { busy: false, text: '', tone: '' };
       if (!this.$refs.agent.open) this.$refs.agent.showModal();
     },
     get agDirty() { const a = this.ag; return !!a && (a.edName.trim() !== a.name || a.edRole !== (a.role?.id || '') || a.edOwner !== (a.owner?.id || '')); },
@@ -275,6 +275,32 @@ function teamPage() {
       if (!this.agError) this.agHook = { open: false, url: '', auth: '', error: '' };
     },
     clearAgentHook() { return this.agRun(() => agentsApi().endpoint(this.ag.id, { clear: true }), 'Avisos por Growthfy Watch'); },
+    /** «Probar avisos»: manda un aviso de prueba a su rutina y espera (hasta ~2 min, el envío sale cada minuto) a ver si llegó. */
+    async testAgent() {
+      if (!this.ag || this.agTest.busy) return;
+      const id = this.ag.id;
+      this.agTest = { busy: true, text: 'Enviando un aviso de prueba…', tone: '' };
+      try {
+        const t = await agentsApi().test(id);
+        this.agTest.text = 'Esperando respuesta de ' + t.destination + ' (sale en menos de un minuto)…';
+        for (let i = 0; i < 30; i++) {
+          await new Promise(r => setTimeout(r, i ? 5000 : 1500));
+          if (this.ag?.id !== id) return;
+          const st = await agentsApi().testStatus(t.event_id);
+          if (st.status === 'ok') { this.agTest = { busy: false, text: 'Llegó: ' + t.destination + ' recibió el aviso de prueba.', tone: 'ok' }; return; }
+          if (st.status === 'failed') { this.agTest = { busy: false, text: 'No llegó: ' + (st.error || 'sin respuesta') + '. Revisá la Webhook URL y el Authorization header de su rutina.', tone: 'bad' }; return; }
+        }
+        this.agTest = { busy: false, text: 'Todavía no hubo respuesta: probá de nuevo en un rato.', tone: 'bad' };
+      } catch (e) { this.agTest = { busy: false, text: this.explain(e), tone: 'bad' }; }
+    },
+    /** Para las alertas (entity_type member): abre la ficha de esa persona o de esa IA. */
+    async openPerson(id) {
+      if (app().page !== 'team' && !(await app().go('team'))) return;
+      if (!this.loaded) await this.load();
+      this.tab = 'people';
+      const a = this.agents.find(x => x.id === id);
+      return a ? this.openAgent(a) : this.openMember(id);
+    },
 
     // ---- derivados
     role(id) { return this.roles.find(r => r.id === id); },

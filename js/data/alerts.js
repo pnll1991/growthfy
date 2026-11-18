@@ -22,7 +22,7 @@ export const CATEGORIES = [
   { key: 'deliverables', label: 'Entregables atrasados de proyectos mensuales y puntuales', rules: ['deliverables_behind'] },
   { key: 'billing', label: 'Facturas vencidas y meses sin facturar', rules: ['invoice_overdue', 'period_unbilled'] },
   { key: 'contracts', label: 'Contratos por vencer y ajustes de fee', rules: ['contract_ending', 'fee_adjust_due'] },
-  { key: 'work', label: 'Tareas vencidas, menciones y horas (sin cargar, para aprobar o rechazadas)', rules: ['task_overdue', 'timesheet_missing', 'task_mention', 'timesheet_review', 'timesheet_rejected'] },
+  { key: 'work', label: 'Tareas vencidas, menciones y horas (sin cargar, para aprobar o rechazadas)', rules: ['task_overdue', 'timesheet_missing', 'task_mention', 'timesheet_review', 'timesheet_rejected', 'task_ai_review', 'ai_notice_failing'] },
   { key: 'clients', label: 'Onboarding de clientes demorado', rules: ['onboarding_stuck'] },
   { key: 'sales', label: 'Oportunidades sin seguimiento y propuestas por vencer, aceptadas o con cambios pedidos', rules: ['deal_stale', 'deal_close_overdue', 'proposal_expiring', 'proposal_viewed', 'proposal_accepted', 'proposal_changes'] },
   { key: 'content', label: 'Contenidos esperando al cliente, con cambios o por publicar', rules: ['content_waiting_client', 'content_changes', 'content_due'] },
@@ -233,6 +233,16 @@ export function computeAlerts(data, who, { today, config = {} } = {}) {
         title: `«${p.name}» viene atrasado con los entregables`,
         detail: `${cname(p)} · ${d.done}\u00a0de\u00a0${d.planned} · ${monthly ? 'mes' : 'plazo'} al\u00a0${Math.round(d.elapsed_pct)}\u00a0%`, entity_type: 'project', entity_id: p.id });
     }
+  }
+
+  // ---------------------------------------------------------------- una IA dejó en revisión una tarea que le di yo (20261217000100), al final como en la base
+  for (const t of data.task || []) {
+    const ag = (data.members || []).find(m => m.id === t.assigned_to && m.kind === 'ai');
+    if (!ag || t.status !== 'review') continue;
+    const r = (data.task_ai_run || []).filter(x => x.task_id === t.id).sort((a, b) => String(b.requested_at).localeCompare(String(a.requested_at)))[0];
+    if (!r || r.requested_by !== me) continue;
+    push({ event_key: `task_ai_review:${t.id}:${r.id}`, rule: 'task_ai_review', severity: 'warning', title: `${ag.name} terminó «${t.title}»: revisala`,
+      detail: alertSnippet(r.note) || 'Aprobala o pedile cambios desde la tarea.', entity_type: 'task', entity_id: t.id });
   }
 
   const rank = { critical: 0, warning: 1, info: 2 };

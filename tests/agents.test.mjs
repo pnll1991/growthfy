@@ -82,3 +82,33 @@ test('authValue: la app, connections y webhook-dispatch limpian «Authorization:
   assert.match(read('supabase/functions/connections/index.ts'), /replace\(\/\^authorization\\s\*:\\s\*\/i, ''\)/);
   assert.match(read('js/modules/team.js'), /auth: authValue\(this\.agHook\.auth\)/);
 });
+
+test('cerrar el circuito (20261217000100): aprobar / pedir cambios, «terminó: revisala», probar avisos e instrucciones que preguntan todo junto', async () => {
+  const t = read('views/tasks.html'), j = read('js/modules/tasks.js'), v = read('views/team.html');
+  assert.match(t, /@click="approveTask\(\)"/); assert.match(t, /@click="requestChanges\(\)"/);
+  assert.match(j, /const status = this\.isAgent\(prev\.assigned_to\) \? 'pending' : 'in_progress';/, 'a la IA se la devuelve a Pendiente (la retoma ella)');
+  assert.ok(j.indexOf("await api().move(app().tenant.id, prev.id, { status,") < j.indexOf("await api().addComment(app().tenant.id, { task_id: prev.id, body,"), 'primero se mueve y después se comenta');
+  assert.match(v, /@click="testAgent\(\)"/); assert.match(read('js/modules/agents.js'), /db\.rpc\('test_ai_agent'/);
+  assert.match(read('js/alerts.js'), /member: \{ module: 'team', method: 'openPerson'/);
+  const ins = G.routineInstructions('Grok de Ana');
+  for (const k of ['preguntá TODO JUNTO', 'mencionando a quien te la dio (qué hiciste y los links)', '«Pendiente» o «En revisión», retomala', 'agent.test'])
+    assert.ok(ins.includes(k), k);
+  const { computeAlerts } = await import('../js/data/alerts.js');
+  const data = { members: [{ id: 'me', name: 'Yo', active: true }, { id: 'g', name: 'Grok de Ana', kind: 'ai', active: true }],
+    task: [{ id: 't1', title: 'Video', status: 'review', assigned_to: 'g' }, { id: 't2', title: 'Otra', status: 'in_progress', assigned_to: 'g' }],
+    task_ai_run: [{ id: 'r1', task_id: 't1', status: 'done', requested_by: 'me', requested_at: '2026-11-12T10:00:00Z', note: 'Listo en Drive' },
+                  { id: 'r2', task_id: 't2', status: 'working', requested_by: 'me', requested_at: '2026-11-12T10:00:00Z' }] };
+  const a = computeAlerts(data, { id: 'me', permissions: ['*'] }, { today: '2026-11-12' }).filter(x => x.rule === 'task_ai_review');
+  assert.deepEqual(a.map(x => [x.severity, x.title, x.detail]), [['warning', 'Grok de Ana terminó «Video»: revisala', 'Listo en Drive']]);
+  const S56 = read('supabase/migrations/20261217000100_ai_review.sql');
+  assert.ok(S56.includes("' terminó «' || r.title || '»: revisala'"), 'el mismo título en la base');
+});
+
+test('plantillas de brief: se agregan a la descripción sin repetirse', async () => {
+  const AIm = await import('../js/data/task-ai.js');
+  assert.deepEqual(AIm.BRIEF_TEMPLATES.map(b => b.key), ['video', 'ad', 'post', 'design', 'copy']);
+  const d1 = AIm.withBrief('Video para Priam', 'video');
+  assert.match(d1, /^Video para Priam\n\nObjetivo \(anuncio, institucional, redes\):/);
+  assert.equal(AIm.withBrief(d1, 'video'), d1, 'no se repite');
+  assert.match(read('views/tasks.html'), /@click="addBrief\(b\.key\)"/);
+});

@@ -17,6 +17,9 @@ const realApi = {
   async update(id, p) { return check(await db.rpc('update_ai_agent', { p_agent: id, p_name: p.name ?? null, p_role: p.role ?? null, p_owner: p.owner ?? null, p_active: p.active ?? null })); },
   async createToken(id) { return check(await db.rpc('create_ai_agent_token', { p_agent: id })); },
   async revokeTokens(id) { return check(await db.rpc('revoke_ai_agent_tokens', { p_agent: id })); },
+  /** Probar avisos (20261217000100): encola un aviso de prueba a su rutina; testStatus dice si llegó. */
+  async test(id) { return check(await db.rpc('test_ai_agent', { p_agent: id })); },
+  async testStatus(eventId) { return check(await db.rpc('ai_agent_test_status', { p_event: eventId })); },
   async endpoint(id, body) {
     const { data, error } = await db.functions.invoke('connections', { body: { action: 'agent_endpoint', agent_id: id, ...body } });
     if (error) throw new Error((await functionError(error, 'connections')).message || error.message);
@@ -61,6 +64,8 @@ const demoApi = {
     table('member').update(id, { tokens: [...(m.tokens || []), { id: 'tk' + Date.now(), prefix: token.slice(0, 10), expires_at: exp, last_used_at: null, scopes: ['read', 'write'], revoked_at: null }] });
     return { token, prefix: token.slice(0, 10), expires_at: exp, scopes: ['read', 'write'] };
   },
+  async test(id) { await delay(300); const m = demoAgent(id); demoAdmin(m); return { event_id: 'demo-test-' + id, destination: m.endpoint?.host || 'Growthfy Watch' }; },
+  async testStatus() { await delay(400); return { status: 'ok', code: 200, error: null, note: 'En la demo no se manda nada: siempre «llegó».' }; },
   async revokeTokens(id) { await delay(); const m = demoAgent(id); demoAdmin(m); table('member').update(id, { tokens: (m.tokens || []).map(t => ({ ...t, revoked_at: t.revoked_at || nowIso() })) }); return 1; },
   async endpoint(id, body) {
     await delay(300); const m = demoAgent(id); demoAdmin(m);

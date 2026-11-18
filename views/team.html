@@ -287,9 +287,11 @@
           </div>
           <p class="xs" x-text="ag.endpoint ? 'Avisos: a su propia rutina (' + ag.endpoint.host + ')' : 'Avisos: por Growthfy Watch'"></p>
           <div class="row wrap gap-xs" x-show="!agHook.open">
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="testAgent()" :disabled="agTest.busy"><svg class="i"><use href="/ui/icons.svg#send"/></svg><span x-text="agTest.busy ? 'Probando…' : 'Probar avisos'"></span></button>
             <button type="button" class="btn" data-variant="outline" data-size="sm" @click="agHook.open = true"><svg class="i"><use href="/ui/icons.svg#send"/></svg><span x-text="ag.endpoint ? 'Cambiar a dónde avisarle' : 'Configurar a dónde avisarle'"></span></button>
             <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="ag.endpoint" @click="clearAgentHook()" :disabled="agBusy">Volver a Growthfy Watch</button>
           </div>
+          <p class="xs" x-show="agTest.text" :class="agTest.tone === 'bad' ? 'danger' : (agTest.tone === 'ok' ? 'tm-ok' : 'muted')" x-text="agTest.text" role="status"></p>
           <div class="stack-xs" x-show="agHook.open">
             <p class="xs muted">Pegá la <b>Webhook URL</b> y el <b>Authorization header</b> que te da la rutina de su bot (por ejemplo, un Grok Bot de otra persona). Le van a llegar ahí las tareas que le asignes y los mensajes con @.</p>
             <input class="input" type="url" placeholder="Webhook URL (https://…)" x-model="agHook.url" autocomplete="off" aria-label="Webhook URL">

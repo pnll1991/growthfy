@@ -93,3 +93,21 @@ export function averageTotal(runs = []) {
   const t = runs.filter(r => r.status === 'done').map(r => aiTimes(r)?.total).filter(v => v != null);
   return t.length ? Math.round(t.reduce((a, b) => a + b, 0) / t.length) : null;
 }
+
+/**
+ * Plantillas de brief (para que la IA, o una persona, tenga todo de entrada y no tenga que preguntar de a una). Se agregan a la descripción.
+ */
+export const BRIEF_TEMPLATES = [
+  { key: 'video', label: 'Video', text: 'Objetivo (anuncio, institucional, redes):\nFormato (Reel 9:16, feed 4:5, horizontal 16:9):\nDuración aproximada:\nMaterial (link con acceso):\nTexto en pantalla / música / voz en off:\nFecha de entrega:' },
+  { key: 'ad', label: 'Anuncio', text: 'Objetivo (ventas, mensajes, tráfico, alcance):\nPlataforma (Meta, Google, TikTok):\nPiezas o posteos a usar (links):\nPúblico:\nPresupuesto diario:\nFecha de inicio y de fin:\n¿Lo publico o lo dejo en borrador/pausado?:' },
+  { key: 'post', label: 'Posteo / carrusel', text: 'Red (Instagram, Facebook, LinkedIn, TikTok):\nFormato (posteo, carrusel, story, reel):\nTema y mensaje principal:\nMaterial (links):\nTexto / CTA:\nFecha de publicación:' },
+  { key: 'design', label: 'Diseño', text: 'Qué pieza (logo, flyer, banner, presentación):\nMedidas y formatos de entrega:\nTextos que lleva:\nReferencias o estilo (links):\nMarca: colores, tipografías, logo (links):\nFecha de entrega:' },
+  { key: 'copy', label: 'Texto / copy', text: 'Para qué es (web, mail, anuncio, posteo):\nTono:\nLargo aproximado:\nPuntos que tiene que incluir:\nCTA:\nFecha de entrega:' },
+];
+/** Agrega una plantilla al final de la descripción (sin repetirla si ya está). */
+export function withBrief(description, key) {
+  const t = BRIEF_TEMPLATES.find(x => x.key === key); if (!t) return description || '';
+  const cur = String(description || '').trimEnd();
+  if (cur.includes(t.text.split('\n')[0])) return cur;
+  return (cur ? cur + '\n\n' : '') + t.text;
+}
