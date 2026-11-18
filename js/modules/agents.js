@@ -66,7 +66,7 @@ const demoApi = {
     await delay(300); const m = demoAgent(id); demoAdmin(m);
     if (body.clear) { table('member').update(id, { endpoint: null }); return { endpoint: null }; }
     const p = endpointProblem(body); if (p) fail(p, '22023');
-    const endpoint = { host: new URL(body.url).host, hint: '…' + String(body.auth).trim().slice(-4), updated_at: nowIso() };
+    const endpoint = { host: new URL(body.url).host, hint: '…' + String(body.auth).trim().replace(/^authorization\s*:\s*/i, '').slice(-4), updated_at: nowIso() };
     table('member').update(id, { endpoint }); return { endpoint };
   },
 };

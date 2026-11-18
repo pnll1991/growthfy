@@ -64,7 +64,8 @@ Deno.serve(async (req: Request) => {
     };
     try {
       if (body.clear === true) return json(await call('clear_endpoint', {}));
-      const hook = String(body.url || '').trim(), key = String(body.auth || '').trim();
+      // el valor del header aunque se pegue la línea entera («Authorization: Bearer …» → «Bearer …»), como authValue de js/data/agents.js
+      const hook = String(body.url || '').trim(), key = String(body.auth || '').trim().replace(/^["']|["']$/g, '').replace(/^authorization\s*:\s*/i, '').trim();
       if (!/^https:\/\/\S+$/.test(hook) || hook.length > 500) return json({ error: 'La dirección del webhook tiene que empezar con https://.' }, 400);
       if (key.length < 8 || key.length > 2000 || /\s/.test(key.replace(/^Bearer /, ''))) return json({ error: 'Pegá la key del webhook completa, tal cual la da el panel de la rutina.' }, 400);
       await call('check', {});

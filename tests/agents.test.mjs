@@ -75,3 +75,10 @@ test('una IA es un integrante más (Equipo): se invita como IA, aparece en la li
   assert.doesNotMatch(t, /id="task-ai-agent"|id="task-ai-msg"/);
   assert.match(t, /replyAi\(\)/); assert.match(t, /isAgent\(c\.author_id\)/); assert.match(t, /u\.kind === 'ai' \? ' · IA'/);
 });
+
+test('authValue: la app, connections y webhook-dispatch limpian «Authorization:» igual', () => {
+  assert.equal(G.authValue('Authorization: Bearer abc'), 'Bearer abc');
+  assert.equal(G.endpointProblem({ url: 'https://h.example/x', auth: 'Authorization: Bearer abcdefgh' }), '');
+  assert.match(read('supabase/functions/connections/index.ts'), /replace\(\/\^authorization\\s\*:\\s\*\/i, ''\)/);
+  assert.match(read('js/modules/team.js'), /auth: authValue\(this\.agHook\.auth\)/);
+});

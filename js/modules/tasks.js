@@ -330,7 +330,7 @@ function tasksPage() {
     doneAsk: null,
     // pedidos a la IA: todos los de la agencia que la persona ve (para las tarjetas) y el reloj del panel
     aiRuns: [], aiBusy: false, aiError: '', nowTick: Date.now(), aiTick: null, aiStatus: AI.AI_STATUS,
-    aiReply: '',
+    aiReply: '', rt: null,
 
     init() {
       const active = () => app().view === 'app' && app().page === 'tasks';
@@ -347,7 +347,7 @@ function tasksPage() {
         if (e.detail?.source === 'tasks') return;
         if (t === 'task_ai_run' && this.loaded) { this.loadAiRuns(); return; }
         // un comentario nuevo de afuera (por ejemplo, del agente) en la tarea abierta: se ve sin reabrirla
-        if (t === 'task_comment') { if (this.$refs.drawer?.open && this.original.id) this.loadComments(this.original.id); api().commentCounts(app().tenant.id).then(c => (this.counts = c)).catch(() => {}); return; }
+        if (t === 'task_comment') { if (this.$refs.drawer?.open && this.original.id) this.refreshComments(this.original.id); api().commentCounts(app().tenant.id).then(c => (this.counts = c)).catch(() => {}); return; }
         if (['task', 'project', 'client', 'member'].includes(t)) this.loaded ? this.refresh(true).then(() => this.syncOpen()) : this.refreshCount();
       });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
@@ -544,7 +544,7 @@ function tasksPage() {
       }
       this.original = { ...t }; this.draft = { ...t, assigned_to: t.assigned_to || '', project_id: t.project_id || '', description: t.description || '' };
       this.estimateText = this.estimateOrig; this.draftError = ''; this.tried = false;
-      this.loadLogged(t.id); this.loadComments(t.id); this.startAiClock();
+      this.loadLogged(t.id); this.loadComments(t.id); this.startAiClock(); this.watchTask(t.id);
       if (!this.$refs.drawer.open) this.$refs.drawer.showModal();
       guardDialog(this.$refs.drawer, () => (this.dirty && this.canSaveDraft) || !!this.cm.body.trim() || (!!this.cmEdit.id && this.cmEdit.body.trim() !== (this.comments.find(c => c.id === this.cmEdit.id)?.body || '')));
     },
@@ -702,9 +702,13 @@ function tasksPage() {
       clearInterval(this.aiTick); this.nowTick = Date.now();
       let n = 0;
       this.aiTick = setInterval(() => {
-        if (!this.$refs.drawer?.open) { clearInterval(this.aiTick); this.aiTick = null; return; }
+        if (!this.$refs.drawer?.open) { clearInterval(this.aiTick); this.aiTick = null; this.unwatchTask(); return; }
         this.nowTick = Date.now();
-        if (this.taskAgent && this.original.status !== 'done' && ++n % 15 === 0) { this.loadAiRuns(); this.refresh(true).then(() => this.syncOpen()); }   // mientras la tiene un agente, se mira cada 15 s
+        // respaldo del tiempo real: cada 10 s, comentarios nuevos y, si la tiene un agente, lo que movió
+        if (++n % 10 === 0 && document.visibilityState === 'visible') {
+          this.refreshComments();
+          if (this.taskAgent && this.original.status !== 'done') { this.loadAiRuns(); this.refresh(true).then(() => this.syncOpen()); }
+        }
       }, 1000);
     },
     /** Trae al panel lo que cambió afuera (el agente la movió), si no hay cambios sin guardar. */
@@ -713,7 +717,7 @@ function tasksPage() {
       if (!t || !this.$refs.drawer?.open || this.dirty) return;
       if (t.status !== this.original.status || t.assigned_to !== this.original.assigned_to) {
         this.original = { ...t }; this.draft = { ...this.draft, status: t.status, position: t.position, assigned_to: t.assigned_to || '' };
-        this.loadComments(t.id);
+        this.refreshComments(t.id);
       }
     },
     /** «Dársela a mi Grok»: la asigna a mi agente (eso se la da: le llega a su rutina). Guarda también lo que haya sin guardar. */
@@ -734,7 +738,7 @@ function tasksPage() {
       try {
         const body = msg.startsWith('@' + a.name) ? msg : '@' + a.name + ' ' + msg;
         await api().addComment(app().tenant.id, { task_id: this.original.id, body, mentions: [a.id] });
-        this.aiReply = ''; this.loadComments(this.original.id); this.counts[this.original.id] = (this.counts[this.original.id] || 0) + 1;
+        this.aiReply = ''; this.refreshComments(this.original.id);
         app().toast('success', 'Le escribiste a ' + a.name, 'Le llegó tu mensaje.');
       } catch (e) { this.aiError = this.msg(e); }
       this.aiBusy = false;
@@ -746,6 +750,29 @@ function tasksPage() {
       this.cmFor = taskId; this.comments = []; this.cmError = '';
       this.cm = { body: '', picked: [], busy: false, error: '' }; this.cmEdit = { id: null, body: '', picked: [], busy: false, error: '' }; this.closeMention();
     },
+    /** Recarga silenciosa (para lo que llega solo): cambia la lista solo si hay algo nuevo y no toca lo que se está escribiendo. */
+    async refreshComments(taskId = this.original.id) {
+      if (!taskId || this.cmFor !== taskId) return;
+      try {
+        const rows = await api().comments(app().tenant.id, taskId);
+        if (this.cmFor !== taskId) return;
+        const sig = list => list.map(c => c.id + ':' + (c.edited_at || '') + ':' + (c.body || '').length).join('|');
+        if (sig(rows) !== sig(this.comments)) { this.comments = rows; this.counts = { ...this.counts, [taskId]: rows.length }; }
+      } catch (_) { /* se reintenta en la próxima */ }
+    },
+    /** Tiempo real (Supabase Realtime, 20261216000100): comentarios, cambios de la tarea y el cronómetro de la IA mientras el panel está abierto. */
+    watchTask(taskId) {
+      this.unwatchTask();
+      if (!db || !taskId) return;
+      try {
+        this.rt = db.channel('tarea-' + taskId)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'task_comment', filter: 'task_id=eq.' + taskId }, () => this.refreshComments(taskId))
+          .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'task', filter: 'id=eq.' + taskId }, () => this.refresh(true).then(() => this.syncOpen()))
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'task_ai_run', filter: 'task_id=eq.' + taskId }, () => this.loadAiRuns())
+          .subscribe();
+      } catch (_) { this.rt = null; /* sin tiempo real: queda el respaldo cada 10 s */ }
+    },
+    unwatchTask() { if (this.rt) { try { db.removeChannel(this.rt); } catch (_) { /* ya estaba cerrado */ } this.rt = null; } },
     async loadComments(taskId) {
       this.resetComments(taskId); this.cmLoading = true;
       try { const rows = await api().comments(app().tenant.id, taskId); if (this.cmFor === taskId) { this.comments = rows; this.counts = { ...this.counts, [taskId]: rows.length }; } }

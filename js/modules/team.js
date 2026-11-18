@@ -7,7 +7,7 @@ import { demoDb, table, requirePerm, demoHas, demoMeId, delay, clone, fail } fro
 import { CATALOG, GROUPS, PRESETS, CODES, effective, validPattern, sortPerms } from '../rbac.js';
 import * as A from '../data/agency.js';
 import { agentsApi } from './agents.js';
-import { agentProblem, endpointProblem, routineInstructions } from '../data/agents.js';
+import { agentProblem, endpointProblem, routineInstructions, authValue } from '../data/agents.js';
 import { mcpUrl, grokBotPrompt } from '../data/assistant.js';
 
 const MANAGE = 'equipo:manage';
@@ -271,7 +271,7 @@ function teamPage() {
     revokeAgentTokens() { return this.agRun(() => agentsApi().revokeTokens(this.ag.id), 'Acceso revocado: su token ya no sirve'); },
     async saveAgentHook() {
       this.agHook.error = endpointProblem(this.agHook); if (this.agHook.error) return;
-      await this.agRun(() => agentsApi().endpoint(this.ag.id, { url: this.agHook.url.trim(), auth: this.agHook.auth.trim() }), 'Avisos configurados');
+      await this.agRun(() => agentsApi().endpoint(this.ag.id, { url: this.agHook.url.trim(), auth: authValue(this.agHook.auth) }), 'Avisos configurados');
       if (!this.agError) this.agHook = { open: false, url: '', auth: '', error: '' };
     },
     clearAgentHook() { return this.agRun(() => agentsApi().endpoint(this.ag.id, { clear: true }), 'Avisos por Growthfy Watch'); },

@@ -11,6 +11,12 @@ export const MSG = {
 
 export const isAgent = m => m?.kind === 'ai';
 
+/**
+ * El valor del header Authorization, aunque se pegue la línea entera («Authorization: Bearer abc» → «Bearer abc»). Igual que la Edge Function
+ * connections (al guardar) y webhook-dispatch (al mandar). Saca comillas y espacios de los bordes.
+ */
+export const authValue = v => String(v ?? '').trim().replace(/^["']|["']$/g, '').replace(/^authorization\s*:\s*/i, '').trim();
+
 /** Por qué no se puede crear el agente (o ''). form: { name, owner, role }; ctx: { roles, members } (las personas y los agentes, para el nombre). */
 export function agentProblem(form, { roles = [], members = [] } = {}) {
   const name = String(form?.name ?? '').trim();
@@ -24,7 +30,7 @@ export function agentProblem(form, { roles = [], members = [] } = {}) {
 
 /** Por qué no se puede guardar la rutina (o ''). { url, auth }: la URL del webhook de la rutina de su Grok Bot y su key. */
 export function endpointProblem(h) {
-  const url = String(h?.url ?? '').trim(), key = String(h?.auth ?? '').trim();
+  const url = String(h?.url ?? '').trim(), key = authValue(h?.auth);
   if (!/^https:\/\/\S+$/.test(url) || url.length > 500) return MSG.url;
   if (key.length < 8 || key.length > 2000 || /\s/.test(key.replace(/^Bearer /, ''))) return MSG.key;
   return '';

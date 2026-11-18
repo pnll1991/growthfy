@@ -30,6 +30,9 @@ export function eventBody(event, appUrl) {
   return { ...rest, url: appLink(appUrl, path) || null };
 }
 
+/** El valor del header aunque se haya guardado la línea entera («Authorization: Bearer …» → «Bearer …»). */
+export const authValue = v => String(v ?? '').trim().replace(/^["']|["']$/g, '').replace(/^authorization\s*:\s*/i, '').trim();
+
 /**
  * Arma el POST. `env`: { WATCH_WEBHOOK_URL, WATCH_WEBHOOK_AUTH, APP_URL, WATCH_WEBHOOK_HMAC_SECRET? }. `now` (ms) solo para las pruebas.
  * Authorization va tal cual lo da el panel de la rutina (sin agregarle «Bearer»).
@@ -39,7 +42,7 @@ export async function buildRequest(event, env, now = Date.now()) {
   const dest = event?.dest?.url && event?.dest?.auth ? event.dest : null;   // la rutina del agente, si tiene
   const headers = {
     'Content-Type': 'application/json',
-    Authorization: dest ? dest.auth : env.WATCH_WEBHOOK_AUTH,
+    Authorization: authValue(dest ? dest.auth : env.WATCH_WEBHOOK_AUTH),
     'X-Growthfy-Event': String(event?.event_type || event?.payload?.event_type || ''),
     'X-Growthfy-Event-Id': String(event?.id || event?.payload?.id || ''),
   };

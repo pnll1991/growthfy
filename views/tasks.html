@@ -431,7 +431,7 @@
   </template>
 
   <!-- ============ Panel de tarea ============ -->
-  <dialog id="task-drawer" class="drawer" data-side="right" x-ref="drawer" aria-labelledby="task-drawer-title" @close="draftError = ''; tried = false; loggedFor = null">
+  <dialog id="task-drawer" class="drawer" data-side="right" x-ref="drawer" aria-labelledby="task-drawer-title" @close="draftError = ''; tried = false; loggedFor = null; unwatchTask()">
     <article>
       <header>
         <div class="row xs muted">

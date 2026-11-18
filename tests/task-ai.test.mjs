@@ -90,3 +90,15 @@ test('la vista (20261215000100): «Dársela a mi Grok», lo que está haciendo, 
   assert.match(JS, /saveDraft\(\{ keepOpen: true \}\)/);
   assert.match(JS, /mentions: \[a\.id\]/, 'escribirle = un comentario que lo menciona');
 });
+
+test('el panel de la tarea se actualiza solo: Realtime de comentarios, tarea y cronómetro (20261216000100) + respaldo cada 10 s, sin borrar lo que se escribe', () => {
+  assert.match(JS, /table: 'task_comment', filter: 'task_id=eq\.' \+ taskId/);
+  assert.match(JS, /table: 'task', filter: 'id=eq\.' \+ taskId/);
+  assert.match(JS, /table: 'task_ai_run', filter: 'task_id=eq\.' \+ taskId/);
+  assert.match(JS, /\+\+n % 10 === 0/, 'respaldo cada 10 s');
+  assert.match(JS, /async refreshComments\(/);
+  assert.match(HTML, /unwatchTask\(\)/, 'al cerrar el panel se corta la suscripción');
+  const SQLRT = readFileSync(new URL('../supabase/migrations/20261216000100_realtime_tasks.sql', import.meta.url), 'utf8');
+  assert.match(SQLRT, /ALTER PUBLICATION supabase_realtime ADD TABLE public\.%I/);
+  for (const t of ['task_comment', 'task', 'task_ai_run']) assert.ok(SQLRT.includes(`'${t}'`), t);
+});

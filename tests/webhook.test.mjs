@@ -269,3 +269,14 @@ test('processBatch: la rutina de un agente caída no corta los avisos a Growthfy
   assert.deepEqual(calls.map(c => [c.id, c.ok]), [['g1', false], ['g2', false], ['g3', false], ['w1', true]]);
   assert.ok(!JSON.stringify(calls).includes('sk-agente-secreta'));
 });
+
+test('authValue: si se pegó la línea entera del header, se manda solo el valor', async () => {
+  assert.equal(W.authValue('Authorization: Bearer abc123'), 'Bearer abc123');
+  assert.equal(W.authValue('  authorization:Bearer abc123 '), 'Bearer abc123');
+  assert.equal(W.authValue('"Bearer abc123"'), 'Bearer abc123');
+  assert.equal(W.authValue('sk-sin-bearer'), 'sk-sin-bearer');
+  const r1 = await W.buildRequest(ev({ id: 'x', dest: { agent_id: 'g', url: 'https://a.example', auth: 'Authorization: Bearer agente' } }), ENV);
+  assert.equal(r1.headers.Authorization, 'Bearer agente');
+  const r2 = await W.buildRequest(ev({ id: 'y' }), { ...ENV, WATCH_WEBHOOK_AUTH: 'Authorization: ' + KEY });
+  assert.equal(r2.headers.Authorization, KEY, 'también la de Growthfy Watch (secreto)');
+});
