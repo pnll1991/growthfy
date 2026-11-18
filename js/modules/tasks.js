@@ -330,14 +330,14 @@ function tasksPage() {
     doneAsk: null,
     // pedidos a la IA: todos los de la agencia que la persona ve (para las tarjetas) y el reloj del panel
     aiRuns: [], aiBusy: false, aiError: '', nowTick: Date.now(), aiTick: null, aiStatus: AI.AI_STATUS,
-    aiReply: '', rt: null,
+    aiReply: '', rt: null, rtBoard: null, rtWait: {},
 
     init() {
       const active = () => app().view === 'app' && app().page === 'tasks';
       const maybeLoad = () => { if (active() && !this.loaded) this.load(); };
       this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
       window.addEventListener('gf:context', () => {
-        this.loaded = false; this.tasks = []; this.gen++; clearInterval(this.timer); this.doneAsk = null; this.counts = {}; this.aiRuns = [];
+        this.loaded = false; this.tasks = []; this.gen++; clearInterval(this.timer); this.doneAsk = null; this.counts = {}; this.aiRuns = []; this.unwatchBoard();
         if (this.$refs.drawer?.open) this.$refs.drawer.close();
         this.refreshCount(); maybeLoad();
       });
@@ -378,7 +378,7 @@ function tasksPage() {
 
     // ---- carga
     async load() {
-      this.loaded = true; await this.refresh();
+      this.loaded = true; await this.refresh(); this.watchBoard();
       if (this.mode === 'gantt') this.ganttAfterRender(() => this.ganttToday(false));
     },
     async refresh(quiet = false) {
@@ -772,6 +772,25 @@ function tasksPage() {
           .subscribe();
       } catch (_) { this.rt = null; /* sin tiempo real: queda el respaldo cada 10 s */ }
     },
+    /**
+     * El tablero en vivo (Supabase Realtime, 20261216000100): si una tarea cambia de estado o de responsable (por ejemplo, el agente la pasa a
+     * «En curso» o a «En revisión»), alguien la crea o la borra, o entra un comentario, las columnas y los contadores se actualizan solos.
+     * Los avisos se agrupan (una recarga cada ~1,5 s como mucho). Respeta la RLS: llega solo lo que la persona ve.
+     */
+    watchBoard() {
+      this.unwatchBoard();
+      const tid = app().tenant?.id;
+      if (!db || !tid) return;
+      const later = (key, fn) => { clearTimeout(this.rtWait[key]); this.rtWait[key] = setTimeout(fn, 1500); };
+      try {
+        this.rtBoard = db.channel('tablero-' + tid)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'task', filter: 'tenant_id=eq.' + tid }, () => later('task', () => this.refresh(true).then(() => this.syncOpen())))
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'task_ai_run', filter: 'tenant_id=eq.' + tid }, () => later('ai', () => this.loadAiRuns()))
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'task_comment', filter: 'tenant_id=eq.' + tid }, () => later('cm', () => api().commentCounts(tid).then(c => (this.counts = c)).catch(() => {})))
+          .subscribe();
+      } catch (_) { this.rtBoard = null; /* sin tiempo real: el refresco automático del shell (cada 3 min) */ }
+    },
+    unwatchBoard() { if (this.rtBoard) { try { db.removeChannel(this.rtBoard); } catch (_) { /* ya estaba cerrado */ } this.rtBoard = null; } },
     unwatchTask() { if (this.rt) { try { db.removeChannel(this.rt); } catch (_) { /* ya estaba cerrado */ } this.rt = null; } },
     async loadComments(taskId) {
       this.resetComments(taskId); this.cmLoading = true;

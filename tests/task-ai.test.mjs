@@ -96,6 +96,8 @@ test('el panel de la tarea se actualiza solo: Realtime de comentarios, tarea y c
   assert.match(JS, /table: 'task', filter: 'id=eq\.' \+ taskId/);
   assert.match(JS, /table: 'task_ai_run', filter: 'task_id=eq\.' \+ taskId/);
   assert.match(JS, /\+\+n % 10 === 0/, 'respaldo cada 10 s');
+  assert.match(JS, /db\.channel\('tablero-' \+ tid\)/, 'el tablero también en vivo (las tarjetas cambian de columna solas)');
+  assert.match(JS, /table: 'task', filter: 'tenant_id=eq\.' \+ tid/);
   assert.match(JS, /async refreshComments\(/);
   assert.match(HTML, /unwatchTask\(\)/, 'al cerrar el panel se corta la suscripción');
   const SQLRT = readFileSync(new URL('../supabase/migrations/20261216000100_realtime_tasks.sql', import.meta.url), 'utf8');
