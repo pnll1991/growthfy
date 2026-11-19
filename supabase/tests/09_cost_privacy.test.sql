@@ -23,7 +23,7 @@ SELECT t.ok(NOT has_column_privilege('authenticated', 'public.member_public', 'b
             AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name IN ('member_public', 'invoice', 'invoice_line', 'payment', 'project', 'task')
                               AND column_name LIKE 'cost%'), 'ninguna otra tabla o vista legible expone costos/hora');
 SELECT t.as_m('a2');
-SELECT t.eq('account (sin finanzas) solo ve su fila en member', t.cnt('SELECT 1 FROM public.member WHERE cost_rate_cents IS NOT NULL'), 1);
+SELECT t.eq('account (sin finanzas) no lee member, ni su fila (20261218000200_own_rates)', t.cnt('SELECT 1 FROM public.member WHERE cost_rate_cents IS NOT NULL'), 0);
 
 -- project_usage para la especialista: totales de todo el equipo, sin costos
 SELECT t.as_m('a3');

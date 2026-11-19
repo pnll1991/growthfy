@@ -1460,4 +1460,9 @@ no ve **ningún monto** (ni en pantalla, ni por la API, ni por el MCP).
 - **Qué sí ve**: los KPIs de marketing de sus clientes (Reportes → inversión publicitaria, CPL, ROAS), que son del cliente, no de la agencia.
   Sin `finanzas:view`, Reportes va en el grupo «Clientes» del menú.
 - **Demo**: Camila Ortiz tiene el rol nuevo (selector de persona: «Camila — operaciones y contenido (sin montos)»).
+- **Tarifas propias** (migración 20261218000200): la tabla `member` (con `cost_rate_cents` y `bill_rate_cents`) se lee solo con `finanzas:view` o
+  `equipo:manage`, **también la fila propia**; el resto se ve en `member_public`. `current_context` no devuelve esas dos columnas sin esos
+  permisos. Las horas siguen tomando la tarifa vigente (el disparador de `time_entry` usa `private.member_row`).
+- **Prueba de filtraciones**: `supabase/tests/58_no_money_sweep.test.sql` recorre, con el rol OPS y datos de todo tipo, cada columna con pinta de
+  monto de las tablas y vistas que puede leer, las RPC de lectura y **todas** las herramientas del MCP; falla si aparece un monto de la agencia.
 

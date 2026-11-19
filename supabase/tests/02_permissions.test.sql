@@ -33,7 +33,9 @@ SELECT t.eq('especialista no ve facturas', t.cnt('SELECT 1 FROM public.invoice')
 SELECT t.eq('especialista no ve líneas de factura', t.cnt('SELECT 1 FROM public.invoice_line'), 0);
 SELECT t.eq('especialista no ve gastos', t.cnt('SELECT 1 FROM public.expense'), 0);
 SELECT t.eq('especialista ve solo sus horas', t.cnt('SELECT 1 FROM public.time_entry'), 1);
-SELECT t.eq('especialista ve solo su fila en member (con su costo)', t.cnt('SELECT 1 FROM public.member'), 1);
+SELECT t.eq('especialista no lee member (ni su fila con su costo: 20261218000200_own_rates)', t.cnt('SELECT 1 FROM public.member'), 0);
+SELECT t.eq('current_context: sin sus tarifas', (public.current_context() -> 'member') ?| ARRAY['cost_rate_cents', 'bill_rate_cents'], false);
+SELECT t.eq('current_context: su fila igual', public.current_context() #>> '{member,name}', 'Caro Especialista');
 SELECT t.eq('especialista ve a todo el equipo en member_public', t.cnt('SELECT 1 FROM public.member_public'), 6);
 SELECT t.ok(NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'member_public' AND column_name = 'cost_rate_cents'),
             'member_public no tiene la columna de costo');
@@ -67,7 +69,7 @@ SELECT t.fails($$UPDATE public.time_entry SET minutes = 1 WHERE member_id = '$$ 
 -- account: clientes/proyectos/tareas, ve horas y facturas, no costos ni finanzas
 SELECT t.as_m('a2');
 SELECT t.eq('account ve facturas (facturacion:view)', t.cnt('SELECT 1 FROM public.invoice'), 1);
-SELECT t.eq('account ve solo su fila en member (sin costos ajenos)', t.cnt('SELECT 1 FROM public.member'), 1);
+SELECT t.eq('account no lee member (ni su fila: 20261218000200_own_rates)', t.cnt('SELECT 1 FROM public.member'), 0);
 SELECT t.fails('SELECT public.agency_metrics(''2026-11-01'')', 'No tenés permiso', 'account no ve agency_metrics');
 SELECT t.fails($$SELECT public.void_invoice('$$ || t.id('inv1') || $$', 'x')$$, 'No tenés permiso para anular', 'account no anula facturas');
 INSERT INTO public.client (name, status) VALUES ('Nuevo por account', 'onboarding');
