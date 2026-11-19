@@ -1,7 +1,7 @@
 // Módulo Reportes (docs/RESEARCH.md → «Métricas clave»; docs/DATA-MODEL.md → «Reportes: forma de agency_reports»).
 //  * Ingresos y MRR, Clientes, Equipo (finanzas:view) y Comercial (finanzas:view + crm:view): en producción vienen de la RPC
 //    agency_reports(p_from, p_to); en la demo se arma exactamente la misma forma con buildAgencyReports (función pura de abajo).
-//  * KPIs de performance (clientes:view; cargar con clientes:manage): kpi_snapshot por cliente, mes y canal (carga manual en Fase 2).
+//  * KPIs de performance (reportes:view, 20261218000400_reports_perm; cargar con clientes:manage): kpi_snapshot por cliente, mes y canal (carga manual en Fase 2).
 //
 // Las funciones puras de arriba no tocan window ni Alpine: tests/reports.test.mjs las importa en Node.
 import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, modules, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, tid, shortcutBlocked, downloadFile, tabFromKey } from '../core.js';
@@ -399,7 +399,7 @@ const demoApi = {
     return table('client').list(c => !c.is_internal && !c.archived_at).sort((a, b) => a.name.localeCompare(b.name, 'es'));
   },
   async kpis(clientId) {
-    await delay(); requirePerm('clientes:view', 'No tenés permiso para ver los KPIs.');
+    await delay(); requirePerm('reportes:view', 'No tenés permiso para ver los KPIs.');
     return table('kpi_snapshot').list(k => k.client_id === clientId).sort((a, b) => b.period.localeCompare(a.period));
   },
   async saveKpi(row) {
@@ -565,7 +565,7 @@ function reportsPage() {
     can(p) { return app().has(p); },
     get canFin() { return this.can('finanzas:view'); },
     get canSales() { return this.canFin && this.can('crm:view'); },
-    get canKpi() { return this.can('clientes:view'); },
+    get canKpi() { return this.can('reportes:view'); },
     get canKpiManage() { return this.can('clientes:manage'); },
     /** Módulo Horas encendido. Apagado: no se ofrece «Equipo» ni el sobreservicio, y los textos de costo no hablan de horas. */
     get hoursOn() { void app().settings; return app().hoursOn; },   // lee settings para que la vista se entere cuando se prende o apaga el módulo
@@ -1019,6 +1019,6 @@ function reportsPage() {
 register({
   // sin finanzas:view solo ve los KPIs de marketing de los clientes: va con Clientes, no con Finanzas
   id: 'reports', path: 'reportes', label: 'Reportes', icon: 'bar-chart', group: a => (a.has('finanzas:view') ? 'Finanzas' : 'Clientes'), order: 75,
-  permission: ['finanzas:view', 'clientes:view'], template: '/views/reports.html', component: reportsPage,
+  permission: ['finanzas:view', 'reportes:view'], template: '/views/reports.html', component: reportsPage,
   commands: () => instanceOf('reports')?.commands?.() || [],
 });

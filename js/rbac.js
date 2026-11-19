@@ -14,6 +14,7 @@ export const CATALOG = [
   { code: 'crm:manage', module: 'crm', label: 'Gestionar oportunidades, crear y enviar propuestas' },
   { code: 'clientes:view', module: 'clientes', label: 'Ver clientes, contactos y accesos' },
   { code: 'clientes:manage', module: 'clientes', label: 'Crear y editar clientes, contactos, accesos y onboarding' },
+  { code: 'reportes:view', module: 'reportes', label: 'Ver Reportes: KPIs de marketing de los clientes (inversión, leads, ROAS)' },
   { code: 'proyectos:view', module: 'proyectos', label: 'Ver proyectos y retainers' },
   { code: 'proyectos:manage', module: 'proyectos', label: 'Crear y editar proyectos, fees y ajustes' },
   { code: 'proyectos:fees', module: 'proyectos', label: 'Ver fees, precios y ajustes de los proyectos' },
@@ -37,7 +38,7 @@ export const CATALOG = [
   { code: 'agencia:manage', module: 'agencia', label: 'Configurar la agencia (datos fiscales, moneda, alertas, módulos)' },
 ];
 export const MODULE_LABELS = {
-  crm: 'Comercial', clientes: 'Clientes', proyectos: 'Proyectos', tareas: 'Tareas', contenidos: 'Contenidos', horas: 'Horas', capacidad: 'Capacidad', gastos: 'Gastos',
+  crm: 'Comercial', clientes: 'Clientes', reportes: 'Reportes', proyectos: 'Proyectos', tareas: 'Tareas', contenidos: 'Contenidos', horas: 'Horas', capacidad: 'Capacidad', gastos: 'Gastos',
   facturacion: 'Facturación y cobros', finanzas: 'Finanzas', equipo: 'Equipo', ia: 'IA del equipo', conexiones: 'Conexiones', agencia: 'Agencia',
 };
 export const CODES = CATALOG.map(c => c.code);
@@ -72,12 +73,12 @@ export const includes = (list, perm) => ORDER.has(perm) && (list || []).includes
 /** Roles de fábrica: se crean con cada agencia nueva (public.create_agency) y se pueden editar. */
 export const PRESETS = {
   OWNER: ['Dueño / Dirección', ['*']],
-  ACCOUNT: ['Account manager', ['crm:*', 'clientes:*', 'proyectos:*', 'tareas:*', 'contenidos:*', 'horas:view_all', 'capacidad:manage', 'gastos:view', 'facturacion:view', 'equipo:view']],
-  SPECIALIST: ['Especialista', ['clientes:view', 'proyectos:view', 'proyectos:fees', 'tareas:view', 'contenidos:*', 'horas:own', 'equipo:view']],
-  FINANCE: ['Administración y finanzas', ['crm:view', 'clientes:view', 'proyectos:view', 'proyectos:fees', 'horas:view_all', 'gastos:*', 'facturacion:*', 'finanzas:view', 'equipo:view']],
-  VIEWER: ['Solo lectura', ['crm:view', 'clientes:view', 'proyectos:view', 'proyectos:fees', 'tareas:view', 'contenidos:view', 'equipo:view']],
+  ACCOUNT: ['Account manager', ['crm:*', 'clientes:*', 'reportes:view', 'proyectos:*', 'tareas:*', 'contenidos:*', 'horas:view_all', 'capacidad:manage', 'gastos:view', 'facturacion:view', 'equipo:view']],
+  SPECIALIST: ['Especialista', ['clientes:view', 'reportes:view', 'proyectos:view', 'proyectos:fees', 'tareas:view', 'contenidos:*', 'horas:own', 'equipo:view']],
+  FINANCE: ['Administración y finanzas', ['crm:view', 'clientes:view', 'reportes:view', 'proyectos:view', 'proyectos:fees', 'horas:view_all', 'gastos:*', 'facturacion:*', 'finanzas:view', 'equipo:view']],
+  VIEWER: ['Solo lectura', ['crm:view', 'clientes:view', 'reportes:view', 'proyectos:view', 'proyectos:fees', 'tareas:view', 'contenidos:view', 'equipo:view']],
   // Sin nada económico: ni fees ni precios, finanzas, facturación, gastos, comercial ni tarifas. Sí clientes, proyectos (para ver), tareas,
-  // contenidos y estrategia, sus horas, las IA del equipo y las conexiones (MCP y herramientas).
+  // contenidos y estrategia, sus horas, las IA del equipo y las conexiones (MCP y herramientas). Sin Reportes (KPIs de marketing con inversión).
   OPS: ['Operaciones y contenido', ['clientes:view', 'proyectos:view', 'tareas:*', 'contenidos:*', 'horas:own', 'equipo:view', 'ia:manage', 'conexiones:manage']],
 };
 /** Quien administra las conexiones (Conexiones: MCP y herramientas). */

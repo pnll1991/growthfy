@@ -19,7 +19,7 @@ SELECT t.eq('alertas por defecto', (SELECT alert_config FROM public.tenant_setti
 SELECT t.eq('los 6 roles de fábrica', t.val('SELECT string_agg(preset || ''='' || name, '','' ORDER BY preset) FROM public.role'),
     'ACCOUNT=Account manager,FINANCE=Administración y finanzas,OPS=Operaciones y contenido,OWNER=Dueño / Dirección,SPECIALIST=Especialista,VIEWER=Solo lectura');
 SELECT t.eq('permisos del rol FINANCE como en rbac.js', t.val('SELECT array_to_string(perms, '','') FROM public.role WHERE preset = ''FINANCE'''),
-    'crm:view,clientes:view,proyectos:view,proyectos:fees,horas:view_all,gastos:*,facturacion:*,finanzas:view,equipo:view');
+    'crm:view,clientes:view,reportes:view,proyectos:view,proyectos:fees,horas:view_all,gastos:*,facturacion:*,finanzas:view,equipo:view');
 SELECT t.eq('la persona dueña', t.val($$SELECT m.name || '/' || m.email || '/' || m.is_owner || '/' || r.preset FROM public.member m JOIN public.role r ON r.id = m.role_id$$),
     'Nadia Nueva/nueva@libre.test/true/OWNER');
 SELECT t.eq('cliente interno y su proyecto «Gestión interna»',
@@ -27,7 +27,7 @@ SELECT t.eq('cliente interno y su proyecto «Gestión interna»',
     'Agencia Nueva (interno)/true/active/Gestión interna/one_off/true');
 SELECT t.eq('el cliente interno no tiene onboarding', t.cnt('SELECT 1 FROM public.onboarding_item'), 0);
 SELECT t.eq('current_context de la nueva agencia', public.current_context() #>> '{tenant,name}', 'Agencia Nueva');
-SELECT t.eq('la dueña tiene los 25 permisos', jsonb_array_length(public.current_context() -> 'permissions'), 25);
+SELECT t.eq('la dueña tiene los 26 permisos', jsonb_array_length(public.current_context() -> 'permissions'), 26);
 SELECT t.fails($$SELECT public.create_agency('Otra más', 'Nadia')$$, 'ya es parte de una agencia', 'no se crea una segunda agencia');
 SELECT t.as_m('a2');
 SELECT t.fails($$SELECT public.create_agency('Paralela', 'Beto')$$, 'ya es parte de una agencia', 'quien ya es de una agencia no crea otra');

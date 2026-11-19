@@ -119,12 +119,13 @@ async function legacyCheck(c) {
                                   WHERE m.auth_user_id = $1 ORDER BY r.preset`, [LEGACY_UID])).rows;
     const got = Object.fromEntries(rows.map(r => [r.preset, r.perms]));
     const want = {
-      ACCOUNT: 'clientes:*,proyectos:*,tareas:*,horas:view_all,gastos:view,facturacion:view,equipo:view,crm:*,contenidos:*,capacidad:manage',
-      FINANCE: 'clientes:view,proyectos:view,horas:view_all,gastos:*,facturacion:*,finanzas:view,equipo:view,crm:view,proyectos:fees',
+      ACCOUNT: 'clientes:*,proyectos:*,tareas:*,horas:view_all,gastos:view,facturacion:view,equipo:view,crm:*,contenidos:*,capacidad:manage,reportes:view',
+      FINANCE: 'clientes:view,proyectos:view,horas:view_all,gastos:*,facturacion:*,finanzas:view,equipo:view,crm:view,proyectos:fees,reportes:view',
       OWNER: '*',
-      SPECIALIST: 'clientes:view,proyectos:view,tareas:view,horas:own,equipo:view,gastos:view,contenidos:*,proyectos:fees',
-      VIEWER: 'clientes:view,proyectos:view,equipo:view,crm:view,contenidos:view,proyectos:fees',
-      // 20261218000100_no_money: el rol nuevo, y quien veía proyectos o clientes sigue viendo los fees (proyectos:fees)
+      SPECIALIST: 'clientes:view,proyectos:view,tareas:view,horas:own,equipo:view,gastos:view,contenidos:*,proyectos:fees,reportes:view',
+      VIEWER: 'clientes:view,proyectos:view,equipo:view,crm:view,contenidos:view,proyectos:fees,reportes:view',
+      // 20261218000100_no_money: el rol nuevo, y quien veía proyectos o clientes sigue viendo los fees (proyectos:fees);
+      // 20261218000400_reports_perm: quien veía clientes sigue viendo Reportes (reportes:view), menos OPS
       OPS: 'clientes:view,proyectos:view,tareas:*,contenidos:*,horas:own,equipo:view,ia:manage,conexiones:manage',
     };
     for (const k of Object.keys(want)) if (got[k] !== want[k]) throw new Error(`rol ${k} de la agencia vieja: esperaba ${want[k]} y fue ${got[k]}`);

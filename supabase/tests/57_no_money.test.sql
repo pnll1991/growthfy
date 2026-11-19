@@ -44,6 +44,7 @@ SELECT t.eq('member_public: sin tarifas de venta', t.val('SELECT count(*) FILTER
 SELECT t.eq('ve los entregables', t.cnt('SELECT 1 FROM public.project_deliverable'), 1);
 SELECT t.eq('ni facturas ni gastos', t.cnt('SELECT 1 FROM public.invoice') + t.cnt('SELECT 1 FROM public.expense'), 0);
 SELECT t.fails('SELECT public.agency_metrics(''2026-11-01'')', 'permiso', 'ni las métricas de la agencia');
+SELECT t.eq('ni los KPIs de marketing (Reportes: reportes:view)', t.cnt('SELECT 1 FROM public.kpi_snapshot'), 0);
 
 SELECT t.as_m('a3');   -- especialista: sigue viendo los fees (su rol recibió proyectos:fees)
 SELECT t.eq('especialista: project_money', t.val($$SELECT fee_cents || '/' || coalesce(hourly_rate_cents::text, '-') FROM public.project_money(ARRAY['$$ || t.id('p1') || $$', '$$ || t.id('p2') || $$']::uuid[]) ORDER BY fee_cents DESC LIMIT 1$$), '10000000/-');

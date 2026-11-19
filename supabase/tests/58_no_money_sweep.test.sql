@@ -1,7 +1,7 @@
 -- Barrido sin montos (20261218000100_no_money): con datos de todo tipo (facturas, cobros, gastos, horas con tarifas, oportunidades, propuestas,
 -- fees y ajustes), alguien con el rol «Operaciones y contenido» no lee ningún monto de la agencia por ningún lado: ni en las tablas y vistas que
 -- puede leer (cada columna con pinta de monto), ni en las RPC de lectura, ni en ninguna herramienta del MCP. Los KPIs de marketing de los
--- clientes (kpi_snapshot: inversión publicitaria y ventas atribuidas) y los tipos de cambio quedan fuera a propósito: no son plata de la agencia.
+-- clientes (kpi_snapshot) tampoco: Reportes pide reportes:view (20261218000400). Los tipos de cambio quedan fuera: no son plata de nadie.
 -- Hoy = 2026-11-12.
 BEGIN;
 \ir _setup.sql
@@ -48,7 +48,7 @@ BEGIN
                 WHERE cl.relkind IN ('r', 'v', 'p')
                   AND a.attname ~* '(cents|amount|price|fee|balance|mrr|margin|revenue|cost|rate|total|profit)'
                   AND a.attname !~* '(minutes|_pct$|currency|rollover)'
-                  AND cl.relname NOT IN ('kpi_snapshot', 'fx_rate', 'rbac_permission')) x
+                  AND cl.relname NOT IN ('fx_rate', 'rbac_permission')) x
               WHERE has_table_privilege(x.oid, 'SELECT') AND has_column_privilege(x.oid, x.attnum, 'SELECT')
               ORDER BY 1, 2 LOOP
         BEGIN

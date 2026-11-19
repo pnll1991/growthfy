@@ -204,7 +204,7 @@
               </template>
               <div class="alert" data-variant="destructive" role="alert" x-show="portalError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="portalError"></p></section></div>
             </div>
-            <div><button type="button" class="btn" data-variant="outline" data-size="sm" @click="openKpis()"><svg class="i"><use href="/ui/icons.svg#bar-chart"/></svg>KPIs de performance</button></div>
+            <div x-show="$store.app.has('reportes:view')"><button type="button" class="btn" data-variant="outline" data-size="sm" @click="openKpis()"><svg class="i"><use href="/ui/icons.svg#bar-chart"/></svg>KPIs de performance</button></div>
           </div>
         </template>
 

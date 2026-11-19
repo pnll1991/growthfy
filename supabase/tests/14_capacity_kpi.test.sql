@@ -57,12 +57,12 @@ INSERT INTO public.kpi_snapshot (client_id, period, channel, impressions, clicks
 SELECT t.eq('con un valor sin cargar no se compara; iguales valen', t.cnt($$SELECT 1 FROM public.kpi_snapshot WHERE period = '2026-08-01'$$), 3);
 SELECT t.fails($$INSERT INTO public.kpi_snapshot (client_id, period, channel) VALUES ('$$ || t.id('cb1') || $$', '2026-10-01', 'google')$$, 'El cliente no existe en esta agencia', 'KPI de A para cliente de B');
 SELECT t.eq('A no ve KPIs de B', t.cnt($$SELECT 1 FROM public.kpi_snapshot WHERE period = '2026-10-01'$$), 1);
-SELECT t.as_m('a3');   -- clientes:view
-SELECT t.eq('clientes:view lee KPIs', t.cnt('SELECT 1 FROM public.kpi_snapshot'), 4);
+SELECT t.as_m('a3');   -- reportes:view (20261218000400_reports_perm)
+SELECT t.eq('reportes:view lee KPIs', t.cnt('SELECT 1 FROM public.kpi_snapshot'), 4);
 SELECT t.fails($$INSERT INTO public.kpi_snapshot (client_id, period, channel) VALUES ('$$ || t.id('c1') || $$', '2026-09-01', 'google')$$, 'row-level security', 'sin clientes:manage no carga KPIs');
 SELECT t.as_postgres();
-UPDATE public.member SET denies = ARRAY['clientes:view'] WHERE id = t.id('a5');
+UPDATE public.member SET denies = ARRAY['reportes:view'] WHERE id = t.id('a5');
 SELECT t.as_m('a5');
-SELECT t.eq('sin clientes:view no ve KPIs', t.cnt('SELECT 1 FROM public.kpi_snapshot'), 0);
+SELECT t.eq('sin reportes:view no ve KPIs (aunque vea clientes)', t.cnt('SELECT 1 FROM public.kpi_snapshot'), 0);
 
 ROLLBACK;

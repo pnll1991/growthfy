@@ -1437,7 +1437,7 @@ revocan o vencen. El panel «Agentes de IA» se reemplazó por esto (`js/modules
 ## Acceso sin montos (migración 20261218000100)
 Para quien trabaja en contenido, estrategia y operaciones: ve clientes, proyectos, tareas, contenidos y estrategia, usa las IA y las conexiones, y
 no ve **ningún monto** (ni en pantalla, ni por la API, ni por el MCP).
-- **Permisos nuevos** (`js/rbac.js` y `public.rbac_permission`, 25 en total):
+- **Permisos nuevos** (`js/rbac.js` y `public.rbac_permission`; con `reportes:view`, 26 en total):
   - `proyectos:fees`: ver fees, precios, tarifas por hora y ajustes de los proyectos. `proyectos:manage` lo incluye (como `horas:view_all`
     incluye `horas:own`: `IMPLIED` en `rbac.js`, `private.effective_perms` en la base), salvo que se le niegue. Sin él, Proyectos y Clientes no
     muestran fee, precio, tarifa, «Ajustes de fee», el ajuste del contrato ni si el mes está facturado (eso, con `facturacion:view`), y el panel
@@ -1457,8 +1457,10 @@ no ve **ningún monto** (ni en pantalla, ni por la API, ni por el MCP).
   Las funciones con los permisos de quien llama que leían la fila entera del proyecto usan `private.project_row(id)` (montos en `null` sin
   `proyectos:fees`). **Una columna nueva de `project` necesita su `GRANT SELECT (columna)`.**
 - **MCP**: `get_client_overview` no da `monthly_fee` ni `fee_cents` sin `proyectos:fees` (`restricted` incluye `montos`).
-- **Qué sí ve**: los KPIs de marketing de sus clientes (Reportes → inversión publicitaria, CPL, ROAS), que son del cliente, no de la agencia.
-  Sin `finanzas:view`, Reportes va en el grupo «Clientes» del menú.
+- **Reportes** (migración 20261218000400): pide `reportes:view` (o `finanzas:view`), ya no `clientes:view`. `kpi_snapshot` (KPIs de marketing de
+  los clientes: inversión publicitaria, CPC, CPL, ROAS) se lee con `reportes:view`. Los roles que veían clientes lo recibieron, menos OPS: el rol
+  «Operaciones y contenido» no ve Reportes ni el botón «KPIs de performance» de la ficha del cliente. Sin `finanzas:view`, Reportes va en el
+  grupo «Clientes» del menú.
 - **Demo**: Camila Ortiz tiene el rol nuevo (selector de persona: «Camila — operaciones y contenido (sin montos)»).
 - **Tarifas propias** (migración 20261218000200): la tabla `member` (con `cost_rate_cents` y `bill_rate_cents`) se lee solo con `finanzas:view` o
   `equipo:manage`, **también la fila propia**; el resto se ve en `member_public`. `current_context` no devuelve esas dos columnas sin esos
