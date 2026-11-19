@@ -188,7 +188,7 @@
           <div class="row small gap-wrap">
             <span class="muted" x-text="current.clientName"></span>
             <span class="muted" aria-hidden="true">·</span>
-            <span class="muted" x-show="isInt" x-text="(hoursOn ? 'Horas internas' : 'Trabajo interno') + ': comercial, administración y capacitación. No cuenta como ingreso ni en el MRR.'"></span>
+            <span class="muted" x-show="isInt" x-text="(hoursOn ? 'Horas internas' : 'Trabajo interno') + ': comercial, administración y capacitación. ' + (canFees ? 'No cuenta como ingreso ni en el MRR.' : 'No es trabajo para un cliente.')"></span>
             <span class="money" x-show="!isInt && canFees && current.kind === 'retainer'" x-text="fmtCentsShort(current.s.fee_cents, current.currency) + ' por mes'"></span>
             <span class="money" x-show="!isInt && canFees && current.kind !== 'retainer'" x-text="priceText(current) + ' · ' + lbl('pricing', current.pricing)"></span>
           </div>
@@ -410,7 +410,7 @@
 
       <!-- ---------- Entregables ---------- -->
       <div role="tabpanel" id="pj-panel-entregables" aria-labelledby="pj-tab-entregables" x-show="tab === 'entregables'" class="stack-md">
-        <p class="muted xs" x-text="isMonthly(current) ? 'Lo que el fee incluye cada mes. Marcá lo entregado de ' + monthLabel(cur).toLowerCase() + ': contra eso se mide el proyecto.' : 'Lo que incluye el proyecto en total. Marcá lo que vas entregando: se mide contra el plazo.'"></p>
+        <p class="muted xs" x-text="isMonthly(current) ? (canFees ? 'Lo que el fee incluye cada mes. ' : 'Lo que incluye cada mes. ') + 'Marcá lo entregado de ' + monthLabel(cur).toLowerCase() + ': contra eso se mide el proyecto.' : 'Lo que incluye el proyecto en total. Marcá lo que vas entregando: se mide contra el plazo.'"></p>
         <div class="mini-list pj-dl" x-show="dlItems.length">
           <template x-for="it in dlItems" :key="it.id">
             <div class="pj-dl-row" :class="{ done: it.done >= it.quantity }">

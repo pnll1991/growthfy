@@ -174,7 +174,7 @@
               <div><dt>Condición fiscal</dt><dd x-text="lbl('taxCondition', current.tax_condition)"></dd></div>
               <div><dt>Responsable</dt><dd x-text="memberName(current.owner_id) || 'Sin asignar'"></dd></div>
               <div><dt>Cliente desde</dt><dd x-text="current.started_on ? fmtLong(current.started_on) : '—'"></dd></div>
-              <div><dt>Facturación en</dt><dd x-text="current.currency"></dd></div>
+              <div><dt x-text="canFees || canBilling ? 'Facturación en' : 'Moneda'"></dt><dd x-text="current.currency"></dd></div>
             </dl>
           </div>
             <!-- Portal del cliente (link privado sin login) y KPIs -->
@@ -223,7 +223,7 @@
             <div><dt>País</dt><dd x-text="countryName(current.country)"></dd></div>
             <div class="wide"><dt>Domicilio</dt><dd x-text="current.address || '—'"></dd></div>
             <div x-show="isForeign(current)"><dt>Identificación tributaria en su país</dt><dd class="tnum" x-text="current.foreign_tax_id || '—'"></dd></div>
-            <div><dt>Moneda de facturación</dt><dd x-text="current.currency"></dd></div>
+            <div><dt x-text="canFees || canBilling ? 'Moneda de facturación' : 'Moneda'"></dt><dd x-text="current.currency"></dd></div>
             <div><dt>Estado</dt><dd x-text="lbl('clientStatus', current.status)"></dd></div>
             <div><dt>Salud</dt><dd><span class="row gap-xs"><span class="pace-dot" :class="healthPace(current.health)" aria-hidden="true"></span><span x-text="lbl('health', current.health)"></span></span></dd></div>
             <div><dt>Responsable (account)</dt><dd x-text="memberName(current.owner_id) || 'Sin asignar'"></dd></div>

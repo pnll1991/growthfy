@@ -106,6 +106,15 @@ BEGIN
     IF n < 20 THEN INSERT INTO t.leak VALUES ('MCP', 'solo se probaron ' || n || ' herramientas'); END IF;
 END $$;
 
+-- ================================================================= «Toca ajustar el fee»: solo para quien ve los fees
+SELECT t.as_postgres();
+UPDATE public.project SET owner_id = t.id('a7') WHERE id = t.id('p2');
+SELECT t.as_m('a7');
+SELECT t.eq('responsable sin proyectos:fees: sin fee_adjust_due', (SELECT count(*)::int FROM public.current_alerts() a WHERE a ->> 'rule' = 'fee_adjust_due'), 0);
+SELECT t.eq('pero sí las de horas o contrato de su proyecto', (SELECT count(*)::int FROM public.current_alerts() a WHERE a ->> 'entity_id' = t.id('p2')::text) > 0, true);
+SELECT t.as_m('a1');
+SELECT t.eq('quien ve los fees la sigue recibiendo', (SELECT count(*)::int FROM public.current_alerts() a WHERE a ->> 'rule' = 'fee_adjust_due'), 1);
+
 -- ================================================================= resultado
 SELECT t.as_postgres();
 SELECT t.eq('rol sin montos: ningún monto de la agencia en tablas, RPC ni MCP',

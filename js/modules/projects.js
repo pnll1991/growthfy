@@ -648,7 +648,7 @@ function projectsPage() {
         if (fees) r.push(['Ajuste del fee', this.lbl('adjustIndex', c.adjust_index)]);
         if (fees && c.adjust_index !== 'none') r.push(['Ajuste', 'Cada ' + this.plural(c.adjust_every_months, 'mes', 'meses') + ' · próximo ' + this.fmtLong(c.next_adjust_on)]);
       } else {
-        r.push(['Cómo se cobra', this.lbl('pricing', c.pricing)]);
+        if (fees) r.push(['Cómo se cobra', this.lbl('pricing', c.pricing)]);
         if (fees) r.push([c.pricing === 'fixed' ? 'Precio total' : 'Tarifa por hora', this.priceText(c)]);
         if (c.hours_budget_minutes) r.push([c.pricing === 'capped' ? 'Tope de horas' : 'Presupuesto de horas', this.fmtHours(c.hours_budget_minutes) + ' h']);
       }

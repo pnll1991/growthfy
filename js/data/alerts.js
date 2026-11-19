@@ -77,7 +77,8 @@ export function computeAlerts(data, who, { today, config = {} } = {}) {
       if (days >= 0 && days <= cfg.contract_notice_days) push({ event_key: `contract_ending:${p.id}`, rule: 'contract_ending', severity: 'warning',
         title: `«${p.name}» vence en\u00a0${days}\u00a0${days === 1 ? 'día' : 'días'}`, detail: `${cname(p)} · contrato: renovar\u00a0o\u00a0cerrar`, entity_type: 'project', entity_id: p.id });
     }
-    if (p.kind === 'retainer' && p.adjust_index !== 'none' && p.next_adjust_on && projectAudience(p) && !adjustApplied(p, fees)) {
+    // solo para quien ve los fees (20261218000300_fee_alert): el responsable sin proyectos:fees ni lo ve ni lo puede ajustar
+    if (p.kind === 'retainer' && p.adjust_index !== 'none' && p.next_adjust_on && projectAudience(p) && has('proyectos:fees') && !adjustApplied(p, fees)) {
       const days = A.dayNum(p.next_adjust_on) - A.dayNum(today);
       if (days <= cfg.adjust_notice_days) push({ event_key: `fee_adjust_due:${p.id}:${p.next_adjust_on}`, rule: 'fee_adjust_due', severity: 'warning',
         title: days < 0 ? `El ajuste del fee de «${p.name}» está atrasado` : `Toca ajustar el fee de «${p.name}»`,

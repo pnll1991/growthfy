@@ -1463,6 +1463,10 @@ no ve **ningún monto** (ni en pantalla, ni por la API, ni por el MCP).
 - **Tarifas propias** (migración 20261218000200): la tabla `member` (con `cost_rate_cents` y `bill_rate_cents`) se lee solo con `finanzas:view` o
   `equipo:manage`, **también la fila propia**; el resto se ve en `member_public`. `current_context` no devuelve esas dos columnas sin esos
   permisos. Las horas siguen tomando la tarifa vigente (el disparador de `time_entry` usa `private.member_row`).
+- **Textos**: sin `proyectos:fees` (y sin `facturacion:view`) los textos no nombran fees ni facturación: «Moneda» en vez de «Moneda de
+  facturación», «Lo que incluye cada mes» en los entregables, el proyecto interno «no es trabajo para un cliente» (en vez de «no cuenta como
+  ingreso ni en el MRR») y sin «Cómo se cobra». La alerta `fee_adjust_due` («Toca ajustar el fee») solo le llega a quien tiene `proyectos:fees`
+  (migración 20261218000300; antes también al responsable del proyecto).
 - **Prueba de filtraciones**: `supabase/tests/58_no_money_sweep.test.sql` recorre, con el rol OPS y datos de todo tipo, cada columna con pinta de
   monto de las tablas y vistas que puede leer, las RPC de lectura y **todas** las herramientas del MCP; falla si aparece un monto de la agencia.
 

@@ -145,7 +145,7 @@ test('ajuste de fee vencido: no lo es si ya hay un fee desde el mes del ajuste (
 test('alerta fee_adjust_due: no se dispara si el ajuste ya está aplicado', async () => {
   const { computeAlerts } = await import('../js/data/alerts.js');
   const p = retainer({ adjust_index: 'ipc', adjust_every_months: 3, next_adjust_on: '2026-10-29' });
-  const run = fees => computeAlerts({ projects: [p], project_fee: fees, clients: [{ id: 'c1', name: 'X' }] }, { id: 'm2', permissions: ['proyectos:manage'] }, { today: '2026-11-04' })
+  const run = fees => computeAlerts({ projects: [p], project_fee: fees, clients: [{ id: 'c1', name: 'X' }] }, { id: 'm2', permissions: ['proyectos:manage', 'proyectos:fees'] }, { today: '2026-11-04' })
     .filter(a => a.rule === 'fee_adjust_due');
   assert.equal(run([{ project_id: 'p1', effective_on: '2026-06-01', fee_cents: 1 }]).length, 1);
   assert.equal(run([{ project_id: 'p1', effective_on: '2026-06-01', fee_cents: 1 }, { project_id: 'p1', effective_on: '2026-11-01', fee_cents: 2 }]).length, 0);
