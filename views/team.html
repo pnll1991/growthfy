@@ -5,9 +5,10 @@
       <h1>Equipo</h1>
       <p class="muted small" x-text="hoursOn ? 'Quiénes trabajan en la agencia, cuántas horas tienen por semana, cuánto cuestan y qué pueden hacer según su rol.' : 'Quiénes trabajan en la agencia y qué pueden hacer según su rol.'"></p>
     </div>
-    <div class="page-actions" x-show="canManage">
-      <button type="button" class="btn" data-size="sm" x-show="tab === 'people'" @click="openInvite()"><svg class="i"><use href="/ui/icons.svg#send"/></svg>Invitar <kbd class="kbd hide-sm">C</kbd></button>
-      <button type="button" class="btn" data-size="sm" x-show="tab !== 'people'" @click="openRole()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nuevo rol</button>
+    <div class="page-actions" x-show="canManage || canManageAI">
+      <button type="button" class="btn" data-size="sm" x-show="tab === 'people' && !canManage" @click="openAddAI()"><svg class="i"><use href="/ui/icons.svg#sparkles"/></svg>Sumar IA</button>
+      <button type="button" class="btn" data-size="sm" x-show="tab === 'people' && canManage" @click="openInvite()"><svg class="i"><use href="/ui/icons.svg#send"/></svg>Invitar <kbd class="kbd hide-sm">C</kbd></button>
+      <button type="button" class="btn" data-size="sm" x-show="tab !== 'people' && canManage" @click="openRole()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nuevo rol</button>
     </div>
   </div>
 
@@ -187,9 +188,9 @@
 <dialog class="dialog" x-ref="invite" aria-labelledby="tm-inv-title" aria-describedby="tm-inv-desc">
   <form class="sm:max-w-md" @submit.prevent="saveInvite()" x-show="!invDone" novalidate>
     <button type="button" aria-label="Cerrar" @click="closeInvite()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
-    <header><h2 id="tm-inv-title">Invitar</h2><p id="tm-inv-desc" x-text="inv.kind === 'ai' ? 'Una IA (por ejemplo, tu Grok) es un integrante más: entra por el MCP con su token en vez de por email, comenta y mueve tareas con su nombre y puede lo que su rol le permite.' : 'Le llega un email para elegir su contraseña y entrar a la agencia con el rol que elijas.'"></p></header>
+    <header><h2 id="tm-inv-title" x-text="canManage ? 'Invitar' : 'Sumar una IA'">Invitar</h2><p id="tm-inv-desc" x-text="inv.kind === 'ai' ? 'Una IA (por ejemplo, tu Grok) es un integrante más: entra por el MCP con su token en vez de por email, comenta y mueve tareas con su nombre y puede lo que su rol le permite.' : 'Le llega un email para elegir su contraseña y entrar a la agencia con el rol que elijas.'"></p></header>
     <section class="stack">
-      <div class="tm-kind" role="radiogroup" aria-label="Qué vas a invitar">
+      <div class="tm-kind" role="radiogroup" aria-label="Qué vas a invitar" x-show="canManage">
         <button type="button" role="radio" class="btn" data-size="sm" :data-variant="inv.kind === 'ai' ? 'outline' : null" :aria-checked="inv.kind !== 'ai'" @click="setInvKind('human')"><svg class="i"><use href="/ui/icons.svg#user"/></svg>Persona <span class="muted xs">· entra por email</span></button>
         <button type="button" role="radio" class="btn" data-size="sm" :data-variant="inv.kind === 'ai' ? null : 'outline'" :aria-checked="inv.kind === 'ai'" @click="setInvKind('ai')"><svg class="i"><use href="/ui/icons.svg#sparkles"/></svg>IA <span class="muted xs">· entra por MCP</span></button>
       </div>
@@ -257,13 +258,13 @@
     </header>
     <template x-if="ag">
       <section class="drawer-body stack-sm">
-        <input class="task-title-input" maxlength="100" x-model="ag.edName" aria-label="Nombre" :readonly="!canManage">
+        <input class="task-title-input" maxlength="100" x-model="ag.edName" aria-label="Nombre" :readonly="!canEditAgent">
         <p class="muted small">Entra por el MCP con su token (no por email). Comenta y mueve tareas con su nombre y puede lo que su rol le permite. No cuenta en capacidad, horas ni costos.</p>
         <dl class="props">
           <dt><svg class="i sm"><use href="/ui/icons.svg#key"/></svg>Rol</dt>
-          <dd><select class="select" x-model="ag.edRole" :disabled="!canManage" aria-label="Rol"><template x-for="r in aiRoles" :key="r.id"><option :value="r.id" x-text="r.name" :selected="r.id === ag.edRole"></option></template></select></dd>
+          <dd><select class="select" x-model="ag.edRole" :disabled="!canEditAgent" aria-label="Rol"><template x-for="r in aiRoles" :key="r.id"><option :value="r.id" x-text="r.name" :selected="r.id === ag.edRole"></option></template></select></dd>
           <dt><svg class="i sm"><use href="/ui/icons.svg#user"/></svg>De quién es</dt>
-          <dd><select class="select" x-model="ag.edOwner" :disabled="!canManage" aria-label="De quién es"><template x-for="m in humanOwners" :key="m.id"><option :value="m.id" x-text="m.name" :selected="m.id === ag.edOwner"></option></template></select></dd>
+          <dd><select class="select" x-model="ag.edOwner" :disabled="!canEditAgent" aria-label="De quién es"><template x-for="m in humanOwners" :key="m.id"><option :value="m.id" x-text="m.name" :selected="m.id === ag.edOwner"></option></template></select></dd>
         </dl>
 
         <!-- acceso por MCP: su «contraseña» -->
@@ -305,7 +306,7 @@
         <p class="field-error" x-show="agError" x-text="agError" role="alert"></p>
       </section>
     </template>
-    <footer x-show="canManage && ag">
+    <footer x-show="canEditAgent && ag">
       <button type="button" class="btn" data-variant="ghost" data-size="sm" @click="toggleAgent()" :disabled="agBusy" x-text="ag?.active === false ? 'Activar' : 'Desactivar'"></button>
       <span class="grow"></span>
       <button type="button" class="btn" data-variant="outline" data-size="sm" @click="$refs.agent.close()">Cerrar</button>
@@ -485,8 +486,8 @@
               <button type="button" class="btn" data-variant="ghost" data-size="xs" x-show="!rlReadOnly" @click="toggleGroup(g)" x-text="groupCount(g) === g.items.length ? 'Ninguno' : 'Todos'"></button></legend>
             <template x-for="it in g.items" :key="it.code">
               <label class="row small check tm-check"><input class="input" type="checkbox" :checked="rlEffective.includes(it.code)"
-                  :disabled="it.code === 'horas:own' && rlEffective.includes('horas:view_all') && !rl.perms.includes('horas:own')" @change="toggleRolePerm(it.code)">
-                <span class="grow"><span x-text="it.label"></span> <span class="muted xs" x-show="viaWildcard(it.code)" x-text="it.code === 'horas:own' && !rl.perms.includes('*') && !rl.perms.includes('horas:*') ? '(incluido en «ver las de todos»)' : '(por comodín)'"></span></span>
+                  :disabled="impliedOn(it.code)" @change="toggleRolePerm(it.code)">
+                <span class="grow"><span x-text="it.label"></span> <span class="muted xs" x-show="viaWildcard(it.code)" x-text="impliedOn(it.code) ? '(incluido en «' + impliedShort(it.code) + '»)' : '(por comodín)'"></span></span>
                 <span class="muted xs mono hide-sm" x-show="$store.app.isDev" x-text="it.code"></span></label>
             </template>
           </fieldset>

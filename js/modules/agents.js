@@ -1,12 +1,20 @@
 // Integrantes de IA (20261214000100_ai_agents, 20261215000100_ai_teammates): datos para Equipo (js/modules/team.js). Una IA es un integrante más
 // que entra por el MCP en vez de por email: su «contraseña» es su token (va a la bóveda de su Grok Bot) y, opcional, la rutina (URL + key del
 // webhook de su Grok Bot) a donde le llegan las tareas que se le asignan y los mensajes con @. Sin pantalla propia: todo se hace en Equipo.
-// Permisos (la base los vuelve a validar): crear y editar agentes pide equipo:manage; el token y la rutina, equipo:manage o ser su dueño.
+// Permisos (la base los vuelve a validar): crear y editar agentes pide equipo:manage, o ia:manage si el rol del agente no tiene permisos que
+// quien lo administra no tenga (20261218000100_no_money); el token y la rutina, lo mismo o ser su dueño.
 import { app, demo, db, check, functionError } from '../core.js';
-import { demoDb, table, requirePerm, demoHas, demoMeId, delay, fail, deny, nowIso } from '../demo/db.js';
+import { demoDb, table, demoHas, demoPerms, demoMeId, delay, fail, deny, nowIso } from '../demo/db.js';
+import { effective } from '../rbac.js';
 import { agentProblem, endpointProblem } from '../data/agents.js';
 
-const MANAGE = 'equipo:manage';
+const MANAGE = 'equipo:manage', AI_MANAGE = 'ia:manage';
+/** Como private.ai_can_manage: equipo:manage, o ia:manage con un rol que no tenga permisos que la persona no tenga. */
+const demoCanManage = roleId => {
+  if (demoHas(MANAGE)) return true;
+  const r = demoDb.roles.find(x => x.id === roleId), mine = demoPerms();
+  return demoHas(AI_MANAGE) && !!r && effective({ role: r.perms || [] }).every(c => mine.includes(c));
+};
 
 // ---------------------------------------------------------------- datos
 const realApi = {
@@ -29,28 +37,32 @@ const realApi = {
 
 const agentRow = m => {
   const owner = demoDb.members.find(o => o.id === m.ai_owner_id), role = demoDb.roles.find(r => r.id === m.role_id);
-  const admin = demoHas(MANAGE) || m.ai_owner_id === demoMeId();
+  const admin = demoCanManage(m.role_id) || m.ai_owner_id === demoMeId();
   return { id: m.id, name: m.name, title: m.title, active: m.active, created_at: m.created_at, owner: owner ? { id: owner.id, name: owner.name } : null,
     role: role ? { id: role.id, name: role.name } : null, can_admin: admin,
     ...(admin ? { endpoint: m.endpoint || null, tokens: (m.tokens || []).filter(t => !t.revoked_at) } : {}) };
 };
 const demoAgent = id => { const m = demoDb.members.find(x => x.id === id && x.kind === 'ai'); if (!m) fail('No existe ese agente.', 'P0002'); return m; };
-const demoAdmin = m => { if (!(demoHas(MANAGE) || m.ai_owner_id === demoMeId())) deny('Solo quien administra el equipo o el dueño del agente pueden hacer esto.'); };
+const demoAdmin = m => { if (!(demoCanManage(m.role_id) || m.ai_owner_id === demoMeId())) deny('Solo quien administra el equipo o el dueño del agente pueden hacer esto.'); };
+const ROLE_TOO_BIG = 'Ese rol tiene permisos que vos no tenés: elegí uno con tus permisos o menos.';
 const demoApi = {
   async list() { await delay(150); return demoDb.members.filter(m => m.kind === 'ai').map(agentRow).sort((a, b) => (b.active - a.active) || a.name.localeCompare(b.name, 'es')); },
   async roles() { return table('role').list(); },
   async people() { return table('member').list(m => m.kind !== 'ai' && m.active !== false).map(({ id, name, active }) => ({ id, name, active })); },
   async create(a) {
-    await delay(); requirePerm(MANAGE, 'Solo quien administra el equipo puede crear agentes de IA.');
+    await delay(); if (!(demoHas(MANAGE) || demoHas(AI_MANAGE))) deny('Solo quien administra el equipo o las IA puede crear agentes de IA.');
     const p = agentProblem(a, { roles: demoDb.roles, members: demoDb.members }); if (p) fail(p, '22023');
+    if (!demoCanManage(a.role)) deny(ROLE_TOO_BIG);
     const row = table('member').insert({ auth_user_id: 'ai-' + Math.random().toString(36).slice(2), name: a.name.trim(), email: `ia-${Date.now()}@agentes.growthfy.invalid`,
       role_id: a.role, grants: [], denies: [], title: 'Agente de IA', cost_rate_cents: 0, bill_rate_cents: 0, rate_currency: 'ARS', weekly_capacity_minutes: 0,
       active: true, is_owner: false, kind: 'ai', ai_owner_id: a.owner, tokens: [], endpoint: null });
     return agentRow(row);
   },
   async update(id, p) {
-    await delay(); requirePerm(MANAGE, 'Solo quien administra el equipo puede editar agentes de IA.');
+    await delay();
     const m = demoAgent(id), patch = {};
+    if (!demoCanManage(m.role_id)) deny('Solo quien administra el equipo o las IA puede editar agentes de IA (y solo los de un rol con tus permisos o menos).');
+    if (p.role && !demoCanManage(p.role)) deny(ROLE_TOO_BIG);
     if (p.role) { if (!demoDb.roles.some(r => r.id === p.role && !(r.perms || []).includes('*'))) fail('Elegí un rol para el agente (no puede ser el de dueño: un agente no tiene todos los permisos).', '22023'); patch.role_id = p.role; }
     if (p.active != null) { patch.active = !!p.active; if (!p.active) patch.tokens = (m.tokens || []).map(t => ({ ...t, revoked_at: t.revoked_at || nowIso() })); }
     return agentRow(table('member').update(id, patch));

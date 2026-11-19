@@ -12,20 +12,20 @@ SELECT t.set_id('inv1', public.invoice_from_period(t.id('p1'), '2026-10-01'));
 
 -- permisos efectivos de cada rol (orden del catálogo)
 SELECT t.as_m('a1');
-SELECT t.eq('dueña: todos los permisos', array_length(public.effective_permissions(), 1), 22);
+SELECT t.eq('dueña: todos los permisos', array_length(public.effective_permissions(), 1), 25);
 SELECT t.as_m('a2');
 SELECT t.eq('account: permisos del preset', public.effective_permissions(),
-    ARRAY['crm:view', 'crm:manage', 'clientes:view', 'clientes:manage', 'proyectos:view', 'proyectos:manage', 'tareas:view', 'tareas:manage',
+    ARRAY['crm:view', 'crm:manage', 'clientes:view', 'clientes:manage', 'proyectos:view', 'proyectos:manage', 'proyectos:fees', 'tareas:view', 'tareas:manage',
           'contenidos:view', 'contenidos:manage', 'horas:own', 'horas:view_all', 'gastos:view', 'facturacion:view', 'capacidad:manage', 'equipo:view']);
 SELECT t.as_m('a3');
 SELECT t.eq('especialista: permisos del preset', public.effective_permissions(),
-    ARRAY['clientes:view', 'proyectos:view', 'tareas:view', 'contenidos:view', 'contenidos:manage', 'horas:own', 'equipo:view']);
+    ARRAY['clientes:view', 'proyectos:view', 'proyectos:fees', 'tareas:view', 'contenidos:view', 'contenidos:manage', 'horas:own', 'equipo:view']);
 SELECT t.as_m('a4');
 SELECT t.eq('finanzas: permisos del preset (horas:view_all incluye horas:own)', public.effective_permissions(),
-    ARRAY['crm:view', 'clientes:view', 'proyectos:view', 'horas:own', 'horas:view_all', 'gastos:view', 'gastos:manage', 'facturacion:view', 'facturacion:manage',
+    ARRAY['crm:view', 'clientes:view', 'proyectos:view', 'proyectos:fees', 'horas:own', 'horas:view_all', 'gastos:view', 'gastos:manage', 'facturacion:view', 'facturacion:manage',
           'finanzas:view', 'equipo:view']);
 SELECT t.as_m('a5');
-SELECT t.eq('solo lectura: permisos del preset', public.effective_permissions(), ARRAY['crm:view', 'clientes:view', 'proyectos:view', 'tareas:view', 'contenidos:view', 'equipo:view']);
+SELECT t.eq('solo lectura: permisos del preset', public.effective_permissions(), ARRAY['crm:view', 'clientes:view', 'proyectos:view', 'proyectos:fees', 'tareas:view', 'contenidos:view', 'equipo:view']);
 
 -- especialista: ni facturas, ni gastos, ni costos, ni horas ajenas
 SELECT t.as_m('a3');
@@ -139,7 +139,7 @@ SELECT t.as_m('a4');
 SELECT t.eq('current_context.member.role_name', public.current_context() #>> '{member,role_name}', 'Administración y finanzas');
 SELECT t.eq('current_context.tenant.name', public.current_context() #>> '{tenant,name}', 'Agencia Norte');
 SELECT t.eq('current_context.settings.report_currency', public.current_context() #>> '{settings,report_currency}', 'USD');
-SELECT t.eq('current_context.permissions', jsonb_array_length(public.current_context() -> 'permissions'), 10);
+SELECT t.eq('current_context.permissions', jsonb_array_length(public.current_context() -> 'permissions'), 11);
 SELECT t.as_m('free');
 SELECT t.ok(public.current_context() -> 'member' = 'null'::jsonb, 'current_context sin agencia: member null');
 

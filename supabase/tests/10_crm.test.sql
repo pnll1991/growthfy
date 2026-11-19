@@ -123,15 +123,15 @@ SELECT t.eq('el contacto del deal es el contacto principal', t.val($$SELECT name
     'Lucía Bravo/lucia@andes.test/+54 9 11 5555-0000/true/true');
 SELECT t.eq('el cliente nuevo tiene su onboarding de fábrica', t.cnt($$SELECT 1 FROM public.onboarding_item WHERE client_id = '$$ || t.id('newc') || $$'$$), 8);
 SELECT t.eq('retainer: fee, horas, rollover capped con tope = horas del mes, ajuste usd cada 3 meses (sin frecuencia), 01/12 → 31/05 (6 meses)',
-    t.val($$SELECT concat_ws('/', name, kind, status, currency, fee_cents, pricing, hours_budget_minutes, rollover, rollover_cap_minutes, adjust_index, adjust_every_months,
+    t.val($$SELECT concat_ws('/', name, kind, status, currency, (SELECT m.fee_cents FROM public.project_money(ARRAY[p.id]) m), pricing, hours_budget_minutes, rollover, rollover_cap_minutes, adjust_index, adjust_every_months,
                              next_adjust_on, start_on, end_on, owner_id = '$$ || t.id('a2') || $$')
-              FROM public.project WHERE client_id = '$$ || t.id('newc') || $$' AND kind = 'retainer'$$),
+              FROM public.project p WHERE client_id = '$$ || t.id('newc') || $$' AND kind = 'retainer'$$),
     'Performance Google + Meta/retainer/active/USD/150000/fixed/2400/capped/2400/usd/3/2027-03-01/2026-12-01/2027-05-31/t');
 SELECT t.eq('retainer: primera fila de project_fee el 01/12', t.val($$SELECT f.effective_on || '=' || f.fee_cents FROM public.project_fee f JOIN public.project p ON p.id = f.project_id
                                                                   WHERE p.client_id = '$$ || t.id('newc') || $$'$$), '2026-12-01=150000');
 SELECT t.eq('puntual: fijo, precio = importe, presupuesto de horas, arranca hoy, sin rollover ni fin',
-    t.val($$SELECT concat_ws('/', name, kind, pricing, fee_cents, hours_budget_minutes, rollover, start_on, coalesce(end_on::text, '-'))
-              FROM public.project WHERE client_id = '$$ || t.id('newc') || $$' AND kind = 'one_off'$$), 'Setup inicial/one_off/fixed/90000/960/none/2026-11-12/-');
+    t.val($$SELECT concat_ws('/', name, kind, pricing, (SELECT m.fee_cents FROM public.project_money(ARRAY[p.id]) m), hours_budget_minutes, rollover, start_on, coalesce(end_on::text, '-'))
+              FROM public.project p WHERE client_id = '$$ || t.id('newc') || $$' AND kind = 'one_off'$$), 'Setup inicial/one_off/fixed/90000/960/none/2026-11-12/-');
 SELECT t.eq('deal ganado con el cliente, won_at y probabilidad 100',
     t.val($$SELECT stage || '/' || (client_id = '$$ || t.id('newc') || $$') || '/' || (won_at IS NOT NULL) || '/' || probability FROM public.deal WHERE id = '$$ || t.id('d1') || $$'$$), 'won/true/true/100');
 SELECT t.eq('propuesta aceptada: quién, email, converted_at y cliente',

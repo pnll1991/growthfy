@@ -3,7 +3,7 @@
   <div class="page-head">
     <div>
       <h1>Proyectos</h1>
-      <p class="muted small" x-text="hoursOn ? 'Proyectos mensuales y puntuales: entregables, horas consumidas, ajustes de fee y entregas.' : 'Proyectos mensuales y puntuales: fee, entregables, ajustes y fechas de entrega.'"></p>
+      <p class="muted small" x-text="!canFees ? (hoursOn ? 'Proyectos mensuales y puntuales: entregables, horas consumidas y entregas.' : 'Proyectos mensuales y puntuales: entregables y fechas de entrega.') : hoursOn ? 'Proyectos mensuales y puntuales: entregables, horas consumidas, ajustes de fee y entregas.' : 'Proyectos mensuales y puntuales: fee, entregables, ajustes y fechas de entrega.'"></p>
     </div>
     <div class="row">
       <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage" @click="$dispatch('gf:import', { kind: 'projects' })"><svg class="i"><use href="/ui/icons.svg#import"/></svg>Importar</button>
@@ -96,10 +96,10 @@
         </div>
 
         <div class="pj-money">
-          <template x-if="c.kind === 'retainer'">
+          <template x-if="c.kind === 'retainer' && canFees">
             <span class="money pj-amount"><span class="cur" x-text="figParts(fmtCentsShort(c.s.fee_cents, c.currency))[0]"></span><span x-text="figParts(fmtCentsShort(c.s.fee_cents, c.currency))[1]"></span><span class="unit" x-text="figParts(fmtCentsShort(c.s.fee_cents, c.currency))[2] + ' /mes'"></span></span>
           </template>
-          <template x-if="c.kind !== 'retainer'">
+          <template x-if="c.kind !== 'retainer' && canFees">
             <span class="stack-2xs"><span class="muted xs" x-text="lbl('pricing', c.pricing)"></span><span class="money pj-amount"><span class="cur" x-text="figParts(priceText(c))[0]"></span><span x-text="figParts(priceText(c))[1]"></span><span class="unit" x-text="figParts(priceText(c))[2]"></span></span></span>
           </template>
           <span class="pj-pace" :class="'pace-' + c.s.pace + (paceQuiet(c) ? ' quiet' : '')" :title="'Ritmo de horas: ' + paceText(c.s.pace).toLowerCase()" x-show="c.s.pace && c.s.live && (c.s.available || c.s.used) && (c.kind !== 'retainer' || c.s.runs)"><span class="pace-dot"></span><span class="pace-text" x-text="cardPaceText(c)"></span></span>
@@ -189,8 +189,8 @@
             <span class="muted" x-text="current.clientName"></span>
             <span class="muted" aria-hidden="true">·</span>
             <span class="muted" x-show="isInt" x-text="(hoursOn ? 'Horas internas' : 'Trabajo interno') + ': comercial, administración y capacitación. No cuenta como ingreso ni en el MRR.'"></span>
-            <span class="money" x-show="!isInt && current.kind === 'retainer'" x-text="fmtCentsShort(current.s.fee_cents, current.currency) + ' por mes'"></span>
-            <span class="money" x-show="!isInt && current.kind !== 'retainer'" x-text="priceText(current) + ' · ' + lbl('pricing', current.pricing)"></span>
+            <span class="money" x-show="!isInt && canFees && current.kind === 'retainer'" x-text="fmtCentsShort(current.s.fee_cents, current.currency) + ' por mes'"></span>
+            <span class="money" x-show="!isInt && canFees && current.kind !== 'retainer'" x-text="priceText(current) + ' · ' + lbl('pricing', current.pricing)"></span>
           </div>
           <template x-if="!isInt && showDl(current)">
             <div class="stack-2xs">
@@ -455,13 +455,13 @@
           <div class="pj-month" :class="{ now: m.period === cur }">
             <div class="row small">
               <strong class="grow" x-text="monthLabel(m.period) + (m.period === cur ? ' (en curso)' : '')"></strong>
-              <span class="badge ok" data-variant="outline" x-show="m.invoice_id"><svg class="i sm"><use href="/ui/icons.svg#check"/></svg>Facturado</span>
+              <span class="badge ok" data-variant="outline" x-show="m.invoice_id && canSeeBilling"><svg class="i sm"><use href="/ui/icons.svg#check"/></svg>Facturado</span>
               <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="!m.invoice_id && canBill" @click="goInvoice(m)">
                 <svg class="i sm"><use href="/ui/icons.svg#receipt"/></svg>Facturar</button>
-              <span class="muted xs" x-show="!m.invoice_id && !canBill">Sin facturar</span>
+              <span class="muted xs" x-show="!m.invoice_id && !canBill && canSeeBilling">Sin facturar</span>
             </div>
             <dl class="pj-mgrid">
-              <div><dt>Fee</dt><dd class="money" x-text="fmtCentsShort(m.fee_cents, current?.currency)"></dd></div>
+              <div x-show="canFees"><dt>Fee</dt><dd class="money" x-text="fmtCentsShort(m.fee_cents, current?.currency)"></dd></div>
               <div x-show="monthDl(m)"><dt>Entregables</dt><dd class="tnum" x-text="monthDl(m) ? monthDl(m).done + ' de ' + monthDl(m).planned : ''"></dd></div>
               <div x-show="hoursOn"><dt>Incluidas</dt><dd class="tnum" x-text="fmtHours(m.included)"></dd></div>
               <div x-show="hoursOn"><dt>Rollover</dt><dd class="tnum" x-text="m.rollover_in ? '+' + fmtHours(m.rollover_in) : '—'"></dd></div>

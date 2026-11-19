@@ -3,7 +3,10 @@
 //
 //  * Un rol es un conjunto de permisos (`role.perms`). Cada persona puede tener excepciones: `grants` agrega y `denies` quita. Gana deny.
 //  * Comodines: `módulo:*` y `*`.
-//  * `horas:view_all` incluye `horas:own` (quien ve las horas de todos también carga las suyas), salvo que se le deniegue `horas:own`.
+//  * Permisos implícitos (IMPLIED): `horas:view_all` incluye `horas:own` (quien ve las horas de todos también carga las suyas) y
+//    `proyectos:manage` incluye `proyectos:fees` (quien edita fees los ve), salvo que se le deniegue el implícito o el que lo da.
+//  * Sin `proyectos:fees` no se ve ningún monto de los proyectos (fee, precio, tarifa por hora, ajustes de fee): ni en pantalla ni en la base
+//    (project.fee_cents y hourly_rate_cents no se leen directo; los da public.project_money) ni por el MCP.
 
 /** Catálogo: los mismos códigos y el mismo orden que public.rbac_permission (lo verifica tests/rbac.test.mjs). */
 export const CATALOG = [
@@ -13,6 +16,7 @@ export const CATALOG = [
   { code: 'clientes:manage', module: 'clientes', label: 'Crear y editar clientes, contactos, accesos y onboarding' },
   { code: 'proyectos:view', module: 'proyectos', label: 'Ver proyectos y retainers' },
   { code: 'proyectos:manage', module: 'proyectos', label: 'Crear y editar proyectos, fees y ajustes' },
+  { code: 'proyectos:fees', module: 'proyectos', label: 'Ver fees, precios y ajustes de los proyectos' },
   { code: 'tareas:view', module: 'tareas', label: 'Ver todas las tareas' },
   { code: 'tareas:manage', module: 'tareas', label: 'Crear, asignar y editar cualquier tarea' },
   { code: 'contenidos:view', module: 'contenidos', label: 'Ver el calendario de contenidos' },
@@ -28,11 +32,13 @@ export const CATALOG = [
   { code: 'capacidad:manage', module: 'capacidad', label: 'Planificar horas del equipo por semana' },
   { code: 'equipo:view', module: 'equipo', label: 'Ver el equipo y su capacidad' },
   { code: 'equipo:manage', module: 'equipo', label: 'Invitar personas, asignar roles, permisos, costos y tarifas' },
+  { code: 'ia:manage', module: 'ia', label: 'Sumar y configurar las IA del equipo (token, avisos y rol)' },
+  { code: 'conexiones:manage', module: 'conexiones', label: 'Conectar herramientas: servidores MCP, Google Ads, GA4, Meta y Search Console' },
   { code: 'agencia:manage', module: 'agencia', label: 'Configurar la agencia (datos fiscales, moneda, alertas, módulos)' },
 ];
 export const MODULE_LABELS = {
   crm: 'Comercial', clientes: 'Clientes', proyectos: 'Proyectos', tareas: 'Tareas', contenidos: 'Contenidos', horas: 'Horas', capacidad: 'Capacidad', gastos: 'Gastos',
-  facturacion: 'Facturación y cobros', finanzas: 'Finanzas', equipo: 'Equipo', agencia: 'Agencia',
+  facturacion: 'Facturación y cobros', finanzas: 'Finanzas', equipo: 'Equipo', ia: 'IA del equipo', conexiones: 'Conexiones', agencia: 'Agencia',
 };
 export const CODES = CATALOG.map(c => c.code);
 const ORDER = new Map(CODES.map((c, i) => [c, i]));
@@ -53,10 +59,12 @@ export function matches(pattern, code) {
 export const validPattern = p => p === '*' || ORDER.has(p) || (typeof p === 'string' && p.endsWith(':*') && p.slice(0, -2) in MODULE_LABELS);
 
 const covers = (patterns, code) => patterns.some(p => matches(p, code));
+/** Permiso implícito → el permiso que lo da (private.effective_perms replica la misma lista). */
+export const IMPLIED = { 'horas:own': 'horas:view_all', 'proyectos:fees': 'proyectos:manage' };
 /** Permisos efectivos (concretos, en el orden del catálogo): rol + grants − denies; deny gana. Igual que private_rbac.effective_perms. */
 export function effective({ role = [], grants = [], denies = [] } = {}) {
   const g = [...role, ...grants];
-  return CODES.filter(c => !covers(denies, c) && (covers(g, c) || (c === 'horas:own' && covers(g, 'horas:view_all') && !covers(denies, 'horas:view_all'))));
+  return CODES.filter(c => !covers(denies, c) && (covers(g, c) || (c in IMPLIED && covers(g, IMPLIED[c]) && !covers(denies, IMPLIED[c]))));
 }
 /** ¿Una lista de permisos efectivos incluye el permiso? */
 export const includes = (list, perm) => ORDER.has(perm) && (list || []).includes(perm);
@@ -65,10 +73,17 @@ export const includes = (list, perm) => ORDER.has(perm) && (list || []).includes
 export const PRESETS = {
   OWNER: ['Dueño / Dirección', ['*']],
   ACCOUNT: ['Account manager', ['crm:*', 'clientes:*', 'proyectos:*', 'tareas:*', 'contenidos:*', 'horas:view_all', 'capacidad:manage', 'gastos:view', 'facturacion:view', 'equipo:view']],
-  SPECIALIST: ['Especialista', ['clientes:view', 'proyectos:view', 'tareas:view', 'contenidos:*', 'horas:own', 'equipo:view']],
-  FINANCE: ['Administración y finanzas', ['crm:view', 'clientes:view', 'proyectos:view', 'horas:view_all', 'gastos:*', 'facturacion:*', 'finanzas:view', 'equipo:view']],
-  VIEWER: ['Solo lectura', ['crm:view', 'clientes:view', 'proyectos:view', 'tareas:view', 'contenidos:view', 'equipo:view']],
+  SPECIALIST: ['Especialista', ['clientes:view', 'proyectos:view', 'proyectos:fees', 'tareas:view', 'contenidos:*', 'horas:own', 'equipo:view']],
+  FINANCE: ['Administración y finanzas', ['crm:view', 'clientes:view', 'proyectos:view', 'proyectos:fees', 'horas:view_all', 'gastos:*', 'facturacion:*', 'finanzas:view', 'equipo:view']],
+  VIEWER: ['Solo lectura', ['crm:view', 'clientes:view', 'proyectos:view', 'proyectos:fees', 'tareas:view', 'contenidos:view', 'equipo:view']],
+  // Sin nada económico: ni fees ni precios, finanzas, facturación, gastos, comercial ni tarifas. Sí clientes, proyectos (para ver), tareas,
+  // contenidos y estrategia, sus horas, las IA del equipo y las conexiones (MCP y herramientas).
+  OPS: ['Operaciones y contenido', ['clientes:view', 'proyectos:view', 'tareas:*', 'contenidos:*', 'horas:own', 'equipo:view', 'ia:manage', 'conexiones:manage']],
 };
+/** Quien administra las conexiones (Conexiones: MCP y herramientas). */
+export const CONNECTIONS_PERMS = ['conexiones:manage', 'agencia:manage'];
+/** Quien suma y configura las IA del equipo (con ia:manage, solo las de un rol que no tenga más permisos que los propios). */
+export const AI_ADMIN_PERMS = ['equipo:manage', 'ia:manage'];
 
 /** Ordena una lista de permisos como el catálogo (los comodines al final). */
 export const sortPerms = list => [...new Set(list)].sort(byCatalog);

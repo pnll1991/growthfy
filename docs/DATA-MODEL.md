@@ -44,7 +44,7 @@ Si algo cambia, se cambia primero acá.
 | columna | tipo | notas |
 |---|---|---|
 | name | text | |
-| preset | text null | `OWNER`, `ACCOUNT`, `SPECIALIST`, `FINANCE`, `VIEWER` (los de `rbac.js`) |
+| preset | text null | `OWNER`, `ACCOUNT`, `SPECIALIST`, `FINANCE`, `VIEWER`, `OPS` (los de `rbac.js`) |
 | perms | text[] | patrones de `rbac.js` |
 
 ### member — una persona de la agencia
@@ -108,9 +108,9 @@ Al crear un cliente se copian los ítems de la plantilla `tenant_settings.onboar
 | kind | text | `retainer` (fee mensual) o `one_off` (puntual) |
 | status | text | `active`, `paused`, `done`, `cancelled` |
 | currency | char(3) | |
-| fee_cents | bigint | retainer: fee mensual vigente; one_off: precio total (si `pricing = fixed`) |
+| fee_cents | bigint | retainer: fee mensual vigente; one_off: precio total (si `pricing = fixed`). **No se lee directo**: `project_money` (ver «Acceso sin montos») |
 | pricing | text | one_off: `fixed`, `hourly`, `capped`; retainer: siempre `fixed` |
-| hourly_rate_cents | bigint null | para `hourly` / `capped` |
+| hourly_rate_cents | bigint null | para `hourly` / `capped`. **No se lee directo**: `project_money` |
 | hours_budget_minutes | int null | retainer: horas incluidas por mes; one_off: presupuesto total de horas (o tope si `capped`) |
 | rollover | text | retainer: `none`, `next_month`, `capped` |
 | rollover_cap_minutes | int null | tope de horas que pasan al mes siguiente (`capped`) |
@@ -751,7 +751,7 @@ Todas usan fechas `AAAA-MM-DD`, meses `AAAA-MM`, dinero en **centavos** con su m
 | `list_alerts` | `limit?` | las alertas de `current_alerts` de la persona | — |
 | `get_my_day` | — | mis tareas abiertas que vencen en ≤ 7 días, mis horas de la semana contra mi capacidad, mis alertas | — |
 | `search_clients` | `q` (2–60), `limit?` | id, nombre, estado, salud, responsable | `clientes:view` |
-| `get_client_overview` | `client` (id o nombre) | estado, salud, fee mensual, proyectos con consumo, saldo por cobrar y vencido, piezas por aprobar, última actividad | `clientes:view` (y lo que corresponda a cada dato) |
+| `get_client_overview` | `client` (id o nombre) | estado, salud, fee mensual, proyectos con consumo, saldo por cobrar y vencido, piezas por aprobar, última actividad | `clientes:view` (y lo que corresponda a cada dato: el fee, `proyectos:fees`) |
 | `list_content_calendar` | `from`, `to` (≤ 366 días), `client?`, `channel?`, `status?` (del calendario), `limit?` (1–100, 100) | piezas por fecha programada (ver «Lecturas para Growthfy Watch») | `contenidos:view` (sin él, solo las asignadas) |
 | `get_last_published` | `client?`, `channel?`, `limit?` | última publicación por cliente y red | `contenidos:view` (sin él, solo las asignadas) |
 | `list_tasks` | `assignee?` (nombre, email, id o `none`), `status?` (`open` por defecto, `pending`, `in_progress`, `review`, `done`, `all`), `due_before?`, `client?`, `limit?` (1–100, 100) | tareas de todo el equipo | `tareas:view` (sin él, solo las propias) |
@@ -1433,4 +1433,31 @@ revocan o vencen. El panel «Agentes de IA» se reemplazó por esto (`js/modules
 - **Plantillas de brief** en la descripción de la tarea (video, anuncio, posteo, diseño, texto): las preguntas de entrada, para que nadie tenga que
   ir preguntando de a una. Las instrucciones de la rutina piden preguntar todo junto antes de arrancar, mencionar a quien se la dio al terminar y
   retomar cuando le piden cambios.
+
+## Acceso sin montos (migración 20261218000100)
+Para quien trabaja en contenido, estrategia y operaciones: ve clientes, proyectos, tareas, contenidos y estrategia, usa las IA y las conexiones, y
+no ve **ningún monto** (ni en pantalla, ni por la API, ni por el MCP).
+- **Permisos nuevos** (`js/rbac.js` y `public.rbac_permission`, 25 en total):
+  - `proyectos:fees`: ver fees, precios, tarifas por hora y ajustes de los proyectos. `proyectos:manage` lo incluye (como `horas:view_all`
+    incluye `horas:own`: `IMPLIED` en `rbac.js`, `private.effective_perms` en la base), salvo que se le niegue. Sin él, Proyectos y Clientes no
+    muestran fee, precio, tarifa, «Ajustes de fee», el ajuste del contrato ni si el mes está facturado (eso, con `facturacion:view`), y el panel
+    del proyecto es de solo lectura (crear y editar pide `proyectos:manage` **y** ver los fees).
+  - `ia:manage`: sumar y configurar las IA del equipo sin `equipo:manage` (que abre costos y tarifas). Solo IA de un rol con **sus mismos
+    permisos o menos** (`private.ai_can_manage`): si no, por el token de la IA vería lo que ella no ve. Vale para crear, editar, token, rutina,
+    probar avisos y la alerta «no le llegan los avisos».
+  - `conexiones:manage`: Conexiones (servidores MCP, Google Ads, GA4, Meta, Search Console) sin `agencia:manage` (que abre datos fiscales,
+    moneda y módulos). Las políticas de `connection` / `connection_account` y la Edge Function `connections` aceptan cualquiera de los dos.
+- **Rol de fábrica «Operaciones y contenido»** (`OPS`): `clientes:view`, `proyectos:view`, `tareas:*`, `contenidos:*`, `horas:own`,
+  `equipo:view`, `ia:manage`, `conexiones:manage`. Se crea en cada agencia nueva y la migración lo suma a las que ya existen. Los roles y las
+  excepciones que veían proyectos o clientes recibieron `proyectos:fees`: nadie perdió lo que veía.
+- **En la base**: `authenticated` ya no lee `project.fee_cents` ni `project.hourly_rate_cents` (privilegio por columna, como `time_entry`; un
+  `select('*')` sobre `project` falla: se piden columnas, `A.PROJECT_COLS`). `project_money(p_ids uuid[] DEFAULT NULL)` → filas
+  `{ id, fee_cents, hourly_rate_cents }` (pide `proyectos:fees`); la app las suma con `A.withMoney`. `project_fee` se lee con `proyectos:fees`.
+  `retainer_periods` devuelve `fee_cents` en `null` sin él. `member_public.bill_rate_cents` es `null` sin `finanzas:view` ni `equipo:manage`.
+  Las funciones con los permisos de quien llama que leían la fila entera del proyecto usan `private.project_row(id)` (montos en `null` sin
+  `proyectos:fees`). **Una columna nueva de `project` necesita su `GRANT SELECT (columna)`.**
+- **MCP**: `get_client_overview` no da `monthly_fee` ni `fee_cents` sin `proyectos:fees` (`restricted` incluye `montos`).
+- **Qué sí ve**: los KPIs de marketing de sus clientes (Reportes → inversión publicitaria, CPL, ROAS), que son del cliente, no de la agencia.
+  Sin `finanzas:view`, Reportes va en el grupo «Clientes» del menú.
+- **Demo**: Camila Ortiz tiene el rol nuevo (selector de persona: «Camila — operaciones y contenido (sin montos)»).
 

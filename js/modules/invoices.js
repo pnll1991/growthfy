@@ -325,16 +325,19 @@ const realApi = {
     const t = tid(), q = (name, cols = '*') => db.from(name).select(cols).eq('tenant_id', t);
     // Domicilio e identificación tributaria (Factura E): si la migración 20261206000100_factura_e.sql no está aplicada, se lee sin esas columnas.
     const clientsQ = async () => { const r = await q('client', CLIENT_COLS + ', address, foreign_tax_id').order('name'); return isMissingColumn(r.error) ? q('client', CLIENT_COLS).order('name') : r; };
-    const [invoices, lines, payments, clients, projects, fees, rates, expenses] = await Promise.all([
+    const money = app().has('proyectos:fees');   // los fees de los proyectos (para lo que falta facturar): project_money, 20261218000100_no_money
+    const [invoices, lines, payments, clients, rawProjects, fees, rates, expenses, amounts] = await Promise.all([
       q('invoice').order('created_at', { ascending: false }),
       q('invoice_line').order('created_at'),
       q('payment').order('date'),
       clientsQ(),
-      q('project', 'id, client_id, name, kind, status, currency, fee_cents, start_on, end_on, archived_at').order('name'),
-      q('project_fee', 'project_id, effective_on, fee_cents'),
+      q('project', 'id, client_id, name, kind, status, currency, start_on, end_on, archived_at').order('name'),
+      money ? q('project_fee', 'project_id, effective_on, fee_cents') : Promise.resolve({ data: [], error: null }),
       q('fx_rate', 'currency, on_date, rate').order('on_date'),
       app().has('gastos:view') ? q('expense').eq('rebillable', true) : Promise.resolve({ data: [], error: null }),
+      money ? db.rpc('project_money') : Promise.resolve({ data: null, error: null }),
     ]).then(r => r.map(check));
+    const projects = A.withMoney(rawProjects, amounts);
     // Si la migración de entidades todavía no se aplicó, se factura como siempre (sin entidades).
     const ents = await q('billing_entity').order('name');
     // Igual con ARCA: sin la migración, la carga manual del CAE sigue funcionando.

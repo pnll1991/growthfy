@@ -120,13 +120,15 @@ async function legacyCheck(c) {
     const got = Object.fromEntries(rows.map(r => [r.preset, r.perms]));
     const want = {
       ACCOUNT: 'clientes:*,proyectos:*,tareas:*,horas:view_all,gastos:view,facturacion:view,equipo:view,crm:*,contenidos:*,capacidad:manage',
-      FINANCE: 'clientes:view,proyectos:view,horas:view_all,gastos:*,facturacion:*,finanzas:view,equipo:view,crm:view',
+      FINANCE: 'clientes:view,proyectos:view,horas:view_all,gastos:*,facturacion:*,finanzas:view,equipo:view,crm:view,proyectos:fees',
       OWNER: '*',
-      SPECIALIST: 'clientes:view,proyectos:view,tareas:view,horas:own,equipo:view,gastos:view,contenidos:*',
-      VIEWER: 'clientes:view,proyectos:view,equipo:view,crm:view,contenidos:view',
+      SPECIALIST: 'clientes:view,proyectos:view,tareas:view,horas:own,equipo:view,gastos:view,contenidos:*,proyectos:fees',
+      VIEWER: 'clientes:view,proyectos:view,equipo:view,crm:view,contenidos:view,proyectos:fees',
+      // 20261218000100_no_money: el rol nuevo, y quien veía proyectos o clientes sigue viendo los fees (proyectos:fees)
+      OPS: 'clientes:view,proyectos:view,tareas:*,contenidos:*,horas:own,equipo:view,ia:manage,conexiones:manage',
     };
     for (const k of Object.keys(want)) if (got[k] !== want[k]) throw new Error(`rol ${k} de la agencia vieja: esperaba ${want[k]} y fue ${got[k]}`);
-    console.log('    ok  roles de una agencia previa: suman crm/contenidos/capacidad según su preset y conservan lo que la agencia editó');
+    console.log('    ok  roles de una agencia previa: suman crm/contenidos/capacidad según su preset, proyectos:fees y el rol OPS, y conservan lo que la agencia editó');
     summary.checks += 1;
   } finally {
     await c.query(`DELETE FROM public.tenant WHERE id = (SELECT tenant_id FROM public.member WHERE auth_user_id = $1)`, [LEGACY_UID]);

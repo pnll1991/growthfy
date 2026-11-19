@@ -63,6 +63,18 @@ test('reglas de effective (las que replica private.effective_perms)', () => {
   assert.deepEqual(effective({ role: ['facturacion:*'], denies: ['facturacion:manage'] }), ['facturacion:view'], 'gana deny');
   assert.equal(effective({ role: ['*'] }).length, CATALOG.length);
   assert.deepEqual(effective({ role: PRESETS.FINANCE[1] }),
-    ['crm:view', 'clientes:view', 'proyectos:view', 'horas:own', 'horas:view_all', 'gastos:view', 'gastos:manage', 'facturacion:view', 'facturacion:manage', 'finanzas:view', 'equipo:view'],
+    ['crm:view', 'clientes:view', 'proyectos:view', 'proyectos:fees', 'horas:own', 'horas:view_all', 'gastos:view', 'gastos:manage', 'facturacion:view', 'facturacion:manage', 'finanzas:view', 'equipo:view'],
     'FINANCE (lo mismo que verifica supabase/tests/02_permissions.test.sql)');
+  // proyectos:manage incluye proyectos:fees (como private.effective_perms)
+  assert.deepEqual(effective({ role: ['proyectos:manage'] }), ['proyectos:manage', 'proyectos:fees'], 'manage incluye fees');
+  assert.deepEqual(effective({ role: ['proyectos:manage'], denies: ['proyectos:fees'] }), ['proyectos:manage'], 'deny fees');
+  assert.deepEqual(effective({ role: ['proyectos:*'], denies: ['proyectos:manage'] }), ['proyectos:view', 'proyectos:fees'], 'deny manage: fees por comodín');
+  assert.deepEqual(effective({ role: ['proyectos:view', 'proyectos:manage'], denies: ['proyectos:manage'] }), ['proyectos:view'], 'deny manage quita el fees implícito');
+});
+
+test('rol «Operaciones y contenido»: nada económico', () => {
+  const perms = effective({ role: PRESETS.OPS[1] });
+  assert.deepEqual(perms, ['clientes:view', 'proyectos:view', 'tareas:view', 'tareas:manage', 'contenidos:view', 'contenidos:manage', 'horas:own', 'equipo:view', 'ia:manage', 'conexiones:manage'],
+    'lo mismo que verifica supabase/tests/57_no_money.test.sql');
+  for (const p of ['proyectos:fees', 'finanzas:view', 'facturacion:view', 'gastos:view', 'crm:view', 'equipo:manage', 'horas:view_all']) assert.ok(!perms.includes(p), 'no tiene ' + p);
 });

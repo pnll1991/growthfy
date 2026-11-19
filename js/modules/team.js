@@ -4,7 +4,7 @@
 // alguien activo que administre el equipo. Acá se aplican las mismas reglas (teamProblem) para avisar antes de guardar.
 import { app, cfg, emitChange, demo, db, check, helpers, register, instanceOf, CURRENCIES, guardDialog, closeGuarded, focusFirstError, shortcutBlocked, functionError, isDenied } from '../core.js';
 import { demoDb, table, requirePerm, demoHas, demoMeId, delay, clone, fail } from '../demo/db.js';
-import { CATALOG, GROUPS, PRESETS, CODES, effective, validPattern, sortPerms } from '../rbac.js';
+import { CATALOG, GROUPS, PRESETS, CODES, IMPLIED, AI_ADMIN_PERMS, effective, matches, validPattern, sortPerms } from '../rbac.js';
 import * as A from '../data/agency.js';
 import { agentsApi } from './agents.js';
 import { agentProblem, endpointProblem, routineInstructions, authValue } from '../data/agents.js';
@@ -183,6 +183,10 @@ function teamPage() {
     },
     get canView() { return app().hasAny('equipo:view', MANAGE); },
     get canManage() { return app().has(MANAGE); },
+    /** Suma y configura IA (equipo:manage, o ia:manage: solo IA de un rol con sus mismos permisos o menos; la base lo vuelve a validar). */
+    get canManageAI() { return app().hasAny(...AI_ADMIN_PERMS); },
+    /** ¿Puede editar nombre, rol, dueño y activar/desactivar esta IA? */
+    get canEditAgent() { return this.canManage || (this.canManageAI && !!this.ag?.can_admin); },
     /** Módulo Horas encendido. Apagado: no hay utilización, costo ni tarifa por hora, y el grupo de permisos de horas no se ofrece. */
     get hoursOn() { void app().settings; return app().hoursOn; },   // lee settings para que la vista se entere cuando se prende o apaga el módulo
     /** La capacidad semanal sirve a Horas (utilización) y a Capacidad (planificación): se muestra si alguno de los dos está encendido. */
@@ -237,7 +241,11 @@ function teamPage() {
       return this.agents.filter(a => (this.show === 'all' || (this.show === 'active') === (a.active !== false))
         && (!q || `${a.name} ${a.owner?.name || ''} ${a.role?.name || ''} ia`.toLowerCase().includes(q)));
     },
-    get aiRoles() { return this.roles.filter(r => !(r.perms || []).includes('*')); },
+    /** Roles que se le pueden dar a una IA: nunca el de dueño; con ia:manage (sin equipo:manage), solo los que no ven más que uno. */
+    get aiRoles() {
+      const mine = app().me?.permissions || [];
+      return this.roles.filter(r => !(r.perms || []).includes('*') && (this.canManage || effective({ role: r.perms || [] }).every(c => mine.includes(c))));
+    },
     get humanOwners() { return this.members.filter(m => m.active !== false); },
     instructions(name) { return routineInstructions(name); },
     /** La dirección del servidor MCP de Growthfy (la que se le da a Grok Bot) y lo que se le pide para que lo agregue. */
@@ -338,9 +346,20 @@ function teamPage() {
 
     // ---- invitar
     openInvite() {
-      if (!this.canManage) return;
+      if (!this.canManage) { if (this.canManageAI) this.openAddAI(); return; }
       this.invError = ''; this.invDone = null; this.invTried = false;
       this.inv = { kind: 'human', name: '', email: '', title: '', owner: this.meId || '', role_id: this.roles.find(r => r.preset === 'SPECIALIST')?.id || this.roles.find(r => !r.perms.includes('*'))?.id || this.roles[0]?.id || '' };
+      this.invOrig = JSON.stringify(this.inv);
+      const d = this.$refs.invite; guardDialog(d, () => !this.invDone && JSON.stringify(this.inv) !== this.invOrig);
+      if (!d.open) d.showModal();
+      this.$nextTick(() => this.$refs.invName?.focus());
+    },
+    /** Sin equipo:manage pero con ia:manage: el mismo diálogo, solo para sumar una IA (no invita personas). */
+    openAddAI() {
+      if (!this.canManageAI) return;
+      this.invError = ''; this.invDone = null; this.invTried = false;
+      this.inv = { kind: 'human', name: '', email: '', title: '', owner: this.meId || '', role_id: '' };
+      this.setInvKind('ai');
       this.invOrig = JSON.stringify(this.inv);
       const d = this.$refs.invite; guardDialog(d, () => !this.invDone && JSON.stringify(this.inv) !== this.invOrig);
       if (!d.open) d.showModal();
@@ -522,6 +541,9 @@ function teamPage() {
     },
     get rlEffective() { return effective({ role: this.rl?.perms || [] }); },
     groupCount(g, eff = this.rlEffective) { return g.items.filter(i => eff.includes(i.code)).length; },
+    /** ¿El permiso está prendido solo porque lo incluye otro (IMPLIED: horas:own por horas:view_all, proyectos:fees por proyectos:manage)? */
+    impliedOn(code, perms = this.rl?.perms || []) { const via = IMPLIED[code]; return !!via && effective({ role: perms }).includes(via) && !perms.some(p => matches(p, code)); },
+    impliedShort(code) { return { 'horas:own': 'ver las de todos', 'proyectos:fees': 'crear y editar proyectos' }[code] || LABEL[IMPLIED[code]] || ''; },
     viaWildcard(code, perms = this.rl?.perms || []) { return effective({ role: perms }).includes(code) && !perms.includes(code); },
     get rlWildcards() { return (this.rl?.perms || []).filter(p => !(p in LABEL)); },
     removeWildcard(p) { this.rl.perms = this.rl.perms.filter(x => x !== p); },
@@ -583,10 +605,10 @@ function teamPage() {
       const p = this.mx[r.id] || [];
       if (p.includes('*')) return 'Por el comodín «*» (todos los permisos). Tocá para reemplazarlo por la lista y quitar este.';
       if (p.includes(code.split(':')[0] + ':*')) return `Por el comodín «${code.split(':')[0]}:*». Tocá para reemplazarlo por la lista y quitar este.`;
-      if (code === 'horas:own') return 'Incluido en «Ver las horas de todo el equipo».';
+      if (this.impliedOn(code, p)) return 'Incluido en «' + LABEL[IMPLIED[code]] + '».';
       return '';
     },
-    mxLocked(r, code) { return code === 'horas:own' && this.mxHas(r, 'horas:view_all') && !(this.mx[r.id] || []).includes('horas:own') && !this.mxViaText(r, code).startsWith('Por'); },
+    mxLocked(r, code) { return this.impliedOn(code, this.mx[r.id] || []); },
     mxToggle(r, code) { if (!this.canManage || this.busy || this.mxLocked(r, code)) return; const next = togglePerm(this.mx[r.id] || [], code), orig = r.perms || [];
       // volver al estado guardado (p. ej. prender de nuevo lo que se apagó de un «*») deja el rol como estaba, con su comodín
       this.mx[r.id] = JSON.stringify(effective({ role: next })) === JSON.stringify(effective({ role: orig })) ? [...orig] : next; this.mxError = ''; },
@@ -619,6 +641,9 @@ function teamPage() {
         .map(m => ({ label: m.name, sub: m.title || this.roleName(m.role_id), icon: 'user', run: async () => { if (!(await app().go('team'))) return; this.tab = 'people'; this.openMember(m.id); } }));
     },
     commands() {
+      if (!this.canManage && this.canManageAI) return [
+        { label: 'Sumar una IA al equipo', icon: 'sparkles', run: async () => { if (!(await app().go('team'))) return; this.tab = 'people'; this.$nextTick(() => this.openAddAI()); } },
+      ];
       return this.canManage ? [
         { label: 'Invitar a una persona', icon: 'send', run: async () => { if (!(await app().go('team'))) return; this.tab = 'people'; this.$nextTick(() => this.openInvite()); } },
         { label: 'Sumar una IA al equipo', icon: 'sparkles', run: async () => { if (!(await app().go('team'))) return; this.tab = 'people'; this.$nextTick(() => { this.openInvite(); this.setInvKind('ai'); }); } },

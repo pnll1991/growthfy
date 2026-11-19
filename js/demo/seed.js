@@ -43,7 +43,7 @@ export function buildSeed(today) {
   // ---------------------------------------------------------------- roles y equipo
   const roles = [
     { id: 'r-OWNER', preset: 'OWNER', name: 'Dueño / Dirección', perms: ['*'] },
-    ...['ACCOUNT', 'SPECIALIST', 'FINANCE', 'VIEWER'].map(k => ({ id: 'r-' + k, preset: k, name: PRESETS[k][0], perms: [...PRESETS[k][1]] })),
+    ...['ACCOUNT', 'SPECIALIST', 'FINANCE', 'VIEWER', 'OPS'].map(k => ({ id: 'r-' + k, preset: k, name: PRESETS[k][0], perms: [...PRESETS[k][1]] })),
   ].map(x => ({ ...base, created_at: tenant.created_at, ...x }));
   const m = (id, name, email, role_id, title, cost, bill, weeklyH = 40, extra = {}) => ({
     ...base, id, auth_user_id: 'auth-' + id, name, email, role_id, grants: [], denies: [], title, cost_rate_cents: ARS(cost), bill_rate_cents: ARS(bill),
@@ -54,7 +54,7 @@ export function buildSeed(today) {
     m('m2', 'Tomás Herrera', 'tomas@impulso.digital', 'r-ACCOUNT', 'Account manager', 15000, 35000),
     m('m3', 'Valentina Ruiz', 'valentina@impulso.digital', 'r-SPECIALIST', 'Media buyer', 13000, 32000, 40, { grants: ['horas:view_all'] }),
     m('m4', 'Lucas Benítez', 'lucas@impulso.digital', 'r-SPECIALIST', 'Diseñador', 11000, 28000),
-    m('m5', 'Camila Ortiz', 'camila@impulso.digital', 'r-SPECIALIST', 'Social media manager', 9500, 25000),
+    m('m5', 'Camila Ortiz', 'camila@impulso.digital', 'r-OPS', 'Social media manager', 9500, 25000),
     m('m6', 'Martina Sosa', 'martina@impulso.digital', 'r-FINANCE', 'Administración', 10000, 0, 30),
     m('m7', 'Diego Paz', 'diego@impulso.digital', 'r-SPECIALIST', 'SEO y desarrollo web', 12000, 30000, 20),
     m('m8', 'Julieta Romero', 'julieta@impulso.digital', 'r-SPECIALIST', 'Redactora', 9000, 22000, 40, { active: false }),

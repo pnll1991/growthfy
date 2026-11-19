@@ -438,3 +438,15 @@ export function profitabilityToDate(projects, period, currency, ctx = {}) {
   const revenue_to_date = Math.round((base.revenue - hourly) * share) + hourly, margin_to_date = revenue_to_date - base.cost;
   return { ...base, in_progress, elapsed_pct: share * 100, revenue_to_date, margin_to_date, margin_to_date_pct: revenue_to_date ? (margin_to_date / revenue_to_date) * 100 : null };
 }
+
+// ---------------------------------------------------------------- montos de los proyectos (20261218000100_no_money)
+/** Columnas de project que se pueden leer (todas menos los montos: fee_cents y hourly_rate_cents, ver project_money). */
+export const PROJECT_COLS = 'id, tenant_id, client_id, name, kind, status, currency, pricing, hours_budget_minutes, rollover, rollover_cap_minutes, adjust_index, '
+  + 'adjust_every_months, adjust_pct, next_adjust_on, start_on, end_on, owner_id, archived_at, created_at';
+/** Suma los montos (filas de project_money) a los proyectos; sin ellos, fee_cents y hourly_rate_cents quedan en null. */
+export function withMoney(projects, money = null) {
+  const by = new Map((money || []).map(m => [m.id, m]));
+  return projects.map(p => ({ ...p, fee_cents: by.get(p.id)?.fee_cents ?? null, hourly_rate_cents: by.get(p.id)?.hourly_rate_cents ?? null }));
+}
+/** Lo mismo que hace la base sin proyectos:fees: el proyecto sin montos. */
+export const stripMoney = p => ({ ...p, fee_cents: null, hourly_rate_cents: null });

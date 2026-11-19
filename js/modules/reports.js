@@ -1017,7 +1017,8 @@ function reportsPage() {
 }
 
 register({
-  id: 'reports', path: 'reportes', label: 'Reportes', icon: 'bar-chart', group: 'Finanzas', order: 75,
+  // sin finanzas:view solo ve los KPIs de marketing de los clientes: va con Clientes, no con Finanzas
+  id: 'reports', path: 'reportes', label: 'Reportes', icon: 'bar-chart', group: a => (a.has('finanzas:view') ? 'Finanzas' : 'Clientes'), order: 75,
   permission: ['finanzas:view', 'clientes:view'], template: '/views/reports.html', component: reportsPage,
   commands: () => instanceOf('reports')?.commands?.() || [],
 });

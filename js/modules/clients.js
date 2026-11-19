@@ -213,12 +213,18 @@ export function projectDelivery(p, deliverables, logs, today) {
 }
 
 // ---------------------------------------------------------------- API real (Supabase)
-const PROJECT_COLS = 'id, client_id, name, kind, status, currency, fee_cents, pricing, hourly_rate_cents, hours_budget_minutes, rollover, rollover_cap_minutes, start_on, end_on, owner_id, archived_at';
+// Sin las columnas de montos (no se pueden leer: 20261218000100_no_money); con proyectos:fees llegan por project_money (A.withMoney).
+const PROJECT_COLS = 'id, client_id, name, kind, status, currency, pricing, hours_budget_minutes, rollover, rollover_cap_minutes, start_on, end_on, owner_id, archived_at';
+const FEES = 'proyectos:fees';
 const realApi = {
   async list(tid) { return check(await db.from('client').select('*').eq('tenant_id', tid).eq('is_internal', false).order('name')); },
   async members(tid) { return check(await db.from(app().memberTable).select('id, name, email, title, active').eq('tenant_id', tid).eq('kind', 'human').order('name')); },   // sin los agentes de IA
-  async projects(tid) { return check(await db.from('project').select(PROJECT_COLS).eq('tenant_id', tid)); },
-  async fees(tid) { return check(await db.from('project_fee').select('project_id, effective_on, fee_cents').eq('tenant_id', tid)); },
+  async projects(tid) {
+    const money = app().has(FEES);
+    const [rows, amounts] = await Promise.all([db.from('project').select(PROJECT_COLS).eq('tenant_id', tid).then(check), money ? db.rpc('project_money').then(check) : null]);
+    return A.withMoney(rows, amounts);
+  },
+  async fees(tid) { return app().has(FEES) ? check(await db.from('project_fee').select('project_id, effective_on, fee_cents').eq('tenant_id', tid)) : []; },
   async invoices(tid) { return check(await db.from('invoice').select('id, client_id, number, status, issue_date, due_date, currency, total_cents, paid_cents, fiscal_type, created_at').eq('tenant_id', tid)); },
   // El trigger de la base copia el checklist de onboarding de la plantilla: acá no se insertan ítems.
   async create(tid, row) { return check(await db.from('client').insert({ ...row, tenant_id: tid }).select().single()); },
@@ -310,8 +316,8 @@ const demoApi = {
     await delay(60);
     return table('member').list(m => m.kind !== 'ai').map(({ id, name, email, title, active }) => ({ id, name, email, title, active })).sort((a, b) => a.name.localeCompare(b.name, 'es'));
   },
-  async projects() { await delay(60); return demoHas('proyectos:view') ? table('project').list() : []; },
-  async fees() { return demoHas('proyectos:view') ? table('project_fee').list() : []; },
+  async projects() { await delay(60); return demoHas('proyectos:view') ? table('project').list().map(p => (demoHas(FEES) ? p : A.stripMoney(p))) : []; },
+  async fees() { return demoHas(FEES) ? table('project_fee').list() : []; },
   async invoices() { await delay(60); return demoHas('facturacion:view') ? table('invoice').list() : []; },
   async create(_, row) {
     await delay(); requirePerm(MANAGE, NO_EDIT); vfail(validateClient(row));
@@ -457,6 +463,8 @@ function clientsPage() {
     get canBilling() { return app().has('facturacion:view'); },
     get canInvoice() { return app().has('facturacion:manage'); },
     get canFinance() { return app().has('finanzas:view'); },
+    /** Fee mensual de los clientes y montos de sus proyectos: solo con proyectos:fees. */
+    get canFees() { return app().has(FEES); },
     get canProjects() { return app().has('proyectos:view'); },
     get canNewProject() { return app().has('proyectos:manage'); },
     get isMac() { return app().isMac; },

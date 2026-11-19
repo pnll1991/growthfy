@@ -3,7 +3,7 @@
   <div class="page-head">
     <div>
       <h1>Clientes</h1>
-      <p class="muted small">Ficha de cada cliente: datos fiscales, contactos, accesos, onboarding, historial, fee y saldo.</p>
+      <p class="muted small" x-text="canFees || canBilling ? 'Ficha de cada cliente: datos fiscales, contactos, accesos, onboarding, historial, fee y saldo.' : 'Ficha de cada cliente: datos fiscales, contactos, accesos, onboarding, historial y estrategia.'"></p>
     </div>
     <div class="row">
       <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage" @click="$dispatch('gf:import', { kind: 'clients' })"><svg class="i"><use href="/ui/icons.svg#import"/></svg>Importar</button>
@@ -71,7 +71,7 @@
 
   <div class="list-wrap" x-show="shown.length">
     <table class="tbl cl-tbl">
-      <thead><tr><th>Cliente</th><th>Estado</th><th class="hide-sm cl-w-health">Salud</th><th class="hide-sm cl-w-owner">Responsable</th><th class="num">Fee mensual</th><th class="num" x-show="canBilling">Saldo</th></tr></thead>
+      <thead><tr><th>Cliente</th><th>Estado</th><th class="hide-sm cl-w-health">Salud</th><th class="hide-sm cl-w-owner">Responsable</th><th class="num" x-show="canFees">Fee mensual</th><th class="num" x-show="canBilling">Saldo</th></tr></thead>
       <tbody>
         <template x-for="c in shown" :key="c.id">
           <tr tabindex="0" @click="openClient(c.id)" @keydown.enter.prevent="openClient(c.id)" :aria-label="'Abrir ' + c.name" :class="{ 'is-archived': c.archived_at }">
@@ -88,7 +88,7 @@
               <span class="muted" x-show="c.status === 'churned'">—</span></td>
             <td class="hide-sm c-owner"><div class="row gap-sm" x-show="c.owner_id"><span class="av" :style="'--h:' + hue(c.owner_id)" x-text="initials(memberName(c.owner_id))" aria-hidden="true"></span><span class="small" x-text="memberName(c.owner_id)"></span></div>
               <span class="muted" x-show="!c.owner_id">Sin asignar</span></td>
-            <td class="num c-fee ctx" data-label="Fee mensual">
+            <td class="num c-fee ctx" data-label="Fee mensual" x-show="canFees">
               <template x-for="m in c.fees" :key="m.currency"><div class="money" x-text="fmtCentsShort(m.cents, m.currency)"></div></template>
               <span class="muted" x-show="!c.fees.length">—</span></td>
             <td class="num c-bal key" data-label="Saldo" x-show="canBilling">
@@ -150,7 +150,7 @@
         <template x-if="mode === 'view' && current">
           <div class="stack-md">
             <div class="drawer-stats cl-dstats">
-              <div><b class="money" x-text="current.fees.length ? moneyText(current.fees) : '—'"></b><span>Fee mensual</span></div>
+              <div x-show="canFees"><b class="money" x-text="current.fees.length ? moneyText(current.fees) : '—'"></b><span>Fee mensual</span></div>
               <div x-show="canBilling" :class="{ danger: current.bal.overdueCount }"><b class="money" x-text="current.bal.open.length ? moneyText(current.bal.open) : 'Al día'"></b>
                 <span x-text="current.bal.overdueCount ? 'Saldo · ' + plural(current.bal.overdueCount, 'vencida', 'vencidas') : 'Saldo abierto'"></span></div>
               <div><b x-text="detail ? (items.length ? itemsDone + '/' + items.length : '—') : '…'"></b><span>Onboarding</span></div>
@@ -542,7 +542,7 @@
                 <span class="badge" data-variant="outline" :class="{ muted: !['active'].includes(p.status) }" x-text="p.status === 'active' ? lbl('projectKind', p.kind) : lbl('projectStatus', p.status)"></span>
               </div>
               <div class="row xs muted gap-sm wrap">
-                <span class="money" x-show="p.fee" x-text="fmtCentsShort(p.fee, p.currency) + (isMonthly(p) ? ' por mes' : ' en total')"></span>
+                <span class="money" x-show="p.fee && canFees" x-text="fmtCentsShort(p.fee, p.currency) + (isMonthly(p) ? ' por mes' : ' en total')"></span>
                 <span x-show="p.kind === 'one_off' && p.pricing !== 'fixed'" x-text="lbl('pricing', p.pricing)"></span>
                 <span x-show="p.end_on" x-text="(isMonthly(p) ? 'Contrato hasta ' : 'Entrega ') + fmtShort(p.end_on)"></span>
               </div>

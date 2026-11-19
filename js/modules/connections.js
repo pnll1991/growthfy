@@ -9,14 +9,17 @@
 // js/data/search-console.js): sitios → clics e impresiones, canal SEO. Google Analytics 4 (20261202000100_ga4.sql, js/data/ga4.js):
 // propiedades → sesiones, eventos clave e ingresos, canal Sitio web. Los textos de cada uno salen de providerText().
 import { app, LABELS, emitChange, demo, db, check, helpers, register, instanceOf, guardDialog, closeGuarded, focusFirstError, tid, shortcutBlocked, functionError, isDenied, MISSING_CODES } from '../core.js';
-import { table, requirePerm, delay, fail, nowIso, demoMeId, demoToday, demoSettings } from '../demo/db.js';
+import { table, demoHas, deny, delay, fail, nowIso, demoMeId, demoToday, demoSettings } from '../demo/db.js';
+import { CONNECTIONS_PERMS } from '../rbac.js';
 import * as C from '../data/connections.js';
 import * as G from '../data/search-console.js';
 import * as GA from '../data/ga4.js';
 import * as ADS from '../data/google-ads.js';
 import * as META from '../data/meta-ads.js';
 
-const MANAGE = 'agencia:manage';
+// Las administra quien tiene conexiones:manage o agencia:manage (20261218000100_no_money): no hace falta configurar la agencia.
+const MANAGE = CONNECTIONS_PERMS;
+const requirePerm = (perms, msg) => { if (!perms.some(demoHas)) deny(msg); };
 const MIGRATION = '20261127000100_connections.sql';
 const ASSISTANT_MIGRATION = '20261128000100_assistant_external.sql';
 const NO_PERM = 'No tenés permiso para administrar las conexiones.';
@@ -529,7 +532,7 @@ function connectionsPage() {
       maybeLoad();
     },
 
-    get canManage() { return app().has(MANAGE); },
+    get canManage() { return app().hasAny(...MANAGE); },
 
     /** Carga (o recarga en silencio: sin esqueletos si ya hay datos). Descarta respuestas viejas. */
     async load(silent = false) {
@@ -856,6 +859,6 @@ function connectionsPage() {
 
 register({
   id: 'connections', path: 'conexiones', label: 'Conexiones', icon: 'link', group: 'Agencia', order: 93,
-  permission: ['agencia:manage'], template: '/views/connections.html', component: connectionsPage,
+  permission: CONNECTIONS_PERMS, template: '/views/connections.html', component: connectionsPage,
   search: q => instanceOf('connections')?.search(q) || [], commands: () => instanceOf('connections')?.commands() || [],
 });

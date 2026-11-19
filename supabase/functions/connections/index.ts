@@ -9,7 +9,7 @@
 //   sync       { connection_id }          → { ok, message, written, skipped, connection }   trae los datos de las cuentas asignadas (Search Console, GA4, Google Ads, Meta Ads)
 //   agent_endpoint { agent_id, url, auth } → { endpoint }                 la rutina (webhook) del Grok Bot de un agente de IA: cifra la key y la guarda
 //   agent_endpoint { agent_id, clear: true } → { endpoint: null }         (20261214000100_ai_agents). Puede quien administra el equipo o el dueño del agente.
-// El resto, solo quien tiene agencia:manage. El token nunca vuelve al navegador ni se escribe en los logs.
+// El resto, solo quien tiene conexiones:manage o agencia:manage. El token nunca vuelve al navegador ni se escribe en los logs.
 // Errores: 400/401/403/404/409/500 { error } (textos en español para mostrar tal cual). Una prueba que falla no es un error HTTP: vuelve ok: false.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import * as C from './connections.js';
@@ -76,7 +76,8 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  if (!perms.includes('agencia:manage')) return json({ error: 'No tenés permiso para administrar las conexiones.' }, 403);
+  // conexiones:manage (20261218000100_no_money) o agencia:manage, como las políticas de connection y connection_account
+  if (!perms.includes('conexiones:manage') && !perms.includes('agencia:manage')) return json({ error: 'No tenés permiso para administrar las conexiones.' }, 403);
   if (!['set_secret', 'test', 'oauth_start', 'sync'].includes(action)) return json({ error: 'Acción desconocida.' }, 400);
   if (action !== 'oauth_start' && !UUID.test(id)) return json({ error: 'Falta la conexión.' }, 400);
   const googleId = Deno.env.get('GOOGLE_OAUTH_CLIENT_ID'), googleSecret = Deno.env.get('GOOGLE_OAUTH_CLIENT_SECRET');

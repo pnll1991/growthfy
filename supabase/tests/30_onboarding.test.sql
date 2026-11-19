@@ -48,7 +48,7 @@ SELECT t.eq('el perfil queda guardado y limpio', (SELECT agency_profile FROM pub
 SELECT t.eq('con perfil, los módulos se fijan según la regla', (SELECT enabled_modules FROM public.tenant_settings WHERE tenant_id = t.id('F')),
     private.modules_for_profile('{"services":["content","seo"],"team_size":"4-10"}'));
 SELECT t.ok((SELECT NOT ('crm' = ANY (enabled_modules)) FROM public.tenant_settings WHERE tenant_id = t.id('F')), 'oportunidades arranca apagado si el perfil no lo justifica');
-SELECT t.eq('los roles de fábrica no cambian', (SELECT count(*)::int FROM public.role WHERE tenant_id = t.id('F') AND preset IS NOT NULL), 5);
+SELECT t.eq('los roles de fábrica no cambian', (SELECT count(*)::int FROM public.role WHERE tenant_id = t.id('F') AND preset IS NOT NULL), 6);
 SELECT t.eq('sin perfil (llamado de dos parámetros): todos los módulos, como siempre', (SELECT enabled_modules FROM public.tenant_settings WHERE tenant_id = t.id('A')), NULL);
 SELECT t.eq('sin perfil: agency_profile null', (SELECT agency_profile FROM public.tenant_settings WHERE tenant_id = t.id('A')), NULL);
 

@@ -333,7 +333,7 @@ function agencyPage() {
 
     // ---- módulos
     get toggles() {
-      return modules.filter(m => !m.devOnly && !m.soon && !m.hidden).map(m => ({ id: m.id, label: m.label, icon: m.icon, group: m.group, locked: ALWAYS_ON.includes(m.id) }));
+      return modules.filter(m => !m.devOnly && !m.soon && !m.hidden).map(m => ({ id: m.id, label: m.label, icon: m.icon, group: typeof m.group === 'function' ? m.group(app()) : m.group, locked: ALWAYS_ON.includes(m.id) }));
     },
     toggleModule(t) { if (t.locked || !this.canManage) return; const i = this.f.off.indexOf(t.id); i < 0 ? this.f.off.push(t.id) : this.f.off.splice(i, 1); },
     /** Una línea que explica el módulo (js/data/onboarding.js → MODULE_INFO). */

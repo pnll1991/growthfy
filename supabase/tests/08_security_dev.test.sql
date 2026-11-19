@@ -30,7 +30,7 @@ SELECT t.eq('funciones de public que puede llamar authenticated = las RPC del co
     'accept_proposal,agency_metrics,agency_reports,ai_agent_test_status,apply_fee_adjustment,assistant_call,assistant_external_tools,assistant_tools,assistant_tools_for,bo_add_admin,bo_admins,bo_agencies,bo_agency,bo_overview,bo_remove_admin,bo_set_note,bo_traffic,bo_users,cancel_task_ai,create_agency,create_ai_agent,create_ai_agent_token,'
     'create_assistant_token,create_share_link,current_alerts,current_context,delete_payment,dev_clear_logs,dev_update_bug_report,'
     'duplicate_proposal,effective_permissions,import_begin,import_rows,invoice_from_period,is_app_developer,issue_invoice,list_ai_agents,'
-    'load_sample_data,log_client_event,move_deal,portal_act,portal_get,project_usage,record_payment,reject_proposal,remove_sample_data,reopen_timesheet,request_task_ai,'
+    'load_sample_data,log_client_event,move_deal,portal_act,portal_get,project_money,project_usage,record_payment,reject_proposal,remove_sample_data,reopen_timesheet,request_task_ai,'
     'restore_strategy,retainer_periods,review_timesheet,revoke_ai_agent_tokens,revoke_assistant_token,revoke_share_link,save_strategy,send_proposal,'
     'send_test_notification,set_alert_state,set_content_status,set_deliverable_done,set_strategy_status,set_ui_pref,submit_bug_report,submit_timesheet,team_pending_invites,test_ai_agent,track_visit,'
     'undo_import,update_ai_agent,void_invoice,win_deal');
@@ -49,7 +49,7 @@ SELECT t.as_m('a2');
 SELECT t.fails('SELECT * FROM private.billed_period', 'permission denied', 'authenticated no lee private.billed_period');
 SELECT t.fails('UPDATE private.invoice_counter SET last_number = 0', 'permission denied', 'authenticated no toca el contador de facturas');
 SELECT t.fails($$SELECT private.next_invoice_number('$$ || t.id('B') || $$')$$, 'No tenés permiso para emitir', 'next_invoice_number exige su agencia y facturacion:manage');
-SELECT t.eq('el catálogo de permisos se lee', t.cnt('SELECT 1 FROM public.rbac_permission'), 22);
+SELECT t.eq('el catálogo de permisos se lee', t.cnt('SELECT 1 FROM public.rbac_permission'), 25);
 
 -- ---------------------------------------------------------------- consola de desarrollo
 SELECT t.as_postgres();

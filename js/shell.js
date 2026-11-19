@@ -370,8 +370,9 @@ export function createShell() {
       for (const m of modules.filter(x => !x.hidden && x.menu !== false && isOn(x) && (!x.devOnly || dev))) {
         const allowed = m.soon || !m.permission || this.hasAny(...[].concat(m.permission));
         if (!allowed) continue;
-        let g = groups.find(x => x.label === (m.soon ? 'Próximamente' : m.group));
-        if (!g) groups.push(g = { label: m.soon ? 'Próximamente' : m.group, items: [] });
+        const label = m.soon ? 'Próximamente' : typeof m.group === 'function' ? m.group(this) : m.group;   // group(app): según los permisos
+        let g = groups.find(x => x.label === label);
+        if (!g) groups.push(g = { label, items: [] });
         const meta = BADGE_META[m.id], n = m.badge ? Number(m.badge()) || 0 : 0, show = m.badge && !meta?.hide && n > 0;
         g.items.push({ ...m, label: this.modLabel(m), count: show ? n : null, tone: meta?.tone || 'mine', countTitle: show ? (meta?.title ? meta.title(n) : String(n)) : '' });
       }

@@ -129,9 +129,9 @@ SELECT t.as_m('a2');   -- proyectos:manage
 UPDATE public.project SET adjust_index = 'ipc', adjust_every_months = 3, next_adjust_on = '2026-12-01' WHERE id = t.id('p1');
 SELECT public.apply_fee_adjustment(t.id('p1'), '2026-12-10', 11500000, 'ajuste IPC');
 SELECT t.eq('ajuste futuro: fila en project_fee desde el día 1', t.val($$SELECT effective_on || '/' || fee_cents || '/' || reason FROM public.project_fee WHERE project_id = '$$ || t.id('p1') || $$' ORDER BY effective_on DESC LIMIT 1$$), '2026-12-01/11500000/ajuste IPC');
-SELECT t.eq('fee vigente hoy sin cambios y próximo ajuste corrido 3 meses', t.val($$SELECT fee_cents || '/' || next_adjust_on FROM public.project WHERE id = '$$ || t.id('p1') || $$'$$), '10000000/2027-03-01');
+SELECT t.eq('fee vigente hoy sin cambios y próximo ajuste corrido 3 meses', t.val($$SELECT (SELECT m.fee_cents FROM public.project_money(ARRAY[p.id]) m) || '/' || next_adjust_on FROM public.project p WHERE id = '$$ || t.id('p1') || $$'$$), '10000000/2027-03-01');
 SELECT public.apply_fee_adjustment(t.id('p1'), '2026-11-01', 10800000, 'renegociación');
-SELECT t.eq('ajuste desde este mes: cambia el fee vigente', t.val($$SELECT fee_cents FROM public.project WHERE id = '$$ || t.id('p1') || $$'$$), '10800000');
+SELECT t.eq('ajuste desde este mes: cambia el fee vigente', t.val($$SELECT (SELECT m.fee_cents FROM public.project_money(ARRAY[p.id]) m) FROM public.project p WHERE id = '$$ || t.id('p1') || $$'$$), '10800000');
 SELECT t.eq('historial: alta, noviembre y diciembre', t.val($$SELECT string_agg(effective_on || '=' || fee_cents, ',' ORDER BY effective_on) FROM public.project_fee WHERE project_id = '$$ || t.id('p1') || $$'$$),
     '2026-09-01=10000000,2026-11-01=10800000,2026-12-01=11500000');
 SELECT t.fails($$SELECT public.apply_fee_adjustment('$$ || t.id('p1') || $$', '2026-07-01', 1, 'x')$$, 'anterior al inicio', 'ajuste antes del inicio');

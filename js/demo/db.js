@@ -65,6 +65,7 @@ export const DEMO_PERSONAS = [
   { id: 'm2', name: 'Tomás Herrera', label: 'Tomás — account manager' },
   { id: 'm3', name: 'Valentina Ruiz', label: 'Valentina — especialista' },
   { id: 'm6', name: 'Martina Sosa', label: 'Martina — administración y finanzas' },
+  { id: 'm5', name: 'Camila Ortiz', label: 'Camila — operaciones y contenido (sin montos)' },
 ];
 let current = 'm1';
 export const demoMeId = () => current;

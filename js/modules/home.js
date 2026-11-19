@@ -224,7 +224,7 @@ const realApi = {
    * desde el mes anterior (para el rollover) + A.usageToEntries + la misma buildRetainers que usa la demo.
    */
   async retainers(month, { meId, all }) {
-    let q = db.from('project').select('id, name, kind, status, client_id, owner_id, currency, fee_cents, hours_budget_minutes, rollover, rollover_cap_minutes, start_on, end_on, archived_at, client:client_id(name, is_internal)')
+    let q = db.from('project').select('id, name, kind, status, client_id, owner_id, currency, hours_budget_minutes, rollover, rollover_cap_minutes, start_on, end_on, archived_at, client:client_id(name, is_internal)')
       .eq('tenant_id', tid()).eq('kind', 'retainer').eq('status', 'active').is('archived_at', null);
     if (!all) q = q.eq('owner_id', meId);
     const projects = (check(await q) || []).filter(p => !p.client?.is_internal && A.retainerRunsIn(p, month));
@@ -232,7 +232,8 @@ const realApi = {
     const ids = projects.map(p => p.id);
     const [usage, fees] = await Promise.all([
       db.rpc('project_usage', { p_from: A.addMonths(month, -1), p_to: A.periodEnd(month), p_project_ids: ids }),
-      db.from('project_fee').select('project_id, effective_on, fee_cents').eq('tenant_id', tid()).in('project_id', ids),
+      // el fee no se muestra acá (sin finanzas:view) y sin proyectos:fees ni se puede leer: project.fee_cents no se pide (20261218000100_no_money)
+      app().has('proyectos:fees') ? db.from('project_fee').select('project_id, effective_on, fee_cents').eq('tenant_id', tid()).in('project_id', ids) : { data: [], error: null },
     ]);
     const clients = projects.map(p => ({ id: p.client_id, name: p.client?.name || '', is_internal: false }));
     return buildRetainers({ projects, clients, project_fee: check(fees) || [], time_entry: A.usageToEntries(check(usage)) }, month, { today: app().today, config: alertConfig() });
