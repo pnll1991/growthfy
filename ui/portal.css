@@ -1,4 +1,4 @@
-/* Portal público del cliente (portal.html). Independiente de ui/app.css: solo Basecoat + ui/theme.css + esto. Móvil primero (375 px). */
+/* Portal público del cliente (portal.html). Independiente de las capas compartidas de ui/: solo Basecoat + ui/tokens.css + esto. Móvil primero (375 px). */
 [x-cloak] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-feature-settings: "cv05", "cv11"; font-size: 15px; line-height: 1.55; -webkit-font-smoothing: antialiased; }

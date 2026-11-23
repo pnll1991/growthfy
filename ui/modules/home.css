@@ -1,4 +1,4 @@
-/* Inicio (js/modules/home.js · views/home.html). Reusa .viz-panel, .burn, .pace-*, .empty-state, .mini-list y .due de ui/app.css / growthfy.css. */
+/* Inicio (js/modules/home.js · views/home.html). Reusa .viz-panel, .burn, .pace-*, .empty-state, .mini-list y .due de las capas compartidas de ui/ / las capas de ui/. */
 
 .home-month { position: relative; display: inline-flex; align-items: center; }
 .home-month > .i { position: absolute; left: 0.625rem; color: var(--muted-foreground); pointer-events: none; }
@@ -380,7 +380,7 @@
 .home-charts .viz-head h2 { font-size: var(--title-card-size); }
 .home-charts .viz-head p { font-size: 0.75rem; }
 
-/* el selector de mes centrado con el título (la altura de 36 / 40 px la pone app.css para todo control del page-head) */
+/* el selector de mes centrado con el título (la altura de 36 / 40 px la pone las capas compartidas para todo control del page-head) */
 .home .page-head { align-items: center; }
 
 /* cabecera de «Necesitan atención»: las críticas como texto, no como chip (las filas ya las marcan) */

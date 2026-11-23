@@ -57,7 +57,7 @@ try {
     for (const p of ['/clientes', '/?demo', '/algo/mas']) { const r = await fetch(base + p); assert.equal(r.status, 200, p); assert.match(await r.text(), /<title>Growthfy<\/title>/); }
   });
   await check('estáticos con su tipo', async () => {
-    for (const [p, t] of [['/js/main.js', /javascript/], ['/ui/app.css', /text\/css/], ['/ui/icons.svg', /image\/svg/], ['/views/home.html', /text\/html/], ['/assets/manifest.webmanifest', /manifest/]]) {
+    for (const [p, t] of [['/js/main.js', /javascript/], ['/ui/components.css', /text\/css/], ['/ui/icons.svg', /image\/svg/], ['/views/home.html', /text\/html/], ['/assets/manifest.webmanifest', /manifest/]]) {
       const r = await fetch(base + p); assert.equal(r.status, 200, p); assert.match(r.headers.get('content-type'), t, p);
     }
   });

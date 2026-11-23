@@ -1,5 +1,5 @@
 /* Microinteracciones de Growthfy: movimiento corto, sobrio y con propósito (confirma, orienta o da continuidad).
-   Se carga al final, después de ui/refine.css. Reglas (docs/STYLE-GUIDE.md → «Movimiento»):
+   Se carga al final, después de ui/overrides.css. Reglas (docs/STYLE-GUIDE.md → «Movimiento»):
    - Duraciones de 120 a 280 ms; nada se anima más de 400 ms salvo la entrada de un gráfico.
    - Solo se animan opacity, translate, scale, rotate, colores y sombras (nada que mueva el layout).
    - Las entradas usan animation-fill-mode «backwards»: al terminar no dejan transform puesto (si no, los

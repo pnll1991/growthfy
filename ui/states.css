@@ -1,0 +1,27 @@
+/* Estados: vacío, carga y sin permiso. Ver docs/STYLE-GUIDE.md → «Estructura del CSS». */
+/* ---------- Estados vacíos ---------- */
+.empty-state { display: grid; justify-items: center; gap: 0.5rem; padding: 3rem 1rem; text-align: center; border: 1px dashed var(--border);
+  border-radius: calc(var(--radius) + 2px); color: var(--muted-foreground); }
+.empty-state strong { color: var(--foreground); font-weight: 600; }
+.empty-state .ic { width: 2.5rem; height: 2.5rem; border-radius: calc(var(--radius) + 2px); border: 1px solid var(--border); display: grid; place-items: center; background: var(--card); }
+/* .compact: dentro de una columna, tarjeta o popover · .bare: sin recuadro (ya está dentro de uno) */
+.empty-state.compact { padding: 1.5rem 0.75rem; gap: 0.375rem; font-size: 0.8125rem; }
+.empty-state.compact .ic { width: 2rem; height: 2rem; }
+.empty-state.bare { border: 0; border-radius: 0; background: none; }
+.badge.info { background: var(--info-soft); }
+.badge.accent { background: var(--accent-2-soft); }
+
+/* Tablero: cada columna con el color de su estado */
+.column[data-col] { --c: var(--status-pending); box-shadow: inset 0 3px 0 var(--c); background: color-mix(in oklab, var(--c) 5%, color-mix(in oklab, var(--muted) 45%, transparent)); }
+.column[data-col="approved"] { --c: var(--status-approved); }
+.column[data-col="in_progress"] { --c: var(--status-in_progress); }
+.column[data-col="done"] { --c: var(--status-done); }
+
+/* Avisos informativos y estados vacíos: acento de marca en el ícono */
+.alert:not([data-variant]) > svg { color: var(--transfer); }
+.chip-btn .n { background: var(--brand-solid); color: oklch(0.99 0 0); }
+.option .tick.on { background: var(--brand-solid); border-color: var(--brand-solid); color: oklch(0.99 0 0); }
+[role="menuitemradio"][aria-checked="true"] { background: color-mix(in oklch, var(--brand) 10%, transparent); font-weight: 500; }
+.empty-state[data-kind="filter"] .ic { color: var(--muted-foreground); background: var(--card); border-color: var(--border); }
+.empty-state[data-kind="denied"] .ic { color: var(--warning); background: color-mix(in oklch, var(--warning) 10%, var(--card)); border-color: color-mix(in oklch, var(--warning) 30%, var(--border)); }
+.option .tick:not(.on) { background: transparent; }

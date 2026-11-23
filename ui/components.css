@@ -1,0 +1,180 @@
+/* Componentes: botones, campos, badges, avisos, tablas, tonos e íconos. Ver docs/STYLE-GUIDE.md → «Estructura del CSS». */
+.dark .av { background: oklch(0.36 0.07 var(--h)); color: oklch(0.95 0.03 var(--h)); }
+.av.lg { width: 2rem; height: 2rem; font-size: 0.75rem; }
+/* Sin responsable: disco gris con «agregar persona» (el aro punteado vacío parecía un error de carga) */
+.av.none, .dark .av.none { background: var(--muted); border: 0; color: var(--muted-foreground); }
+.av.none:empty::before { content: ""; width: 62%; height: 62%; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cpath d='M19 8v6'/%3E%3Cpath d='M22 11h-6'/%3E%3C/svg%3E") center / contain no-repeat; }
+.av-stack { display: flex; }
+.av-stack .av:first-child { margin-left: 0; }
+
+/* ---------- Panel lateral de tarea ---------- */
+.drawer[data-side="right"] > article { width: min(100vw, 34rem); max-width: 100vw; }
+/* El placeholder de Basecoat (currentColor al 50 %) queda en 2,75:1 en oscuro */
+:is(.input, .textarea)::placeholder { color: var(--muted-foreground); }
+.task-title-input::placeholder { color: var(--muted-foreground); }
+.task-desc-input::placeholder { color: var(--muted-foreground); }
+.props { display: grid; grid-template-columns: 7.5rem 1fr; gap: 0.25rem 0.75rem; align-items: center; font-size: 0.8125rem; }
+.props dt { color: var(--muted-foreground); display: flex; align-items: center; gap: 0.5rem; height: 2rem; }
+.props dd { margin: 0; display: flex; align-items: center; gap: 0.5rem; min-height: 2rem; }
+.props .select { width: 100%; }
+.drawer footer { align-items: center; }
+
+/* ---------- Avisos ---------- */
+.notif-list { width: 22rem; max-height: 24rem; overflow-y: auto; display: grid; }
+.notif-head { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; align-items: center; justify-content: space-between; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--border); font-size: 0.875rem; font-weight: 600; }
+.notif:hover { background: var(--muted); }
+.notif:last-child { border-bottom: 0; }
+.notif:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.notif .ic { width: 1.75rem; height: 1.75rem; border-radius: 50%; display: grid; place-items: center; background: var(--muted); }
+.notif .ic.due { background: var(--danger-soft); color: var(--danger-on-soft); }
+.notif-actions { display: flex; gap: 0.25rem; }
+.notif.sev-critical .ic { background: var(--danger-soft); color: var(--danger-on-soft); }
+.notif.sev-warning .ic { background: var(--warning-soft); color: var(--warning-on-soft); }
+.notif.acked { opacity: 0.75; }
+.sev-critical .sev-tag { color: var(--danger); }
+.sev-warning .sev-tag { color: var(--warning); }
+.bell-count.crit { background: var(--danger); color: #fff; }
+.alert > section { color: var(--muted-foreground); font-size: inherit; }
+.alert > section strong { color: var(--foreground); font-weight: 600; }
+.alert[data-variant="destructive"] > section { color: inherit; }
+.alert[data-variant="warning"] > svg { color: var(--warning); }
+.alert[data-variant="success"] > svg { color: var(--success); }
+.alert[data-variant="warning"] > section, .alert[data-variant="success"] > section { color: var(--foreground); }
+.alert > section > p { margin: 0; text-wrap: pretty; }
+.auth-demo .alert p { text-wrap: pretty; }
+
+/* Formularios: campo (etiqueta + control) y pares de campos en dos columnas (una sola en pantallas angostas) */
+.field { display: grid; gap: 0.375rem; align-content: start; min-width: 0; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+@media (max-width: 560px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+
+/* Tamaños de componente */
+.i.xs { width: 12px; height: 12px; stroke-width: 2; }   /* a 10 px el trazo de 1,75 quedaba en 0,7 px reales */
+.av.xs { width: 1.375rem; height: 1.375rem; font-size: 0.625rem; letter-spacing: 0; }
+.owner-none { color: var(--muted-foreground); font-size: 0.75rem; }
+.minw-11 { min-width: 11rem; } .minw-15 { min-width: 15rem; } .maxw-14 { max-width: 14rem; }
+.skeleton.h4 { height: 4rem; } .skeleton.h5 { height: 5rem; } .skeleton.h6 { height: 6rem; } .skeleton.h7 { height: 7rem; }
+.skeleton.line { height: 1rem; } .skeleton.line.short { width: 40%; } .skeleton.row { height: 2.5rem; } .skeleton.card { height: 11rem; } .skeleton.panel { height: 16rem; }
+.check.check-aligned { align-self: end; height: 2.25rem; }
+.field-value { height: 2.25rem; display: flex; align-items: center; }
+.toolbar .btn[data-size^="icon"], .page-head .btn[data-size^="icon"] { width: var(--control-h); height: var(--control-h); }
+.toolbar .btn[data-size="sm"] { height: var(--control-h); }
+/* Botón chico: 13 px/500, como el segmentado y el select chico (Basecoat lo deja en 14 px) */
+.btn[data-size="sm"] { font-size: 0.8125rem; font-weight: 500; }
+/* Ghost en el borde de una cabecera o de una fila de acciones: se compensa su padding para que el texto quede en el borde del contenido */
+:is(.bo-box-head, .viz-head, .card > header, .add-row) > .btn[data-variant="ghost"]:not([data-size^="icon"]):last-child { margin-right: -0.5rem; }
+:is(.bo-box-head, .viz-head, .card > header, .add-row) > .btn[data-variant="ghost"]:not([data-size^="icon"]):first-child { margin-left: -0.5rem; }
+.page-head :is(.segmented, .btn[data-size="sm"], .select, .input:not([type="checkbox"], [type="radio"])) { height: var(--control-h); }
+.dialog > form > section, .dialog > div > section { overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+.scroll-60 { max-height: 60vh; overflow-y: auto; }
+.sig-canvas { width: 100%; height: 140px; border: 1px dashed var(--border); border-radius: var(--radius); background: #fff; touch-action: none; cursor: crosshair; }
+.column.loading { padding: 0.75rem; gap: 0.5rem; }
+.tbl.static tbody tr, .tbl tbody tr.group-row { cursor: default; }
+.tbl tbody tr.group-row:hover { background: none; }
+.tbl .w-md { width: 7rem; }
+.row-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.125rem; }
+.row-actions .btn:disabled { opacity: 0.4; }
+.mini-list .empty-state.compact { padding-block: 1rem; }
+.proj.static { cursor: default; }
+.stat.static { cursor: default; }
+.stat.static:hover { background: none; }
+
+/* Barras de progreso: .progress de Basecoat (6 px, pista muted, relleno primary); .danger pinta el relleno de rojo */
+.progress.danger > span { background: var(--danger); }
+
+/* Foco visible en los componentes propios (mismo patrón que .card-task) */
+.proj:focus-visible, .tbl th button:focus-visible, .stat:focus-visible, .chip-btn:focus-visible,
+.segmented button:focus-visible, .user-btn:focus-visible, .search-trigger:focus-visible,
+.tbl tbody tr:focus-visible, .option:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.tbl tbody tr:focus-visible { outline-offset: -2px; }
+.task-title-input:focus-visible, .task-desc-input:focus-visible { outline: 2px solid var(--brand); outline-offset: 4px; border-radius: 2px; }
+.segmented button:disabled, .chip-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+[data-tone] > footer .btn[type="submit"]:not([data-variant]):disabled { background: transparent; color: var(--muted-foreground); }
+
+/* =====================================================================
+   Color con significado (tonos)
+   data-tone="income | expense | transfer | warning | danger | info | accent | neutral"
+   en segmentados, formularios de diálogo, filas de tabla y KPI. El color nunca es el único
+   indicador: siempre acompaña a un texto, un signo (+ / −) o un ícono.
+   ===================================================================== */
+[data-tone="income"]   { --tone: var(--income);   --tone-solid: var(--income-solid); }
+[data-tone="expense"]  { --tone: var(--expense);  --tone-solid: var(--expense-solid); }
+[data-tone="transfer"], [data-tone="info"] { --tone: var(--transfer); --tone-solid: oklch(0.53 0.2 259); }
+[data-tone="warning"]  { --tone: var(--warning);  --tone-solid: oklch(0.5 0.13 65); }
+[data-tone="danger"]   { --tone: var(--danger);   --tone-solid: var(--expense-solid); }
+[data-tone="accent"]   { --tone: var(--accent-2); --tone-solid: oklch(0.5 0.18 300); }
+[data-tone="neutral"]  { --tone: var(--muted-foreground); --tone-solid: var(--foreground); }
+
+/* Segmentados: la opción elegida toma el color de su tono; las demás muestran un punto tenue */
+.segmented button[data-tone]::before { content: ""; width: 0.4375rem; height: 0.4375rem; border-radius: 999px; background: var(--tone); opacity: 0.5; flex-shrink: 0; }
+.segmented button[data-tone]:has(svg)::before { display: none; }
+.segmented button[data-tone] svg { color: var(--tone); }
+.segmented button[data-tone][aria-pressed="true"]::before { opacity: 1; }
+
+/* Diálogo con tono: franja superior, encabezado teñido y botón principal del mismo color */
+.dialog > form[data-tone], .dialog > div[data-tone] { border-top: 3px solid var(--tone);
+  background-image: linear-gradient(to bottom, color-mix(in oklab, var(--tone) 9%, transparent), transparent 7rem); transition: border-color .15s; }
+[data-tone] > footer .btn[type="submit"]:not([data-variant]):hover:not(:disabled) { background: color-mix(in oklab, var(--tone-solid) 86%, black); }
+.dialog header h2:has(.tone-chip) { display: flex; align-items: center; gap: 0.625rem; }
+@media (max-width: 40rem) {
+  .tbl.rows-card tr[data-tone] { box-shadow: inset 3px 0 0 var(--tone); }
+  .tbl.rows-card tr[data-tone] > td:first-child { box-shadow: none; }
+}
+/* Importes: verde lo que entra, rojo lo que sale */
+.amt-in { color: var(--income); }
+.amt-out { color: var(--destructive-text); }
+.pay-line .amt-in, .pay-line .amt-out { font-weight: 600; }
+
+/* KPI: el subrayado de la tarjeta elegida y el valor toman su tono */
+.stat[data-tone][aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--tone); background: color-mix(in oklab, var(--tone) 6%, transparent); }
+.dark .stat[aria-pressed="true"] { background: color-mix(in oklab, var(--tone, var(--brand)) 14%, transparent); }
+
+/* Marcas de color: tarjetas de proyecto y de caja con su propio tono (--h) */
+.logo-mark.tint { --h: 262; background: oklch(0.93 0.05 var(--h)); color: oklch(0.42 0.13 var(--h)); }
+.dark .logo-mark.tint { background: oklch(0.32 0.07 var(--h)); color: oklch(0.9 0.06 var(--h)); }
+.logo-mark.tint[data-box="MAIN"] { --h: 262; }
+.logo-mark.tint[data-box="PETTY_CASH"] { --h: 155; }
+.logo-mark.tint[data-box="IVA"] { --h: 65; }
+.logo-mark.tint[data-box="SUELDOS"] { --h: 300; }
+.logo-mark.tint[data-box="PERSONAL"] { --h: 200; }
+.logo-mark.tint[data-box="OTHER"] { --h: 30; }
+.column[data-col].drop { background: color-mix(in oklab, var(--brand) 8%, transparent); }
+.card-task:not(.card-done):has(.pr-urgent) { box-shadow: inset 3px 0 0 var(--priority-urgent), var(--shadow-xs); }
+.card-task.card-late:not(.card-done) { border-color: color-mix(in oklab, var(--danger) 35%, var(--border)); }
+.dark .card-task.card-late:not(.card-done) { border-color: color-mix(in oklch, var(--danger) 55%, var(--border)); }
+
+/* Vencimientos: el estado como píldora */
+.due.pill { padding: 0.0625rem 0.5rem; border-radius: 999px; font-weight: 500; background: var(--muted); }
+.due.pill.late { background: var(--danger-soft); color: var(--danger-on-soft); }
+.due.pill.soon { background: color-mix(in oklab, var(--warning) 15%, transparent); }
+.due.pill.ok { background: var(--success-soft); color: var(--success-on-soft); }
+.toaster .toast .toast-content { border-left: 3px solid var(--tone); align-items: flex-start; }
+.toaster .toast h2 { font-weight: 600; }
+.toaster .toast[data-category="success"] { --tone: var(--success); }
+.toaster .toast[data-category="success"] .toast-content > svg { color: var(--success); }
+.toaster .toast[data-category="error"] { --tone: var(--danger); }
+.toaster .toast[data-category="error"] .toast-content { background: color-mix(in oklch, var(--danger) 9%, var(--popover, var(--card))); }
+.toaster .toast[data-category="error"] .toast-content > svg, .toaster .toast[data-category="error"] h2 { color: var(--danger); }
+.toaster .toast[data-category="info"] { --tone: var(--transfer); }
+.toaster .toast[data-category="info"] .toast-content > svg { color: var(--transfer); }
+.dark .toaster .toast[data-category="info"] .toast-content > svg { color: oklch(0.72 0.14 262); }
+
+/* Objetivos de clic: el dibujo no cambia, el área sí (≥ 24 px). */
+.kpi-help::before { content: ""; position: absolute; inset: -0.5rem; }
+.notif .btn[data-size="icon-xs"] { width: 1.75rem; height: 1.75rem; }
+.pw-field > .pw-toggle { position: absolute; top: 50%; right: 0.25rem; translate: 0 -50%; }
+.pw-toggle .i { width: 16px; height: 16px; }
+.pw-toggle[aria-pressed="true"]::after { content: ""; position: absolute; width: 1rem; height: 2px; border-radius: 1px; background: currentColor; rotate: -45deg; }
+.notif-btns { display: flex; flex-direction: column; gap: 0.125rem; align-items: center; }
+/* Lo que en escritorio va en el title (tipo de cambio, ventana de un KPI, leyenda): sin hover no hay tooltip, así que en táctil
+   se muestra como texto chico gris. Se usa junto al title, no en su lugar. .inline para un agregado dentro de una línea. */
+.touch-hint { display: none; }
+/* Teclas dentro de un texto: con caja también en claro (el relleno muted de Basecoat casi no se distingue del fondo) */
+p .kbd { border: 1px solid var(--border); background: var(--card); box-shadow: 0 1px 0 var(--border); }
+.btn[data-variant="outline"] > svg.i, .btn[data-variant="secondary"] > svg.i { opacity: 0.7; }
+.tbl thead th :is(.muted, .xs, small) { text-transform: none; letter-spacing: 0; }
+
+/* ---------- Paneles, diálogos y menús ---------- */
+:is(.dialog, dialog) > article, .drawer > article { border-color: var(--border); }
+.drawer > article > header .badge, .drawer > article > header .muted.xs { letter-spacing: 0.02em; }

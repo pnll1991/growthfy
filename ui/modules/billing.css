@@ -205,7 +205,7 @@
 .arca-box > .row { flex-wrap: wrap; row-gap: 0.4rem; }
 .arca-box .alert section, .arca-box .alert p { min-width: 0; overflow-wrap: anywhere; }
 
-/* KPI «Vencido»: el triángulo toma el color de la cifra (en app.css todo ícono de rótulo va en gris) */
+/* KPI «Vencido»: el triángulo toma el color de la cifra (en las capas compartidas todo ícono de rótulo va en gris) */
 .inv-stats .stat .stat-label > svg.i.danger { color: var(--danger-on-soft); }
 .c-balance > svg.i { display: inline-block; margin-right: 0.25rem; vertical-align: -0.125rem; }
 svg.i.show-sm-inline.danger { margin-right: 0.25rem; vertical-align: -0.125rem; }   /* el display lo decide .show-sm-inline */

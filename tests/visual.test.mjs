@@ -100,14 +100,14 @@ const at = n => `${n.file}:${n.line} <${n.tag}${n.attrs.class ? ` class="${n.att
 
 /* ───────────────────────── Color: oklch / oklab / color-mix → sRGB → contraste WCAG ───────────────────────── */
 
-const BASECOAT = {   // basecoat-css@1.1.0 (CDN, no está en el repo): solo los tokens que theme.css no redefine y usa este test
+const BASECOAT = {   // basecoat-css@1.1.0 (CDN, no está en el repo): solo los tokens que tokens.css no redefine y usa este test
   root: { '--background': 'oklch(1 0 0)', '--foreground': 'oklch(.145 0 0)', '--card': 'oklch(1 0 0)', '--muted': 'oklch(.97 0 0)', '--destructive': 'oklch(.577 .245 27.325)' },
   dark: { '--background': 'oklch(.145 0 0)', '--foreground': 'oklch(.985 0 0)', '--card': 'oklch(.205 0 0)', '--muted': 'oklch(.269 0 0)', '--destructive': 'oklch(.704 .191 22.216)' },
 };
 function themeVars(dark) {
-  const theme = parseCss('ui/theme.css').filter(r => !r.media);
+  const theme = parseCss('ui/tokens.css').filter(r => !r.media);
   const pick = sel => Object.fromEntries(theme.filter(r => r.sels.includes(sel)).flatMap(r => Object.entries(r.decls).filter(([k]) => k.startsWith('--'))));
-  // Mismo orden que la cascada: Basecoat se carga antes que theme.css, y :root y .dark están en <html> con la misma especificidad.
+  // Mismo orden que la cascada: Basecoat se carga antes que tokens.css, y :root y .dark están en <html> con la misma especificidad.
   return dark ? { ...BASECOAT.root, ...BASECOAT.dark, ...pick(':root'), ...pick('.dark') } : { ...BASECOAT.root, ...pick(':root') };
 }
 const pct = s => s.trim().endsWith('%') ? parseFloat(s) / 100 : parseFloat(s);
@@ -180,12 +180,12 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
 const KPI_VALUE = /\.(stat|kpi|rp-kpi|bo-kpi)-value(?![\w-])/;
 test('V1 · el h1 es más grande que la cifra de KPI, y las cifras de KPI usan var(--kpi-size)', () => {
   const bad = [];
-  const theme = parseCss('ui/theme.css');
+  const theme = parseCss('ui/tokens.css');
   for (const r of theme.filter(r => r.decls['--h1-size'] || r.decls['--kpi-size'])) {
     const h1 = toPx(r.decls['--h1-size'] || ''), kpi = toPx(r.decls['--kpi-size'] || '');
     if (h1 == null || kpi == null || h1 <= kpi) bad.push(`${where(r)} ${r.media}: --h1-size (${r.decls['--h1-size']}) tiene que ser mayor que --kpi-size (${r.decls['--kpi-size']}) y los dos van juntos`);
   }
-  if (!theme.some(r => r.decls['--h1-size'])) bad.push('ui/theme.css: falta --h1-size');
+  if (!theme.some(r => r.decls['--h1-size'])) bad.push('ui/tokens.css: falta --h1-size');
   // Excepción: la 2.ª cifra de un par (`.x-kpi-value + .x-kpi-value`) es contexto y va chica, como .money-pair (V9).
   for (const r of RULES) for (const s of r.sels) {
     if (!KPI_VALUE.test(subject(s)) || /\+\s*[^,]*-value/.test(s)) continue;
@@ -292,8 +292,8 @@ const CONTROL = [/\.toolbar\b[^,]*(\.input|\.select|\.btn|\.chip-btn|input|selec
 const CONTROL_OK = [/\.dur-chips\b/];   // chips de duración dentro del formulario de horas: no es una barra de filtros
 test('V10 · los controles de la toolbar y del page-head miden var(--control-h)', () => {
   const bad = [];
-  const theme = parseCss('ui/theme.css').find(r => r.decls['--control-h']);
-  if (theme?.decls['--control-h'] !== '2.25rem') bad.push(`ui/theme.css: --control-h: ${theme?.decls['--control-h'] || '(falta)'} → 2.25rem (36 px)`);
+  const theme = parseCss('ui/tokens.css').find(r => r.decls['--control-h']);
+  if (theme?.decls['--control-h'] !== '2.25rem') bad.push(`ui/tokens.css: --control-h: ${theme?.decls['--control-h'] || '(falta)'} → 2.25rem (36 px)`);
   for (const r of RULES) {
     if (/pointer:\s*coarse/.test(r.media)) continue;
     for (const s of r.sels) {
@@ -399,7 +399,7 @@ const SOFT_OK = [
 test('V20 · texto e íconos de estado sobre fondo suave usan el par --X-soft / --X-on-soft', () => {
   const bad = [];
   for (const r of RULES) {
-    if (r.file === 'ui/theme.css' || SOFT_OK.some(re => re.test(r.sel))) continue;
+    if (r.file === 'ui/tokens.css' || SOFT_OK.some(re => re.test(r.sel))) continue;
     const bg = r.decls.background || r.decls['background-color'] || '';
     if (/color-mix\([^;]*currentColor/i.test(bg)) bad.push(`${where(r)}: fondo con color-mix(… currentColor …) → var(--X-soft)`);
     else if (/color-mix\(/.test(bg) && STATE_VAR.test(bg) && STATE_VAR.test(r.decls.color || '')) bad.push(`${where(r)}: color ${r.decls.color} sobre ${bg.slice(0, 60)} → var(--X-on-soft) sobre var(--X-soft)`);
@@ -408,7 +408,7 @@ test('V20 · texto e íconos de estado sobre fondo suave usan el par --X-soft / 
   fail(bad, 'Estado sobre fondo suave sin el par de tokens');
 });
 
-test('V21 · contraste de los tokens de theme.css en claro y en oscuro', () => {
+test('V21 · contraste de los tokens de tokens.css en claro y en oscuro', () => {
   const bad = [], skipped = [];
   for (const dark of [false, true]) {
     const vars = themeVars(dark), mode = dark ? '.dark' : ':root';
@@ -427,7 +427,7 @@ test('V21 · contraste de los tokens de theme.css en claro y en oscuro', () => {
     const track = col('--burn-track');
     if (track && card) for (const f of ['--pace-ok', '--pace-warn', '--pace-over']) check(col(f), over(track, card), 3, `${f} (relleno de barra) sobre --burn-track`);
   }
-  // Ningún token de la lista puede quedar sin calcular: si theme.css empieza a usar algo que este test no resuelve, que falle a la vista.
+  // Ningún token de la lista puede quedar sin calcular: si tokens.css empieza a usar algo que este test no resuelve, que falle a la vista.
   assert.equal(skipped.length, 0, 'Tokens que el test de contraste no supo resolver (ampliar resolveColor en tests/visual.test.mjs):\n' + skipped.join('\n'));
   fail(bad, 'Contraste insuficiente');
 });

@@ -6,7 +6,7 @@
   <title>Growthfy</title>
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="/assets/manifest.webmanifest">
-  <!-- Color de la barra del navegador: el --canvas de ui/theme.css (claro / oscuro). js/shell.js lo ajusta si se elige un tema a mano. -->
+  <!-- Color de la barra del navegador: el --canvas de ui/tokens.css (claro / oscuro). js/shell.js lo ajusta si se elige un tema a mano. -->
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
@@ -14,9 +14,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=Geist+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/basecoat-css@1.1.0/dist/basecoat.cdn.min.css" integrity="sha384-pGk605ml41MkC5v6mwKQprSH7YgU5ZhqFrTH+liRoLfHsuOg7bGreN2+Dcb63/Ur" crossorigin="anonymous" referrerpolicy="no-referrer">
-  <link rel="stylesheet" href="/ui/theme.css">
-  <link rel="stylesheet" href="/ui/app.css">
-  <link rel="stylesheet" href="/ui/growthfy.css">
+  <link rel="stylesheet" href="/ui/tokens.css">
+  <link rel="stylesheet" href="/ui/base.css">
+  <link rel="stylesheet" href="/ui/components.css">
+  <link rel="stylesheet" href="/ui/shell.css">
+  <link rel="stylesheet" href="/ui/patterns.css">
+  <link rel="stylesheet" href="/ui/states.css">
+  <link rel="stylesheet" href="/ui/responsive.css">
   <!-- CSS propio de cada módulo (docs/MODULES.md) -->
   <link rel="stylesheet" href="/ui/modules/home.css">
   <link rel="stylesheet" href="/ui/modules/clients.css">
@@ -35,8 +39,8 @@
   <link rel="stylesheet" href="/ui/modules/notify.css">
   <link rel="stylesheet" href="/ui/modules/import.css">
   <link rel="stylesheet" href="/ui/modules/connections.css">
-  <!-- Terminación visual: va al final para ganar a los estilos de cada módulo -->
-  <link rel="stylesheet" href="/ui/refine.css">
+  <!-- Deuda de la etapa de orden: reglas que hoy le ganan a un módulo. No agregar nada acá. -->
+  <link rel="stylesheet" href="/ui/overrides.css">
   <!-- Microinteracciones: va al final (docs/STYLE-GUIDE.md → «Movimiento») -->
   <link rel="stylesheet" href="/ui/motion.css">
   <script>

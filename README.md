@@ -52,7 +52,7 @@ js/data/agency.js     cálculos puros: consumo, rollover, ingreso, margen, MRR, 
 js/demo/              base en memoria de la demo (seed.js: agencia «Impulso Digital»)
 js/modules/*.js       un archivo por módulo (realApi + demoApi + componente)
 views/*.html          la vista de cada módulo
-ui/                   theme.css (marca), app.css, growthfy.css, modules/*.css, refine.css (terminación visual, va última), icons.svg
+ui/                   tokens.css, base, components, shell, patterns, states, responsive, modules/*.css, overrides.css (deuda), motion.css, icons.svg
 lib/site.mjs          config pública y cabeceras de seguridad (CSP) para server.mjs y build.mjs
 supabase/             migraciones, rollbacks, tests SQL, Edge Function invite-member
 tests/                tests puros (node --test), smoke del servidor y browser-check (Chrome headless)

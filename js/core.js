@@ -176,7 +176,7 @@ export const helpers = {
   },
   /** Porcentaje legible: `pctText(39.4)` → «39,4 %». */
   pctText(n, max = 1) { const v = this.num(n, max); return v === '' ? '' : v + '\u00a0%'; },
-  /** Cifra de KPI en tres partes para achicar la moneda y la unidad (`.cur`, `.unit` en ui/app.css):
+  /** Cifra de KPI en tres partes para achicar la moneda y la unidad (`.cur`, `.unit` en ui/patterns.css):
    *  `figParts('US$ 3.606/mes')` → ['US$ ', '3.606', '/mes']; `figParts('12,5 h')` → ['', '12,5', ' h']. Sin número, todo va en el medio.
    *  El signo va con la cifra, a tamaño completo, aunque venga delante de la moneda: `figParts('−US$ 1.200')` → ['US$ ', '−1.200', '']. */
   figParts(text) {

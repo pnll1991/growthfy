@@ -49,7 +49,7 @@ Las agencias grandes no paginan: `bo_agencies` y `bo_users` devuelven hasta 5.00
 
 ```
 admin.html              la página (menú, secciones, paneles laterales)
-ui/admin.css            marco, KPIs y gráficos (el resto sale de app.css y Basecoat)
+ui/admin.css            marco, KPIs y gráficos (el resto sale de las capas compartidas de ui/ y Basecoat)
 js/admin/main.js        componente de Alpine: sesión, carga por sección, filtros, exportaciones
 js/admin/model.js       funciones puras: estado de agencia, filtros, orden, geometría de gráficos, CSV
 js/admin/demo.js        datos ficticios con la forma de las funciones bo_* (?demo)

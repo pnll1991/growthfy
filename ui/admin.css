@@ -1,4 +1,4 @@
-/* Backoffice del producto (admin.html). Usa los tokens de theme.css y las piezas de app.css; acá solo el marco (menú lateral, KPIs, gráficos). */
+/* Backoffice del producto (admin.html). Usa los tokens de tokens.css y las piezas de las capas compartidas; acá solo el marco (menú lateral, KPIs, gráficos). */
 .bo { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); min-height: 100dvh; }
 .bo-center { min-height: 100dvh; display: grid; place-items: center; padding: 1.5rem; }
 .bo-card-msg { display: grid; gap: 0.875rem; justify-items: start; max-width: 28rem; }
@@ -44,7 +44,7 @@ button.bo-kpi:focus-visible { outline: 2px solid var(--brand); outline-offset: 2
 .bo-kpi.alert .bo-kpi-value { color: var(--danger-on-soft); }   /* triángulo + cifra: sin borde rojo, que el rojo quede para lo urgente */
 .bo-kpi.warn .bo-kpi-value, .bo-kpi.warn .bo-kpi-ic { color: var(--warning-on-soft); }   /* errores: el mismo tono que en «Para mirar hoy» */
 .bo-kpi-label:has(> .bo-kpi-ic) { display: flex; align-items: center; gap: 0.3125rem; }   /* el ícono va después: todos los rótulos arrancan en el mismo x */
-/* lleva a otra pantalla: chevron gris en la esquina, en tinta al pasar el mouse (el mismo de button.stat en app.css) */
+/* lleva a otra pantalla: chevron gris en la esquina, en tinta al pasar el mouse (el mismo de button.stat en las capas compartidas) */
 button.bo-kpi { position: relative; }
 button.bo-kpi .bo-kpi-label { padding-right: 1.25rem; }
 button.bo-kpi::after { content: ""; position: absolute; top: 1.1875rem; right: 1rem; width: 0.875rem; height: 0.875rem; background: var(--muted-foreground);

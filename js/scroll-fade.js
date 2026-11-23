@@ -1,6 +1,6 @@
 // Tiras que se desplazan de costado en el teléfono (segmentados, pestañas, chips del portal): el CSS les pone un fundido
 // en el borde derecho mientras haya algo más para ver (.has-more) y la opción activa se trae a la vista cuando cambia.
-// Sin JS no hay fundido: la tira se desplaza igual. Ver ui/app.css y ui/portal.css («Desborde horizontal con pista»).
+// Sin JS no hay fundido: la tira se desplaza igual. Ver ui/responsive.css y ui/portal.css («Desborde horizontal con pista»).
 export const STRIPS = '.seg-scroll, .cl-tabs.page-tabs, .rp-tabs, .crm-mseg, .pt-chips, .week-strip, .rp-chan, .st-toc, .list-wrap';
 const ACTIVE = '[aria-pressed="true"], [aria-selected="true"], [aria-current="true"], [aria-current="page"]';
 const shown = new WeakMap();

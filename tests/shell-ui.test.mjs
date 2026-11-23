@@ -7,14 +7,15 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = f => readFileSync(path.join(ROOT, f), 'utf8');
+const sharedCss = () => ['base', 'components', 'shell', 'patterns', 'states', 'responsive'].map(f => read(`ui/${f}.css`)).join('\n');
 
 test('toasts: éxito, error e info tienen estilo propio', () => {
-  const css = read('ui/app.css');
+  const css = sharedCss();
   for (const c of ['success', 'error', 'info']) assert.match(css, new RegExp(`\\.toast\\[data-category="${c}"\\]`), c);
   assert.match(read('js/shell.js'), /category === 'error' \? 10000/, 'el error dura más');
 });
 test('estados vacíos: variantes never / filter / denied', () => {
-  const css = read('ui/app.css');
+  const css = sharedCss();
   for (const k of ['never', 'filter', 'denied']) assert.match(css, new RegExp(`\\.empty-state\\[data-kind="${k}"\\]`), k);
 });
 test('menú: los inventarios no llevan número y cada número dice qué cuenta', () => {
@@ -31,5 +32,5 @@ test('pestañas de pantalla: un solo componente (.cl-tabs) en Equipo, Configurac
   }
 });
 test('menú de usuario: la opción elegida se marca', () => {
-  assert.match(read('ui/app.css'), /\[role="menuitemradio"\]\[aria-checked="true"\]::after/);
+  assert.match(sharedCss(), /\[role="menuitemradio"\]\[aria-checked="true"\]::after/);
 });

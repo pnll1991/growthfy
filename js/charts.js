@@ -1,7 +1,7 @@
 // Gráficos SVG propios (sin dependencias), con el estilo de las planillas de pozo: fondo liso, grilla punteada,
 // líneas finas negra y roja, y recuadros de anotación con línea guía hasta el punto que explican.
 // Cada función dibuja dentro de un elemento, se redibuja sola al cambiar el ancho y trae su capa de tooltip.
-// Los colores son variables CSS (.viz en ui/app.css): claro y oscuro se resuelven ahí.
+// Los colores son variables CSS (.viz en ui/patterns.css): claro y oscuro se resuelven ahí.
 
 import { countUp, play, reduced } from './motion.js';
 import { esc } from './data/text.js';

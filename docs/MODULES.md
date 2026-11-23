@@ -20,8 +20,8 @@ Supabase con RLS y un modo demo (`?demo`) que funciona sin backend. Antes de esc
 
 Hojas de estilo ya enlazadas: `import.css`, `connections.css`, `home.css`, `clients.css`, `projects.css`, `tasks.css`, `time.css`, `billing.css` (facturación + gastos), `team.css` (equipo + configuración), `crm.css` (oportunidades), `proposals.css`, `content.css`, `capacity.css`, `reports.css`, `strategy.css`. El portal público (`portal.html`) usa `ui/portal.css`.
 
-**Cada módulo se queda en sus archivos.** No edites `index.html`, `js/core.js`, `js/shell.js`, `js/main.js`, `js/rbac.js`, `js/alerts.js`, `js/data/*`, `js/demo/*`, `ui/app.css`,
-`ui/growthfy.css`, `ui/theme.css`, `ui/refine.css` (terminación visual: se carga al final y gana a tu CSS), `ui/icons.svg` ni `docs/*`: los comparten todos. Si necesitás un cambio ahí (un ícono, un dato de demo, una columna),
+**Cada módulo se queda en sus archivos.** No edites `index.html`, `js/core.js`, `js/shell.js`, `js/main.js`, `js/rbac.js`, `js/alerts.js`, `js/data/*`, `js/demo/*`, las capas compartidas de `ui/` (`tokens`, `base`, `components`, `shell`, `patterns`, `states`, `responsive`, y `overrides.css`, que se carga después de tu CSS y le gana),
+`ui/icons.svg` ni `docs/*`: los comparten todos. Si necesitás un cambio ahí (un ícono, un dato de demo, una columna),
 no lo cambies dentro del módulo: proponelo como un cambio aparte, con el diff exacto, para que lo revise quien mantiene esos archivos.
 Mientras tanto, resolvelo dentro de tu módulo (por ejemplo, datos extra de demo creados en tu `demoApi`).
 
@@ -147,7 +147,7 @@ Con `hoursOn === false` un módulo **no muestra nada que dependa de horas cargad
 El índice de clientes se arma con lecturas mínimas de `project`, `invoice`, `task`, `deal`, `proposal`, `content_item` y `client` solo de los ids que faltan (en la demo, de la base en memoria). Las reglas y sus textos no cambian (`js/data/alerts.js` / `current_alerts`).
 Inicio muestra los mismos grupos (`$store.alerts.groups`) y al tocar uno de varias alertas abre la campana con ese grupo desplegado (`openGroup`).
 
-## UI (las clases están en `ui/app.css` y `ui/growthfy.css`)
+## UI (las clases están en las capas compartidas de `ui/`, ver `docs/STYLE-GUIDE.md` §11)
 
 - Página: `<section class="page" x-show="$store.app.page === '<id>'">` → `.page-head` (h1 + `p.muted.small` + acciones) → `.toolbar` (`.search-field`, `.segmented`, filtros) → contenido.
 - Métricas: `.stat` / franjas de KPI (`.kpi-*`), estados vacíos `.empty-state` (con ícono, `strong` y una pista de qué hacer), carga con `.skeleton`.

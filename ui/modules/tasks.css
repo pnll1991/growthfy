@@ -1,7 +1,7 @@
-/* Estilos del módulo Tareas (docs/MODULES.md). El tablero, la lista, el panel lateral y el Gantt vienen de ui/app.css;
+/* Estilos del módulo Tareas (docs/MODULES.md). El tablero, la lista, el panel lateral y el Gantt vienen de las capas compartidas de ui/;
    acá va lo propio de Growthfy: el estado «En revisión», el tablero de 4 columnas, el orden manual, fuera de alcance y las horas de la tarea. */
 
-/* Estado «En revisión» en el tablero y el Gantt (el color del ícono .st-review está en app.css) */
+/* Estado «En revisión» en el tablero y el Gantt (el color del ícono .st-review está en las capas compartidas) */
 .column[data-col="review"] { --c: var(--status-review); }
 .g-bar[data-st="review"] { --c: var(--status-review); }
 .g-key[data-st="review"] { --c: var(--status-review); }
@@ -141,7 +141,7 @@
 
 /* Colores de columna (STYLE-GUIDE §3): el ámbar es atención en todo el sistema, así que «En curso» no lo usa
    (si no, se confunde con «Vence mañana» y «Fuera de alcance»); «Terminada» va en gris, no en el verde de «bien / cobrado».
-   El azul de «En curso» ya es el token de ui/theme.css (--status-in_progress). */
+   El azul de «En curso» ya es el token de ui/tokens.css (--status-in_progress). */
 [data-module="tasks"] .column[data-col="done"] { --c: color-mix(in oklch, var(--muted-foreground) 55%, transparent); }
 [data-module="tasks"] :is(.column-head, .g-key, .option) .st-done { color: var(--muted-foreground); }
 /* «Pendiente»: el ícono pesa lo mismo que los de las otras columnas (en oscuro el gris del estado casi desaparecía) */
@@ -163,7 +163,7 @@
 /* En la cabecera el segmentado ya mide 36 px: los botones toman su alto para que la píldora quede centrada */
 [data-module="tasks"] .page-head .segmented { align-items: stretch; }
 [data-module="tasks"] .page-head .segmented button { height: auto; min-height: 1.75rem; }
-/* KPIs de riesgo: con valor, el ícono del rótulo lleva el tono (app.css lo deja gris en todos) y la cifra también */
+/* KPIs de riesgo: con valor, el ícono del rótulo lleva el tono (las capas compartidas lo deja gris en todos) y la cifra también */
 [data-module="tasks"] .stat .stat-label > svg.i.danger { color: var(--danger); }
 [data-module="tasks"] .stat .stat-label > svg.i.warn { color: var(--warning); }
 [data-module="tasks"] .stat-value.warn { color: var(--warning-on-soft); }

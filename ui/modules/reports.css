@@ -1,4 +1,4 @@
-/* Reportes (js/modules/reports.js · views/reports.html). Reusa .viz-panel, .tbl, .segmented, .empty-state y .skeleton de ui/app.css. */
+/* Reportes (js/modules/reports.js · views/reports.html). Reusa .viz-panel, .tbl, .segmented, .empty-state y .skeleton de las capas compartidas de ui/. */
 
 /* ---------- cabecera: rango ---------- */
 .rp-range { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; }
@@ -157,4 +157,4 @@
 .rp-fx-note { grid-column: 2; margin-top: -0.625rem; }
 @media (max-width: 56rem) { .rp-fx-note { grid-column: auto; } }
 /* Gráficos de Reportes en claro: Nuevo/Margen % (verde) y Contracción (rosa) llegan a ≥ 3:1 sobre la tarjeta (V21); la paleta compartida no se toca */
-:root:not(.dark) .rp :is(.analysis, .viz) { --viz-c3: #13865d; --viz-c5: #c94f7f; }   /* mismo contenedor que define la paleta en app.css: el .rp heredado no le ganaba */
+:root:not(.dark) .rp :is(.analysis, .viz) { --viz-c3: #13865d; --viz-c5: #c94f7f; }   /* mismo contenedor que define la paleta en las capas compartidas: el .rp heredado no le ganaba */

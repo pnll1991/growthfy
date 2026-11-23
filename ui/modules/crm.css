@@ -1,5 +1,5 @@
 /* Estilos del módulo Oportunidades (docs/MODULES.md). Prefijo .crm- para no chocar con otros módulos.
-   El tablero, las tarjetas y el arrastre vienen de ui/app.css (los mismos que Tareas); las pestañas y la línea de tiempo, de clients.css (.cl-tabs, .cl-timeline). */
+   El tablero, las tarjetas y el arrastre vienen de las capas compartidas de ui/ (los mismos que Tareas); las pestañas y la línea de tiempo, de clients.css (.cl-tabs, .cl-timeline). */
 
 .crm-min0 { min-width: 0; }
 .crm-ellipsis { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -21,7 +21,7 @@
 @media (max-width: 40rem) {
   .crm-stats .stat { padding: 0.75rem 0.875rem; }
 }
-.crm-stats .money-pair { align-content: start; }   /* .money-pair: ui/app.css */
+.crm-stats .money-pair { align-content: start; }   /* .money-pair: las capas compartidas de ui/ */
 /* «Ganado este mes» en 0 se lee como ausencia, no como resultado */
 .crm-stats .stat-value.crm-nil { color: var(--muted-foreground); }
 /* El «≈» va en línea, delante de la moneda: colgado en el margen invadía el padding de las columnas y quedaba pegado al borde */
@@ -87,7 +87,7 @@
 
 [data-module="crm"] .column { min-height: 9rem; }
 [data-module="crm"] .column-body { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; flex: 1 1 auto; }
-/* La franja de color es la del tablero (.column[data-col] en ui/app.css: box-shadow inset, sigue el radio); acá solo cambia el color por etapa */
+/* La franja de color es la del tablero (.column[data-col] en las capas compartidas de ui/: box-shadow inset, sigue el radio); acá solo cambia el color por etapa */
 [data-module="crm"] .column.crm-col { --c: var(--st, var(--status-pending)); }
 /* La etapa la marca la franja; el fondo del riel queda neutro para no competir con el ámbar y el rojo de estado */
 [data-module="crm"] .column.crm-col:not(.drop) { background: color-mix(in oklab, var(--muted) 45%, transparent); }

@@ -10,7 +10,7 @@
   /* KPIs */
   .money-stack { display: grid; gap: 0.125rem; min-height: 1.75rem; align-content: start; }
   .money-stack .skeleton.line { width: 70%; height: 1.25rem; }
-  /* figParts ya trae el espacio después de la moneda: sin el margen de .cur (growthfy.css) la cifra arranca alineada con el rótulo */
+  /* figParts ya trae el espacio después de la moneda: sin el margen de .cur (las capas de ui/) la cifra arranca alineada con el rótulo */
   .pp-stats .cur { margin-left: 0; }
 
   /* Segmentos con contador */
@@ -32,7 +32,7 @@
   .tbl.pp-table td.c-party > span { font-weight: 400; }
   /* Total: moneda y unidad en gris, sin achicar la cifra (V9); la 2.ª línea ya es .t-sub y queda toda en gris */
   .tbl.pp-table .c-total .money :is(.cur, .unit) { margin: 0; font-size: inherit; font-weight: 400; color: var(--muted-foreground); }
-  /* El título es lo único que se parte: las columnas cortas van en una línea (ui/app.css) y el # no ocupa de más */
+  /* El título es lo único que se parte: las columnas cortas van en una línea (las capas compartidas de ui/) y el # no ocupa de más */
   @media (min-width: 40.0625rem) { .tbl.pp-table td.c-title { width: 32%; } .tbl.pp-table td.c-num { width: 1%; white-space: nowrap; } }
 
   /* Tabla → tarjetas en el teléfono */

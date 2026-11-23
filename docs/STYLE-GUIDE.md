@@ -101,7 +101,7 @@ Campos con `<label>`; botones de ícono con `aria-label`; errores con `aria-inva
 - Menú de la barra lateral: `BADGE_META` en `js/shell.js` decide qué módulos llevan número y qué cuenta (`data-tone="mine|alert|info"`, con `title`). Los inventarios no llevan número.
 - `[role=menuitemradio][aria-checked=true]` muestra un check y fondo suave (tema y persona de la demo).
 - `utilPace(pct)`, `UTIL_BANDS`, `UTIL_TEXT` y `UTIL_LEGEND` (`js/core.js`): el semáforo de utilización de Equipo e Inicio (verde 60–100 % «En rango», naranja < 60 % «Baja», rojo > 100 % «Sobrecarga»). La barra va con su `.state` (ícono + palabra).
-- `.state[data-tone="ok|warn|over|info"]` (`ui/app.css`, `ui/portal.css`): estado con ícono y palabra junto a una barra, celda o KPI. Una cifra va en color solo si lleva ícono y texto; lo pendiente es `warning`, lo vencido o excedido `danger`.
+- `.state[data-tone="ok|warn|over|info"]` (`ui/patterns.css`, `ui/portal.css`): estado con ícono y palabra junto a una barra, celda o KPI. Una cifra va en color solo si lleva ícono y texto; lo pendiente es `warning`, lo vencido o excedido `danger`.
 - `figParts(texto)` (`js/core.js`): parte una cifra de KPI en moneda, número y unidad para achicar «US$» y «/mes» (`.cur`, `.unit`).
 - `.pw-field` + `.pw-toggle`: campo de contraseña con «mostrar». `.tnum`: números tabulares sin pasar a monoespaciada.
 - **Primeros pasos** (Inicio): `setupSteps(counts, can, { sample, hasImport })` en `js/modules/home.js` arma la guía de una agencia nueva (cliente → proyecto → equipo → horas → factura), solo con los pasos que la persona puede hacer. Se oculta sola al completarse o con «Ocultar esta guía», que se guarda **en la persona** (`set_ui_pref('home.setup_hidden', true)`: vale en cualquier dispositivo; si la base no lo tiene, en el navegador).
@@ -120,7 +120,7 @@ Campos con `<label>`; botones de ícono con `aria-label`; errores con `aria-inva
 - **Tipografía e íconos:** fuente **Inter** (la de shadcn/ui, con eje óptico) con `cv05` (l con cola) y `cv11` (a de un piso) para que no se confundan l / I / 1; Geist Mono para lo monoespaciado. Íconos **Lucide** (`ui/icons.svg`) con trazo **1,75**, más fino y prolijo que el 2 por defecto.
 
 ## 8. Terminación visual (noviembre 2026)
-Vive en `ui/refine.css`, que se carga **después** del CSS de cada módulo; los tokens están en `ui/theme.css`. Sigue siendo Basecoat: solo se ajustan tokens, superficies y tipografía. Grises, radios y sombras siguen a Untitled UI (github.com/untitleduico/react, MIT): se tomaron sus tokens, no sus componentes React ni su violeta de marca.
+Vive en las capas compartidas de `ui/` y, lo que todavía le gana a un módulo, en `ui/overrides.css` (§11); los tokens están en `ui/tokens.css`. Sigue siendo Basecoat: solo se ajustan tokens, superficies y tipografía. Grises, radios y sombras siguen a Untitled UI (github.com/untitleduico/react, MIT): se tomaron sus tokens, no sus componentes React ni su violeta de marca.
 - **Lienzo y tarjetas:** la app va sobre `--canvas` (blanco; **negro puro, OLED,** en oscuro) y las superficies (`.card`, `.viz-panel`, `.kpi`, `.list-wrap`, `.stats`, `.proj`…) se separan con borde fino (`--border`) y `--shadow-card` (sombra xs); en oscuro van en gris casi negro. Radio de 12 px en tarjetas (`--card-radius`) y de 8 px en botones, campos y chips. La barra lateral y la superior tienen el color del lienzo y llevan borde (`--border`).
 - **Marca monocroma:** `--primary` y `--brand` son tinta (casi negro, texto blanco) en claro y blanco con texto negro en oscuro: la acción principal, los links, el foco y lo elegido no llevan color. El botón principal lleva borde interior, un hilo de luz y el filo inferior (`--skeu`). El color queda para los estados (verde, ámbar, rojo, azul de info y transferencias, violeta de «Pagado por cuenta del cliente» y «En revisión») y para los gráficos.
 - **Botones secundarios:** `data-variant="outline"` y `"secondary"` son blancos con borde (`--border-strong`), sombra xs y el filo inferior. Los chips de filtro, igual; el filtro activo se marca en gris (`--brand-tint`, `--brand-edge`, `--brand-text`). Todos los botones van en semibold.
@@ -188,3 +188,22 @@ La guía manda sobre la opinión de quien revisa: lo que acá está decidido no 
 - **V23** 🧪 Íconos: ninguno mide menos de 12 px; un aviso info (`.alert` sin `data-variant`) no usa el triángulo `#alert`; cada acción usa su ícono de la tabla de §4 («Importar» = `#import`).
 - **V24** 🧪 Avisos con la estructura `svg.i + section > p`: ningún texto, `<strong>` ni `<span>` suelto como hijo de `.alert > section`, y nunca `x-text` en la `section`.
 - **V25** 🧪 en parte. Una sola acción primaria rellena visible por pantalla en el page-head y su toolbar; las demás van en `outline` o `ghost` (dos primarias solo si se excluyen con `x-show`).
+
+## 11. Estructura del CSS
+El CSS se carga siempre en este orden, después de Basecoat:
+
+| Archivo | Qué va |
+|---|---|
+| `ui/tokens.css` | Colores, escala, radios y sombras, en claro y oscuro |
+| `ui/base.css` | Elementos HTML, utilidades y escalas |
+| `ui/components.css` | Botones, campos, badges, avisos, tablas, tonos e íconos |
+| `ui/shell.css` | Login, menú, barra superior, página, paleta y campana |
+| `ui/patterns.css` | KPI, filtros, tablero, lista, Gantt y gráficos |
+| `ui/states.css` | Vacío, carga y sin permiso |
+| `ui/responsive.css` | Móvil, tablet y táctil de lo compartido |
+| `ui/modules/*.css`, `ui/admin.css` | Solo lo propio de cada pantalla |
+| `ui/overrides.css` | **Deuda:** reglas que hoy le ganan a un módulo con igual especificidad. No se agrega nada; se vacía al pasar cada componente a tokens |
+| `ui/motion.css` | Movimiento, siempre al final |
+
+- Un módulo no redefine componentes compartidos ni escribe sus medidas: usa tokens.
+- Al mover una regla entre capas, revisá que no compita con otra de igual especificidad: el orden de carga decide cuál gana. Por eso algunas reglas todavía están en una capa posterior a la que les correspondería.

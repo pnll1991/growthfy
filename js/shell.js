@@ -48,7 +48,7 @@ export const REFRESH_AWAY_MS = 60_000, REFRESH_EVERY_MS = 180_000, REFRESH_TICK_
 const readRecent = () => { try { return JSON.parse(localStorage.getItem(CMD_RECENT_KEY) || '[]'); } catch (_) { return []; } };
 
 /** Teléfono: el nombre de la pantalla ya está en el h1 del page-head; mientras se ve, la miga de la barra superior no lo repite.
- *  Pone `.h1-visible` en la barra (ui/app.css, «Barra superior»). Todas las vistas se montan al arrancar (js/main.js);
+ *  Pone `.h1-visible` en la barra (ui/shell.css, «Barra superior»). Todas las vistas se montan al arrancar (js/main.js);
  *  un h1 oculto (pantalla inactiva, display: none) no cuenta como visible. */
 export function watchPageTitle(root = document.getElementById('views')) {
   const bar = document.querySelector('.app-main > .topbar');

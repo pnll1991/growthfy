@@ -11,8 +11,8 @@ const { LABELS } = await import('../js/core.js');
 
 const SQL = readFileSync(new URL('../supabase/migrations/20261210000100_task_approved.sql', import.meta.url), 'utf8');
 const HTML = readFileSync(new URL('../views/tasks.html', import.meta.url), 'utf8');
-const CSS = readFileSync(new URL('../ui/app.css', import.meta.url), 'utf8');
-const THEME = readFileSync(new URL('../ui/theme.css', import.meta.url), 'utf8');
+const CSS = ['base', 'components', 'shell', 'patterns', 'states', 'responsive'].map(f => readFileSync(new URL(`../ui/${f}.css`, import.meta.url), 'utf8')).join('\n');
+const THEME = readFileSync(new URL('../ui/tokens.css', import.meta.url), 'utf8');
 const ICONS = readFileSync(new URL('../ui/icons.svg', import.meta.url), 'utf8');
 
 test('columnas: Pendiente → Aprobada → En curso → En revisión → Terminada', () => {

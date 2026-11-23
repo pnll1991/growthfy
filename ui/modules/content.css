@@ -1,5 +1,5 @@
 /* Estilos del módulo Contenidos (docs/MODULES.md): colores por estado, calendario del mes, agenda móvil, semana, tablero de 8 columnas,
-   chips por canal, panel de la pieza (comentarios) y el link de aprobación. Lo común (tablero, tarjetas, lista, panel) viene de ui/app.css. */
+   chips por canal, panel de la pieza (comentarios) y el link de aprobación. Lo común (tablero, tarjetas, lista, panel) viene de las capas compartidas de ui/. */
 
 /* ---- Color por estado (--cs) */
 [data-module="content"] { --cs-idea: oklch(0.55 0 0); --cs-in_progress: var(--status-in_progress); --cs-internal_review: var(--status-review);
