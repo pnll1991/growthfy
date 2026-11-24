@@ -286,6 +286,12 @@
   :root { --control-h: 2.5rem; }
   .segmented button { height: calc(var(--control-h) - 8px); }
 }
+/* Enlaces de texto chicos (migas, «Por facturar», atajos de etiqueta): en táctil el área de toque crece a ~40 px con una capa invisible, sin cambiar el aspecto.
+   .kpi-help ya la tiene (components.css) y .cap-switch se toca entero (min-height en capacity.css). */
+@media (pointer: coarse) {
+  .crumbs .crumb-link, .bill-todo-head .link-btn, .crm-label-link { position: relative; }
+  .crumbs .crumb-link::after, .bill-todo-head .link-btn::after, .crm-label-link::after { content: ""; position: absolute; inset: -0.75rem -0.25rem; }
+}
 
 /* ---------- Terminación visual (STYLE-GUIDE §8): radios, sombras y pesos de Untitled UI ---------- */
 @media (max-width: 40rem) {

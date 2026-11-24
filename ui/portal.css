@@ -293,3 +293,9 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.25; letter-spacing: -0.01em; }
 }
 
 .pt-empty h1 { font-weight: 650; }
+
+/* Táctil: los enlaces de texto (.pt-link) suman una capa invisible para que el área de toque llegue a ~40 px sin cambiar el aspecto. */
+@media (pointer: coarse) {
+  .pt-link { position: relative; }
+  .pt-link::after { content: ""; position: absolute; inset: -0.5rem -0.25rem; }
+}
