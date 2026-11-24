@@ -97,10 +97,10 @@
 .column-body { display: grid; gap: 0.5rem; align-content: start; padding: 0 0.5rem 0.5rem; max-height: calc(100dvh - 22rem); min-height: 4rem; overflow-y: auto; }
 /* una sola columna: sin scroll interno (va después de .column-body para ganar por orden) */
 @container (max-width: 43.4375rem) { .column-body { max-height: none; } }
-.card-task { all: unset; box-sizing: border-box; display: grid; gap: 0.5rem; padding: 0.75rem; cursor: pointer;
+.card-task { all: unset; box-sizing: border-box; display: grid; gap: 0.375rem; padding: 0.625rem 0.75rem; cursor: pointer;
   background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
-  box-shadow: var(--shadow-xs); transition: border-color .12s, box-shadow .12s, transform .12s; }
-.card-task:hover { border-color: color-mix(in oklch, var(--foreground) 22%, transparent); box-shadow: var(--shadow-md); }
+  box-shadow: none; transition: border-color .12s, box-shadow .12s, transform .12s; }
+.card-task:hover { border-color: color-mix(in oklch, var(--foreground) 22%, transparent); box-shadow: var(--shadow-xs); }
 .card-task:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 /* Arrastrable desde cualquier punto: sin selección de texto (si no, el navegador empieza a seleccionar en vez de arrastrar) */
 .card-task.can-drag { cursor: grab; user-select: none; -webkit-user-select: none; }

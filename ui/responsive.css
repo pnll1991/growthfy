@@ -367,3 +367,9 @@
 @media (prefers-reduced-motion: reduce) { .tp-dot { animation: none; } }
 .tp-name { min-width: 0; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); }
 .tp-stop { flex: none; width: 1.5rem; height: 1.5rem; padding: 0; border-radius: 50%; }
+
+/* Densidad de 32 px: en pantallas táctiles los controles de las barras y el menú vuelven a 40 px */
+@media (pointer: coarse) {
+  :root { --control-h: 2.5rem; }
+  .segmented button { height: calc(var(--control-h) - 8px); }
+}

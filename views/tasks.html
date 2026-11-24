@@ -189,7 +189,7 @@
                   @pointerdown="dragStart($event, t)" @click="dragJustEnded ? (dragJustEnded = false) : openTask(t)"
                   @keydown.enter.prevent="openTask(t)" @keydown.space.prevent="openTask(t)">
                   <span class="card-top" x-show="taskWhere(t)">
-                    <span class="card-where"><b x-text="clientName(clientOf(t))"></b><template x-if="clientOf(t) && t.project_id"><i> · </i></template><span class="cw-proj" x-text="projectName(t.project_id).replace(/([+&·]) /g, '$1\u00a0')"></span></span>
+                    <span class="card-where" :style="'--h:' + hue(clientOf(t))"><b x-text="clientName(clientOf(t))"></b><template x-if="clientOf(t) && t.project_id"><i> · </i></template><span class="cw-proj" x-text="projectName(t.project_id).replace(/([+&·]) /g, '$1\u00a0')"></span></span>
                   </span>
                   <span class="card-title" x-text="t.title"></span>
                   <span class="card-tags" x-show="t.out_of_scope"><span class="badge tag-oos sm" data-variant="outline" title="Pedido fuera del alcance acordado">Fuera de alcance</span></span>

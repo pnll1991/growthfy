@@ -48,7 +48,11 @@
 [data-module="tasks"] .card-title { font-weight: 500; color: var(--foreground); }
 /* El cliente, un escalón arriba del proyecto: ancla del renglón sin pelear con el título */
 .card-where b { font-weight: 500; color: color-mix(in oklch, var(--foreground) 72%, var(--muted-foreground)); }
-.card-where i { font-style: normal; }
+.card-where i { display: none; }
+.card-where b { display: block; }
+[data-module="tasks"] .card-top .card-where .cw-proj:not(:empty) { padding-left: 0.875rem; }
+/* Color del cliente: el mismo tono de su monograma, derivado del id */
+.card-where b:not(:empty)::before { content: ""; display: inline-block; width: 0.5rem; height: 0.5rem; margin-right: 0.375rem; border-radius: 2px; background: oklch(0.62 0.12 var(--h)); }
 /* Pie en tres celdas: a la izquierda vencimiento y prioridad (la prioridad baja de renglón si no entra);
    a la derecha los comentarios pegados al avatar, que queda siempre en la esquina y en la línea de la fecha.
    Cada renglón del pie mide lo que el avatar (24 px), así fecha, comentarios y avatar comparten eje. Todo el pie en 12/16. */

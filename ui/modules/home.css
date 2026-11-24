@@ -448,3 +448,7 @@
 /* entregables: «12 de 16» ocupa menos que las horas y el ritmo puede decir «Sin entregables definidos» */
 .home-ret .ret-list.ret-dl { --cols: minmax(0, 1.4fr) 7rem minmax(10rem, 2.2fr) 6.5rem 12rem; }
 .home-ret .ret-list.ret-dl.no-fee { --cols: minmax(0, 1.4fr) minmax(10rem, 2.2fr) 6.5rem 12rem; }
+
+/* KPIs en un solo panel: las líneas salen de cada celda para que el «?» pueda seguir saliendo del recuadro */
+.home-kpis, .home-kpis.no-hours { gap: 0; border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--card); box-shadow: var(--shadow-card); }
+.home-kpis > .kpi, .home-kpis > .kpi:has(> .kpi-go):hover { border: 0; border-radius: 0; background: transparent; box-shadow: -1px -1px 0 0 var(--border); }

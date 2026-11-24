@@ -16,13 +16,15 @@
   --brand-edge: oklch(0.556 0 0);        /* borde de lo elegido */
   --chart-accent: #d97757;               /* naranja Claude: la serie principal de los gráficos (3,1:1 sobre blanco) */
   --foreground: oklch(0.205 0 0);        /* texto principal (neutral-900) */
-  --canvas: oklch(1 0 0);                /* lienzo de la app (barra lateral y fondo): blanco, las tarjetas se separan con borde y sombra xs */
-  --subtle: oklch(0.985 0 0);            /* fondo apenas gris (neutral-50): cabecera de tabla, riel del segmentado, hover de fila */
+  /* Tres superficies: hundida (menú y columnas), lienzo (fondo de la pantalla) y tarjeta (--card, blanca) */
+  --canvas: oklch(0.99 0.002 85);
+  --surface-sunken: oklch(0.968 0.005 85);
+  --subtle: oklch(0.98 0.003 85);            /* fondo apenas gris (neutral-50): cabecera de tabla, riel del segmentado, hover de fila */
   --border: oklch(0.922 0 0);            /* bordes de tarjetas y separadores (neutral-200) */
   --border-strong: oklch(0.87 0 0);      /* borde de botones secundarios y chips (neutral-300) */
   --secondary: oklch(0.97 0 0);          /* gris de relleno (neutral-100): hover y presionado */
   --skeu: inset 0 -2px 0 rgb(10 13 18 / 5%);   /* el filo de abajo de los botones de Untitled UI */
-  --sidebar: var(--canvas);
+  --sidebar: var(--surface-sunken);
   --status-pending: oklch(0.6 0 0);
   --status-approved: oklch(0.52 0.16 265);   /* índigo: «lista para arrancar» (ni el verde de terminada ni el azul verdoso de en curso) */
   --status-in_progress: oklch(0.55 0.12 225);   /* azul verdoso, no ámbar: el ámbar es «atención» (--warning) en todo el sistema (STYLE-GUIDE §3); 4,6:1 sobre blanco */
@@ -60,8 +62,8 @@
   --card-pad: 1.125rem 1.25rem;
   --card-radius: 0.75rem;                /* radius-xl de Untitled UI (12 px) */
   --gutter: 1rem;
-  /* Altura única de los controles de filtro (buscador, selects, chips, segmentado y botones de ícono de la toolbar): 36 px */
-  --control-h: 2.25rem;
+  /* Altura única de los controles de filtro (buscador, selects, chips, segmentado y botones de ícono de la toolbar): 32 px; en pantallas táctiles crecen a 40 px */
+  --control-h: 2rem;
   --h1-size: 1.5rem;                     /* display-xs de Untitled UI: 24 / 32, semibold */
   --h1-weight: 600;
   --h1-track: -0.012em;
@@ -106,6 +108,7 @@
   /* Negro OLED: lienzo en negro puro, tarjetas y menús apenas levantados en gris */
   --background: oklch(0.1 0 0);
   --canvas: oklch(0 0 0);
+  --surface-sunken: oklch(0.085 0.004 85);
   --secondary: oklch(0.22 0 0);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 30%);
   --card: oklch(0.13 0 0);
@@ -113,7 +116,7 @@
   --muted: oklch(0.2 0 0);
   --border: oklch(1 0 0 / 13%);         /* al 9 % (≈ 1,3:1) las tarjetas, la tabla y los badges outline flotaban */
   --input: oklch(1 0 0 / 36%);           /* borde de campos: ≥ 3:1 sobre el fondo y sobre el relleno del campo (el relleno es 30 % de este mismo color) */
-  --sidebar: var(--canvas);
+  --sidebar: var(--surface-sunken);
   --brand: oklch(0.985 0 0);
   --brand-solid: oklch(0.37 0 0);        /* fondo con texto blanco (contadores, tildes): gris, no blanco */
   --brand-tint: oklch(1 0 0 / 12%);

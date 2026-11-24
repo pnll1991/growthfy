@@ -168,7 +168,7 @@ La guía manda sobre la opinión de quien revisa: lo que acá está decidido no 
 - **V9** La unidad («h», «%», «/mes», moneda) va más chica y en gris que la cifra (`.unit`, `.cur`); la 2.ª línea de un par (`.money-pair`, «única vez») va en 13 px/500 gris. Ninguna cifra se corta con «…».
 
 **Controles y layout**
-- **V10** 🧪 Todo control de la toolbar y del page-head (buscador, selects, chips, segmentado, botones chicos y de ícono) mide `var(--control-h)` (36 px). En pantallas táctiles puede crecer a 40 px.
+- **V10** 🧪 Todo control de la toolbar y del page-head (buscador, selects, chips, segmentado, botones chicos y de ícono) mide `var(--control-h)` (32 px). En pantallas táctiles crece a 40 px.
 - **V11** Las acciones del page-head arrancan a la altura del h1, a la derecha; en el teléfono ocupan todo el ancho, la primaria al final, nada cortado.
 - **V12** 🧪 Nada se desplaza de costado sin pista: toda tira con `scrollbar-width: none` se funde en el borde (`mask-image` con `.has-more`, que pone `js/scroll-fade.js`).
 - **V13** Ningún dato clave (persona, cifra, monto, título de pieza o proyecto) se recorta con «…» a 1280 ni a 390 px; el placeholder del buscador se lee entero.
@@ -205,5 +205,8 @@ El CSS se carga siempre en este orden, después de Basecoat:
 | `ui/overrides.css` | **Deuda:** reglas que hoy le ganan a un módulo con igual especificidad. No se agrega nada; se vacía al pasar cada componente a tokens |
 | `ui/motion.css` | Movimiento, siempre al final |
 
+- Tres superficies: `--surface-sunken` (menú y columnas), `--canvas` (fondo de la pantalla) y `--card` (tarjetas).
+- Densidad: los controles de las barras y el menú miden `--control-h` (32 px; 40 px en pantallas táctiles). Los filtros en reposo van sin borde ni relleno.
+- Color de cliente: sale de `hue(id)`, sin datos nuevos, y siempre acompaña al nombre.
 - Un módulo no redefine componentes compartidos ni escribe sus medidas: usa tokens.
 - Al mover una regla entre capas, revisá que no compita con otra de igual especificidad: el orden de carga decide cuál gana. Por eso algunas reglas todavía están en una capa posterior a la que les correspondería.

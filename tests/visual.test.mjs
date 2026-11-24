@@ -287,13 +287,13 @@ test('V8 · un pie de KPI es una línea de contexto: sin <br>, sin abreviaturas 
 /* ═════════════════════════ Controles y layout ═════════════════════════ */
 
 // Controles de las barras: su caja mide var(--control-h). No cuentan: @media (pointer: coarse) (objetivos táctiles de 40 px),
-// los botones internos del segmentado (el riel mide 36 px con ellos adentro), ni los controles que no están en una barra.
+// los botones internos del segmentado (el riel mide 32 px con ellos adentro), ni los controles que no están en una barra.
 const CONTROL = [/\.toolbar\b[^,]*(\.input|\.select|\.btn|\.chip-btn|input|select)/, /\.search-field input/, /^\.chip-btn$/, /^\.segmented$/, /\.page-head\b[^,]*(\.segmented|\.btn)/, /\.toolbar\b[^,]*\.segmented$/];
 const CONTROL_OK = [/\.dur-chips\b/];   // chips de duración dentro del formulario de horas: no es una barra de filtros
 test('V10 · los controles de la toolbar y del page-head miden var(--control-h)', () => {
   const bad = [];
   const theme = parseCss('ui/tokens.css').find(r => r.decls['--control-h']);
-  if (theme?.decls['--control-h'] !== '2.25rem') bad.push(`ui/tokens.css: --control-h: ${theme?.decls['--control-h'] || '(falta)'} → 2.25rem (36 px)`);
+  if (theme?.decls['--control-h'] !== '2rem') bad.push(`ui/tokens.css: --control-h: ${theme?.decls['--control-h'] || '(falta)'} → 2rem (32 px)`);
   for (const r of RULES) {
     if (/pointer:\s*coarse/.test(r.media)) continue;
     for (const s of r.sels) {
