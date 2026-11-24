@@ -13,7 +13,7 @@
 
 /* ---- tarjetas */
 /* columna flex: el pie (avisos y responsable) baja al borde y queda alineado en toda la fila */
-.pj-card { display: flex; flex-direction: column; gap: 0.875rem; min-width: 0; }
+.pj-card { display: flex; flex-direction: column; gap: 0.625rem; min-width: 0; padding: 1rem; box-shadow: none; }
 .pj-card.ended:not(.archived) { background: color-mix(in oklch, var(--muted) 35%, var(--card)); }
 .pj-top { display: flex; align-items: flex-start; gap: 0.625rem; min-width: 0; }
 .pj-titles { display: grid; gap: 0.125rem; flex: 1; min-width: 0; }
@@ -22,7 +22,7 @@
 .pj-client { font-size: 0.75rem; line-height: 1.3; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .pj-top .badge { flex-shrink: 0; }
 .pj-mark {
-  width: 2.25rem; height: 2.25rem; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--radius); font-size: 0.75rem; font-weight: 600;
+  width: 2rem; height: 2rem; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--radius); font-size: 0.6875rem; font-weight: 600;
   /* croma bajo: identifica al cliente sin competir con los colores de estado */
   color: oklch(0.42 0.05 var(--h, 155)); background: oklch(0.95 0.025 var(--h, 155));
 }
@@ -44,13 +44,14 @@
 /* en la tarjeta el consumo es lo que responde: cifra al tamaño del título a 600. Dos renglones fijos en todas las tarjetas:
    la cifra y «30 % del mes» (explica la marca de la barra) arriba, «quedan 17,8 h» / «6,3 h de más» abajo */
 .pj-card .pj-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 0.5rem; row-gap: 0.0625rem; }
-.pj-card .pj-line b { font-size: var(--title-card-size); letter-spacing: var(--title-card-track); }
-.pj-card .pj-line .pj-elapsed { grid-column: 2; grid-row: 1; white-space: nowrap; }
-.pj-card .pj-line .pj-ctx { grid-column: 1 / -1; }
+.pj-card .pj-line b { font-size: 0.8125rem; letter-spacing: 0; }
+/* un renglón: la cifra a la izquierda y lo que falta o sobra a la derecha; «77 % del mes» abajo, una sola vez si las dos barras comparten período */
+.pj-card .pj-line .pj-ctx { grid-column: 2; grid-row: 1; text-align: right; }
+.pj-card .pj-line .pj-elapsed { grid-column: 1 / -1; grid-row: 2; text-align: right; white-space: nowrap; }
 .pj-line .over { color: var(--danger-on-soft); font-weight: 500; }
 .pj-card .burn.pace-over > span[style*="--inc"] { background: linear-gradient(to right, var(--danger-included) calc(var(--inc) - 1px), var(--card) calc(var(--inc) - 1px), var(--card) calc(var(--inc) + 1px), var(--pace-over, var(--danger)) calc(var(--inc) + 1px)); }
 /* pie separado del cuerpo con un filete: el aire sobrante de la fila queda arriba del filete y no entre pistas sueltas */
-.pj-foot { display: flex; flex-wrap: wrap; align-items: last baseline; gap: 0.375rem 0.5rem; margin-top: auto; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.pj-foot { display: flex; flex-wrap: wrap; align-items: last baseline; gap: 0.375rem 0.5rem; margin-top: auto; padding-top: 0.625rem; border-top: 1px solid var(--border); }
 /* una pista por renglón; el responsable comparte la fila si entra junto a la más larga, si no baja a la suya */
 .pj-hints { display: grid; justify-items: start; gap: 0.25rem; flex: 1 1 max-content; min-width: 0; }
 .pj-foot:not(:has(.pj-hint)) .pj-hints { display: none; }
@@ -63,7 +64,7 @@
 .pj-owner { display: inline-flex; align-items: flex-start; gap: 0.25rem; flex-shrink: 0; margin-left: auto; font-size: 0.75rem; line-height: 1rem; color: var(--muted-foreground); }
 /* el responsable va siempre a la derecha, haya avisos o no; el ícono con la misma lógica de línea que las pistas */
 .pj-owner > .i { flex-shrink: 0; margin-top: 0.125rem; }
-.pj-card .burn { margin-block: 0.125rem; }
+.pj-card .burn { margin-block: 0.125rem; height: 0.3125rem; }
 /* contadores de la toolbar en neutro; el color queda para el filtro activo */
 .pj-toolbar .chip-btn:not(.on) .n { background: var(--muted); color: var(--muted-foreground); }
 
@@ -160,5 +161,5 @@
 .pj-card > *, .pj-card .stack-xs { min-width: 0; }
 /* Consumo de la tarjeta: la unidad y el «de 36 h» van más chicos y en gris, como el fee (V9) */
 .pj-card .pj-line b .unit { font-size: 0.8em; font-weight: 500; color: var(--muted-foreground); letter-spacing: 0; }
-.pj-card .pj-line .pj-of { font-size: var(--title-card-size); font-weight: 500; color: var(--muted-foreground); letter-spacing: var(--title-card-track); white-space: pre; }
+.pj-card .pj-line .pj-of { font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground); letter-spacing: 0; white-space: pre; }
 .pj-card .pj-line .pj-of .unit { font-size: 0.8em; font-weight: 500; letter-spacing: 0; }

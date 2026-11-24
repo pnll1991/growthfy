@@ -112,7 +112,7 @@
             <span :style="'width:' + Math.min(100, c.s.dl?.pct || 0) + '%'"></span>
             <i x-show="c.s.live && c.s.dl?.elapsed_pct != null" :style="'left:' + (c.s.dl?.elapsed_pct || 0) + '%'" :title="'Hoy: ' + dlElapsed(c) + ' transcurrido'"></i>
           </div>
-          <p class="pj-line pj-num"><span class="pj-key"><b x-text="c.s.dl?.done"></b><span class="pj-of"><span> de </span><span x-text="c.s.dl?.planned"></span><span x-text="c.s.dl?.planned === 1 ? ' entregable' : ' entregables'"></span></span></span><span class="pj-elapsed" x-show="dlElapsed(c)" x-text="dlElapsed(c)"></span><span class="pj-ctx" x-text="dlCtx(c)"></span></p>
+          <p class="pj-line pj-num"><span class="pj-key"><b x-text="c.s.dl?.done"></b><span class="pj-of"><span> de </span><span x-text="c.s.dl?.planned"></span><span x-text="c.s.dl?.planned === 1 ? ' entregable' : ' entregables'"></span></span></span><span class="pj-elapsed" x-show="dlElapsed(c) && !elapsedRepeats(c)" x-text="dlElapsed(c)"></span><span class="pj-ctx" x-text="dlCtx(c)"></span></p>
         </div>
         <span class="muted xs" x-show="!hoursOn && !showDl(c) && c.s.live && (c.kind !== 'retainer' || c.s.runs)">Sin entregables definidos</span>
 

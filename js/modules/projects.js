@@ -540,6 +540,8 @@ function projectsPage() {
     dlPaceText(pace) { return DELIVERY_TEXT[pace] || ''; },
     dlCtx(c) { const d = c?.s.dl; if (!d) return ''; return d.done >= d.planned ? (d.done > d.planned ? 'entregaste ' + (d.done - d.planned) + ' de más' : 'todo entregado') : (d.planned - d.done === 1 ? 'falta 1' : 'faltan ' + (d.planned - d.done)); },
     dlElapsed(c) { const d = c?.s.dl; return c?.s.live && d?.elapsed_pct != null ? this.pctText(d.elapsed_pct, 0) + (this.isMonthly(c) ? ' del mes' : ' del plazo') : ''; },
+    /** Entregables y horas marcan el mismo avance del período: se dice una sola vez, debajo de la barra de horas. */
+    elapsedRepeats(c) { return !!(c.s.available || c.s.used) && (c.kind !== 'retainer' || !!c.s.runs) && this.elapsedText(c) === this.dlElapsed(c); },
     get dlItems() { return this.current?.s.dl?.items || []; },
     get canMark() { const c = this.current; return !!c && !c.archived_at && (this.canManage || c.owner_id === app().me?.id); },
     /** Lo entregado este mes de un entregable (en los puntuales el total suma todos los meses; se corrige el mes en curso). */
