@@ -64,6 +64,26 @@ export function watchPageTitle(root = document.getElementById('views')) {
   new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(scan); } }).observe(root, { subtree: true, childList: true });
 }
 
+/** Menús desplegables (Basecoat: [data-popover]) dentro de la pantalla: Basecoat los alinea al botón sin mirar el borde, y en un teléfono
+ *  un filtro de la columna derecha abría su menú cortado (Estrategia › Más filtros). Al abrirse, si se sale, se corre hacia adentro
+ *  con margin-inline-start (no toca transform ni translate, que usan la animación y data-align="center"). */
+export function keepPopoversOnScreen(root = document.body, pad = 8) {
+  if (!root || typeof MutationObserver === 'undefined') return;
+  const fit = el => {
+    el.style.marginInlineStart = '';
+    const host = el.offsetParent, W = document.documentElement.clientWidth, w = el.offsetWidth;   // medidas de layout: la animación de apertura escala el menú
+    if (!host || !w) return;
+    const left = host.getBoundingClientRect().left + el.offsetLeft;
+    let dx = 0;
+    if (left + w > W - pad) dx = W - pad - (left + w);
+    if (left + dx < pad) dx = pad - left;
+    if (dx) el.style.marginInlineStart = Math.round(dx) + 'px';
+  };
+  new MutationObserver(list => {
+    for (const m of list) if (m.target.matches?.('[data-popover]') && m.target.getAttribute('aria-hidden') === 'false') requestAnimationFrame(() => fit(m.target));
+  }).observe(root, { subtree: true, attributes: true, attributeFilter: ['aria-hidden'] });
+}
+
 export function createShell() {
   return {
     ...helpers,

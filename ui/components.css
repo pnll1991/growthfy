@@ -236,7 +236,7 @@ p .kbd { border: 1px solid var(--border); background: var(--card); box-shadow: 0
 .toolbar input[type="date"] { width: 9.5rem; }
 /* Más altos que la pantalla: el cuerpo se desplaza y el pie con los botones queda a la vista */
 .dialog > form, .dialog > div { max-height: calc(100dvh - 2rem); display: flex; flex-direction: column; }
-.drawer-body { display: grid; gap: 1.25rem; padding-inline: 1rem; overflow-y: auto; align-content: start; }
+.drawer-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; padding-inline: 1rem; overflow-y: auto; align-content: start; }
 .mini-list.form-box { display: grid; gap: 0.5rem; padding: 0.5rem; }
 
 /* Tablas: celdas numéricas, filas sin acción y columna de acciones por fila.

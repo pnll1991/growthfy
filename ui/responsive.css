@@ -293,6 +293,16 @@
   .crumbs .crumb-link::after, .bill-todo-head .link-btn::after, .crm-label-link::after { content: ""; position: absolute; inset: -0.75rem -0.25rem; }
 }
 
+/* Teléfono: la cabecera apila y sus botones quedan a la izquierda; un menú alineado al final del botón se abriría fuera de la pantalla (Conexiones › Conectar). */
+@media (max-width: 40rem) {
+  .page-head [data-popover][data-align="end"] { inset-inline-end: auto; inset-inline-start: 0; transform-origin: top left; }
+  /* Ningún menú pasa el ancho de la pantalla (el de usuario medía ~400 px por su renglón más largo); las opciones del de usuario parten renglón.
+     Si igual se sale por la posición del botón, keepPopoversOnScreen (js/shell.js) lo corre hacia adentro. */
+  [data-popover], #user-menu [data-popover] { max-width: calc(100vw - 1rem); }
+  #user-menu [data-popover] [role^="menuitem"] { white-space: normal; }
+  #user-menu [data-popover] { max-height: calc(100dvh - 6rem); overflow-y: auto; }   /* se abre hacia arriba desde el pie del menú: con el teclado o en horizontal no entraba */
+}
+
 /* ---------- Terminación visual (STYLE-GUIDE §8): radios, sombras y pesos de Untitled UI ---------- */
 @media (max-width: 40rem) {
   .page { padding-top: 1.25rem; }

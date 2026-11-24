@@ -245,7 +245,7 @@
         </template>
       </section>
     <footer>
-      <div id="user-menu" class="dropdown-menu">
+      <div id="user-menu" class="dropdown-menu" data-keep-mobile-sidebar-open>
         <button type="button" class="user-btn" id="user-menu-trigger" aria-haspopup="menu" aria-controls="user-menu-list" aria-expanded="false">
           <span class="av lg" :style="'--h:' + hue(me?.id)" x-text="initials(me?.name)"></span>
           <span class="who"><strong class="small" x-text="me?.name"></strong><span class="muted xs" x-text="me?.roleName || ''"></span></span>

@@ -403,9 +403,10 @@ function proposalsPage() {
     isMonthly: k => k === 'retainer',
     fmtMonth: d => new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(A.dayNum(d) * 864e5).replace(' de ', ' '),
     sym: cur => helpers.fmtCents(0, cur).replace(/[\d.,\s\u00a0]+/g, ''),
-    versionOf(p) { return versionInfo(p, this.proposals); },
+    versionOf(p) { return p ? versionInfo(p, this.proposals) : {}; },   // la vista lo evalúa también sin propuesta abierta
     /** Texto corto del vínculo entre versiones: «Versión 2 · reemplaza a #2» o «Reemplazada por #4». */
     versionText(p) {
+      if (!p) return '';
       const v = this.versionOf(p), t = [];
       if (v.from) t.push('Versión ' + v.n + ' · reemplaza a ' + this.numText(v.from));
       if (v.by) t.push((v.superseded || ['sent', 'viewed', 'draft'].includes(p.status) ? 'Reemplazada por ' : 'Nueva versión: ') + this.numText(v.by));
