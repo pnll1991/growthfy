@@ -208,4 +208,4 @@ El CSS se carga siempre en este orden, después de Basecoat:
 - Densidad: los controles de las barras y el menú miden `--control-h` (32 px; 40 px en pantallas táctiles). Los filtros en reposo van sin borde ni relleno.
 - Color de cliente: sale de `hue(id)`, sin datos nuevos, y siempre acompaña al nombre.
 - Un módulo no redefine componentes compartidos ni escribe sus medidas: usa tokens.
-- Al mover una regla entre capas, revisá que no compita con otra de igual especificidad: el orden de carga decide cuál gana. Por eso algunas reglas todavía están en una capa posterior a la que les correspondería.
+- Al mover una regla entre capas, revisá que no compita con otra de igual especificidad: el orden de carga decide cuál gana. Si una regla tiene que quedar en una capa posterior para ganar, dejá un comentario que diga contra cuál (por ejemplo, `.tnum` en patterns.css).

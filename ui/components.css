@@ -179,6 +179,115 @@ p .kbd { border: 1px solid var(--border); background: var(--card); box-shadow: 0
 :is(.dialog, dialog) > article, .drawer > article { border-color: var(--border); }
 .drawer > article > header .badge, .drawer > article > header .muted.xs { letter-spacing: 0.02em; }
 
+/* ---------- Íconos de estado, prioridad y avatares ---------- */
+.st-pending { color: var(--status-pending); }
+.st-approved { color: var(--status-approved); }
+.st-in_progress { color: var(--status-in_progress); }
+.st-done { color: var(--status-done); }
+.st-review { color: var(--status-review); }
+.pr-urgent { color: var(--priority-urgent); }
+.pr-high { color: var(--priority-high); }
+.pr-normal, .pr-low { color: var(--priority-normal); }
+.av { --h: 260; width: 1.5rem; height: 1.5rem; border-radius: 50%; display: inline-grid; place-items: center; flex-shrink: 0;
+  font-size: 0.6875rem; font-weight: 600; letter-spacing: -0.02em;
+  background: oklch(0.9 0.05 var(--h)); color: oklch(0.36 0.09 var(--h)); }   /* tono sobre tono: 4,5:1 también en los matices claros (amarillo, teal) */
+.av-stack .av { box-shadow: 0 0 0 2px var(--card); margin-left: -0.375rem; }
+.task-title-input { all: unset; width: 100%; font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.3; }
+.task-desc-input { all: unset; width: 100%; min-height: 4.5rem; font-size: 0.875rem; line-height: 1.55; white-space: pre-wrap; field-sizing: content; }
+.props select, .props input { height: 2rem; font-size: 0.8125rem; }
+.meta { font-size: 0.75rem; color: var(--muted-foreground); display: grid; gap: 0.25rem; }
+.hr { height: 1px; background: var(--border); border: 0; margin: 0; }
+.notif { display: grid; grid-template-columns: auto 1fr auto; gap: 0.625rem; align-items: start; padding: 0.625rem 0.75rem; font-size: 0.8125rem;
+  border-bottom: 1px solid var(--border); cursor: pointer; }
+/* Alertas: nivel de cada una (ALERTAS.md). Crítica = rojo, aviso = ámbar, info = neutro. */
+.notif.sev-critical { box-shadow: inset 3px 0 0 var(--danger); }
+.notif.sev-warning { box-shadow: inset 3px 0 0 var(--warning); }
+.sev-tag { font-weight: 600; margin-right: 0.375rem; text-transform: uppercase; letter-spacing: var(--eyebrow-track); font-size: var(--eyebrow-size); }
+.bell-btn { position: relative; overflow: visible; }
+.bell-count { position: absolute; z-index: 2; top: -5px; right: -5px; min-width: 1.0625rem; height: 1.0625rem; padding: 0 0.3125rem; box-sizing: border-box; font-variant-numeric: tabular-nums; pointer-events: none; border-radius: 999px; display: grid; place-items: center;
+  font-size: 0.625rem; font-weight: 700; line-height: 1; letter-spacing: 0; background: var(--muted-foreground); color: var(--background); box-shadow: 0 0 0 2px var(--background); }
+
+/* Avisos: .alert oficial de Basecoat (svg + section). Solo se ajusta el tamaño de texto, el tinte del error (con el texto oscurecido para llegar a ≥ 4,5:1) y el énfasis. */
+.alert { font-size: 0.8125rem; border-radius: 0.75rem; background: color-mix(in oklch, var(--muted) 50%, transparent); }
+.alert[data-variant="destructive"] { background: color-mix(in oklch, var(--danger) 10%, var(--card)); border-color: color-mix(in oklch, var(--danger) 30%, transparent); color: color-mix(in oklch, var(--danger) 72%, var(--foreground)); }
+/* Severidades (docs/STYLE-GUIDE.md §3): sin variante = info (azul) · warning = atención (ámbar) · success = bien (verde) · destructive = error (rojo).
+   Ícono + texto siempre; el color solo refuerza. Los enlaces dentro del aviso toman el tono de su severidad. */
+.alert[data-variant="warning"] { background: color-mix(in oklch, var(--warning) 9%, var(--card)); border-color: color-mix(in oklch, var(--warning) 40%, transparent); }
+.alert[data-variant="success"] { background: color-mix(in oklab, var(--success) 8%, var(--card)); border-color: color-mix(in oklch, var(--success) 35%, transparent); }
+.auth-demo { display: grid; gap: 0.75rem; margin-bottom: 0.25rem; }   /* aviso + la acción principal, fuera del aviso para que compartan el borde del formulario */
+.alert[data-variant="warning"] .link-btn { color: color-mix(in oklch, var(--warning) 75%, var(--foreground)); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.alert[data-variant="success"] .link-btn { color: color-mix(in oklch, var(--success) 75%, var(--foreground)); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.alert[data-variant="destructive"] .link-btn { color: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.alert:not([data-variant]) .link-btn { color: var(--transfer); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Estados de stock */
+.badge.warn { color: var(--warning-on-soft); }
+/* .bad y .danger son el mismo badge rojo (se conservan los dos nombres) */
+.badge.bad, .badge.danger { color: var(--danger-on-soft); }
+.input.sm, .select.sm { height: 2rem; font-size: 0.8125rem; }
+.input.xs { height: 1.75rem; font-size: 0.8125rem; }
+.logo-mark.neutral { background: var(--muted); color: var(--foreground); }
+
+/* Formularios */
+.fieldset-reset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.check { gap: 0.5rem; cursor: pointer; }
+.field .select, .field .input:not([type="checkbox"]), .field .textarea { width: 100%; max-width: 100%; } /* el .select de Basecoat es fit-content */
+.toolbar :is(.input, .select) { height: var(--control-h); font-size: 0.8125rem; }  /* barras de filtros: 36 px (--control-h) / 13 px */
+.toolbar input[type="date"] { width: 9.5rem; }
+/* Más altos que la pantalla: el cuerpo se desplaza y el pie con los botones queda a la vista */
+.dialog > form, .dialog > div { max-height: calc(100dvh - 2rem); display: flex; flex-direction: column; }
+.drawer-body { display: grid; gap: 1.25rem; padding-inline: 1rem; overflow-y: auto; align-content: start; }
+.mini-list.form-box { display: grid; gap: 0.5rem; padding: 0.5rem; }
+
+/* Tablas: celdas numéricas, filas sin acción y columna de acciones por fila.
+   Acciones por fila (todos los módulos): [recibo/ver] → [editar] → [eliminar], botones
+   .btn ghost icon-xs con íconos del sprite (receipt, pencil, trash), aria-label y title iguales. */
+.tbl th.num, .tbl td.num { text-align: right; white-space: nowrap; }
+.tbl .group-row td { background: color-mix(in oklch, var(--muted) 45%, transparent); }
+.tbl th.actions, .tbl td.actions { width: 1%; white-space: nowrap; text-align: right; padding-inline: 0.5rem; }
+.segmented button:hover:not([aria-pressed="true"]):not(:disabled) { color: var(--foreground); }
+/* Deshabilitado: inactivo por la forma (sin relleno ni sombra, borde punteado) y con el texto en muted pleno, sin opacidad (el texto conserva 4,5:1) */
+.btn:disabled:not([data-variant="ghost"], [data-variant="link"]) { opacity: 1; color: var(--muted-foreground); background: transparent; background-image: none; box-shadow: none; border: 1px dashed var(--input); cursor: not-allowed; }
+.btn[data-variant="ghost"]:not([data-size^="icon"]):disabled { opacity: 1; color: var(--muted-foreground); cursor: not-allowed; }
+.segmented button[data-tone][aria-pressed="true"] { background: color-mix(in oklab, var(--tone) 14%, var(--card)); color: color-mix(in oklab, var(--tone) 72%, var(--foreground));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone) 40%, transparent); font-weight: 500; }
+/* En diálogos, el tipo es la decisión principal: botones más grandes */
+.dialog .segmented.big button { height: 2.25rem; padding: 0 0.875rem; font-size: 0.875rem; }
+[data-tone] > footer .btn[type="submit"]:not([data-variant]) { background: var(--tone-solid); color: oklch(0.99 0 0); }
+[data-tone] .input:focus-visible, [data-tone] .select:focus-visible { border-color: var(--tone); box-shadow: 0 0 0 3px color-mix(in oklab, var(--tone) 22%, transparent); }
+.tone-chip { display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: var(--radius); flex-shrink: 0;
+  color: var(--tone); background: color-mix(in oklab, var(--tone) 15%, transparent); }
+
+/* Filas con tono: franja a la izquierda (en móvil, la fila entera es la tarjeta) */
+.tbl tr[data-tone] > td:first-child { box-shadow: inset 3px 0 0 var(--tone); }
+.badge.info { background: var(--info-soft); }
+.badge.accent { background: var(--accent-2-soft); }
+.badge.ok { color: var(--success-on-soft); }
+.badge.warn { background: var(--warning-soft); }
+.badge:is(.bad, .danger) { background: var(--danger-soft); }
+
+/* Badges de estado con fondo tenue (además del texto y el borde de color) */
+.badge.info { color: var(--info-on-soft); }
+.badge.accent { color: var(--accent-2-on-soft); }
+
+/* ================= Componentes compartidos (auditoría UX, tanda 4) — ver docs/STYLE-GUIDE.md → «Componentes compartidos» ================= */
+
+/* Avisos (toasts): éxito / error / info se distinguen por color y por ícono; el de error es el más marcado (dura más: shell.js). */
+/* El filete de color va en la caja (.toast-content), así respeta su radio; el ícono acompaña la primera línea y el texto corta entre palabras. */
+.toaster .toast { --tone: var(--border); border-left: 0; }
+.toaster .toast .toast-content > svg { color: var(--muted-foreground); margin-top: 0.125rem; flex-shrink: 0; }
+.toaster .toast :is(h2, p, section) { word-break: normal; overflow-wrap: break-word; hyphens: manual; text-wrap: pretty; }
+.field-help { color: var(--muted-foreground); font-size: 0.75rem; }
+
+/* Campo de contraseña con «mostrar». */
+.pw-field { position: relative; display: block; }
+.pw-field > .input { padding-right: 2.5rem; width: 100%; }
+.tm-cell span { color: var(--muted-foreground); }
+.option .tick:not(.on) { background: transparent; }
+
+/* UX: las acciones del encabezado nunca se cortan (en móvil pasan a otra línea) y los atajos de teclado no se muestran donde no hay teclado */
+.page-head > .row, .page-head > .page-actions { flex-wrap: wrap; }
+
 /* ---------- Terminación visual (STYLE-GUIDE §8): radios, sombras y pesos de Untitled UI ---------- */
 /* ---------- Botones: 8 px de radio, semibold y el filo de abajo de Untitled UI ---------- */
 .btn { border-radius: 0.5rem; font-weight: 600; }

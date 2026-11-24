@@ -40,7 +40,6 @@
   .notif-list { width: auto; }
   .props { grid-template-columns: 6.5rem 1fr; }
 }
-.mini-list.form-box { display: grid; gap: 0.5rem; padding: 0.5rem; }
 
 /* ---------- Responsive (al final: gana a las reglas base) ---------- */
 @media (max-width: 48rem) {
@@ -190,7 +189,7 @@
   width: 2rem; height: 2rem; display: grid; place-items: center; top: 0.5rem; right: 0.5rem; padding: 0; }
 /* Segmentados dentro de diálogos en móvil: objetivo táctil ≥ 2 rem. */
 @media (max-width: 40rem) { .dialog .segmented button { height: 2rem; } }
-.g-mini .g-task .g-side > :not(svg) { display: none; }
+
 /* Móvil: columna más angosta y el nombre de la tarea en hasta dos líneas */
 @media (max-width: 40rem) {
   .gantt:not(.g-mini) { --gl: 8.5rem; }
@@ -198,23 +197,8 @@
   .g-group .g-count, .g-group .g-toggle > svg.muted { display: none; }   /* el avance sigue en la barra resumen (title) */
   .g-task .g-link { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-size: 0.75rem; line-height: 1.25; }
 }
-.pay-sum .danger { color: var(--destructive-text); }
-.viz { position: relative; min-height: 2rem; font-family: var(--font-sans); }
-.viz-tip { position: absolute; z-index: 5; pointer-events: none; min-width: 11rem; max-width: 18rem; padding: 0.5rem 0.625rem; font-size: 0.75rem; line-height: 1.5;
-  background: var(--popover); color: var(--popover-foreground, var(--foreground)); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg); }
-.viz-tip .muted { display: block; }
 
-.viz-panel { margin: 0; padding: 1.125rem 1.25rem 1.25rem; border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); display: grid; gap: 0.75rem; min-width: 0; }
-.viz-box { min-width: 0; }
 @media (max-width: 40rem) { .audit-item { grid-template-columns: minmax(0, 1fr); gap: 0.375rem; } }
-[data-tone] > footer .btn[type="submit"]:not([data-variant]) { background: var(--tone-solid); color: oklch(0.99 0 0); }
-.tone-chip { display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: var(--radius); flex-shrink: 0;
-  color: var(--tone); background: color-mix(in oklab, var(--tone) 15%, transparent); }
-
-/* Badges de estado con fondo tenue (además del texto y el borde de color) */
-.badge.info { color: var(--info-on-soft); }
-.badge.accent { color: var(--accent-2-on-soft); }
-.empty-state .ic { color: var(--brand); border-color: color-mix(in oklab, var(--brand) 25%, var(--border)); background: color-mix(in oklab, var(--brand) 7%, var(--card)); }
 
 /* ---------- Finanzas en móvil (Caja, Certificaciones, Análisis, Proyectos, Empresa) ---------- */
 /* Lo contrario de .hide-sm para elementos flex (acciones que en móvil suben a la cabecera, botón «Filtros»). */
@@ -277,24 +261,6 @@
   .tbl.tbl-fit td.actions .row-actions { flex-wrap: nowrap; max-width: none; }
 }
 
-/* ================= Componentes compartidos (auditoría UX, tanda 4) — ver docs/STYLE-GUIDE.md → «Componentes compartidos» ================= */
-
-/* Avisos (toasts): éxito / error / info se distinguen por color y por ícono; el de error es el más marcado (dura más: shell.js). */
-/* El filete de color va en la caja (.toast-content), así respeta su radio; el ícono acompaña la primera línea y el texto corta entre palabras. */
-.toaster .toast { --tone: var(--border); border-left: 0; }
-
-/* Menú de usuario: la opción elegida (tema, persona de la demo) lleva un check visible y un fondo suave. */
-[role="menuitemradio"] { position: relative; }
-
-/* Estados vacíos: tres tipos (nunca hubo datos / el filtro no encontró / sin permiso). Mínimo de estilo, la guía manda el texto. */
-.empty-state[data-kind="filter"] { border-style: solid; background: color-mix(in oklch, var(--muted) 35%, transparent); padding-block: 2rem; }
-.empty-state[data-kind="denied"] { border-style: solid; border-color: color-mix(in oklch, var(--warning) 35%, var(--border)); }
-.empty-state[data-kind="never"] { border-style: dashed; }
-
-/* Page-head: título a la izquierda, acciones a la derecha (la primaria al final), con cualquier ancho. */
-.page-head > :first-child { flex: 1 1 20rem; min-width: 0; }
-.page-head > :last-child:not(:first-child) { margin-left: auto; }
-.page-head .page-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: flex-end; flex: 0 1 auto; margin-left: auto; margin-top: 0.125rem; }
 /* Teléfono: las acciones a todo el ancho, debajo del título; la primaria ocupa su propia fila, al final */
 @media (max-width: 40rem) {
   .page-head > :last-child:not(:first-child), .page-head .page-actions { flex: 1 1 100%; margin-left: 0; }
@@ -306,64 +272,14 @@
   .page-head .page-actions > .segmented { flex: 1 1 auto; }
   .page-head .page-actions > .segmented button { flex: 1; }
 }
-.cl-tabs .tab-count { font-variant-numeric: tabular-nums; }
-.field-help { color: var(--muted-foreground); font-size: 0.75rem; }
 
-/* Campo de contraseña con «mostrar». */
-.pw-field { position: relative; display: block; }
-
-/* UX: las acciones del encabezado nunca se cortan (en móvil pasan a otra línea) y los atajos de teclado no se muestran donde no hay teclado */
-.page-head > .row, .page-head > .page-actions { flex-wrap: wrap; }
 @media (max-width: 48rem), (hover: none) { .btn .kbd, .page-head .kbd, .kbd-hint { display: none; } }   /* la pista entera, no solo las teclas («Atajos:» suelto) */
 @media (hover: none) {
   .touch-hint { display: block; font-size: 0.75rem; font-weight: 400; color: var(--muted-foreground); }
   .touch-hint.inline { display: inline; font-size: inherit; }
 }/* Piezas propias de Growthfy que no están en las capas compartidas de ui/. Cada módulo tiene su CSS en ui/modules/. */
 
-/* Logo de la marca en el login y en el sidebar */
-.logo-img { width: 2.5rem; height: 2.5rem; border-radius: calc(var(--radius) + 2px); box-shadow: 0 0 0 1px oklch(1 0 0 / 12%), var(--shadow-md); }
-.auth-tabs { display: flex; width: 100%; }
-.auth-tabs > button { flex: 1; }
-.pace-dot { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--pace, var(--muted-foreground)); flex-shrink: 0; }
-.pace-text { color: var(--foreground); font-weight: 500; }   /* el color del estado va en .pace-dot y en la barra */
-/* Barra de consumo con marca del % del mes transcurrido: <div class="burn pace-warn"><span style="width:62%"></span><i style="left:40%"></i></div> */
-.burn { position: relative; height: 0.5rem; border-radius: 999px; background: var(--burn-track, var(--muted)); overflow: visible; }
-.cur { color: var(--muted-foreground); font-size: 0.75em; font-weight: 500; margin-left: 0.15em; }
-.pos { color: var(--income); }
-.neg { color: var(--expense); }
-
-/* Etiqueta de «interno» y «fuera de alcance» */
-.tag-internal { color: var(--muted-foreground); }
-.tag-oos { --badge-bg: var(--warning-soft); background: var(--warning-soft); color: var(--warning-on-soft); border-color: transparent !important; }
-
-/* ---------- Formularios: error en el campo y resumen en la barra de guardado (patrón único, docs/MODULES.md) ----------
-   <div class="field" :data-invalid="errors.name ? 'true' : null"> … <input :aria-invalid="errors.name ? 'true' : null" aria-describedby="x-err">
-   <p class="field-error" id="x-err" x-show="errors.name" x-text="errors.name" role="alert"></p></div> */
-.field[data-invalid="true"] .input, .field[data-invalid="true"] .select, .field[data-invalid="true"] .textarea, .input[aria-invalid="true"], .select[aria-invalid="true"], .textarea[aria-invalid="true"] {
-  border-color: var(--destructive); box-shadow: 0 0 0 3px color-mix(in oklab, var(--destructive) 18%, transparent);
-}
-.field-error { display: flex; gap: 0.35rem; align-items: flex-start; margin: 0.25rem 0 0; font-size: 0.8125rem; line-height: 1.3; color: var(--destructive); font-weight: 500; }
-/* Resumen en la barra de guardado (pie del panel): visible siempre, aunque el panel sea largo */
-.form-summary { display: flex; gap: 0.5rem; align-items: center; margin-right: auto; max-width: 60%; font-size: 0.8125rem; color: var(--destructive); font-weight: 500; }
-.form-summary button { all: unset; cursor: pointer; text-decoration: underline; }
-.form-summary.muted { color: var(--muted-foreground); font-weight: 400; }
-
-/* ---------- Pestañas de los paneles (Clientes, Proyectos, Oportunidades…): un solo componente, con salto de línea en vez de ocultarse ---------- */
-/* Pestañas del panel (las usan Clientes y Proyectos): subrayadas; si no entran en una fila pasan a la siguiente, nunca quedan ocultas */
-.cl-tabs { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin: 0.75rem -1rem 0; padding: 0 1rem; border-bottom: 1px solid var(--border); }
-.cl-tabs button { all: unset; box-sizing: border-box; flex-shrink: 0; display: inline-flex; align-items: center; gap: 0.375rem; height: 2.625rem; padding: 0 0.125rem;
-  font-size: 0.875rem; font-weight: 600; color: var(--muted-foreground); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
-.cl-tab-n { font-variant-numeric: tabular-nums; }
-
-/* ---------- Pastilla del cronómetro en la barra superior (visible en todas las pantallas) ---------- */
-.timer-pill { display: inline-flex; align-items: center; gap: 0.125rem; height: 2rem; max-width: 22rem; min-width: 0; padding: 0 0.1875rem 0 0.25rem;
-  border: 1px solid color-mix(in oklab, var(--brand) 45%, var(--border)); border-radius: 999px; background: color-mix(in oklab, var(--brand) 8%, var(--card)); }
-.timer-pill[x-cloak], .timer-pill[hidden] { display: none; }
-.tp-main { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 0.5rem; min-width: 0; height: 100%; padding: 0 0.375rem; border-radius: 999px; cursor: pointer; font-size: 0.8125rem; }
-.tp-dot { width: 0.5rem; height: 0.5rem; flex: none; border-radius: 50%; background: var(--income, #16a34a); animation: tp-pulse 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .tp-dot { animation: none; } }
-.tp-name { min-width: 0; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); }
-.tp-stop { flex: none; width: 1.5rem; height: 1.5rem; padding: 0; }
 
 /* Densidad de 32 px: en pantallas táctiles los controles de las barras y el menú vuelven a 40 px */
 @media (pointer: coarse) {
