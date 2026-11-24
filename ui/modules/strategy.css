@@ -18,7 +18,6 @@
 /* ---------- Lista ---------- */
 .st-owner .select { height: 2rem; font-size: 0.8125rem; max-width: 14rem; }
 .st-skel { padding: 0.75rem; }
-.st-tbl td { padding-block: 0.625rem; }
 .st-cl { gap: 0.625rem; flex-wrap: nowrap; }
 .st-tbl .badge { gap: 0.25rem; white-space: nowrap; }
 .st-pct { display: flex; align-items: center; gap: 0.5rem; min-width: 8rem; }
@@ -37,7 +36,6 @@
 /* Toolbar en una fila a 1280: el buscador no necesita 22rem para «Cliente, tono, color…» */
 .st-list .toolbar > .search-field { flex: 0 1 11.5rem; min-width: 9rem; }
 @media (max-width: 40rem) {
-  .st-stats .stat { padding: 0.75rem 0.875rem; }
   .st-stats .st-long { display: none; }
   .st-stats .st-short { display: inline; }
   .st-list .toolbar > .search-field { flex: 1 1 100%; max-width: none; }

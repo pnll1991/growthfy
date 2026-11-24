@@ -178,3 +178,33 @@ p .kbd { border: 1px solid var(--border); background: var(--card); box-shadow: 0
 /* ---------- Paneles, diálogos y menús ---------- */
 :is(.dialog, dialog) > article, .drawer > article { border-color: var(--border); }
 .drawer > article > header .badge, .drawer > article > header .muted.xs { letter-spacing: 0.02em; }
+
+/* ---------- Terminación visual (STYLE-GUIDE §8): radios, sombras y pesos de Untitled UI ---------- */
+/* ---------- Botones: 8 px de radio, semibold y el filo de abajo de Untitled UI ---------- */
+.btn { border-radius: 0.5rem; font-weight: 600; }
+/* Principal: tinta (blanco en oscuro), con borde interior, un hilo de luz y el filo inferior */
+.btn:not([data-variant]), .btn[data-variant="primary"] {
+  background-image: none; border-color: transparent;
+  box-shadow: inset 0 0 0 1px rgb(10 13 18 / 18%), inset 0 0 0 2px rgb(255 255 255 / 12%), var(--skeu), var(--shadow-xs); }
+.btn:not([data-variant]):hover:not(:disabled), .btn[data-variant="primary"]:hover:not(:disabled) { background-color: var(--primary-hover); }
+.btn:not([data-variant]):focus-visible, .btn[data-variant="primary"]:focus-visible { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ring); }
+/* Secundario y «outline»: blanco con borde, sombra xs y el mismo filo */
+.btn[data-variant="outline"], .btn[data-variant="secondary"] { background-color: var(--card); border-color: var(--border-strong); box-shadow: var(--skeu), var(--shadow-xs);
+  color: color-mix(in oklab, var(--foreground) 82%, var(--card)); }
+.btn[data-variant="outline"]:hover:not(:disabled), .btn[data-variant="secondary"]:hover:not(:disabled) { background-color: var(--subtle); color: var(--foreground); }
+.btn[data-variant="outline"][aria-pressed="true"], .btn[data-variant="outline"][aria-expanded="true"] { background-color: var(--secondary); }
+.btn[data-variant="ghost"]:hover:not(:disabled) { background-color: var(--subtle); }
+.btn :is(svg.i, svg) { color: currentColor; }
+
+/* ---------- Campos: 8 px de radio y sombra xs ---------- */
+:is(.input, .select, .textarea, input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="date"], input[type="search"], select, textarea) { border-radius: 0.5rem; }
+
+/* ---------- Badges: píldoras; las de tono, sin borde y con fondo suave («Beta») ---------- */
+.badge { border-radius: 999px; font-weight: 500; }
+.badge:is(.ok, .warn, .bad, .danger, .info, .accent) { border-color: color-mix(in oklab, currentColor 22%, transparent); }   /* fondo: --*-soft por tono (las capas compartidas); borde del mismo tono, como las píldoras de Untitled UI */
+.badge[data-variant="outline"]:not(:is(.ok, .warn, .bad, .danger, .info, .accent, .tag-oos)) { border-color: var(--border); background: var(--subtle); }
+[data-popover] { border-radius: 0.5rem; box-shadow: var(--shadow-lg); }
+:is(.dialog, dialog) > article { border-radius: 1rem; }
+
+/* ---------- Avatares: un poco más grandes y con anillo, como en las listas de personas ---------- */
+.av { box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 6%, transparent); }

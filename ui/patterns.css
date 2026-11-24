@@ -212,7 +212,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 /* Certificaciones */
 .select-wrap .select { min-width: 12rem; max-width: 20rem; height: 2rem; font-size: 0.8125rem; }
 .cert-head { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; }
-.badge.ok { color: var(--success-on-soft); border-color: color-mix(in oklch, var(--success) 40%, transparent); }
+.badge.ok { color: var(--success-on-soft); }
 .pay-hint { padding: 0 0.25rem; margin-top: -0.5rem; }
 .pay-line b { font-variant-numeric: tabular-nums; font-weight: 500; }
 .pay-line .to-collect b { color: var(--primary); font-weight: 600; font-size: 0.9375rem; }
@@ -249,7 +249,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
   border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--popover); box-shadow: var(--shadow-lg); z-index: 15; }
 
 /* Avisos: .alert oficial de Basecoat (svg + section). Solo se ajusta el tamaño de texto, el tinte del error (con el texto oscurecido para llegar a ≥ 4,5:1) y el énfasis. */
-.alert { font-size: 0.8125rem; border-radius: var(--radius); background: color-mix(in oklch, var(--muted) 50%, transparent); }
+.alert { font-size: 0.8125rem; border-radius: 0.75rem; background: color-mix(in oklch, var(--muted) 50%, transparent); }
 .alert[data-variant="destructive"] { background: color-mix(in oklch, var(--danger) 10%, var(--card)); border-color: color-mix(in oklch, var(--danger) 30%, transparent); color: color-mix(in oklch, var(--danger) 72%, var(--foreground)); }
 /* Severidades (docs/STYLE-GUIDE.md §3): sin variante = info (azul) · warning = atención (ámbar) · success = bien (verde) · destructive = error (rojo).
    Ícono + texto siempre; el color solo refuerza. Los enlaces dentro del aviso toman el tono de su severidad. */
@@ -258,9 +258,9 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .auth-demo { display: grid; gap: 0.75rem; margin-bottom: 0.25rem; }   /* aviso + la acción principal, fuera del aviso para que compartan el borde del formulario */
 
 /* Estados de stock */
-.badge.warn { color: var(--warning-on-soft); border-color: color-mix(in oklch, var(--warning) 40%, transparent); }
+.badge.warn { color: var(--warning-on-soft); }
 /* .bad y .danger son el mismo badge rojo (se conservan los dos nombres) */
-.badge.bad, .badge.danger { color: var(--danger-on-soft); border-color: color-mix(in oklch, var(--danger) 40%, transparent); }
+.badge.bad, .badge.danger { color: var(--danger-on-soft); }
 .self-start { justify-self: start; }
 .items-start { align-items: start; }
 .ml-xs { margin-left: 0.25rem; }
@@ -618,8 +618,7 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 .toaster .toast .toast-content > svg { color: var(--muted-foreground); margin-top: 0.125rem; flex-shrink: 0; }
 
 /* Números del menú: cada uno dice qué cuenta (title + aria-label desde shell.js). «mine» = pendientes tuyos; «alert» = urgente (vencido). */
-.sidebar nav .count[data-tone="mine"] { color: var(--foreground); background: var(--muted); border-radius: 999px; padding: 0 0.4375rem; min-width: 1.25rem; text-align: center; }
-.sidebar nav .count[data-tone="alert"] { color: #fff; background: var(--danger); border-radius: 999px; padding: 0 0.4375rem; min-width: 1.25rem; text-align: center; font-weight: 600; }
+.sidebar nav .count[data-tone="alert"] { border-radius: 999px; padding: 0 0.4375rem; min-width: 1.25rem; text-align: center; font-weight: 600; }
 .sidebar nav .count[data-tone="info"] { color: var(--transfer); font-weight: 600; }
 
 /* Pestañas de una pantalla (no de un panel): el mismo .cl-tabs, sin los márgenes negativos del panel. */
@@ -650,3 +649,54 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 @media (max-width: 56.25rem) { .tp-name { display: none; } }
 .cl-tabs.page-tabs { gap: 0 1.5rem; }
 .cl-tabs button > svg.i { opacity: 0.85; }
+
+/* ---------- Terminación visual (STYLE-GUIDE §8): radios, sombras y pesos de Untitled UI ---------- */
+/* ---------- Superficies: blancas, borde fino, sombra mínima ---------- */
+:is(.card, .viz-panel, .kpi, .list-wrap, .stats, .proj, .empty-state[data-kind="never"], .pj-box, .cap-strip, .ag-card, .imp-card, .imp-history, .nt-card, .as-how, .st-sec, .cc-month, .tm-cal, .bill-todo) {
+  border-color: var(--border); box-shadow: var(--shadow-card); }
+:is(.viz-panel, .kpi, .list-wrap, .stats, .proj, .pj-box, .ag-card, .ag-check) { border-radius: var(--card-radius); }
+.card { border-radius: var(--card-radius); box-shadow: var(--shadow-card), 0 0 0 1px var(--border); }
+.proj:hover, .kpi:has(> .kpi-go):hover { border-color: color-mix(in oklch, var(--foreground) 14%, var(--border)); box-shadow: var(--shadow-md); }
+.mini-list { border-color: var(--border); border-radius: 0.625rem; }
+.viz-head h2 { font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); }
+.home-week { border-radius: var(--card-radius); padding: 0.75rem 1.25rem; }   /* mismo inset que las tarjetas de KPI */
+
+/* Títulos de sección dentro de una tarjeta: mayúsculas espaciadas, como «EMPIEZAN HOY 3» */
+.section-title { font-size: var(--eyebrow-size) !important; font-weight: 500; letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: color-mix(in oklab, var(--foreground) 70%, var(--card)); }
+.section-title .muted { text-transform: none; letter-spacing: 0; }
+legend.section-title { margin-bottom: 0.25rem; }
+
+/* KPIs */
+.stat-label, .kpi-label { font-size: 0.8125rem; }
+.stat-value, .kpi-value { font-weight: var(--kpi-weight); letter-spacing: -0.035em; }
+.stats .stat { padding: var(--card-pad); }
+/* Los KPIs son botones (centran su contenido): rótulo, cifra y pie arriba, alineados entre tarjetas aunque una cifra ocupe dos líneas */
+.stat { align-content: start; }
+
+/* ---------- Pestañas: semibold, la elegida en tinta con su subrayado ---------- */
+.cl-tabs.page-tabs button { font-size: 0.875rem; height: 2.75rem; }   /* un escalón debajo del título de tarjeta */
+.cl-tabs button[aria-selected="true"] { border-bottom-color: var(--brand); color: var(--brand-text); }
+.cl-tab-n, .cl-tabs .tab-count { min-width: 1.125rem; padding: 0 0.3125rem; text-align: center; border-radius: 999px; font-size: 0.6875rem; line-height: 1.125rem;
+  background: var(--card); color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); }
+
+/* ---------- Segmentado: riel gris muy claro con borde y la opción elegida en blanco, levantada ---------- */
+.segmented { padding: 3px; border-color: var(--border); border-radius: 0.625rem; background: var(--subtle); }
+.segmented button { height: calc(var(--control-h) - 8px); padding: 0 0.75rem; border-radius: 0.375rem; font-weight: 600; }
+.segmented button:hover:not([aria-pressed="true"]) { color: var(--foreground); }
+.segmented button[aria-pressed="true"] { background: var(--card); box-shadow: var(--shadow-sm); }
+.dark .segmented button[aria-pressed="true"] { background: oklch(0.3 0 0); }
+
+/* ---------- Filtros y búsqueda ---------- */
+.chip-btn { height: var(--control-h); padding: 0 0.625rem; border: 1px solid transparent; border-radius: 0.5rem; background: transparent; box-shadow: none;
+  font-weight: 500; color: var(--muted-foreground); }
+.chip-btn:hover { border-color: transparent; color: var(--foreground); background: var(--secondary); }
+.chip-btn.on { border-color: var(--brand-edge); background: var(--brand-tint); color: var(--brand-text); }
+.toolbar .search-field input, .search-field input { height: var(--control-h); border-radius: 0.5rem; background: var(--card); border-color: var(--input); box-shadow: none; }   /* borde: el de campo (--input, ≥ 3:1, V21), no el de tarjeta */
+.toolbar { gap: 0.625rem; }
+
+/* ---------- Tablas: cabecera gris muy clara en 12 px semibold (sin mayúsculas), filas con separador fino ---------- */
+.tbl thead th { padding-block: 0.625rem; background: var(--subtle); border-bottom: 1px solid var(--border); font-size: 0.75rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted-foreground); }
+/* Encabezados de fila y totales: sin el fondo gris de la cabecera (misma especificidad que .tbl th: las tablas con franja propia la conservan) */
+.tbl :where(tbody, tfoot) th { background: transparent; color: var(--foreground); font-weight: 600; text-transform: none; letter-spacing: normal; }
+.tbl td { padding-block: 0.75rem; border-color: var(--border); }
+.tbl tbody tr:hover { background: var(--subtle); }

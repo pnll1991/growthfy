@@ -42,7 +42,7 @@
   .empty-state .row.ctr { justify-content: center; }
 
   /* Por facturar */
-  .bill-todo { min-width: 0; border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); box-shadow: inset 3px 0 0 var(--warning); }
+  .bill-todo { min-width: 0; border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); }
   .bill-todo-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; padding: 0.625rem 1.25rem; }
   .bill-todo-head .link-btn { color: var(--foreground); font-size: 0.875rem; }
   .bill-todo-title { font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); }

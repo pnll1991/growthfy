@@ -253,7 +253,7 @@
 .ret-pace .muted { flex-basis: 100%; padding-left: 0.875rem; margin-top: -0.125rem; }
 
 /* ---------- Mi semana: franja compacta arriba para quien ve las finanzas (horas de la semana + Cargar horas + cronómetro, sin bajar hasta «Mi día») ---------- */
-.home-week { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem 1.25rem; padding: 0.875rem 1.25rem; border: 1px solid var(--border); border-radius: var(--radius);
+.home-week { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem 1.25rem; border: 1px solid var(--border);
   background: transparent; }   /* franja secundaria: sin fondo ni sombra, no compite con los KPIs */
 .home-week .burn.pace-ok { --pace: var(--muted-foreground); }   /* en ritmo, neutra; el color queda para cuando va atrasado */
 :is(.home-week-hours, .day-hours-head) .pace-text { white-space: nowrap; }

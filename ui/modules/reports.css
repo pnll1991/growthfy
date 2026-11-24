@@ -11,7 +11,7 @@
 
 /* ---------- pestañas ---------- */
 .rp-tabbar { margin-top: 0; }
-.rp-tabs { max-width: 100%; margin: 0; padding: 0; flex: 1 1 100%; }   /* pestañas subrayadas (.cl-tabs): no se confunden con el selector de rango */
+.rp-tabs { max-width: 100%; margin: 0; padding: 0 1rem; flex: 1 1 100%; }   /* pestañas subrayadas (.cl-tabs): no se confunden con el selector de rango */
 .rp-tabs button .i { width: 16px; height: 16px; color: currentColor; }
 .rp-revisar { cursor: help; color: var(--warning); text-decoration: underline dotted; text-underline-offset: 2px; }
 
@@ -102,7 +102,7 @@
 @media (max-width: 40rem) {
   .rp-range { width: 100%; justify-content: stretch; }
   .rp-presets { width: 100%; }
-  .rp-presets button { flex: 1 1 0; justify-content: center; padding: 0 0.375rem; }
+  .rp-presets button { flex: 1 1 0; justify-content: center; }
   .rp-custom { width: 100%; }
   .rp-custom .input { flex: 1 1 0; width: auto; min-width: 0; }
   .rp-tabbar > .rp-tabs { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
@@ -121,6 +121,7 @@
   .rp-tbl tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem 0.75rem; padding: 0.75rem; border-bottom: 1px solid var(--border); }
   .rp-tbl tbody:last-child tr:last-child, .rp-tbl tfoot tr { border-bottom: 0; }
   .rp-tbl td, .rp-tbl th[scope="row"], .rp-tbl th[scope="rowgroup"] { display: block; padding: 0; border: 0; min-width: 0; text-align: left !important; white-space: normal; background: none; }
+  .rp-tbl td { padding-block: 0.75rem; }
   .rp-tbl .rp-main, .rp-tbl th[scope="row"], .rp-tbl th[scope="rowgroup"] { grid-column: 1 / -1; }
   .rp-tbl td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.0625rem; font-size: 0.6875rem; font-weight: 500; color: var(--muted-foreground); }
   .rp-tbl td.num { font-size: 0.875rem; }

@@ -19,7 +19,6 @@
   .crm-stats .stat:nth-child(5) { grid-column: 1 / -1; border-left: 0; }
 }
 @media (max-width: 40rem) {
-  .crm-stats .stat { padding: 0.75rem 0.875rem; }
 }
 .crm-stats .money-pair { align-content: start; }   /* .money-pair: las capas compartidas de ui/ */
 /* «Ganado este mes» en 0 se lee como ausencia, no como resultado */
@@ -70,7 +69,7 @@
 @container (max-width: 57.9375rem) { [data-module="crm"] .column-body { max-height: none; } }
 .crm-mseg { display: none; margin-bottom: 0.625rem; width: 100%; overflow-x: auto; scrollbar-width: none; }
 .crm-mseg::-webkit-scrollbar { display: none; }
-.crm-mseg button { flex: 1 0 auto; justify-content: center; padding: 0 0.5rem; gap: 0.25rem; }   /* mismo tamaño que los segmentados de la toolbar */
+.crm-mseg button { flex: 1 0 auto; justify-content: center; gap: 0.25rem; }   /* mismo tamaño que los segmentados de la toolbar */
 .crm-mseg { scroll-padding-inline: 1rem; }
 .crm-mseg.has-more { mask-image: linear-gradient(90deg, #000 calc(100% - 3.5rem), transparent); }   /* con 2 rem «Negociación» se veía cortado, no fundido */
 .crm-col-lbl { display: none; }

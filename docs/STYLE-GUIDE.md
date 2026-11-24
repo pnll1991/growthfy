@@ -120,7 +120,7 @@ Campos con `<label>`; botones de ícono con `aria-label`; errores con `aria-inva
 - **Tipografía e íconos:** fuente **Inter** (la de shadcn/ui, con eje óptico) con `cv05` (l con cola) y `cv11` (a de un piso) para que no se confundan l / I / 1; Geist Mono para lo monoespaciado. Íconos **Lucide** (`ui/icons.svg`) con trazo **1,75**, más fino y prolijo que el 2 por defecto.
 
 ## 8. Terminación visual (noviembre 2026)
-Vive en las capas compartidas de `ui/` y, lo que todavía le gana a un módulo, en `ui/overrides.css` (§11); los tokens están en `ui/tokens.css`. Sigue siendo Basecoat: solo se ajustan tokens, superficies y tipografía. Grises, radios y sombras siguen a Untitled UI (github.com/untitleduico/react, MIT): se tomaron sus tokens, no sus componentes React ni su violeta de marca.
+Vive en las capas compartidas de `ui/` (§11); los tokens están en `ui/tokens.css`. Sigue siendo Basecoat: solo se ajustan tokens, superficies y tipografía. Grises, radios y sombras siguen a Untitled UI (github.com/untitleduico/react, MIT): se tomaron sus tokens, no sus componentes React ni su violeta de marca.
 - **Lienzo y tarjetas:** la app va sobre `--canvas` (blanco; **negro puro, OLED,** en oscuro) y las superficies (`.card`, `.viz-panel`, `.kpi`, `.list-wrap`, `.stats`, `.proj`…) se separan con borde fino (`--border`) y `--shadow-card` (sombra xs); en oscuro van en gris casi negro. Radio de 12 px en tarjetas (`--card-radius`) y de 8 px en botones, campos y chips. La barra lateral y la superior tienen el color del lienzo y llevan borde (`--border`).
 - **Marca monocroma:** `--primary` y `--brand` son tinta (casi negro, texto blanco) en claro y blanco con texto negro en oscuro: la acción principal, los links, el foco y lo elegido no llevan color. El botón principal lleva borde interior, un hilo de luz y el filo inferior (`--skeu`). El color queda para los estados (verde, ámbar, rojo, azul de info y transferencias, violeta de «Pagado por cuenta del cliente» y «En revisión») y para los gráficos.
 - **Botones secundarios:** `data-variant="outline"` y `"secondary"` son blancos con borde (`--border-strong`), sombra xs y el filo inferior. Los chips de filtro, igual; el filtro activo se marca en gris (`--brand-tint`, `--brand-edge`, `--brand-text`). Todos los botones van en semibold.
@@ -202,7 +202,6 @@ El CSS se carga siempre en este orden, después de Basecoat:
 | `ui/states.css` | Vacío, carga y sin permiso |
 | `ui/responsive.css` | Móvil, tablet y táctil de lo compartido |
 | `ui/modules/*.css`, `ui/admin.css` | Solo lo propio de cada pantalla |
-| `ui/overrides.css` | **Deuda:** reglas que hoy le ganan a un módulo con igual especificidad. No se agrega nada; se vacía al pasar cada componente a tokens |
 | `ui/motion.css` | Movimiento, siempre al final |
 
 - Tres superficies: `--surface-sunken` (menú y columnas), `--canvas` (fondo de la pantalla) y `--card` (tarjetas).

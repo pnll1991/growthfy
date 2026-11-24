@@ -14,7 +14,6 @@
 .cl-mark.lg { background: oklch(0.92 0.05 var(--h)); color: oklch(0.38 0.1 var(--h)); }
 .dark .cl-mark.lg { background: oklch(0.34 0.07 var(--h)); color: oklch(0.92 0.04 var(--h)); }
 .cl-mark.lg { width: 2.5rem; height: 2.5rem; font-size: 0.9375rem; border-radius: calc(var(--radius) + 2px); }
-.cl-tbl td { padding-block: 0.625rem; }
 .cl-tbl .c-main .row { gap: 0.625rem; flex-wrap: nowrap; }
 .cl-tbl tr.is-archived .cl-name { color: var(--muted-foreground); }
 .cl-status { display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
@@ -32,7 +31,6 @@
 
 /* Móvil: cada cliente es una tarjeta (nombre y estado arriba; fee y saldo abajo, en dos columnas) */
 @media (max-width: 40rem) {
-  .cl-stats .stat { padding: 0.75rem 0.875rem; }
   .tbl.cl-tbl, .tbl.cl-tbl tbody { display: block; }
   .tbl.cl-tbl thead { display: none; }
   .tbl.cl-tbl tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main status" "fee bal"; gap: 0.625rem 0.75rem;
