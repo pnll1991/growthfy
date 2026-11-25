@@ -6,7 +6,7 @@
     </div>
     <div class="home-tools">
     <template x-if="showMonth">
-      <label class="home-month">
+      <label class="home-month field-icon">
         <span class="sr-only">Mes de las métricas</span>
         <svg class="i" aria-hidden="true"><use href="/ui/icons.svg#calendar"/></svg>
         <select class="select sm" :value="month" @change="setMonth($event.target.value)" aria-label="Mes de las métricas">

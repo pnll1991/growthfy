@@ -288,6 +288,34 @@ p .kbd { border: 1px solid var(--border); background: var(--card); box-shadow: 0
 /* UX: las acciones del encabezado nunca se cortan (en móvil pasan a otra línea) y los atajos de teclado no se muestran donde no hay teclado */
 .page-head > .row, .page-head > .page-actions { flex-wrap: wrap; }
 
+/* ---------- Variantes compartidas: tamaños y piezas que antes redefinía cada módulo (STYLE-GUIDE §11) ---------- */
+/* Badges chicos: .sm en tarjetas y listas densas; .xs dentro de títulos de tabla y comentarios */
+.badge.sm { height: 1.25rem; padding: 0 0.375rem; font-size: 0.75rem; line-height: 1; gap: 0.25rem; }
+.badge.xs { height: 1.125rem; padding: 0 0.375rem; font-size: 0.6875rem; line-height: 1; }
+/* Avatar mínimo, para chips de filtro */
+.av.xxs { width: 1rem; height: 1rem; font-size: 0.5rem; letter-spacing: 0; }
+/* Campo con ícono adelante: <label class="field-icon"><svg class="i">…</svg><select class="select">…</select></label> */
+.field-icon { position: relative; display: inline-flex; align-items: center; }
+.field-icon > .i { position: absolute; left: 0.625rem; color: var(--muted-foreground); pointer-events: none; }
+.field-icon > :is(.select, .input) { padding-left: 2rem; }
+/* Campo con la unidad flotando a la derecha (%, moneda): <div class="input-unit"><input class="input"><span class="unit">%</span></div>; .wide para códigos de moneda */
+.input-unit { position: relative; display: flex; }
+.input-unit > .input { flex: 1; min-width: 0; padding-right: 1.5rem; text-align: right; font-variant-numeric: tabular-nums; }
+.input-unit.wide > .input { padding-right: 3.25rem; }
+.input-unit > .unit { position: absolute; right: 0.625rem; top: 50%; translate: 0 -50%; font-size: 0.75rem; color: var(--muted-foreground); pointer-events: none; }
+/* Campo con prefijo pegado (o sufijo con .suffix): <div class="input-addon"><span>USD</span><input class="input"></div> */
+.input-addon { display: flex; align-items: stretch; min-width: 0; }
+.input-addon > span {
+  display: inline-flex; align-items: center; padding: 0 0.625rem; font-size: 0.75rem; font-weight: 500; color: var(--muted-foreground);
+  border: 1px solid var(--input, var(--border)); border-right: 0; border-radius: var(--radius) 0 0 var(--radius); background: var(--muted);
+}
+.input-addon > .input { flex: 1; min-width: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; font-variant-numeric: tabular-nums; }
+.input-addon.suffix > span { border-right: 1px solid var(--input, var(--border)); border-left: 0; border-radius: 0 var(--radius) var(--radius) 0; }
+.input-addon.suffix > .input { border-radius: var(--radius) 0 0 var(--radius); }
+/* Basecoat pone en columna los [role=radiogroup] dentro de .field: un segmentado ahí es una fila */
+.field > .segmented[role="radiogroup"] { display: inline-flex; flex-direction: row; width: auto; gap: 0; justify-self: start; container-type: normal; }
+.field > .segmented[role="radiogroup"] button { height: 1.875rem; }
+
 /* ---------- Terminación visual (STYLE-GUIDE §8): radios, sombras y pesos de Untitled UI ---------- */
 /* ---------- Botones: 8 px de radio, semibold y el filo de abajo de Untitled UI ---------- */
 .btn { border-radius: 0.5rem; font-weight: 600; }

@@ -555,7 +555,7 @@
           <p class="field-error" id="log-err-dur" x-show="logErrs.duration" x-text="logErrs.duration" role="alert"></p></div>
       </div>
       <div class="dur-chips" role="group" aria-label="Duraciones rápidas">
-        <template x-for="v in ['0:15', '0:30', '0:45', '1:00', '1:30', '2:00', '4:00']" :key="v"><button type="button" class="chip-btn tnum" :class="{ on: logMinutes === A_parse(v) }" @click="setDuration(v)" x-text="v"></button></template>
+        <template x-for="v in ['0:15', '0:30', '0:45', '1:00', '1:30', '2:00', '4:00']" :key="v"><button type="button" class="chip-btn xs tnum" :class="{ on: logMinutes === A_parse(v) }" @click="setDuration(v)" x-text="v"></button></template>
       </div>
       <label class="row small check"><input class="input" type="checkbox" x-model="log.billable" :disabled="logInternal"><span>Facturable</span></label>
       <p class="xs muted log-note-internal" x-show="logInternal">Proyecto interno: las horas no se facturan (cuentan para la utilización).</p>

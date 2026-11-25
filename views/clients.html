@@ -390,8 +390,8 @@
                 <div class="muted xs" x-show="p.notes" x-text="p.notes"></div>
               </div>
               <div class="row-actions" x-show="canEdit">
-                <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Editar a ' + p.name" title="Editar" @click="editContact(p)"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
-                <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Eliminar a ' + p.name" title="Eliminar" @click="askRemoveContact(p)"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :aria-label="'Editar a ' + p.name" title="Editar" @click="editContact(p)"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :aria-label="'Eliminar a ' + p.name" title="Eliminar" @click="askRemoveContact(p)"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
               </div>
             </div>
           </template>
@@ -448,8 +448,8 @@
               </div>
               <div class="row-actions" x-show="canEdit">
                 <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="a.status === 'requested'" :disabled="itemBusy" @click="grant(a)" :aria-label="'Marcar otorgado el acceso a ' + lbl('accessPlatform', a.platform)"><svg class="i sm"><use href="/ui/icons.svg#check"/></svg>Marcar otorgado</button>
-                <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Editar acceso a ' + lbl('accessPlatform', a.platform)" title="Editar" @click="editAccess(a)"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
-                <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Eliminar acceso a ' + lbl('accessPlatform', a.platform)" title="Eliminar" @click="askRemoveAccess(a)"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :aria-label="'Editar acceso a ' + lbl('accessPlatform', a.platform)" title="Editar" @click="editAccess(a)"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :aria-label="'Eliminar acceso a ' + lbl('accessPlatform', a.platform)" title="Eliminar" @click="askRemoveAccess(a)"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
               </div>
             </div>
           </template>
@@ -478,9 +478,9 @@
                 <div class="muted xs" x-show="i.done_at" x-text="'Listo el ' + fmtShort(dayIn(i.done_at)) + (memberName(i.done_by) ? ' · ' + memberName(i.done_by) : '')"></div>
               </div>
               <div class="row-actions" x-show="canEdit && editItem?.id !== i.id">
-                <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :id="'cl-item-' + i.id + '-up'" :disabled="k === 0 || itemBusy" :aria-label="'Subir «' + i.title + '»'" title="Subir" @click="moveItem(i, -1)"><svg class="i sm rot-180"><use href="/ui/icons.svg#chevron-down"/></svg></button>
-                <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :id="'cl-item-' + i.id + '-down'" :disabled="k === items.length - 1 || itemBusy" :aria-label="'Bajar «' + i.title + '»'" title="Bajar" @click="moveItem(i, 1)"><svg class="i sm"><use href="/ui/icons.svg#chevron-down"/></svg></button>
-                <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :aria-label="'Renombrar «' + i.title + '»'" title="Renombrar" @click="startRename(i)"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :id="'cl-item-' + i.id + '-up'" :disabled="k === 0 || itemBusy" :aria-label="'Subir «' + i.title + '»'" title="Subir" @click="moveItem(i, -1)"><svg class="i sm rot-180"><use href="/ui/icons.svg#chevron-down"/></svg></button>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :id="'cl-item-' + i.id + '-down'" :disabled="k === items.length - 1 || itemBusy" :aria-label="'Bajar «' + i.title + '»'" title="Bajar" @click="moveItem(i, 1)"><svg class="i sm"><use href="/ui/icons.svg#chevron-down"/></svg></button>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :aria-label="'Renombrar «' + i.title + '»'" title="Renombrar" @click="startRename(i)"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
                 <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" :disabled="itemBusy" :aria-label="'Eliminar «' + i.title + '»'" title="Eliminar" @click="askRemoveItem(i)"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
               </div>
             </li>

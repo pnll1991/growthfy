@@ -54,8 +54,6 @@
 /* ---- Barra del período */
 .cc-periodbar { display: flex; align-items: center; gap: 0.375rem; flex-wrap: wrap; }
 /* Misma altura que la barra de filtros de arriba (V10) */
-.cc-periodbar .btn[data-size="sm"], .cc-periodbar .btn[data-size^="icon"] { height: var(--control-h); }
-.cc-periodbar .btn[data-size^="icon"] { width: var(--control-h); }
 .cc-period { margin: 0 0 0 0.375rem; font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); }
 .cc-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.75rem; color: var(--muted-foreground); }
 .cc-legend > span { display: inline-flex; align-items: center; gap: 0.3125rem; }
@@ -259,7 +257,6 @@
 .cc-comment.k-changes { border-left: 3px solid var(--cs-changes_requested); }
 .cc-comment.k-approval { border-left: 3px solid var(--cs-approved); }
 .cc-comment p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.cc-comment .badge { font-size: 0.625rem; height: 1.125rem; padding: 0 0.375rem; }
 
 /* ---- Link de aprobación */
 .cc-url { font-size: 0.75rem; min-width: 0; }
@@ -303,7 +300,6 @@
 /* Rótulos de KPI: llenan el primer renglón y solo evitan una palabra sola en el segundo */
 [data-module="content"] .stat-label, [data-module="content"] .stat-foot { text-wrap: pretty; }
 /* Avatar de «Mías» al tamaño de los íconos de los otros filtros */
-[data-module="content"] .chip-btn .av.xs { width: 1rem; height: 1rem; font-size: 0.5rem; }
 /* Sin teclado físico la pista «/» solo le quita ancho al placeholder */
 @media (pointer: coarse) { [data-module="content"] .search-field .kbd { display: none; } }
 /* KPI «Esta semana sin aprobar»: un plazo por vencer es atención (ámbar), no vencido; marcador del mismo tipo que los otros tres */

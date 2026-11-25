@@ -130,7 +130,7 @@
     </div>
 
     <button type="button" class="chip-btn" :class="{ on: filters.mine }" :aria-pressed="filters.mine" @click="filters.mine = !filters.mine">
-      <span class="av xs" :style="{ '--h': hue(me?.id) }" x-text="initials(me?.name)"></span>Mías</button>
+      <span class="av xxs" :style="{ '--h': hue(me?.id) }" x-text="initials(me?.name)"></span>Mías</button>
     <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="activeFilters" @click="clearFilters()">Limpiar filtros <svg class="i sm"><use href="/ui/icons.svg#x"/></svg></button>
 
     <span class="grow"></span>
@@ -520,7 +520,7 @@
             <header class="row xs">
               <span class="av xs" :style="'--h:' + hue(c.member_id || c.author_name)" x-text="initials(commentAuthor(c))"></span>
               <strong x-text="commentAuthor(c)"></strong>
-              <span class="badge" data-variant="outline" x-text="c.member_id ? 'Agencia' : 'Cliente'"></span>
+              <span class="badge xs" data-variant="outline" x-text="c.member_id ? 'Agencia' : 'Cliente'"></span>
               <span class="cs-pill cs-approved" x-show="c.kind === 'approval'">Aprobó</span>
               <span class="cs-pill cs-changes_requested" x-show="c.kind === 'changes'">Pidió cambios</span>
               <span class="grow"></span><span class="muted" :title="c.created_at" x-text="relTime(c.created_at)"></span>

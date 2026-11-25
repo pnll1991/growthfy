@@ -64,7 +64,6 @@
 .rp-tbl th[scope="row"] .badge { margin-left: 0.5rem; }
 .rp-tbl thead th { white-space: nowrap; }
 .rp-tbl tfoot td, .rp-tbl tfoot th { font-weight: 600; border-top: 1px solid var(--border); border-bottom: 0; background: color-mix(in oklch, var(--muted) 35%, transparent); }
-.rp-tbl .t-sub .badge { font-size: 0.6875rem; padding-block: 0; }
 .rp-tbl tr.rp-hot > td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
 .rp-over { display: inline-flex; align-items: center; gap: 0.25rem; justify-content: flex-end; }
 .rp-over.hot { color: var(--warning); font-weight: 600; }
@@ -82,9 +81,7 @@
 .dark .rp-chip[data-ch="meta"] { --ch: #3987e5; } .dark .rp-chip[data-ch="google"] { --ch: #199e70; } .dark .rp-chip[data-ch="linkedin"] { --ch: #9085e9; }
 
 /* ---------- KPIs de performance ---------- */
-.rp-client { position: relative; display: inline-flex; align-items: center; }
-.rp-client > .i { position: absolute; left: 0.625rem; color: var(--muted-foreground); pointer-events: none; }
-.rp-client .select { padding-left: 2rem; min-width: 14rem; }
+.rp-client .select { min-width: 14rem; }
 .rp-chan { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .rp-chan button { white-space: nowrap; flex-shrink: 0; }
 .rp-drawer > article { width: min(100vw, 32rem) !important; }

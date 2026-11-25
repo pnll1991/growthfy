@@ -90,7 +90,6 @@
 .cl-item.done .cl-item-title { color: var(--muted-foreground); text-decoration: line-through; text-decoration-color: color-mix(in oklch, var(--muted-foreground) 50%, transparent); }
 .cl-item .row-actions { flex-shrink: 0; opacity: 0; transition: opacity .12s; }
 .cl-item:hover .row-actions, .cl-item:focus-within .row-actions { opacity: 1; }
-.cl-item .row-actions .btn { width: 2rem; height: 2rem; }
 @media (hover: none) { .cl-item .row-actions { opacity: 1; } }
 @media (pointer: coarse) { .cl-item { min-height: 2.75rem; align-items: center; } }
 
@@ -118,9 +117,6 @@
 .cl-inv:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .cl-inv-amt { text-align: right; }
 
-/* Basecoat pone en columna los [role=radiogroup] dentro de .field: la salud es una fila */
-.field > .segmented.cl-health[role="radiogroup"] { display: inline-flex; flex-direction: row; width: auto; gap: 0; justify-self: start; container-type: normal; }
-.field > .segmented.cl-health[role="radiogroup"] button { height: 1.875rem; }
 @media (max-width: 40rem) {
   .cl-stats .stat-foot { display: none; }
   .cl-dstats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

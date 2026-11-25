@@ -190,7 +190,7 @@
                     <tr :class="{ 'rp-hot': r.topOver }" :tabindex="canOpenModule('clients') ? 0 : null" @click="openClient(r.client_id)" @keydown.enter="openClient(r.client_id)"
                       :aria-label="canOpenModule('clients') ? 'Abrir ' + r.name : null">
                       <td class="rp-main"><div class="t-title" x-text="r.name"></div>
-                        <div class="t-sub row gap-sm wrap"><span class="badge" :data-variant="statusVariant(r.status)" x-text="lbl('clientStatus', r.status)"></span>
+                        <div class="t-sub row gap-sm wrap"><span class="badge xs" :data-variant="statusVariant(r.status)" x-text="lbl('clientStatus', r.status)"></span>
                           <span x-show="r.started_on" x-text="'desde ' + fmtShort(r.started_on, true)"></span></div></td>
                       <td class="num" data-label="Meses activo" x-text="num(r.months_active, 0)"></td>
                       <td class="num money" data-label="Ingresos" x-text="money(r.revenue_cents)"></td>
@@ -359,7 +359,7 @@
     <template x-if="activeTab === 'kpis'">
       <div class="stack-lg">
         <div class="toolbar rp-kbar">
-          <label class="rp-client"><span class="sr-only">Cliente</span>
+          <label class="rp-client field-icon"><span class="sr-only">Cliente</span>
             <svg class="i" aria-hidden="true"><use href="/ui/icons.svg#building"/></svg>
             <select class="select sm" :value="kpi.client_id" @change="setKpiClient($event.target.value)" aria-label="Cliente" :disabled="!kpi.clients.length">
               <template x-if="!kpi.clients.length"><option value="">Sin clientes</option></template>

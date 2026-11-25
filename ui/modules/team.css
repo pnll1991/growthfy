@@ -6,7 +6,6 @@
 .tm-people tbody tr.tm-off { opacity: 0.62; }
 /* Persona: nombre + badges en una línea y «puesto · email» en otra (recortado con «…», completo en el title) */
 .tm-people td.c-main .row > div { min-width: 0; flex: 1; }
-.tm-people .t-title .badge { height: 1.125rem; padding-block: 0; font-size: 0.6875rem; }
 .tbl.tm-people .t-title:has(> .badge) { flex-wrap: wrap; row-gap: 0.125rem; }
 @media (min-width: 40.0625rem) {
   .tm-people td.c-main { width: 42%; }   /* la columna Persona se lleva el ancho: el email se recorta lo menos posible */
@@ -15,7 +14,6 @@
 /* el avatar va arriba, a la altura del nombre, como el resto de las celdas (vertical-align: top) */
 .tm-people .tm-person { align-items: flex-start; }
 .tm-people .tm-person > .av { margin-top: 0.125rem; }
-.tm-people .t-title .badge, .tm-pend { height: 1.125rem; padding-block: 0; font-size: 0.6875rem; }
 .tm-people :is(.t-title, .tm-util-c) .badge > .i { width: 12px; height: 12px; }
 /* Rol: contexto (gris, 400), en una línea; la insignia de excepciones corta al ras del rol, sin sangría */
 .tm-people td.tm-role-c { min-width: 8.5rem; }   /* si un rol largo corta, la fila no crece: la celda Persona ya tiene dos renglones */
@@ -47,9 +45,6 @@
 .tm-role:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 /* moneda como sufijo dentro del campo de tarifa */
-.tm-money { position: relative; display: flex; }
-.tm-money .input { flex: 1; padding-right: 3.25rem; font-variant-numeric: tabular-nums; text-align: right; }
-.tm-cur-tag { position: absolute; right: 0.625rem; top: 50%; translate: 0 -50%; font-size: 0.75rem; color: var(--muted-foreground); pointer-events: none; }
 .tm-star { font-size: 0.75rem; line-height: 0; margin-left: -0.125rem; font-weight: 700; }
 .tm-legend { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
 .tm-legend .tm-cell { width: 1.5rem; height: 1.5rem; cursor: default; }

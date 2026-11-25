@@ -104,7 +104,6 @@
 /* ---------- Carga rápida ---------- */
 .log-dur { font-size: 1rem; }
 .dur-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-top: -0.5rem; }
-.dur-chips .chip-btn { height: 1.75rem; font-size: 0.75rem; }
 .log-note-internal { margin: -0.75rem 0 0; }
 
 /* ---------- Equipo ---------- */
@@ -156,7 +155,6 @@
 .wk-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0; }
 .wk-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.375rem; margin-left: auto; }
 .wk-actions .btn[aria-pressed="true"] { background: var(--accent); }
-.wk-actions .btn[data-size="sm"] { height: var(--control-h); }   /* la misma altura que la barra de la semana y el page-head */
 /* Navegación de semana: deshabilitado con borde sólido atenuado (el punteado queda para «agregar») */
 .week-nav .btn:disabled { border-style: solid; border-color: var(--border); opacity: 0.5; }
 .wk-badge { gap: 0.25rem; }

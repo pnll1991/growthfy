@@ -234,10 +234,10 @@
                     <div class="st-color-fields">
                       <div class="row gap-sm">
                         <input type="color" class="st-picker" :value="validHex(c.hex) ? c.hex.toLowerCase() : '#000000'" @input="setHex(c, $event.target.value)" :aria-label="'Elegir el color ' + (c.name || (i + 1))">
-                        <label class="st-lab grow"><span>Hex</span><input class="input mono st-hex" maxlength="7" placeholder="#15803D" :value="c.hex" @input="hexInput(c, $event.target.value)" :aria-invalid="!!c.hex && !validHex(c.hex)" :aria-label="'Hex del color ' + (c.name || (i + 1))"></label>
+                        <label class="st-lab grow"><span>Hex</span><input class="input sm mono st-hex" maxlength="7" placeholder="#15803D" :value="c.hex" @input="hexInput(c, $event.target.value)" :aria-invalid="!!c.hex && !validHex(c.hex)" :aria-label="'Hex del color ' + (c.name || (i + 1))"></label>
                       </div>
-                      <label class="st-lab grow"><span>Nombre del color</span><input class="input" maxlength="60" placeholder="Nombre (Verde marca)" x-model="c.name" :aria-label="'Nombre del color ' + (i + 1)" :aria-invalid="tried && !(c.name || '').trim()"></label>
-                      <label class="st-lab grow"><span>Uso</span><input class="input" maxlength="120" placeholder="Uso (fondos, botones…)" x-model="c.usage" :aria-label="'Uso del color ' + (c.name || (i + 1))"></label>
+                      <label class="st-lab grow"><span>Nombre del color</span><input class="input sm" maxlength="60" placeholder="Nombre (Verde marca)" x-model="c.name" :aria-label="'Nombre del color ' + (i + 1)" :aria-invalid="tried && !(c.name || '').trim()"></label>
+                      <label class="st-lab grow"><span>Uso</span><input class="input sm" maxlength="120" placeholder="Uso (fondos, botones…)" x-model="c.usage" :aria-label="'Uso del color ' + (c.name || (i + 1))"></label>
                       <div class="row gap-xs st-row-tools">
                         <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :disabled="i === 0" @click="moveRow('brand_colors', i, -1)" aria-label="Mover antes"><svg class="i rot-180"><use href="/ui/icons.svg#arrow-right"/></svg></button>
                         <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" :disabled="i === form.brand_colors.length - 1" @click="moveRow('brand_colors', i, 1)" aria-label="Mover después"><svg class="i"><use href="/ui/icons.svg#arrow-right"/></svg></button>
@@ -265,10 +265,10 @@
                   <p class="st-font-sample" :style="'font-family:' + fontStack(t.name)" x-text="(t.name || 'Tipografía') + ' · Aa Bb Cc 0123'"></p>
                   <template x-if="canEdit">
                     <div class="st-grid3">
-                      <label class="st-lab grow"><span>Tipografía</span><input class="input" maxlength="80" placeholder="Nombre (Montserrat)" x-model="t.name" :aria-label="'Nombre de la tipografía ' + (i + 1)" :aria-invalid="tried && !(t.name || '').trim()"></label>
-                      <label class="st-lab grow"><span>Uso</span><input class="input" maxlength="120" placeholder="Uso (títulos, textos…)" x-model="t.usage" :aria-label="'Uso de ' + (t.name || 'la tipografía')"></label>
+                      <label class="st-lab grow"><span>Tipografía</span><input class="input sm" maxlength="80" placeholder="Nombre (Montserrat)" x-model="t.name" :aria-label="'Nombre de la tipografía ' + (i + 1)" :aria-invalid="tried && !(t.name || '').trim()"></label>
+                      <label class="st-lab grow"><span>Uso</span><input class="input sm" maxlength="120" placeholder="Uso (títulos, textos…)" x-model="t.usage" :aria-label="'Uso de ' + (t.name || 'la tipografía')"></label>
                       <div class="row gap-xs">
-                        <label class="st-lab grow"><span>Link</span><input class="input grow" type="url" inputmode="url" maxlength="500" placeholder="https://fonts.google.com/…" x-model.trim="t.url" :aria-invalid="!!t.url && !httpsUrl(t.url)" :aria-label="'Link de ' + (t.name || 'la tipografía')"></label>
+                        <label class="st-lab grow"><span>Link</span><input class="input sm grow" type="url" inputmode="url" maxlength="500" placeholder="https://fonts.google.com/…" x-model.trim="t.url" :aria-invalid="!!t.url && !httpsUrl(t.url)" :aria-label="'Link de ' + (t.name || 'la tipografía')"></label>
                         <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" @click="removeRow('typography', i)" :aria-label="'Quitar ' + (t.name || 'la tipografía')"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
                       </div>
                     </div>
@@ -287,9 +287,9 @@
                 <div class="st-asset" data-row>
                   <template x-if="canEdit">
                     <div class="st-grid2">
-                      <label class="st-lab grow"><span>Nombre del archivo</span><input class="input" maxlength="120" placeholder="Nombre (Logo principal en SVG)" x-model="a.label" :aria-label="'Nombre del archivo ' + (i + 1)" :aria-invalid="tried && !(a.label || '').trim()"></label>
+                      <label class="st-lab grow"><span>Nombre del archivo</span><input class="input sm" maxlength="120" placeholder="Nombre (Logo principal en SVG)" x-model="a.label" :aria-label="'Nombre del archivo ' + (i + 1)" :aria-invalid="tried && !(a.label || '').trim()"></label>
                       <div class="row gap-xs">
-                        <label class="st-lab grow"><span>Link</span><input class="input grow" type="url" inputmode="url" maxlength="500" placeholder="https://drive.google.com/…" x-model.trim="a.url" :aria-invalid="!!a.url && !httpsUrl(a.url)" :aria-label="'Link de ' + (a.label || 'el archivo')"></label>
+                        <label class="st-lab grow"><span>Link</span><input class="input sm grow" type="url" inputmode="url" maxlength="500" placeholder="https://drive.google.com/…" x-model.trim="a.url" :aria-invalid="!!a.url && !httpsUrl(a.url)" :aria-label="'Link de ' + (a.label || 'el archivo')"></label>
                         <a class="btn" data-variant="outline" data-size="icon-sm" x-show="httpsUrl(a.url)" :href="httpsUrl(a.url) ? a.url : null" target="_blank" rel="noopener noreferrer" :aria-label="'Abrir ' + (a.label || 'el archivo') + ' en otra pestaña'"><svg class="i"><use href="/ui/icons.svg#external"/></svg></a>
                         <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" @click="removeRow('assets', i)" :aria-label="'Quitar ' + (a.label || 'el archivo')"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
                       </div>
@@ -319,9 +319,9 @@
                 <div class="st-pillar" data-row :style="'--h:' + pillarHue(i)">
                   <template x-if="canEdit">
                     <div class="st-pillar-fields">
-                      <label class="st-lab grow"><span>Nombre del pilar</span><input class="input" maxlength="80" placeholder="Nombre (Producto del día)" x-model="p.name" :aria-label="'Nombre del pilar ' + (i + 1)" :aria-invalid="tried && !(p.name || '').trim()"></label>
-                      <label class="st-pct-in st-lab"><span>Porcentaje</span><span class="st-pct-w"><input class="input tnum" type="number" min="0" max="100" step="5" inputmode="numeric" x-model="p.share_pct" :aria-label="'Porcentaje de ' + (p.name || 'el pilar')"><span>%</span></span></label>
-                      <label class="st-lab grow st-span2"><span>Descripción</span><input class="input" maxlength="300" placeholder="De qué se trata" x-model="p.description" :aria-label="'Descripción de ' + (p.name || 'el pilar')"></label>
+                      <label class="st-lab grow"><span>Nombre del pilar</span><input class="input sm" maxlength="80" placeholder="Nombre (Producto del día)" x-model="p.name" :aria-label="'Nombre del pilar ' + (i + 1)" :aria-invalid="tried && !(p.name || '').trim()"></label>
+                      <label class="st-pct-in st-lab"><span>Porcentaje</span><span class="st-pct-w input-unit"><input class="input sm tnum" type="number" min="0" max="100" step="5" inputmode="numeric" x-model="p.share_pct" :aria-label="'Porcentaje de ' + (p.name || 'el pilar')"><span class="unit">%</span></span></label>
+                      <label class="st-lab grow st-span2"><span>Descripción</span><input class="input sm" maxlength="300" placeholder="De qué se trata" x-model="p.description" :aria-label="'Descripción de ' + (p.name || 'el pilar')"></label>
                       <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" @click="removeRow('content_pillars', i)" :aria-label="'Quitar ' + (p.name || 'el pilar')"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
                     </div>
                   </template>
@@ -342,16 +342,16 @@
               <div class="st-ch-head hide-sm" x-show="form.channels.length" aria-hidden="true"><span>Canal</span><span>Por semana</span><span>Formatos</span><span>Notas</span><span></span></div>
               <template x-for="(c, i) in form.channels" :key="c._k">
                 <div class="st-ch" data-row>
-                  <select class="select" x-model="c.channel" :disabled="!canEdit" :aria-label="'Canal de la fila ' + (i + 1)">
+                  <select class="select sm" x-model="c.channel" :disabled="!canEdit" :aria-label="'Canal de la fila ' + (i + 1)">
                     <option value="">Elegí el canal</option>
                     <template x-for="x in CHANNELS" :key="x"><option :value="x" x-text="lbl('contentChannel', x)" :selected="x === c.channel"></option></template></select>
-                  <input class="input tnum" type="number" min="0" max="100" step="1" inputmode="decimal" placeholder="0" x-model="c.frequency_per_week" :disabled="!canEdit" :aria-label="'Publicaciones por semana en ' + lbl('contentChannel', c.channel)">
+                  <input class="input sm tnum" type="number" min="0" max="100" step="1" inputmode="decimal" placeholder="0" x-model="c.frequency_per_week" :disabled="!canEdit" :aria-label="'Publicaciones por semana en ' + lbl('contentChannel', c.channel)">
                   <div class="st-formats" role="group" :aria-label="'Formatos de ' + lbl('contentChannel', c.channel)">
                     <template x-for="x in FORMATS" :key="x">
                       <button type="button" class="st-fmt" :aria-pressed="c.formats.includes(x)" x-show="canEdit || c.formats.includes(x)" :disabled="!canEdit" @click="toggleFormat(c, x)" x-text="lbl('contentFormat', x)"></button>
                     </template>
                   </div>
-                  <input class="input" maxlength="300" placeholder="Notas" x-model="c.notes" :disabled="!canEdit" :aria-label="'Notas de ' + lbl('contentChannel', c.channel)">
+                  <input class="input sm" maxlength="300" placeholder="Notas" x-model="c.notes" :disabled="!canEdit" :aria-label="'Notas de ' + lbl('contentChannel', c.channel)">
                   <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" x-show="canEdit" @click="removeRow('channels', i)" :aria-label="'Quitar ' + lbl('contentChannel', c.channel)"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
                 </div>
               </template>
@@ -388,9 +388,9 @@
                 <div class="st-comp" data-row>
                   <template x-if="canEdit">
                     <div class="st-grid3">
-                      <label class="st-lab grow"><span>Referente</span><input class="input" maxlength="120" placeholder="Nombre" x-model="c.name" :aria-label="'Nombre del referente ' + (i + 1)" :aria-invalid="tried && !(c.name || '').trim()"></label>
-                      <label class="st-lab grow"><span>Link</span><input class="input" type="url" inputmode="url" maxlength="500" placeholder="https://instagram.com/…" x-model.trim="c.url" :aria-invalid="!!c.url && !httpsUrl(c.url)" :aria-label="'Link de ' + (c.name || 'el referente')"></label>
-                      <div class="row gap-xs"><label class="st-lab grow"><span>Notas</span><input class="input grow" maxlength="300" placeholder="Qué miramos" x-model="c.notes" :aria-label="'Notas de ' + (c.name || 'el referente')"></label>
+                      <label class="st-lab grow"><span>Referente</span><input class="input sm" maxlength="120" placeholder="Nombre" x-model="c.name" :aria-label="'Nombre del referente ' + (i + 1)" :aria-invalid="tried && !(c.name || '').trim()"></label>
+                      <label class="st-lab grow"><span>Link</span><input class="input sm" type="url" inputmode="url" maxlength="500" placeholder="https://instagram.com/…" x-model.trim="c.url" :aria-invalid="!!c.url && !httpsUrl(c.url)" :aria-label="'Link de ' + (c.name || 'el referente')"></label>
+                      <div class="row gap-xs"><label class="st-lab grow"><span>Notas</span><input class="input sm grow" maxlength="300" placeholder="Qué miramos" x-model="c.notes" :aria-label="'Notas de ' + (c.name || 'el referente')"></label>
                         <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" @click="removeRow('competitors', i)" :aria-label="'Quitar ' + (c.name || 'el referente')"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button></div>
                     </div>
                   </template>
@@ -432,7 +432,7 @@
               <span x-show="!saveError && !resetsApproval" x-text="base ? 'Hay cambios sin guardar' : 'Estrategia nueva sin guardar'"></span>
             </div>
             <label class="st-note"><span class="sr-only">Nota del cambio (opcional)</span>
-              <input class="input" maxlength="500" placeholder="Nota (opcional)" x-model="note" x-show="base"></label>
+              <input class="input sm" maxlength="500" placeholder="Nota (opcional)" x-model="note" x-show="base"></label>
             <button type="button" class="btn" data-variant="outline" data-size="sm" @click="discard()" :disabled="busy || !dirty">Descartar</button>
             <button type="button" class="btn" data-size="sm" @click="save()" :disabled="busy || !dirty">
               <span x-text="busy ? 'Guardando…' : base ? 'Guardar' : 'Crear estrategia'"></span><kbd class="kbd ml-xs" x-text="isMac ? '⌘↵' : 'Ctrl↵'"></kbd></button>

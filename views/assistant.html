@@ -38,7 +38,7 @@
               <span class="badge warn" data-variant="outline" x-show="demo">Token de demostración</span></div>
             <p class="as-warn"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span><strong>Copialo ahora: no lo vas a poder ver de nuevo.</strong> Es como una contraseña: no lo compartas ni lo pegues en un chat. Si se filtra, revocalo.</span></p>
             <div class="row as-token">
-              <input class="input mono grow" readonly autocomplete="off" spellcheck="false" aria-label="Token nuevo" :value="reveal.token" @focus="$el.select()" @click="$el.select()">
+              <input class="input sm mono grow" readonly autocomplete="off" spellcheck="false" aria-label="Token nuevo" :value="reveal.token" @focus="$el.select()" @click="$el.select()">
               <button type="button" class="btn" data-size="sm" @click="copy(reveal.token, 'token', 'El token está en el portapapeles.')">
                 <svg class="i"><use :href="'/ui/icons.svg#' + (copiedKey === 'token' ? 'check' : 'copy')"/></svg><span x-text="copiedKey === 'token' ? 'Copiado' : 'Copiar'"></span></button>
             </div>
@@ -125,7 +125,7 @@
 
         <div class="field"><span class="label">Dirección del servidor MCP</span>
           <div class="row as-token">
-            <input class="input mono grow" readonly autocomplete="off" aria-label="Dirección del servidor MCP" :value="url || 'No disponible sin la base de datos real'" @focus="$el.select()">
+            <input class="input sm mono grow" readonly autocomplete="off" aria-label="Dirección del servidor MCP" :value="url || 'No disponible sin la base de datos real'" @focus="$el.select()">
             <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="!url" @click="copy(url, 'url', 'Dirección copiada.')">
               <svg class="i"><use :href="'/ui/icons.svg#' + (copiedKey === 'url' ? 'check' : 'copy')"/></svg><span x-text="copiedKey === 'url' ? 'Copiado' : 'Copiar'"></span></button>
           </div>

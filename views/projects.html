@@ -294,7 +294,7 @@
                 <div class="grid2">
                   <div class="field">
                     <label class="label" for="pj-fee">Fee mensual</label>
-                    <div class="pj-money-input"><span x-text="draft.currency"></span>
+                    <div class="input-addon"><span x-text="draft.currency"></span>
                       <input id="pj-fee" class="input" inputmode="decimal" autocomplete="off" placeholder="0" x-model="draft.fee" :readonly="feeLocked" :aria-invalid="fieldErr('fee') ? 'true' : null" aria-describedby="pj-fee-err"></div><p class="field-error" id="pj-fee-err" x-show="fieldErr('fee')" x-text="formError" role="alert"></p>
                     <span class="muted xs" x-show="feeLocked">Para cambiarlo usá <button type="button" class="link-btn link-u" @click="tab = 'ajustes'">Ajustes de fee</button>: así queda el historial.</span>
                   </div>
@@ -333,7 +333,7 @@
                   </div>
                   <div class="field" x-show="draft.adjust_index === 'fixed_pct'">
                     <label class="label" for="pj-pct">Porcentaje de cada ajuste</label>
-                    <div class="pj-money-input suffix"><input id="pj-pct" class="input" inputmode="decimal" autocomplete="off" placeholder="Ej.: 8" x-model="draft.adjust_pct" :aria-invalid="fieldErr('adjust_pct') ? 'true' : null" aria-describedby="pj-pct-err"><span>%</span></div><p class="field-error" id="pj-pct-err" x-show="fieldErr('adjust_pct')" x-text="formError" role="alert"></p>
+                    <div class="input-addon suffix"><input id="pj-pct" class="input" inputmode="decimal" autocomplete="off" placeholder="Ej.: 8" x-model="draft.adjust_pct" :aria-invalid="fieldErr('adjust_pct') ? 'true' : null" aria-describedby="pj-pct-err"><span>%</span></div><p class="field-error" id="pj-pct-err" x-show="fieldErr('adjust_pct')" x-text="formError" role="alert"></p>
                   </div>
                 </div>
               </div>
@@ -354,12 +354,12 @@
                 <div class="grid2">
                   <div class="field" x-show="draft.pricing === 'fixed'">
                     <label class="label" for="pj-price">Precio total</label>
-                    <div class="pj-money-input"><span x-text="draft.currency"></span>
+                    <div class="input-addon"><span x-text="draft.currency"></span>
                       <input id="pj-price" class="input" inputmode="decimal" autocomplete="off" placeholder="0" x-model="draft.fee" :aria-invalid="fieldErr('fee') ? 'true' : null" aria-describedby="pj-price-err"></div><p class="field-error" id="pj-price-err" x-show="fieldErr('fee')" x-text="formError" role="alert"></p>
                   </div>
                   <div class="field" x-show="draft.pricing !== 'fixed'">
                     <label class="label" for="pj-rate">Tarifa por hora</label>
-                    <div class="pj-money-input"><span x-text="draft.currency"></span>
+                    <div class="input-addon"><span x-text="draft.currency"></span>
                       <input id="pj-rate" class="input" inputmode="decimal" autocomplete="off" placeholder="0" x-model="draft.rate" :aria-invalid="fieldErr('rate') ? 'true' : null" aria-describedby="pj-rate-err"></div><p class="field-error" id="pj-rate-err" x-show="fieldErr('rate')" x-text="formError" role="alert"></p>
                   </div>
                   <div class="field" x-show="hoursOn || draft.pricing === 'capped'">
@@ -502,11 +502,11 @@
             </div>
             <div class="field">
               <label class="label" for="pj-adj-pct">Ajuste</label>
-              <div class="pj-money-input suffix"><input id="pj-adj-pct" class="input" inputmode="decimal" autocomplete="off" placeholder="Ej.: 8,5" x-model="adj.pct" @input="adjFromPct()"><span>%</span></div>
+              <div class="input-addon suffix"><input id="pj-adj-pct" class="input" inputmode="decimal" autocomplete="off" placeholder="Ej.: 8,5" x-model="adj.pct" @input="adjFromPct()"><span>%</span></div>
             </div>
             <div class="field">
               <label class="label" for="pj-adj-fee">Fee nuevo</label>
-              <div class="pj-money-input"><span x-text="current?.currency"></span>
+              <div class="input-addon"><span x-text="current?.currency"></span>
                 <input id="pj-adj-fee" class="input" inputmode="decimal" autocomplete="off" placeholder="0" x-model="adj.fee" @input="adjFromFee()"></div>
             </div>
             <div class="field">

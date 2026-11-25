@@ -126,7 +126,6 @@
 .crm-stale-inline { color: var(--warning-on-soft); }
 .crm-card.is-archived { opacity: 0.7; border-style: dashed; }
 .crm-card-closed .card-title { font-size: 0.8125rem; }
-[data-module="crm"] .badge.sm { font-size: 0.6875rem; padding: 0 0.375rem; height: 1.125rem; line-height: 1; }
 /* Línea donde cae la tarjeta que se arrastra */
 .crm-card.drop-before::before, .crm-col.drop-end .column-body::after {
   content: ""; display: block; height: 2px; border-radius: 1px; background: var(--brand); pointer-events: none; }
@@ -191,7 +190,6 @@
 .crm-prop-n { font-size: 0.75rem; color: var(--muted-foreground); }
 .crm-prop-amt { display: grid; text-align: right; }
 [data-module="crm"] .badge.accent { color: var(--status-review); border-color: color-mix(in oklch, var(--status-review) 40%, transparent); }
-[data-module="crm"] .badge.muted { color: var(--muted-foreground); }
 @media (max-width: 30rem) { .crm-prop { flex-wrap: wrap; } .crm-prop .grow { flex-basis: calc(100% - 3rem); } .crm-prop-amt { text-align: left; margin-left: 2.5rem; } }
 
 /* ---------- Diálogos de cierre ---------- */

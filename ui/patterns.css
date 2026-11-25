@@ -616,6 +616,9 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 /* Utilidad de cifras: va acá y no en components porque tiene que ganarle al «font: inherit» de .chip-btn. */
 .tnum { font-variant-numeric: tabular-nums; }
 
+/* Chip chico: opciones rápidas dentro de un formulario (duraciones de Horas), no en una barra de filtros */
+.chip-btn.xs { height: 1.75rem; font-size: 0.75rem; }
+
 /* ---------- Terminación visual (STYLE-GUIDE §8): radios, sombras y pesos de Untitled UI ---------- */
 /* ---------- Superficies: blancas, borde fino, sombra mínima ---------- */
 :is(.card, .viz-panel, .kpi, .list-wrap, .stats, .proj, .empty-state[data-kind="never"], .pj-box, .cap-strip, .ag-card, .imp-card, .imp-history, .nt-card, .as-how, .st-sec, .cc-month, .tm-cal, .bill-todo) {

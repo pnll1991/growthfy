@@ -207,5 +207,12 @@ El CSS se carga siempre en este orden, después de Basecoat:
 - Tres superficies: `--surface-sunken` (menú y columnas), `--canvas` (fondo de la pantalla) y `--card` (tarjetas).
 - Densidad: los controles de las barras y el menú miden `--control-h` (32 px; 40 px en pantallas táctiles). Los filtros en reposo van sin borde ni relleno.
 - Color de cliente: sale de `hue(id)`, sin datos nuevos, y siempre acompaña al nombre.
-- Un módulo no redefine componentes compartidos ni escribe sus medidas: usa tokens.
+- Un módulo no cambia la forma ni el tamaño de un componente compartido (botón, chip, badge, campo, select, avatar, segmentado, tabla, diálogo): nada de `height`, `padding`, `font-size`, `font-weight`, `line-height`, `gap`, radios ni grosor de borde en un selector cuyo sujeto sea el componente. Sí puede ubicarlo (ancho, márgenes, orden, grilla, posición) y darle color u opacidad según el contexto. Si hace falta otro tamaño, se usa o se crea una variante en `components.css` o `patterns.css`:
+  - Badges: `.badge.sm` (tarjetas y listas densas) y `.badge.xs` (títulos de tabla, comentarios).
+  - Campos: `.input.sm` / `.select.sm` (32 px), `.input.xs` (28 px).
+  - Botones: `data-size` de Basecoat; `sm` e `icon-sm` ya siguen `--control-h`.
+  - Chips: `.chip-btn.xs` para opciones rápidas dentro de un formulario.
+  - Avatares: `.av.xxs` (chips), `.av.xs`, `.av.lg`.
+  - Piezas de campo: `.field-icon` (ícono adelante), `.input-unit` (unidad flotante a la derecha; `.wide` para códigos de moneda), `.input-addon` (prefijo o sufijo pegado, `.suffix`).
+  - Un segmentado `[role="radiogroup"]` dentro de `.field` ya es una fila (Basecoat lo ponía en columna).
 - Al mover una regla entre capas, revisá que no compita con otra de igual especificidad: el orden de carga decide cuál gana. Si una regla tiene que quedar en una capa posterior para ganar, dejá un comentario que diga contra cuál (por ejemplo, `.tnum` en patterns.css).

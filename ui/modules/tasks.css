@@ -78,7 +78,6 @@
 [data-module="tasks"] .card-done .badge.tag-oos { --badge-bg: var(--muted); background: var(--muted); color: var(--muted-foreground); }
 
 /* Badges chicos (fuera de alcance en tarjetas y filas) */
-[data-module="tasks"] .badge.sm { font-size: 0.75rem; padding: 0 0.375rem; height: 1.25rem; line-height: 1; gap: 0.25rem; }
 [data-module="tasks"] .t-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
 
 /* Opciones de los filtros con dos líneas (proyecto + cliente) */
@@ -236,4 +235,3 @@
 /* Revisar lo que se hizo (aprobar / pedir cambios) y plantillas de brief */
 .task-review { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid color-mix(in oklab, var(--status-review) 45%, var(--border)); border-radius: var(--radius); background: color-mix(in oklab, var(--status-review) 6%, transparent); }
 .task-review h3 { margin: 0; }
-.task-brief .btn { padding-inline: 0.5rem; }

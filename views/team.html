@@ -63,9 +63,9 @@
               <tr @click="openMember(m.id)" :class="{ 'tm-off': m.active === false }" tabindex="0" @keydown.enter="openMember(m.id)">
                 <td class="c-main"><div class="row tm-person"><span class="av lg" :style="'--h:' + hue(m.id)" x-text="initials(m.name)"></span>
                   <div class="minw-0"><div class="t-title row gap-sm"><span class="key" x-text="m.name"></span>
-                    <span class="badge" data-variant="outline" x-show="m.id === meId">Vos</span>
-                    <span class="badge warn" data-variant="outline" x-show="pending(m) && m.active !== false && !canSeeUtil" title="Todavía no aceptó la invitación"><svg class="i xs"><use href="/ui/icons.svg#mail"/></svg>Invitación pendiente</span>
-                    <span class="badge" data-variant="outline" x-show="m.active === false">Inactiva</span></div>
+                    <span class="badge xs" data-variant="outline" x-show="m.id === meId">Vos</span>
+                    <span class="badge xs warn" data-variant="outline" x-show="pending(m) && m.active !== false && !canSeeUtil" title="Todavía no aceptó la invitación"><svg class="i xs"><use href="/ui/icons.svg#mail"/></svg>Invitación pendiente</span>
+                    <span class="badge xs" data-variant="outline" x-show="m.active === false">Inactiva</span></div>
                     <div class="t-sub cut" :title="(m.title || 'Sin puesto') + (m.is_owner ? ' · creó la agencia' : '') + ' · ' + m.email"><span x-text="m.title || 'Sin puesto'"></span><template x-if="m.is_owner"><span class="keep">&nbsp;·&nbsp;creó la agencia</span></template><span class="keep tm-sep">&nbsp;·&nbsp;</span><span class="tm-email" x-text="m.email"></span></div></div></div></td>
                 <td class="ctx tm-role-c" data-label="Rol"><span class="tm-role-v"><span x-text="roleName(m.role_id).replace(' / ', '\u00a0/ ')"></span>
                   <span class="badge tm-ov" data-variant="outline" x-show="ovText(m)" x-text="ovText(m)" :title="'Excepciones a su rol: ' + ovText(m) + ' (se ven en su ficha)'"></span></span></td>
@@ -77,7 +77,7 @@
                       <span class="money xs" x-text="pctText(utilOf(m).utilization_pct, 0)"></span>
                       <span class="state tm-state" :data-tone="paceOf(utilOf(m).utilization_pct).slice(5)"><svg class="i xs" aria-hidden="true"><use :href="'/ui/icons.svg#' + STATE_ICON[paceOf(utilOf(m).utilization_pct)]"/></svg><span x-text="UTIL_TEXT[paceOf(utilOf(m).utilization_pct)]"></span></span></div>
                   </template>
-                  <span class="badge warn tm-pend" data-variant="outline" x-show="!utilVisible(m) && pending(m) && m.active !== false" title="Todavía no aceptó la invitación: no hay horas para medir"><svg class="i xs"><use href="/ui/icons.svg#mail"/></svg>Invitación pendiente</span>
+                  <span class="badge xs warn tm-pend" data-variant="outline" x-show="!utilVisible(m) && pending(m) && m.active !== false" title="Todavía no aceptó la invitación: no hay horas para medir"><svg class="i xs"><use href="/ui/icons.svg#mail"/></svg>Invitación pendiente</span>
                   <span class="nil" x-show="!utilVisible(m) && !(pending(m) && m.active !== false)">—</span></td>
                 <td class="num" x-show="canSeeCosts" data-label="Costo / h"><span class="money" :class="{ nil: m.cost_rate_cents == null }" x-text="m.cost_rate_cents != null ? rateText(m.cost_rate_cents, m.rate_currency) : '—'"></span></td>
                 <td class="num" x-show="canSeeCosts" data-label="Tarifa / h"><span class="money" :class="{ nil: !m.bill_rate_cents }" x-text="m.bill_rate_cents ? rateText(m.bill_rate_cents, m.rate_currency) : '—'"></span></td>
@@ -91,9 +91,9 @@
               <tr @click="openAgent(a)" :class="{ 'tm-off': a.active === false }" tabindex="0" @keydown.enter="openAgent(a)">
                 <td class="c-main"><div class="row tm-person"><span class="av lg av-ai" aria-hidden="true"><svg class="i"><use href="/ui/icons.svg#sparkles"/></svg></span>
                   <div class="minw-0"><div class="t-title row gap-sm"><span class="key" x-text="a.name"></span>
-                    <span class="badge ai-badge" data-variant="outline" data-ai="working">IA</span>
-                    <span class="badge warn" data-variant="outline" x-show="a.active !== false && a.can_admin && !(a.tokens || []).length" title="Todavía no tiene token: no puede entrar">Sin acceso</span>
-                    <span class="badge" data-variant="outline" x-show="a.active === false">Inactiva</span></div>
+                    <span class="badge xs ai-badge" data-variant="outline" data-ai="working">IA</span>
+                    <span class="badge xs warn" data-variant="outline" x-show="a.active !== false && a.can_admin && !(a.tokens || []).length" title="Todavía no tiene token: no puede entrar">Sin acceso</span>
+                    <span class="badge xs" data-variant="outline" x-show="a.active === false">Inactiva</span></div>
                     <div class="t-sub cut" x-text="'Entra por MCP · de ' + (a.owner?.name || '—')"></div></div></div></td>
                 <td class="ctx tm-role-c" data-label="Rol"><span class="tm-role-v" x-text="a.role?.name || '—'"></span></td>
                 <td class="num" x-show="showCapacity" data-label="Capacidad"><span class="nil">—</span></td>
@@ -389,10 +389,10 @@
           <div class="stack">
             <div class="grid2">
               <div class="field" :data-invalid="edShow('cost') ? 'true' : null"><label class="label" for="tm-ed-cost">Costo por hora</label>
-                <div class="tm-money"><input class="input" id="tm-ed-cost" inputmode="decimal" x-model="ed.cost" placeholder="0" :aria-invalid="edShow('cost') ? 'true' : null" aria-describedby="tm-ed-cost-err"><span class="tm-cur-tag" x-text="ed.cur"></span></div>
+                <div class="input-unit wide"><input class="input" id="tm-ed-cost" inputmode="decimal" x-model="ed.cost" placeholder="0" :aria-invalid="edShow('cost') ? 'true' : null" aria-describedby="tm-ed-cost-err"><span class="unit" x-text="ed.cur"></span></div>
                 <p class="field-error" id="tm-ed-cost-err" x-show="edShow('cost')" x-text="edErrors.cost" role="alert"></p></div>
               <div class="field" :data-invalid="edShow('bill') ? 'true' : null"><label class="label" for="tm-ed-bill">Tarifa por hora</label>
-                <div class="tm-money"><input class="input" id="tm-ed-bill" inputmode="decimal" x-model="ed.bill" placeholder="0" :aria-invalid="edShow('bill') ? 'true' : null" aria-describedby="tm-ed-bill-err"><span class="tm-cur-tag" x-text="ed.cur"></span></div>
+                <div class="input-unit wide"><input class="input" id="tm-ed-bill" inputmode="decimal" x-model="ed.bill" placeholder="0" :aria-invalid="edShow('bill') ? 'true' : null" aria-describedby="tm-ed-bill-err"><span class="unit" x-text="ed.cur"></span></div>
                 <p class="field-error" id="tm-ed-bill-err" x-show="edShow('bill')" x-text="edErrors.bill" role="alert"></p></div>
             </div>
             <div class="field tm-cur"><label class="label" for="tm-ed-cur">Moneda de las tarifas</label>

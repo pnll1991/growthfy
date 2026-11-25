@@ -140,7 +140,7 @@
                 @pointerdown="dragStart($event, d)" @click="dragJustEnded ? (dragJustEnded = false) : openDeal(d.id)"
                 @keydown.enter.prevent="openDeal(d.id)" @keydown.space.prevent="openDeal(d.id)" @keydown="cardKey($event, d)">
                 <span class="card-top"><svg class="i sm" x-show="!d.client_id" aria-hidden="true"><use href="/ui/icons.svg#briefcase"/></svg><span x-text="who(d) || 'Sin empresa'"></span>
-                  <span class="grow"></span><span class="badge sm" data-variant="outline" x-show="d.archived_at">Archivada</span>
+                  <span class="grow"></span><span class="badge xs" data-variant="outline" x-show="d.archived_at">Archivada</span>
                   <span class="av xs" :class="{ none: !d.owner_id }" :style="'--h:' + hue(d.owner_id)" :title="memberName(d.owner_id) || 'Sin asignar'" role="img" :aria-label="'Responsable: ' + (memberName(d.owner_id) || 'sin asignar')" x-text="d.owner_id ? initials(memberName(d.owner_id)) : ''"></span></span>
                 <span class="card-title" x-text="d.title"></span>
                 <span class="crm-value"><b class="money"><span class="cur" x-text="cardFig(d)[0]"></span><span x-text="cardFig(d)[1]"></span><span class="unit" x-text="cardFig(d)[2]"></span></b>
@@ -189,7 +189,7 @@
                   :class="{ dragging: dragId === d.id, 'can-drag': canManage && !d.archived_at, 'is-archived': d.archived_at }" :aria-label="cardLabel(d)"
                   @pointerdown="dragStart($event, d)" @click="dragJustEnded ? (dragJustEnded = false) : openDeal(d.id)"
                   @keydown.enter.prevent="openDeal(d.id)" @keydown.space.prevent="openDeal(d.id)" @keydown="cardKey($event, d)">
-                  <span class="card-top"><span x-text="who(d) || 'Sin empresa'"></span><span class="badge sm" data-variant="outline" x-show="d.archived_at">Archivada</span></span>
+                  <span class="card-top"><span x-text="who(d) || 'Sin empresa'"></span><span class="badge xs" data-variant="outline" x-show="d.archived_at">Archivada</span></span>
                   <span class="card-title" x-text="d.title"></span>
                   <span class="crm-value"><b class="money"><span class="cur" x-text="cardFig(d)[0]"></span><span x-text="cardFig(d)[1]"></span><span class="unit" x-text="cardFig(d)[2]"></span></b><span class="grow"></span>
                     <span class="av xs" :class="{ none: !d.owner_id }" :style="'--h:' + hue(d.owner_id)" :title="memberName(d.owner_id) || 'Sin asignar'" role="img" :aria-label="'Responsable: ' + (memberName(d.owner_id) || 'sin asignar')" x-text="d.owner_id ? initials(memberName(d.owner_id)) : ''"></span></span>

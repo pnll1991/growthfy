@@ -11,7 +11,7 @@
 .as-warn .i { color: oklch(0.62 0.15 70); }
 .as-warn { display: flex; gap: 0.5rem; align-items: flex-start; margin: 0; font-size: 0.8125rem; line-height: 1.45; }
 .as-warn .i { flex: none; margin-top: 0.125rem; color: var(--warning); }
-.as-token .input { min-width: 0; font-size: 0.8125rem; }
+.as-token .input { min-width: 0; }
 
 .as-bar { gap: 0.5rem 1rem; }
 .as-bar p { margin: 0; min-width: 14rem; }
