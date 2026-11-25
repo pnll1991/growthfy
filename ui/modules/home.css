@@ -30,6 +30,7 @@
 .kpi-foot .pos, .kpi-foot .neg, .kpi-foot .danger { font-weight: 500; }
 .home .kpi-foot :is(.danger, .kpi-foot-line.neg) { color: var(--foreground); font-weight: 500; }   /* mismo peso que la tendencia: los pies no le ganan a las cifras */   /* el estado lo dan el ícono y la palabra: el rojo queda para la cabecera de alertas y el proyecto superado */
 .kpi-foot-line > span, .kpi-foot .danger { white-space: nowrap; }
+@media (max-width: 22rem) { .kpi-foot-line > span, .kpi-foot .danger { white-space: normal; } }   /* 320 px (iPhone SE original): «Vencido US$ 7.775» no entra en la columna; se parte antes que salirse */
 /* marcadores de los pies (tendencia, alerta): un solo SVG de trazo, mismo tamaño y mismo apoyo; cambia solo el color */
 .kpi-mark { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: var(--space-4); vertical-align: -0.125rem; flex-shrink: 0; stroke-width: 2.25; }
 .kpi-mark.kpi-trend { vertical-align: -0.0625rem; }   /* la flecha diagonal no tiene base plana como el triángulo */

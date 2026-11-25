@@ -82,7 +82,7 @@
   padding: 0 var(--space-16); border-bottom: 1px solid var(--border);
   background: color-mix(in oklch, var(--background) 82%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }   /* Safari ≤ 17 solo lee la variante con prefijo */
 .crumbs { display: flex; align-items: center; gap: var(--space-6); font-size: var(--fs-md); min-width: 0; }
-.crumbs .sep { color: color-mix(in oklch, var(--muted-foreground) 75%, var(--foreground)); }
+.crumbs .sep { flex-shrink: 0; color: color-mix(in oklch, var(--muted-foreground) 75%, var(--foreground)); }   /* con poco ancho, el span se encogía más que la «/» y la recortaba a una «,» */
 .crumbs span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .crumbs .crumb-link { color: var(--muted-foreground); text-decoration: none; white-space: nowrap; border-radius: 0.25rem; }
 .crumbs .crumb-link:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
