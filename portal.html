@@ -331,15 +331,15 @@
           <ul class="pt-list" x-show="invoices.length">
             <template x-for="inv in invoices" :key="inv.id">
               <li class="pt-inv" :class="{ overdue: inv.status === 'overdue', paid: inv.status === 'paid' }">
+                <!-- Dos renglones: número y estado · importe; fechas · enlace a la factura -->
                 <div class="pt-min0">
-                  <div class="pt-inv-title" x-text="invTitle(inv)"></div>
+                  <div class="pt-inv-top"><span class="pt-inv-title" x-text="invTitle(inv)"></span><span class="pt-chip" :class="invChip(inv.status)" x-text="invLabel(inv.status)"></span></div>
                   <div class="pt-small pt-muted"><span x-text="'Emitida el ' + fmtShort(inv.issue_date)"></span><span x-show="inv.due_date" x-text="' · vence el ' + fmtShort(inv.due_date)"></span></div>
-                  <button type="button" class="pt-link pt-small" @click="openInvoice(inv, $event)" x-text="invUnpaid(inv) ? 'Ver factura y cómo pagar' : 'Ver factura'"></button>
                 </div>
                 <div class="pt-inv-amt">
                   <b class="money" x-html="moneyHtml(inv.total_cents, inv.currency)"></b>
                   <span class="pt-small money" x-show="inv.balance_cents && inv.balance_cents !== inv.total_cents" x-html="'Saldo ' + moneyHtml(inv.balance_cents, inv.currency)"></span>
-                  <span class="pt-chip" :class="invChip(inv.status)" x-text="invLabel(inv.status)"></span>
+                  <button type="button" class="pt-link pt-small" @click="openInvoice(inv, $event)" x-text="invUnpaid(inv) ? 'Ver factura y cómo pagar' : 'Ver factura'"></button>
                 </div>
               </li>
             </template>
