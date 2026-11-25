@@ -556,7 +556,7 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .field-error::before { content: '!'; display: inline-grid; place-items: center; flex: none; width: 1rem; height: 1rem; margin-top: 0.05rem; border-radius: 50%; background: var(--destructive); color: var(--background); font-size: 0.7rem; font-weight: 700; }
 .cl-tabs button:hover { color: var(--foreground); }
-.cl-tabs button[aria-selected="true"] { color: var(--foreground); font-weight: 500; border-bottom-color: var(--brand); }
+.cl-tabs button[aria-selected="true"] { color: var(--foreground); font-weight: 600; border-bottom-color: var(--brand); }   /* la activa es la que más pesa */
 .cl-tabs button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: 4px; }
 .tp-main:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .tp-main:hover .tp-name { text-decoration: underline; text-underline-offset: 2px; }
@@ -609,7 +609,7 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 /* Pestañas del panel (las usan Clientes y Proyectos): subrayadas; si no entran en una fila pasan a la siguiente, nunca quedan ocultas */
 .cl-tabs { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin: 0.75rem -1rem 0; padding: 0 1rem; border-bottom: 1px solid var(--border); }
 .cl-tabs button { all: unset; box-sizing: border-box; flex-shrink: 0; display: inline-flex; align-items: center; gap: 0.375rem; height: 2.625rem; padding: 0 0.125rem;
-  font-size: var(--fs-md); font-weight: 600; color: var(--muted-foreground); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+  font-size: var(--fs-md); font-weight: 500; color: var(--muted-foreground); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .cl-tab-n { font-variant-numeric: tabular-nums; }
 
 /* ---------- Pastilla del cronómetro en la barra superior (visible en todas las pantallas) ---------- */

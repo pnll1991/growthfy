@@ -302,6 +302,7 @@
   /* el rótulo pasa a dos líneas antes que cortarse («Utilización facturable»); el «?» sigue al rótulo, igual que en escritorio */
   .kpi-label .kpi-name, .kpi-label .kpi-asof { line-height: 1.25; }
   .kpi-label .kpi-name { white-space: normal; overflow: visible; text-overflow: clip; text-wrap: balance; }
+  .kpi-label .kpi-help { align-self: flex-start; margin-top: 0.0625rem; }   /* con el rótulo en dos líneas, el «?» acompaña a la primera (centrado quedaba flotando entre las dos) */
   .kpi-foot-m { display: inline; }
   .kpi-foot-sec ~ .kpi-foot-line::before { content: none; }   /* el pie queda en su dato de riesgo, sin separador */
   /* la severidad junto al título, como en escritorio; el detalle usa todo el ancho */
