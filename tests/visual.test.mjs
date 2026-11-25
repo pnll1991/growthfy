@@ -558,6 +558,18 @@ test('§11 · rótulo, cifra y pie de KPI se definen una sola vez para .stat y .
 // de --radius, con el suyo (--radius-sm/md/xl, --card-radius, --radius-pill). Lo que queda fuera de la escala (em, tamaños de exhibición) sigue escrito.
 const FS_SCALE = { '0.625rem': 'fs-3xs', '0.6875rem': 'fs-2xs', '0.75rem': 'fs-xs', '0.8125rem': 'fs-sm', '0.875rem': 'fs-md', '0.9375rem': 'fs-lg', '1rem': 'fs-xl', '1.125rem': 'fs-2xl', '1.25rem': 'fs-3xl', '10px': 'fs-3xs', '11px': 'fs-2xs', '12px': 'fs-xs', '13px': 'fs-sm', '14px': 'fs-md', '15px': 'fs-lg', '16px': 'fs-xl', '18px': 'fs-2xl', '20px': 'fs-3xl' };
 const RADIUS_TOKEN = [[/calc\(var\(--radius\) \+ 2px\)/, 'card-radius'], [/calc\(var\(--radius\) - 2px\)|^0\.5rem$|^8px$/, 'radius-md'], [/calc\(var\(--radius\) - 4px\)|^6px$/, 'radius-sm'], [/calc\(var\(--radius\) \+ 4px\)/, 'radius-xl'], [/^999px$/, 'radius-pill']];
+// !important solo donde una regla tiene que ganarle a todo: ocultar ([x-cloak], .hide-sm/.hide-md), el modo de impresión,
+// «menos movimiento», el cambio de tema, el cursor mientras se arrastra y los 16 px que evitan el zoom de iOS.
+// Contra otra regla nuestra se gana con especificidad o con una variable (--drawer-w, --h-c); Basecoat va en @layer y ya pierde.
+const IMPORTANT_OK = r => /@media print|prefers-reduced-motion/.test(r.media)
+  || /\[x-cloak\]|\.hide-(sm|md)\b|gf-printing|\.theme-switching|is-dragging|is-resizing|::view-transition/.test(r.sel)
+  || (/pointer: coarse/.test(r.media) && Object.entries(r.decls).every(([k, v]) => !/!important/.test(v) || k === 'font-size'));
+test('§11 · !important solo en las reglas que tienen que ganarle a todo', () => {
+  const bad = RULES.filter(r => Object.values(r.decls).some(v => /!important/.test(v)) && !IMPORTANT_OK(r))
+    .map(r => `${where(r)} ${r.media}: ${Object.entries(r.decls).filter(([, v]) => /!important/.test(v)).map(([k]) => k).join(', ')}`);
+  assert.equal(bad.length, 0, '!important para ganar una pelea de especificidad (docs/STYLE-GUIDE.md §11): usá un selector más específico o una variable:\n' + bad.join('\n'));
+});
+
 test('§11 · tamaños de letra y radios con su token', () => {
   const bad = [];
   for (const r of RULES.filter(r => r.file !== 'ui/tokens.css')) {

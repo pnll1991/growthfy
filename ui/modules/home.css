@@ -89,16 +89,21 @@
 .page.home > .home-ret { order: 3; }
 /* «Necesitan atención» a la izquierda a todo el alto; «Mis tareas» y «Cobranzas» apiladas a la derecha: las dos columnas terminan juntas */
 .home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; gap: var(--home-gap); align-items: start; }   /* cada tarjeta mide lo que tiene (sin huecos muertos antes del pie); el sobrante de la fila queda debajo de Cobranzas */
-.home-grid > .home-alerts { grid-column: 1; grid-row: 1 / span 2; }
-.home-grid > .home-day { grid-column: 2; grid-row: 1; }
-.home-grid > [aria-labelledby="h-coll"] { grid-column: 2; grid-row: 2; align-self: stretch; }   /* las dos columnas terminan juntas */
+@media (width > 48rem) {   /* en el teléfono van apiladas en una columna: estas ubicaciones son solo de escritorio */
+  .home-grid > .home-alerts { grid-column: 1; grid-row: 1 / span 2; }
+  .home-grid > .home-day { grid-column: 2; grid-row: 1; }
+  .home-grid > [aria-labelledby="h-coll"] { grid-column: 2; grid-row: 2; }
+}
+.home-grid > [aria-labelledby="h-coll"] { align-self: stretch; }   /* las dos columnas terminan juntas */
 .home-grid > [aria-labelledby="h-coll"] .home-card-more { margin-top: auto; }
 .home-grid > [aria-labelledby="h-coll"] .coll-total + .home-card-more { margin-top: 0; }   /* con total, el total va al fondo y el pie lo sigue */   /* pie al fondo: comparte línea con «Ver las N alertas» de la tarjeta vecina */
-.home-grid:not(:has(> [aria-labelledby="h-coll"])) > .home-alerts { grid-row: 1; }
+@media (width > 48rem) { .home-grid:not(:has(> [aria-labelledby="h-coll"])) > .home-alerts { grid-row: 1; } }
 /* Pocas alertas y muchas tareas: Cobranzas pasa debajo de las alertas y «Mis tareas» ocupa toda la columna derecha (si no, queda un hueco a la izquierda) */
-.home-grid.coll-left > .home-alerts { grid-row: 1; }
-.home-grid.coll-left > .home-day { grid-row: 1 / span 2; }
-.home-grid.coll-left > [aria-labelledby="h-coll"] { grid-column: 1; grid-row: 2; }
+@media (width > 48rem) {
+  .home-grid.coll-left > .home-alerts { grid-row: 1; }
+  .home-grid.coll-left > .home-day { grid-row: 1 / span 2; }
+  .home-grid.coll-left > [aria-labelledby="h-coll"] { grid-column: 1; grid-row: 2; }
+}
 .home-day { align-content: start; }
 
 /* Tarjetas de lista (Mis tareas, Necesitan atención, Cobranzas): título de tarjeta con contador, filas de borde a borde */
@@ -273,7 +278,7 @@
 /* ---------- responsive ---------- */
 @media (max-width: 90rem) { .home-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .kpi:nth-child(6n-1) .kpi-tip { left: -0.25rem; right: auto; } .kpi:nth-child(3n) .kpi-tip { left: auto; right: -0.25rem; } }
 @media (max-width: 72rem) { .home-charts { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 48rem) { .home-grid { grid-template-columns: minmax(0, 1fr); } .home-grid > * { grid-column: 1 !important; grid-row: auto !important; } }
+@media (max-width: 48rem) { .home-grid { grid-template-columns: minmax(0, 1fr); } .home-grid > * { grid-column: 1; grid-row: auto; } }
 @media (max-width: 40rem) {
   /* En el teléfono «Mi día» (cronómetro, cargar horas, mis tareas) va primero, antes de los KPIs y los gráficos */
   /* teléfono: KPIs primero, después la franja de horas (bloque propio, no dentro de «Mis tareas») y las tarjetas */

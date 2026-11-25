@@ -9,7 +9,7 @@
 .av-stack .av:first-child { margin-left: 0; }
 
 /* ---------- Panel lateral de tarea ---------- */
-.drawer[data-side="right"] > article { width: min(100vw, 34rem); max-width: 100vw; }
+.drawer[data-side="right"] > article { width: min(100vw, var(--drawer-w, 34rem)); max-width: 100vw; }   /* cada panel define --drawer-w en el <dialog> */
 /* El placeholder de Basecoat (currentColor al 50 %) queda en 2,75:1 en oscuro */
 :is(.input, .textarea)::placeholder { color: var(--muted-foreground); }
 .task-title-input::placeholder { color: var(--muted-foreground); }

@@ -126,7 +126,7 @@
   .pj-tbl, .pj-tbl tbody, .pj-tbl tfoot { display: block; }
   .pj-tbl thead { display: none; }
   .pj-tbl tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem 0.75rem; padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
-  .pj-tbl td { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0 !important; border: 0 !important; text-align: left !important; font-size: var(--fs-sm); }
+  .pj-tbl td { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0; border: 0; text-align: left; font-size: var(--fs-sm); }
   .pj-tbl td.c-main { grid-column: 1 / -1; }
   .pj-tbl td[data-label]::before { content: attr(data-label); color: var(--muted-foreground); font-weight: 400; font-size: var(--fs-xs); }
 }

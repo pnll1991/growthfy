@@ -49,7 +49,7 @@
 .cap-person .t-sub.cap-role { display: flex; min-width: 0; }   /* el puesto se corta con «…», la jornada siempre se ve */
 .cap-role > :first-child { overflow: hidden; text-overflow: ellipsis; }
 .cap-role > .tnum { flex-shrink: 0; }
-.cap-person .chev { color: var(--muted-foreground); transition: transform .15s; }
+.cap-person .chev { color: var(--muted-foreground); }   /* el giro lo da motion.css */
 tbody.open .cap-person .chev { transform: rotate(90deg); }
 .cap-card .cap-person[aria-expanded="true"] .chev { transform: rotate(180deg); }
 

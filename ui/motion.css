@@ -110,7 +110,7 @@ input[type="checkbox"][role="switch"]:active:not(:disabled)::before { width: cal
 .badge { transition: background-color var(--dur-1), color var(--dur-1), border-color var(--dur-1); }
 
 /* Plegables: chevrons que giran suave */
-:is(.notif-chev, .cc-brand-chev, .g-toggle .i, .g-corner .i, .cap-person .chev, .bill-todo-head .i) { transition: rotate var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out) !important; }
+svg:is(.notif-chev, .g-toggle .i, .g-corner .i, .cap-person .chev, .bill-todo-head .i) { transition: rotate var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out); }
 details > summary svg.i:last-child { transition: rotate var(--dur-2) var(--ease-out); }
 details[open] > summary svg.i:last-child:has(use[href$="#chevron-down"]) { rotate: 180deg; }
 details[open] > summary svg.i:last-child:has(use[href$="#chevron-right"]) { rotate: 90deg; }

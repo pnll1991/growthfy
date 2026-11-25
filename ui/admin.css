@@ -132,9 +132,9 @@ button.bo-kpi:hover::after { background: var(--foreground); }
 .bo-li-main small { font-size: var(--fs-xs); color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .bo-health { display: flex; gap: 3px; height: 0.75rem; border-radius: var(--radius-pill); overflow: hidden; background: var(--muted); }
-.bo-health span, .bo-legend i { background: var(--muted-foreground); }
-.h-new { background: var(--brand) !important; } .h-active { background: var(--success) !important; } .h-at_risk { background: var(--warning) !important; }
-.h-inactive { background: var(--danger) !important; } .h-never { background: var(--muted-foreground) !important; }
+.bo-health span, .bo-legend i { background: var(--h-c, var(--muted-foreground)); }
+.h-new { --h-c: var(--brand); } .h-active { --h-c: var(--success); } .h-at_risk { --h-c: var(--warning); }
+.h-inactive { --h-c: var(--danger); } .h-never { --h-c: var(--muted-foreground); }
 .bo-legend { list-style: none; margin: 0 -0.25rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.125rem 0.75rem; }
 .bo-legend button { all: unset; box-sizing: border-box; display: flex; color: var(--muted-foreground); align-items: center; gap: 0.5rem; padding: 0.25rem; font-size: var(--fs-sm); cursor: pointer; border-radius: var(--radius-sm); }
 .bo-legend button:hover { background: var(--muted); }
@@ -173,7 +173,7 @@ button.bo-kpi:hover::after { background: var(--foreground); }
 .bo-bars b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 500; }
 
 /* ---------- panel lateral ---------- */
-.bo-drawer { width: min(100vw, 38rem) !important; }
+.drawer:has(> .bo-drawer) { --drawer-w: 38rem; }
 .bo-drawer header h2 { margin: 0; font-size: var(--title-card-size); letter-spacing: -0.02em; }
 .bo-drawer header p { margin: 0; }
 .bo-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }

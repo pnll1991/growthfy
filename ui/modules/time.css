@@ -112,8 +112,10 @@
 /* ---------- Equipo ---------- */
 .tm-team tbody tr.st-low td:first-child { box-shadow: inset 3px 0 0 var(--pace-warn); }
 .tm-team tbody tr.st-over td:first-child { box-shadow: inset 3px 0 0 var(--pace-over); }
-.tm-flag { color: var(--warning); border-color: color-mix(in oklab, var(--warning) 40%, transparent) !important; }
-.tm-flag.over { color: var(--destructive-text, var(--danger)); border-color: color-mix(in oklab, var(--danger) 40%, transparent) !important; }
+.tm-flag { color: var(--warning); }
+.badge.tm-flag[data-variant] { border-color: color-mix(in oklab, var(--warning) 40%, transparent); }   /* (0,3,0): le gana al borde gris de .badge[data-variant="outline"] */
+.tm-flag.over { color: var(--destructive-text, var(--danger)); }
+.badge.tm-flag.over[data-variant] { border-color: color-mix(in oklab, var(--danger) 40%, transparent); }
 .tm-team .util-col { width: 13rem; }
 .util { display: grid; grid-template-columns: minmax(0, 1fr) 3.25rem; align-items: center; gap: 0.5rem; }
 .util .pace-text { text-align: right; font-size: var(--fs-sm); }
@@ -130,7 +132,8 @@
 }
 
 /* Equipo: «por encima del ritmo» es informativo (neutro), solo «Sobrecarga» y «Faltan horas» son alertas */
-.tm-flag.ahead { color: var(--muted-foreground); border-color: var(--border) !important; }
+.tm-flag.ahead { color: var(--muted-foreground); }
+.badge.tm-flag.ahead[data-variant] { border-color: var(--border); }
 .tm-team tbody tr[tabindex]:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 /* Duración: el ejemplo se ve como ejemplo, no como un valor cargado */
 .log-dur::placeholder { font-family: inherit; font-size: var(--fs-md); color: var(--muted-foreground); opacity: 0.8; }

@@ -385,7 +385,6 @@ button.stat[aria-pressed]:not(.static):is(:hover, :focus-visible, [aria-pressed=
 .g-toggle:hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
 .g-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; }
 .g-folded { rotate: -90deg; }
-.g-toggle .i, .g-corner .i { transition: rotate .15s; }
 .g-count { font-size: var(--fs-2xs); font-weight: 500; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .g-summary { position: absolute; top: 50%; height: 6px; translate: 0 -50%; border-radius: var(--radius-pill); min-width: 6px;
   background: linear-gradient(90deg, color-mix(in srgb, var(--foreground) 55%, transparent) var(--done), color-mix(in srgb, var(--foreground) 16%, transparent) var(--done)); }
@@ -506,7 +505,7 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 .viz-legend span { display: inline-flex; align-items: center; gap: 0.375rem; }
 .viz-legend i { width: 0.625rem; height: 0.625rem; border-radius: var(--radius-pill); display: inline-block; }
 .viz-legend i.line { width: 1rem; height: 0; border-radius: 0; border-top: 2px solid currentColor; }
-.viz-legend i.dash { width: 1rem; height: 0; border-radius: 0; border-top: 2px dashed var(--viz-std); background: none !important; }
+.viz-legend i.dash { width: 1rem; height: 0; border-radius: 0; border-top: 2px dashed var(--viz-std); background: none; }
 .viz-tip div { display: flex; align-items: center; gap: 0.375rem; }
 .viz-tip b { margin-left: auto; padding-left: 0.75rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 .viz-tip i { width: 0.5rem; height: 0.5rem; border-radius: var(--radius-pill); flex-shrink: 0; }
@@ -592,7 +591,7 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 
 /* Etiqueta de «interno» y «fuera de alcance» */
 .tag-internal { color: var(--muted-foreground); }
-.tag-oos { --badge-bg: var(--warning-soft); background: var(--warning-soft); color: var(--warning-on-soft); border-color: transparent !important; }
+.tag-oos { --badge-bg: var(--warning-soft); background: var(--warning-soft); color: var(--warning-on-soft); border-color: transparent; }
 
 /* ---------- Formularios: error en el campo y resumen en la barra de guardado (patrón único, docs/MODULES.md) ----------
    <div class="field" :data-invalid="errors.name ? 'true' : null"> … <input :aria-invalid="errors.name ? 'true' : null" aria-describedby="x-err">
@@ -640,7 +639,7 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 .home-week { border-radius: var(--card-radius); padding: 0.75rem 1.25rem; }   /* mismo inset que las tarjetas de KPI */
 
 /* Títulos de sección dentro de una tarjeta: mayúsculas espaciadas, como «EMPIEZAN HOY 3» */
-.section-title { font-size: var(--eyebrow-size) !important; font-weight: 500; letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: color-mix(in oklab, var(--foreground) 70%, var(--card)); }
+.section-title { font-size: var(--eyebrow-size); font-weight: 500; letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: color-mix(in oklab, var(--foreground) 70%, var(--card)); }
 .section-title .muted { text-transform: none; letter-spacing: 0; }
 legend.section-title { margin-bottom: 0.25rem; }
 

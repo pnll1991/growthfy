@@ -166,7 +166,7 @@
 }
 
 /* ---------- Panel ---------- */
-.crm-drawer > article { width: min(100vw, 36rem) !important; }
+.crm-drawer { --drawer-w: 36rem; }
 .crm-head { gap: 0.75rem; align-items: flex-start; flex-wrap: nowrap; }
 .crm-head .row.xs { margin-top: 0.25rem; }
 .crm-title-row { flex-wrap: wrap; align-items: center; }
@@ -179,7 +179,7 @@
 .crm-value-row .segmented button { height: 1.875rem; }
 .crm-value-row .segmented button:disabled { cursor: default; opacity: 0.75; }
 .crm-drawer fieldset:disabled .input, .crm-drawer fieldset:disabled .select, .crm-drawer fieldset:disabled .textarea { opacity: 0.85; cursor: default; }
-.crm-wa { color: var(--success) !important; }
+.btn.crm-wa { color: var(--success); }   /* le gana al color de data-variant="outline" */
 
 /* Propuestas de la oportunidad */
 .crm-prop { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--border); cursor: pointer; }

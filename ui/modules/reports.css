@@ -51,7 +51,7 @@
   .rp-grid2 > .viz-panel > .viz-box.rp-nolegend::before { content: "\00a0"; display: block; font-size: var(--fs-xs); font-weight: 500; padding-bottom: 0.25rem; }
 }
 /* Puntos de la línea (Neto, Margen): mismo marcador en claro y oscuro */
-.rp .viz-pt { fill: var(--viz-surface) !important; stroke: var(--viz-ink); stroke-width: 1.5; paint-order: normal; }
+.rp .viz-pt { fill: var(--viz-surface); stroke: var(--viz-ink); stroke-width: 1.5; paint-order: normal; }
 .rp .rp-pct .viz-pt { stroke: var(--viz-c3); }
 .dark .rp .rp-hatch-bg { fill-opacity: 0.35; }   /* mes en curso en oscuro: la franja de fondo no se hunde contra la tarjeta */
 .rp figure.viz-panel .viz-empty { padding: 3rem 0; }
@@ -85,7 +85,7 @@
 .rp-client .select { min-width: 14rem; }
 .rp-chan { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .rp-chan button { white-space: nowrap; flex-shrink: 0; }
-.rp-drawer > article { width: min(100vw, 32rem) !important; }
+.rp-drawer { --drawer-w: 32rem; }
 .rp-preview { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.375rem; margin: 0; }
 .rp-preview > div { display: grid; gap: 0.125rem; padding: 0.5rem 0.625rem; border: 1px solid var(--border); border-radius: var(--radius); background: color-mix(in oklch, var(--muted) 30%, var(--card)); min-width: 0; }
 .rp-preview dt { font-size: var(--fs-2xs); color: var(--muted-foreground); }
@@ -118,12 +118,12 @@
   .rp-tbl thead { display: none; }
   .rp-tbl tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem 0.75rem; padding: 0.75rem; border-bottom: 1px solid var(--border); }
   .rp-tbl tbody:last-child tr:last-child, .rp-tbl tfoot tr { border-bottom: 0; }
-  .rp-tbl td, .rp-tbl th[scope="row"], .rp-tbl th[scope="rowgroup"] { display: block; padding: 0; border: 0; min-width: 0; text-align: left !important; white-space: normal; background: none; }
+  .rp-tbl td, .rp-tbl th[scope="row"], .rp-tbl th[scope="rowgroup"] { display: block; padding: 0; border: 0; min-width: 0; text-align: left; white-space: normal; background: none; }
   .rp-tbl td { padding-block: 0.75rem; }
   .rp-tbl .rp-main, .rp-tbl th[scope="row"], .rp-tbl th[scope="rowgroup"] { grid-column: 1 / -1; }
   .rp-tbl td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.0625rem; font-size: var(--fs-2xs); font-weight: 500; color: var(--muted-foreground); }
-  .rp-tbl td.num { font-size: var(--fs-md); }
-  .rp-tbl td.actions { grid-column: 1 / -1; width: auto; text-align: right !important; }
+  .rp-tbl td.num { font-size: var(--fs-md); text-align: left; }   /* le gana a .tbl td.num: en la tarjeta la cifra va bajo su rótulo */
+  .rp-tbl td.actions { grid-column: 1 / -1; width: auto; text-align: right; }
   .rp-tbl td.actions .row-actions { justify-content: flex-end; }
   .rp-tbl tfoot tr { background: color-mix(in oklch, var(--muted) 35%, transparent); }
   .rp-tbl tfoot td, .rp-tbl tfoot th { background: none; border: 0; }

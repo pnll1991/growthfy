@@ -266,7 +266,7 @@
 .cc-brand > summary { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; cursor: pointer; list-style: none; font-size: var(--fs-sm); border-radius: var(--radius); }
 .cc-brand > summary::-webkit-details-marker { display: none; }
 .cc-brand > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.cc-brand-chev { transition: rotate .15s; color: var(--muted-foreground); }
+.cc-brand-chev { color: var(--muted-foreground); }
 .cc-brand[open] .cc-brand-chev { rotate: 180deg; }
 .cc-brand-sw { display: inline-flex; }
 .cc-brand-sw i { width: 0.875rem; height: 0.875rem; border-radius: var(--radius-pill); box-shadow: 0 0 0 1.5px var(--card), inset 0 0 0 1px rgb(0 0 0 / 12%); }

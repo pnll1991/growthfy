@@ -46,7 +46,7 @@
 }
 
 /* ---------- Panel ---------- */
-.cl-drawer > article { width: min(100vw, 38rem) !important; }
+.cl-drawer { --drawer-w: 38rem; }
 .cl-head { gap: 0.75rem; align-items: flex-start; flex-wrap: nowrap; }
 .cl-title { margin: 0; overflow-wrap: anywhere; line-height: 1.25; }
 .cl-head .stack-2xs, .cl-head .row.xs { margin-top: 0.25rem; }
@@ -70,7 +70,7 @@
 .cl-contact:last-child, .cl-access:last-child { border-bottom: 0; }
 .cl-links { display: flex; flex-wrap: wrap; gap: 0.25rem 0.875rem; }
 .cl-links a { color: inherit; overflow-wrap: anywhere; }
-.cl-wa { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--success) !important; }
+.cl-links .cl-wa { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--success); }   /* le gana a .cl-links a */
 .cl-plat { width: 2rem; height: 2rem; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--radius); background: var(--muted); color: var(--muted-foreground); }
 .cl-ref { overflow-wrap: anywhere; }
 .cl-ref a { color: inherit; }
