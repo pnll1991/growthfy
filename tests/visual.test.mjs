@@ -537,3 +537,19 @@ test('§11 · los módulos no redefinen tamaño ni forma de un componente compar
   }
   assert.equal(bad.length, 0, 'Módulos que redefinen un componente compartido (docs/STYLE-GUIDE.md §11):\n' + bad.join('\n'));
 });
+
+// Las dos formas de KPI (.stat en las franjas, .kpi en las tarjetas de Inicio) comparten una sola anatomía en ui/patterns.css:
+// la tipografía del rótulo, la cifra y el pie. Fuera de ahí nadie la vuelve a declarar (la tarjeta solo agrega lo suyo).
+const KPI_PART = /\.(stat|kpi)-(label|value|foot)(?![\w-])/;
+const KPI_TYPE = /^(font|font-size|font-weight|font-family|letter-spacing)$/;   // el color por estado lo cuida V26
+test('§11 · rótulo, cifra y pie de KPI se definen una sola vez para .stat y .kpi', () => {
+  const bad = [];
+  for (const r of RULES.filter(r => r.file !== 'ui/patterns.css')) {
+    const props = Object.keys(r.decls).filter(p => KPI_TYPE.test(p));
+    if (!props.length) continue;
+    for (const s of r.sels) if (KPI_PART.test(subject(s).replace(/::?[\w-]+(\((?:[^()]|\([^()]*\))*\))?/g, ''))) bad.push(`${where(r)}: ${props.join(', ')} → anatomía compartida en ui/patterns.css`);
+  }
+  const shared = new Set(RULES.filter(r => r.file === 'ui/patterns.css' && r.decls['font-size']).map(r => /^:is\(\.stat-(label|value|foot), \.kpi-\1\)$/.exec(r.sel)?.[1]).filter(Boolean));
+  assert.equal(shared.size, 3, 'falta la anatomía compartida :is(.stat-label, .kpi-label), :is(.stat-value, .kpi-value) y :is(.stat-foot, .kpi-foot) en ui/patterns.css');
+  assert.equal(bad.length, 0, 'Tipografía de KPI redefinida fuera de la anatomía compartida (docs/STYLE-GUIDE.md §11):\n' + bad.join('\n'));
+});

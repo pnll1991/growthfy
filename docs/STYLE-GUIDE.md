@@ -216,4 +216,5 @@ El CSS se carga siempre en este orden, después de Basecoat:
   - Avatares: `.av.xxs` (chips), `.av.xs`, `.av.lg`.
   - Piezas de campo: `.field-icon` (ícono adelante), `.input-unit` (unidad flotante a la derecha; `.wide` para códigos de moneda), `.input-addon` (prefijo o sufijo pegado, `.suffix`).
   - Un segmentado `[role="radiogroup"]` dentro de `.field` ya es una fila (Basecoat lo ponía en columna).
+- KPI: las dos formas, `.stat` (celda de una franja `.stats`) y `.kpi` (tarjeta de Inicio), comparten una sola anatomía en `patterns.css`: tamaño, peso, color y aire del rótulo, la cifra y el pie. Cada forma agrega solo lo suyo (borde de celda o de tarjeta, el «?», el enlace). Ningún otro archivo le vuelve a declarar fuente, tamaño, peso ni interletrado a `.stat-label`, `.kpi-value` y demás 🧪.
 - Al mover una regla entre capas, revisá que no compita con otra de igual especificidad: el orden de carga decide cuál gana. Si una regla tiene que quedar en una capa posterior para ganar, dejá un comentario que diga contra cuál (por ejemplo, `.tnum` en patterns.css).

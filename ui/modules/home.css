@@ -10,18 +10,19 @@
 
 /* ---------- KPIs: tarjetas (no .stats: el «?» necesita poder salir del recuadro) ---------- */
 .home-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--home-gap); }   /* cada fila mide lo que su contenido: sin aire de sobra abajo */
-.kpi { position: relative; display: flex; flex-direction: column; gap: 0.375rem; padding: 1rem 1.25rem; min-width: 0;
+/* Tarjeta de KPI: rótulo, cifra y pie vienen de la anatomía compartida con .stat (patterns.css); acá va solo lo de Inicio */
+.kpi { position: relative; display: flex; flex-direction: column; min-width: 0;
   border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); transition: border-color .12s, box-shadow .12s; }
 .kpi:has(> .kpi-go):hover { border-color: color-mix(in oklch, var(--foreground) 22%, transparent); box-shadow: var(--shadow-md); }
 .kpi-go { all: unset; position: absolute; inset: 0; border-radius: inherit; cursor: pointer; z-index: 1; }
 .kpi-go:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .kpi:has(> .kpi-go)::after { content: '→'; position: absolute; top: 0.75rem; right: 0.875rem; font-size: 0.8125rem; color: var(--muted-foreground); opacity: 0; transition: opacity .12s, translate .12s; }
 .kpi:has(> .kpi-go):hover::after, .kpi:has(> .kpi-go:focus-visible)::after { opacity: 1; translate: 2px 0; }
-.kpi-label { position: relative; display: flex; align-items: baseline; gap: 0.375rem; font-size: 0.8125rem; color: var(--muted-foreground); padding-right: 1rem; }
+.kpi-label { position: relative; align-items: baseline; padding-right: 1rem; }
 .kpi-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kpi-value { font-size: var(--kpi-size); margin-bottom: 0.25rem; font-weight: var(--kpi-weight); letter-spacing: -0.035em; line-height: 1.15; font-variant-numeric: tabular-nums;
+.kpi-value { margin-bottom: 0.25rem; line-height: 1.15;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kpi-foot { font-size: 0.75rem; color: var(--muted-foreground); min-height: 1rem; line-height: 1.4; text-wrap: pretty; }
+.kpi-foot { line-height: 1.4; text-wrap: pretty; }
 .kpi-foot .nowrap { white-space: nowrap; }
 .kpi-foot-line { display: inline; }
 .kpi-foot-line::before { content: "\00a0· "; color: var(--muted-foreground); font-weight: 400; }   /* el «·» pegado al dato anterior; en el HTML no hay espacio entre los dos (V18) */

@@ -2,14 +2,18 @@
 /* ---------- Métricas ---------- */
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--border);
   border-radius: calc(var(--radius) + 2px); background: var(--card); overflow: hidden; }
-.stat { padding: 1rem 1.25rem; display: grid; gap: 0.375rem; border-left: 1px solid var(--border); text-align: left;
+/* Anatomía de un KPI, una sola vez para las dos formas: .stat (celda de una franja .stats) y .kpi (tarjeta de Inicio, home.css).
+   Rótulo, cifra y pie comparten tamaño, peso, color y aire; cada forma agrega solo lo suyo (borde de celda o tarjeta, «?», enlace). */
+:is(.stat, .kpi) { padding: 1rem 1.25rem; gap: 0.375rem; }
+:is(.stat-label, .kpi-label) { display: flex; gap: 0.375rem; font-size: 0.8125rem; color: var(--muted-foreground); }
+:is(.stat-value, .kpi-value) { font-size: var(--kpi-size); font-weight: var(--kpi-weight); letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+:is(.stat-foot, .kpi-foot) { font-size: 0.75rem; color: var(--muted-foreground); min-height: 1rem; }
+.stat { display: grid; border-left: 1px solid var(--border); text-align: left;
   background: none; border-top: 0; border-right: 0; border-bottom: 0; color: inherit; font: inherit; cursor: pointer; }
 .stat:first-child { border-left: 0; }
 .stat:hover { background: color-mix(in oklch, var(--muted) 50%, transparent); }
 .stat[aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--foreground); }
-.stat-label { display: flex; align-items: center; gap: 0.375rem; font-size: 0.8125rem; color: var(--muted-foreground); }
-.stat-value { font-size: var(--kpi-size); font-weight: var(--kpi-weight); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.1; }
-.stat-foot { font-size: 0.75rem; color: var(--muted-foreground); min-height: 1rem; }
+.stat-value { line-height: 1.1; }
 /* Pie de KPI = una línea de contexto (≤ 45 caracteres, sin <br> ni abreviaturas; el desglose va al title). Si igual se parte,
    que las dos líneas queden parejas. Vale para la app, Reportes y el backoffice (admin.html también carga este archivo). */
 :is(.stat-foot, .kpi-foot, .rp-kpi-foot, .bo-kpi-foot) { text-wrap: balance; font-variant-numeric: tabular-nums; }
@@ -20,7 +24,7 @@
 .stat-label > .i { margin-top: 0.0625rem; }
 .stat-label > [class*="dot"] { margin-top: calc((1.25em - 0.5rem) / 2); }   /* el punto (0,5rem) centrado en el primer renglón del rótulo */
 /* Ícono del rótulo: siempre del mismo tamaño y en gris (el estado lo dicen la cifra y el texto, no el color del ícono) */
-.stat .stat-label > svg.i, .kpi .kpi-label > svg.i { width: 0.875rem; height: 0.875rem; color: var(--muted-foreground); }
+:is(.stat-label, .kpi-label) > svg.i { width: 0.875rem; height: 0.875rem; color: var(--muted-foreground); }
 /* Color de la cifra (STYLE-GUIDE §10, V26): va en el color del texto. Solo pasa a rojo cuando la cifra misma es un problema para atender
    (vencidas, en riesgo, sobreasignadas, churn, margen negativo), y entonces el ícono del rótulo la acompaña. Nunca en verde ni en naranja:
    lo bueno y los avisos van en el pie. Con 0 vuelve a neutro (V14). */
@@ -641,8 +645,6 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 legend.section-title { margin-bottom: 0.25rem; }
 
 /* KPIs */
-.stat-label, .kpi-label { font-size: 0.8125rem; }
-.stat-value, .kpi-value { font-weight: var(--kpi-weight); letter-spacing: -0.035em; }
 .stats .stat { padding: var(--card-pad); }
 /* Los KPIs son botones (centran su contenido): rótulo, cifra y pie arriba, alineados entre tarjetas aunque una cifra ocupe dos líneas */
 .stat { align-content: start; }
