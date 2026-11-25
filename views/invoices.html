@@ -35,7 +35,7 @@
         <span class="stat-foot"><span x-text="kpi.open ? plural(kpi.open, 'factura', 'facturas') : 'Nada pendiente'"></span><span class="nowrap" x-show="kpi.open && showTotal(kpi.receivable, kpi.receivableTotal)" x-text="'\u00a0· ' + totalFoot(kpi.receivableTotal, true)"></span></span>
       </button>
       <button type="button" class="stat" data-tone="danger" :aria-pressed="seg === 'overdue'" @click="seg = seg === 'overdue' ? 'open' : 'overdue'">
-        <span class="stat-label"><svg class="i sm" :class="kpi.late ? 'danger' : ''"><use href="/ui/icons.svg#alert"/></svg>Vencido</span>
+        <span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg>Vencido</span>
         <span class="stat-value money-stack" :class="{ danger: kpi.late }">
           <template x-for="g in kpi.overdue" :key="g.currency"><span class="money"><span class="cur" x-text="figParts(fmtCentsShort(g.cents, g.currency))[0]"></span><span x-text="figParts(fmtCentsShort(g.cents, g.currency))[1]"></span></span></template>
           <span class="muted" x-show="!kpi.overdue.length && !loading">—</span>
@@ -45,7 +45,7 @@
       <button type="button" class="stat" data-tone="income" :aria-pressed="seg === 'paid'" @click="seg = seg === 'paid' ? 'open' : 'paid'">
         <span class="stat-label"><svg class="i sm success"><use href="/ui/icons.svg#check"/></svg>Cobrado este mes</span>
         <span class="stat-value money-stack">
-          <template x-for="g in kpi.collected" :key="g.currency"><span class="money pos"><span class="cur" x-text="figParts(fmtCentsShort(g.cents, g.currency))[0]"></span><span x-text="figParts(fmtCentsShort(g.cents, g.currency))[1]"></span></span></template>
+          <template x-for="g in kpi.collected" :key="g.currency"><span class="money"><span class="cur" x-text="figParts(fmtCentsShort(g.cents, g.currency))[0]"></span><span x-text="figParts(fmtCentsShort(g.cents, g.currency))[1]"></span></span></template>
           <span class="muted" x-show="!kpi.collected.length && !loading">—</span>
         </span>
         <span class="stat-foot"><span x-text="kpi.paidCount ? plural(kpi.paidCount, 'cobro', 'cobros') : 'Sin cobros todavía'"></span><span class="nowrap" x-show="kpi.paidCount && showTotal(kpi.collected, kpi.collectedTotal)" x-text="'\u00a0· ' + totalFoot(kpi.collectedTotal, true)"></span></span>

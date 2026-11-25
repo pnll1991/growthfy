@@ -33,7 +33,6 @@
 .kpi-mark { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: 0.25rem; vertical-align: -0.125rem; flex-shrink: 0; stroke-width: 2.25; }
 .kpi-mark.kpi-trend { vertical-align: -0.0625rem; }   /* la flecha diagonal no tiene base plana como el triángulo */
 .kpi-warn { color: var(--danger); }
-.kpi-value.neg { color: var(--expense); }
 .skeleton.h-kpi { height: 2rem; width: 70%; }
 /* rótulo, cifra y pie comparten pistas en toda la fila: las cifras quedan en la misma línea aunque un rótulo tenga dos renglones */
 @supports (grid-template-rows: subgrid) {

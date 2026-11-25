@@ -30,13 +30,13 @@
           <span class="stat-foot" x-text="stats.review ? 'Esperan aprobación' : 'Nada para revisar'"></span>
         </button>
         <button type="button" class="stat" data-tone="danger" :aria-pressed="filters.quick === 'overdue'" @click="toggleQuick('overdue')">
-          <span class="stat-label"><svg class="i sm" :class="stats.overdue ? 'danger' : 'muted'"><use href="/ui/icons.svg#alert"/></svg>Vencidas</span>
+          <span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg>Vencidas</span>
           <span class="stat-value" :class="{ danger: stats.overdue }" x-text="stats.overdue"></span>
           <span class="stat-foot" x-text="stats.oldestLate ? 'La más vieja: ' + plural(stats.oldestLate, 'día', 'días') : 'Todo al día'"></span>
         </button>
         <button type="button" class="stat" data-tone="warning" :aria-pressed="filters.oos" @click="filters.oos = !filters.oos">
-          <span class="stat-label"><svg class="i sm" :class="stats.oos ? 'warn' : 'muted'"><use href="/ui/icons.svg#target"/></svg><span>Fuera de alcance</span></span>
-          <span class="stat-value" :class="{ warn: stats.oos }" x-text="stats.oos"></span>
+          <span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#target"/></svg><span>Fuera de alcance</span></span>
+          <span class="stat-value" x-text="stats.oos"></span>
           <span class="stat-foot" x-text="stats.oos ? plural(stats.oosOpen, 'sigue abierta', 'siguen abiertas') : 'Sin pedidos extra'"></span>
         </button>
       </div>

@@ -42,7 +42,7 @@ button.bo-kpi { cursor: pointer; transition: border-color .12s, box-shadow .12s;
 button.bo-kpi:hover { border-color: color-mix(in oklch, var(--foreground) 22%, transparent); box-shadow: var(--shadow-md); }
 button.bo-kpi:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .bo-kpi.alert .bo-kpi-value { color: var(--danger-on-soft); }   /* triángulo + cifra: sin borde rojo, que el rojo quede para lo urgente */
-.bo-kpi.warn .bo-kpi-value, .bo-kpi.warn .bo-kpi-ic { color: var(--warning-on-soft); }   /* errores: el mismo tono que en «Para mirar hoy» */
+.bo-kpi.warn .bo-kpi-ic { color: var(--warning-on-soft); }   /* errores: el ícono en el tono de «Para mirar hoy»; la cifra queda en tinta (V26) */
 .bo-kpi-label:has(> .bo-kpi-ic) { display: flex; align-items: center; gap: 0.3125rem; }   /* el ícono va después: todos los rótulos arrancan en el mismo x */
 /* lleva a otra pantalla: chevron gris en la esquina, en tinta al pasar el mouse (el mismo de button.stat en las capas compartidas) */
 button.bo-kpi { position: relative; }

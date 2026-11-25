@@ -21,6 +21,11 @@
 .stat-label > [class*="dot"] { margin-top: calc((1.25em - 0.5rem) / 2); }   /* el punto (0,5rem) centrado en el primer renglón del rótulo */
 /* Ícono del rótulo: siempre del mismo tamaño y en gris (el estado lo dicen la cifra y el texto, no el color del ícono) */
 .stat .stat-label > svg.i, .kpi .kpi-label > svg.i { width: 0.875rem; height: 0.875rem; color: var(--muted-foreground); }
+/* Color de la cifra (STYLE-GUIDE §10, V26): va en el color del texto. Solo pasa a rojo cuando la cifra misma es un problema para atender
+   (vencidas, en riesgo, sobreasignadas, churn, margen negativo), y entonces el ícono del rótulo la acompaña. Nunca en verde ni en naranja:
+   lo bueno y los avisos van en el pie. Con 0 vuelve a neutro (V14). */
+:is(.stat-value, .kpi-value, .rp-kpi-value):is(.danger, .neg) { color: var(--danger); }
+.stat:has(> .stat-value:is(.danger, .neg)) .stat-label > svg.i { color: var(--danger); }
 @supports (grid-template-rows: subgrid) {
   .stats { grid-auto-rows: auto; }
   .stats > .stat { grid-row: span 3; grid-template-rows: subgrid; row-gap: 0.375rem; }

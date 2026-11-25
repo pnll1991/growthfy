@@ -188,6 +188,7 @@ La guía manda sobre la opinión de quien revisa: lo que acá está decidido no 
 - **V23** 🧪 Íconos: ninguno mide menos de 12 px; un aviso info (`.alert` sin `data-variant`) no usa el triángulo `#alert`; cada acción usa su ícono de la tabla de §4 («Importar» = `#import`).
 - **V24** 🧪 Avisos con la estructura `svg.i + section > p`: ningún texto, `<strong>` ni `<span>` suelto como hijo de `.alert > section`, y nunca `x-text` en la `section`.
 - **V25** 🧪 en parte. Una sola acción primaria rellena visible por pantalla en el page-head y su toolbar; las demás van en `outline` o `ghost` (dos primarias solo si se excluyen con `x-show`).
+- **V26** 🧪 La cifra de un KPI (`.stat-value`, `.kpi-value`, `.rp-kpi-value`, `.bo-kpi-value`) va en el color del texto. Solo pasa a rojo (`.danger` / `.neg`) cuando la cifra misma es un problema para atender (vencidas, en riesgo, sobreasignadas, churn, margen negativo), y entonces el ícono del rótulo la acompaña (regla compartida en `patterns.css`). Nunca va en verde ni en naranja: lo bueno («cobrado», «ganado») y los avisos van en el pie.
 
 ## 11. Estructura del CSS
 El CSS se carga siempre en este orden, después de Basecoat:

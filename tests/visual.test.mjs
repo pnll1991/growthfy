@@ -495,6 +495,28 @@ test('V25 · una sola acción primaria rellena visible en el page-head y la tool
   fail(bad, 'Más de una acción primaria');
 });
 
+// La cifra de un KPI va en el color del texto; solo pasa a rojo (.danger / .neg) cuando la cifra misma es un problema.
+// Nunca en verde ni en naranja: lo bueno y los avisos van en el pie. Se mira la cifra y todo lo que tiene adentro.
+const VALUE = ['stat-value', 'kpi-value', 'rp-kpi-value', 'bo-kpi-value'];
+const TINT = /(^|[\s'"{,])(pos|ok|good|income|success|warn|warning)(?=[\s'":,}]|$)/;
+test('V26 · las cifras de KPI no van en verde ni en naranja', () => {
+  const bad = [];
+  for (const n of elements()) {
+    if (!VALUE.some(c => has(n, c))) continue;
+    for (const e of [n, ...walk(n)]) {
+      if (e.tag === '#text' || e.lintAllow) continue;
+      const cls = `${e.attrs.class || ''} ${e.attrs[':class'] || ''}`;
+      const m = TINT.exec(cls);
+      if (m) bad.push(`${at(e)}: «${m[2]}» en una cifra de KPI → color del texto (lo bueno va en el pie)`);
+    }
+  }
+  for (const r of RULES) for (const s of r.sels) {
+    if (!/(stat|kpi)-value/.test(s) || !r.decls.color) continue;
+    if (/--(success|income|warning|warn)/.test(r.decls.color)) bad.push(`${where(r)}: color: ${r.decls.color} en una cifra de KPI`);
+  }
+  fail(bad, 'Cifras de KPI en verde o naranja');
+});
+
 /* ═════════════════════════ Estructura del CSS (§11) ═════════════════════════ */
 
 // Un módulo ubica un componente compartido (ancho, márgenes, orden, posición) y lo tiñe por contexto, pero no le cambia

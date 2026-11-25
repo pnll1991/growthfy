@@ -25,7 +25,6 @@
 .cap-own { display: flex; align-items: center; gap: 0.375rem; margin: 0; }
 .cap-stats .stat { cursor: default; }
 .cap-stats .stat:hover { background: none; }
-.cap-stats .stat-label > svg.i.risk { color: var(--danger); }   /* el ícono acompaña a la cifra en rojo; con 0 vuelve a neutro (V14) */
 
 /* ---------- Grilla ---------- */
 .cap-grid { table-layout: fixed; min-width: 44rem; }

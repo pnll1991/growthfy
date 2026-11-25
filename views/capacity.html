@@ -44,7 +44,7 @@
         <span class="stat-value" ><span x-text="hText(kpi.planned)"></span><span class="unit">&nbsp;h</span></span><span class="stat-foot" x-text="pctText(kpi.pct, 0) + ' de la capacidad'"></span></div>
       <div class="stat"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#gauge"/></svg>Libre</span>
         <span class="stat-value" :class="{ danger: kpi.free < 0 }" ><span x-text="hText(kpi.free)"></span><span class="unit">&nbsp;h</span></span><span class="stat-foot">Para trabajo nuevo</span></div>
-      <div class="stat"><span class="stat-label"><svg class="i sm" :class="{ risk: kpi.over }"><use href="/ui/icons.svg#alert"/></svg>Sobreasignadas</span>
+      <div class="stat"><span class="stat-label"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg>Sobreasignadas</span>
         <span class="stat-value" :class="{ danger: kpi.over }" x-text="kpi.over"></span><span class="stat-foot" x-text="kpi.over ? 'Pasan su capacidad' : 'Nadie pasa su capacidad'"></span></div>
     </div>
 
