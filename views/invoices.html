@@ -75,7 +75,7 @@
               <div class="muted xs"><span x-text="periodLabel(t.period)"></span> · <span class="money" x-text="fmtCents(t.fee_cents, t.currency)"></span>
                 <span class="warning" x-show="t.period < $store.app.today.slice(0, 8) + '01'"> · mes anterior</span></div>
             </div>
-            <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="busy" @click="createFromPeriod(t)" :aria-label="'Crear borrador: ' + t.client_name + ' · ' + t.name"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg><span class="hide-sm">Crear borrador</span></button>
+            <button type="button" class="btn icon-on-sm" data-variant="outline" data-size="sm" :disabled="busy" @click="createFromPeriod(t)" :aria-label="'Crear borrador: ' + t.client_name + ' · ' + t.name"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg><span class="hide-sm">Crear borrador</span></button>
           </div>
         </template>
         <template x-for="g in todoExpenses" :key="g.key">
@@ -85,7 +85,7 @@
               <div class="t-title" x-text="g.client_name + ' · gastos para re-facturar'"></div>
               <div class="muted xs"><span x-text="plural(g.items.length, 'gasto', 'gastos')"></span> · <span class="money" x-text="fmtCents(g.total_cents, g.currency)"></span> · al costo</div>
             </div>
-            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="billExpenses(g)" :aria-label="'Crear borrador: ' + g.client_name + ', gastos para re-facturar'"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg><span class="hide-sm">Crear borrador</span></button>
+            <button type="button" class="btn icon-on-sm" data-variant="outline" data-size="sm" @click="billExpenses(g)" :aria-label="'Crear borrador: ' + g.client_name + ', gastos para re-facturar'"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg><span class="hide-sm">Crear borrador</span></button>
           </div>
         </template>
       </div>

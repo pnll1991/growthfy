@@ -123,11 +123,11 @@
                 <td class="c-desc"><div class="t-title" x-text="x.description"></div>
                   <div class="t-sub show-sm" x-text="[x.supplier, lbl('expenseKind', x.kind)].filter(Boolean).join(' · ')"></div>
                   <span class="flags" x-show="x.pass_through || x.rebillable || x.invoice_id">
-                  <span class="badge" data-variant="outline" x-show="x.pass_through" title="Pagado por cuenta del cliente: no es costo ni ingreso">Por cuenta del cliente</span>
-                  <span class="badge warn" data-variant="outline" x-show="x.rebillable && !x.invoice_id" title="Pendiente de re-facturar"><svg class="i xs"><use href="/ui/icons.svg#clock"/></svg>Re-facturable</span>
+                  <span class="badge xs" data-variant="outline" x-show="x.pass_through" title="Pagado por cuenta del cliente: no es costo ni ingreso">Por cuenta del cliente</span>
+                  <span class="badge xs warn" data-variant="outline" x-show="x.rebillable && !x.invoice_id" title="Pendiente de re-facturar"><svg class="i xs"><use href="/ui/icons.svg#clock"/></svg>Re-facturable</span>
                   <template x-if="x.invoice_id">
                     <button type="button" class="flag-link" @click.stop="goInvoice(x)" :disabled="!$store.app.has('facturacion:view')" :aria-label="invoiceText(x) + ': abrir la factura'">
-                      <span class="badge ok" data-variant="outline"><svg class="i xs"><use href="/ui/icons.svg#receipt"/></svg><span x-text="invoiceText(x)"></span></span></button>
+                      <span class="badge xs ok" data-variant="outline"><svg class="i xs"><use href="/ui/icons.svg#receipt"/></svg><span x-text="invoiceText(x)"></span></span></button>
                   </template>
                   </span></td>
                 <td class="hide-md muted" x-text="x.supplier || '—'"></td>

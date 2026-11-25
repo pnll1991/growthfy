@@ -14,6 +14,8 @@
   .toaster .toast { animation-name: toast-down; }
 }
 @keyframes toast-down { from { opacity: 0; transform: translateY(-100%); } }
+/* Botón con texto que en el teléfono queda solo con el ícono: el texto va en .hide-sm y el nombre en aria-label */
+@media (max-width: 40rem) { .btn.icon-on-sm { width: var(--control-h); padding-inline: 0; justify-content: center; } }
 @media (max-width: 40rem), (max-height: 30rem) {
   .command-dialog > .command { top: calc(0.75rem + env(safe-area-inset-top)); max-height: min(40rem, calc(100% - 1.5rem), 60dvh); }
 }
@@ -168,6 +170,7 @@
   .btn[data-size="icon-xs"], .btn[data-size="icon-sm"] { min-width: 2.5rem; min-height: 2.5rem; }
   .btn[data-size="xs"] { min-height: 2rem; }
   .btn[data-size="sm"], .chip-btn { min-height: 2.5rem; }
+  .input.sm, .select.sm { height: 2.5rem; }
   .segmented button { height: 2.25rem; }
   .progress-cell .input, .input.xs { height: 2.25rem; }
   .tbl th button { min-height: 2rem; min-width: 2rem; }

@@ -48,7 +48,6 @@
     .tbl.pp-table td.c-total { grid-area: total; }
     .tbl.pp-table td.c-status { grid-area: status; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; text-align: left; }
     .tbl.pp-table td.c-status .t-sub { margin: 0; }
-    .toolbar { row-gap: 0.75rem; }
     .toolbar .search-field { flex: 1 1 100%; }
   }
 
@@ -59,7 +58,7 @@
   .pp-grid3 { display: grid; grid-template-columns: 0.8fr 1.2fr 0.8fr; gap: 0.75rem; }
   .pp-box { padding: 0.75rem 0.875rem; border: 1px solid var(--border); border-radius: var(--radius); background: color-mix(in oklch, var(--muted) 30%, transparent); }
   .pp-url { display: flex; gap: 0.5rem; }
-  .pp-url .input { flex: 1; min-width: 0; font-size: 0.75rem; }
+  .pp-url .input { flex: 1; min-width: 0; }
   .pp-result { display: grid; gap: 0.5rem; padding: 0.75rem 0.875rem; border: 1px solid color-mix(in oklch, var(--success) 40%, var(--border)); border-radius: var(--radius);
     background: color-mix(in oklch, var(--success) 7%, transparent); }
   .pp-link-row { width: 100%; text-align: left; background: none; border: 0; cursor: pointer; color: inherit; }
@@ -83,7 +82,6 @@
   .pp-kind button { font-size: 0.75rem; padding-block: 0.125rem; }
   .pp-item-grid { display: grid; grid-template-columns: 0.7fr 1.2fr 1fr 1.1fr; gap: 0.5rem; align-items: start; }
   .pp-item-grid.pp-retainer { grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); }
-  .pp-item-grid .field { gap: 0.25rem; min-width: 0; }
   .pp-amount { justify-items: end; text-align: right; }
   .pp-amount .money { height: 2.25rem; display: flex; align-items: center; font-weight: 500; }
   .pp-totals { display: grid; gap: 0.125rem; margin: 0; padding: 0.75rem 0.875rem; border: 1px solid var(--border); border-radius: var(--radius); background: color-mix(in oklch, var(--muted) 35%, transparent); font-size: 0.875rem; }

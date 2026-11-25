@@ -82,9 +82,8 @@
     .tbl.exp-table td.c-amount { grid-area: amount; }
     .tbl.exp-table td.c-meta { grid-area: meta; font-size: 0.75rem; color: var(--muted-foreground); }
     .tbl.exp-table td.c-desc .flags { margin-top: 0.375rem; }
-    /* «Crear borrador» queda en la fila, como botón de ícono (el texto va en el aria-label) */
+    /* «Crear borrador» queda en la fila como botón de ícono: .btn.icon-on-sm (responsive.css) */
     .bill-todo-row .t-title { white-space: normal; overflow: visible; }   /* «Cliente · proyecto» entero (V13) */
-    .bill-todo-row .btn { width: var(--control-h, 2.25rem); padding-inline: 0; justify-content: center; }
     .toolbar .search-field { flex: 1 1 100%; }
     .toolbar > .select-wrap { flex: 1 1 0; min-width: 0; }
     .toolbar > .select-wrap .select { width: 100%; min-width: 0; }
@@ -103,7 +102,6 @@
   .inv-line-top .input { flex: 1; min-width: 0; }
   .inv-line-grid { display: grid; grid-template-columns: 1.3fr 0.7fr 1.1fr 1.1fr; gap: 0.5rem; align-items: end; }
   .inv-line-grid.two { grid-template-columns: 1.6fr 1fr; }
-  .inv-line-grid .field { gap: 0.25rem; min-width: 0; }
   .inv-line-amount { justify-items: end; text-align: right; }
   .inv-line-amount .money { height: 2.25rem; display: flex; align-items: center; font-weight: 500; }
   @media (max-width: 30rem) {
@@ -123,7 +121,6 @@
 
   /* Gastos: marcas */
   .flags { display: flex; flex-wrap: wrap; gap: 0.25rem; justify-content: flex-start; }
-  .flags .badge { font-size: 0.6875rem; }
   .flag-link { all: unset; cursor: pointer; }
   .flag-link:focus-visible .badge { outline: 2px solid var(--ring); outline-offset: 1px; }
   .flag-link:hover .badge { text-decoration: underline; }

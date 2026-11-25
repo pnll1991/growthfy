@@ -289,7 +289,6 @@ test('V8 · un pie de KPI es una línea de contexto: sin <br>, sin abreviaturas 
 // Controles de las barras: su caja mide var(--control-h). No cuentan: @media (pointer: coarse) (objetivos táctiles de 40 px),
 // los botones internos del segmentado (el riel mide 32 px con ellos adentro), ni los controles que no están en una barra.
 const CONTROL = [/\.toolbar\b[^,]*(\.input|\.select|\.btn|\.chip-btn|input|select)/, /\.search-field input/, /^\.chip-btn$/, /^\.segmented$/, /\.page-head\b[^,]*(\.segmented|\.btn)/, /\.toolbar\b[^,]*\.segmented$/];
-const CONTROL_OK = [/\.dur-chips\b/];   // chips de duración dentro del formulario de horas: no es una barra de filtros
 test('V10 · los controles de la toolbar y del page-head miden var(--control-h)', () => {
   const bad = [];
   const theme = parseCss('ui/tokens.css').find(r => r.decls['--control-h']);
@@ -297,7 +296,7 @@ test('V10 · los controles de la toolbar y del page-head miden var(--control-h)'
   for (const r of RULES) {
     if (/pointer:\s*coarse/.test(r.media)) continue;
     for (const s of r.sels) {
-      if (!CONTROL.some(re => re.test(s)) || CONTROL_OK.some(re => re.test(s)) || /\bbutton\b|::?(before|after)|\.i\b|kbd|svg/.test(subject(s))) continue;
+      if (!CONTROL.some(re => re.test(s)) || /\bbutton\b|::?(before|after)|\.i\b|kbd|svg/.test(subject(s))) continue;
       for (const p of ['height', 'min-height']) if (r.decls[p] && !/var\(--control-h\)|^auto$/.test(r.decls[p])) bad.push(`${where(r)}: ${p}: ${r.decls[p]} → var(--control-h)`);
     }
   }
@@ -494,4 +493,25 @@ test('V25 · una sola acción primaria rellena visible en el page-head y la tool
     for (const sc of scopes) if (sc.length > 1) bad.push(`${file}: ${sc.length} botones primarios siempre visibles (${sc.map(b => b.line).join(', ')}): dejar uno y pasar el resto a outline/ghost`);
   }
   fail(bad, 'Más de una acción primaria');
+});
+
+/* ═════════════════════════ Estructura del CSS (§11) ═════════════════════════ */
+
+// Un módulo ubica un componente compartido (ancho, márgenes, orden, posición) y lo tiñe por contexto, pero no le cambia
+// tamaño ni forma: eso va en una variante de ui/components.css o ui/patterns.css (§11). Se mira el sujeto del selector,
+// sin pseudoclases (.x:has(> .badge) no tiene como sujeto al badge).
+const SHARED = ['btn', 'chip-btn', 'badge', 'input', 'select', 'field', 'card', 'tab', 'tabs', 'segmented', 'alert', 'tbl', 'av', 'dialog', 'drawer', 'toolbar'];
+const SHAPE = /^(height|min-height|max-height|padding(-[\w-]+)?|font|font-size|font-weight|line-height|border-radius|gap|row-gap|column-gap|letter-spacing|border-width)$/;
+test('§11 · los módulos no redefinen tamaño ni forma de un componente compartido', () => {
+  const bad = [];
+  for (const r of RULES.filter(r => r.file.startsWith('ui/modules/'))) {
+    const props = Object.keys(r.decls).filter(p => SHAPE.test(p));
+    if (!props.length) continue;
+    for (const s of r.sels) {
+      const subj = subject(s).replace(/::?[\w-]+(\((?:[^()]|\([^()]*\))*\))?/g, '');
+      const comp = SHARED.filter(c => new RegExp(`\\.${c}(?![\\w-])`).test(subj));
+      if (comp.length) bad.push(`${where(r)}: .${comp[0]} con ${props.join(', ')} → variante compartida (.badge.xs, .input.sm, data-size…)`);
+    }
+  }
+  assert.equal(bad.length, 0, 'Módulos que redefinen un componente compartido (docs/STYLE-GUIDE.md §11):\n' + bad.join('\n'));
 });

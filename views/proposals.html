@@ -170,7 +170,7 @@
             <template x-if="linkOf(current.id)">
               <div class="stack-sm">
                 <div class="pp-url"><label class="sr-only" for="pp-link">Link de la propuesta</label>
-                  <input class="input mono" id="pp-link" readonly :value="urlOf(linkOf(current.id))" @focus="$el.select()">
+                  <input class="input sm mono" id="pp-link" readonly :value="urlOf(linkOf(current.id))" @focus="$el.select()">
                   <button type="button" class="btn" data-size="sm" @click="copyLink()"><svg class="i sm"><use href="/ui/icons.svg#copy"/></svg>Copiar</button></div>
                 <div class="row wrap gap-sm">
                   <a class="btn" data-variant="outline" data-size="sm" :href="urlOf(linkOf(current.id))" target="_blank" rel="noopener"><svg class="i sm"><use href="/ui/icons.svg#external"/></svg>Abrir vista del cliente</a>
