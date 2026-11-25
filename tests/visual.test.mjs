@@ -500,7 +500,7 @@ test('V25 · una sola acción primaria rellena visible en el page-head y la tool
 // Un módulo ubica un componente compartido (ancho, márgenes, orden, posición) y lo tiñe por contexto, pero no le cambia
 // tamaño ni forma: eso va en una variante de ui/components.css o ui/patterns.css (§11). Se mira el sujeto del selector,
 // sin pseudoclases (.x:has(> .badge) no tiene como sujeto al badge).
-const SHARED = ['btn', 'chip-btn', 'badge', 'input', 'select', 'field', 'card', 'tab', 'tabs', 'segmented', 'alert', 'tbl', 'av', 'dialog', 'drawer', 'toolbar'];
+const SHARED = ['btn', 'chip-btn', 'badge', 'input', 'select', 'field', 'card', 'tab', 'tabs', 'segmented', 'alert', 'tbl', 'av', 'client-mark', 'dialog', 'drawer', 'toolbar'];
 const SHAPE = /^(height|min-height|max-height|padding(-[\w-]+)?|font|font-size|font-weight|line-height|border-radius|gap|row-gap|column-gap|letter-spacing|border-width)$/;
 test('§11 · los módulos no redefinen tamaño ni forma de un componente compartido', () => {
   const bad = [];

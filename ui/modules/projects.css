@@ -21,13 +21,6 @@
 .pj-titles h3 { font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); line-height: 1.3; overflow-wrap: anywhere; text-wrap: balance; }
 .pj-client { font-size: 0.75rem; line-height: 1.3; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .pj-top .badge { flex-shrink: 0; }
-.pj-mark {
-  width: 2rem; height: 2rem; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--radius); font-size: 0.6875rem; font-weight: 600;
-  /* croma bajo: identifica al cliente sin competir con los colores de estado */
-  color: oklch(0.42 0.05 var(--h, 155)); background: oklch(0.95 0.025 var(--h, 155));
-}
-.dark .pj-mark { color: oklch(0.86 0.045 var(--h, 155)); background: oklch(0.31 0.03 var(--h, 155)); }
-.pj-mark.neutral { color: var(--muted-foreground); background: var(--muted); }
 /* fila del monto: cifra a la izquierda, estado del ritmo a la derecha (siempre hay lugar) */
 .pj-money { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: last baseline; gap: 0.625rem; min-width: 0; }
 /* V19: el fee es contexto; el consumo (abajo) es lo que responde la pantalla: el monto va al tamaño del título pero a 500, y la cifra de consumo a 600 */

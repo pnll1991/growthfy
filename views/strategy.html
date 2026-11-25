@@ -89,7 +89,7 @@
           <template x-for="r in shown" :key="r.id">
             <tr tabindex="0" :data-cid="r.id" :class="{ 'st-nostrat': !r.s }" @click="openStrategy(r.id)" @keydown.enter.prevent="openStrategy(r.id)" :aria-label="'Abrir la estrategia de ' + r.name">
               <td class="c-main"><div class="row st-cl">
-                <span class="st-mark" :style="'--h:' + hue(r.id)" x-text="initials(r.name)" aria-hidden="true"></span>
+                <span class="client-mark" :style="'--h:' + hue(r.id)" x-text="initials(r.name)" aria-hidden="true"></span>
                 <div class="st-min0"><div class="t-title st-name" x-text="r.name"></div>
                   <div class="t-sub"><span x-text="r.industry || lbl('clientStatus', r.status)"></span><span x-show="r.status === 'churned'"> · Perdido</span>
                     <span x-show="r.contentRetainer" title="Proyecto mensual activo con contenidos"> · Contenidos</span></div></div></div></td>
@@ -129,7 +129,7 @@
       <header class="st-ed-head">
         <button type="button" class="link-btn small st-back" @click="back()"><svg class="i sm rot-180"><use href="/ui/icons.svg#arrow-right"/></svg><span x-text="fromClient ? 'Ficha de ' + (client?.name || 'el cliente') : 'Estrategias'"></span></button>
         <div class="st-ed-top">
-          <span class="st-mark lg" :style="'--h:' + hue(cid)" x-text="initials(client?.name)" aria-hidden="true"></span>
+          <span class="client-mark xl" :style="'--h:' + hue(cid)" x-text="initials(client?.name)" aria-hidden="true"></span>
           <div class="st-min0 grow">
             <h1 id="st-ed-title" class="st-ed-title" tabindex="-1" x-text="client?.name"></h1>
             <div class="row xs muted gap-sm wrap">

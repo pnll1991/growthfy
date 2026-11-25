@@ -130,6 +130,15 @@
 .stat[data-tone][aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--tone); background: color-mix(in oklab, var(--tone) 6%, transparent); }
 .dark .stat[aria-pressed="true"] { background: color-mix(in oklab, var(--tone, var(--brand)) 14%, transparent); }
 
+/* Monograma del cliente: el mismo en Clientes, Proyectos y Estrategia. Croma bajo: identifica al cliente (--h = hue(client_id),
+   el mismo tono que el punto de las tarjetas de tarea) sin competir con los colores de estado. .lg en paneles, .xl en el editor. */
+.client-mark { width: 2rem; height: 2rem; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--radius);
+  font-size: 0.6875rem; font-weight: 600; letter-spacing: -0.01em; color: oklch(0.42 0.05 var(--h, 155)); background: oklch(0.95 0.025 var(--h, 155)); }
+.dark .client-mark { color: oklch(0.86 0.045 var(--h, 155)); background: oklch(0.31 0.03 var(--h, 155)); }
+.client-mark.neutral { color: var(--muted-foreground); background: var(--muted); }
+.client-mark.lg { width: 2.5rem; height: 2.5rem; font-size: 0.875rem; border-radius: calc(var(--radius) + 2px); }
+.client-mark.xl { width: 3rem; height: 3rem; font-size: 1rem; border-radius: calc(var(--radius) + 4px); }
+
 /* Marcas de color: tarjetas de proyecto y de caja con su propio tono (--h) */
 .logo-mark.tint { --h: 262; background: oklch(0.93 0.05 var(--h)); color: oklch(0.42 0.13 var(--h)); }
 .dark .logo-mark.tint { background: oklch(0.32 0.07 var(--h)); color: oklch(0.9 0.06 var(--h)); }

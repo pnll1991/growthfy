@@ -9,17 +9,12 @@
 .cl-owner [role="menuitemradio"][aria-checked="true"] { font-weight: 600; }
 .cl-page .segmented.is-off button[aria-pressed="false"] { opacity: 0.85; }
 .cl-skel { padding: 0.75rem; }
-.cl-mark { --h: 155; width: 2rem; height: 2rem; flex-shrink: 0; border-radius: var(--radius); display: grid; place-items: center;
-  font-size: 0.75rem; font-weight: 600; letter-spacing: -0.02em; background: var(--muted); color: var(--foreground); }   /* en la tabla, neutra: el color queda para lo que significa algo (salud, vencidas) */
-.cl-mark.lg { background: oklch(0.92 0.05 var(--h)); color: oklch(0.38 0.1 var(--h)); }
-.dark .cl-mark.lg { background: oklch(0.34 0.07 var(--h)); color: oklch(0.92 0.04 var(--h)); }
-.cl-mark.lg { width: 2.5rem; height: 2.5rem; font-size: 0.9375rem; border-radius: calc(var(--radius) + 2px); }
 .cl-tbl .c-main .row { gap: 0.625rem; flex-wrap: nowrap; }
 .cl-tbl tr.is-archived .cl-name { color: var(--muted-foreground); }
 .cl-status { display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .cl-overdue { display: inline-flex; align-items: center; gap: 0.25rem; margin-top: 0.125rem; font-size: 0.75rem; font-weight: 500; color: var(--danger); white-space: nowrap; }
 .cl-tbl .num .money { line-height: 1.35; }
-/* Responsable: el avatar no empuja el nombre hacia abajo (todas las celdas leen en la misma primera línea); neutro como .cl-mark */
+/* Responsable: el avatar no empuja el nombre hacia abajo (todas las celdas leen en la misma primera línea); neutro: el color de la fila es el del cliente */
 .cl-tbl .c-owner .av { margin-block: -0.1875rem; background: var(--muted); color: var(--foreground); }
 .cl-tbl th.cl-w-health { width: 8.5rem; }
 .cl-tbl th.cl-w-owner { width: 12rem; }

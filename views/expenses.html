@@ -5,8 +5,16 @@
       <h1>Gastos</h1>
       <p class="muted small">Freelancers, herramientas y pauta. Lo que la agencia paga por cuenta del cliente no es costo ni ingreso de la agencia.</p>
     </div>
-    <div class="row wrap" x-show="canManage">
-      <button type="button" class="btn" data-size="sm" @click="openCreate()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar gasto <kbd class="kbd ml-xs">C</kbd></button>
+    <div class="row wrap">
+      <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="canView && month !== $store.app.today.slice(0, 7)" @click="month = $store.app.today.slice(0, 7)">Este mes</button>
+      <div class="row gap-xs" x-show="canView">
+        <button type="button" class="btn" data-variant="outline" data-size="icon-sm" aria-label="Mes anterior" title="Mes anterior ( [ )" @click="shiftMonth(-1)"><svg class="i rot-180"><use href="/ui/icons.svg#chevron-right"/></svg></button>
+        <label class="select-wrap month-pick"><span class="sr-only">Mes</span>
+          <select class="select" x-model="month"><option value="">Todos los meses</option>
+            <template x-for="m in monthOptions" :key="m.key"><option :value="m.key" x-text="m.label" :selected="m.key === month"></option></template></select></label>
+        <button type="button" class="btn" data-variant="outline" data-size="icon-sm" aria-label="Mes siguiente" title="Mes siguiente ( ] )" @click="shiftMonth(1)"><svg class="i"><use href="/ui/icons.svg#chevron-right"/></svg></button>
+      </div>
+      <button type="button" class="btn" data-size="sm" x-show="canManage" @click="openCreate()"><svg class="i"><use href="/ui/icons.svg#plus"/></svg>Cargar gasto <kbd class="kbd ml-xs">C</kbd></button>
     </div>
   </div>
 
@@ -20,18 +28,6 @@
   <div class="stack-lg">
     <div class="alert" data-variant="destructive" x-show="loadError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
       <section><p x-text="loadError"></p><button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" @click="load()">Reintentar</button></section></div>
-
-    <!-- Mes -->
-    <div class="toolbar">
-      <div class="row gap-xs">
-        <button type="button" class="btn" data-variant="outline" data-size="icon-sm" aria-label="Mes anterior" title="Mes anterior ( [ )" @click="shiftMonth(-1)"><svg class="i rot-180"><use href="/ui/icons.svg#chevron-right"/></svg></button>
-        <label class="select-wrap month-pick"><span class="sr-only">Mes</span>
-          <select class="select" x-model="month"><option value="">Todos los meses</option>
-            <template x-for="m in monthOptions" :key="m.key"><option :value="m.key" x-text="m.label" :selected="m.key === month"></option></template></select></label>
-        <button type="button" class="btn" data-variant="outline" data-size="icon-sm" aria-label="Mes siguiente" title="Mes siguiente ( ] )" @click="shiftMonth(1)"><svg class="i"><use href="/ui/icons.svg#chevron-right"/></svg></button>
-      </div>
-      <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="month !== $store.app.today.slice(0, 7)" @click="month = $store.app.today.slice(0, 7)">Este mes</button>
-    </div>
 
     <!-- Totales: por moneda y convertido a la moneda de reporte -->
     <div class="stats exp-stats" x-show="!loadError">

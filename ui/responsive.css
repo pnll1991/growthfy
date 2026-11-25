@@ -15,6 +15,7 @@
 }
 @keyframes toast-down { from { opacity: 0; transform: translateY(-100%); } }
 /* Botón con texto que en el teléfono queda solo con el ícono: el texto va en .hide-sm y el nombre en aria-label */
+@media (max-width: 40rem) { .client-mark.xl { width: 2.5rem; height: 2.5rem; } }
 @media (max-width: 40rem) { .btn.icon-on-sm { width: var(--control-h); padding-inline: 0; justify-content: center; } }
 @media (max-width: 40rem), (max-height: 30rem) {
   .command-dialog > .command { top: calc(0.75rem + env(safe-area-inset-top)); max-height: min(40rem, calc(100% - 1.5rem), 60dvh); }

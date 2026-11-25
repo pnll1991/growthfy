@@ -86,7 +86,7 @@
       <button type="button" class="proj pj-card" :class="{ archived: c.archived_at, ended: !c.s.live }" @click="openProject(c.id)"
         :aria-label="c.name + ', ' + c.clientName + (c.s.pace && c.s.live ? ', ' + paceText(c.s.pace) : '') + (c.ownerName ? ', responsable: ' + c.ownerName : '')">
         <div class="pj-top">
-          <span class="pj-mark" :style="'--h:' + hue(c.client_id)" x-text="markText(c.clientName)" aria-hidden="true"></span>
+          <span class="client-mark" :style="'--h:' + hue(c.client_id)" x-text="markText(c.clientName)" aria-hidden="true"></span>
           <div class="pj-titles">
             <span class="pj-client" x-text="c.clientName"></span>
             <h3 x-text="c.name"></h3>
@@ -157,7 +157,7 @@
       <template x-for="c in internalShown" :key="c.id">
         <button type="button" class="proj pj-card pj-card-internal" @click="openProject(c.id)" :aria-label="c.name + ', interno'">
           <div class="pj-top">
-            <span class="pj-mark neutral" aria-hidden="true"><svg class="i sm"><use href="/ui/icons.svg#building"/></svg></span>
+            <span class="client-mark neutral" aria-hidden="true"><svg class="i sm"><use href="/ui/icons.svg#building"/></svg></span>
             <div class="pj-titles"><span class="pj-client tag-internal" x-text="c.clientName"></span><h3 x-text="c.name"></h3></div>
           </div>
           <span class="muted xs pj-num" x-show="hoursOn" x-text="hoursText(c.s.used, c.s.used > 6000 ? 0 : 1) + ' cargadas en total'"></span>

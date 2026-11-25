@@ -1,10 +1,6 @@
 /* Estilos del módulo strategy (docs/MODULES.md). Todo con prefijo .st- (pantalla), .sd- (documento de solo lectura) y .sts- (PDF). */
 
 .st-min0 { min-width: 0; }
-.st-mark { --h: 155; width: 2rem; height: 2rem; flex-shrink: 0; border-radius: var(--radius); display: grid; place-items: center;
-  font-size: 0.75rem; font-weight: 600; letter-spacing: -0.02em; background: oklch(0.92 0.05 var(--h)); color: oklch(0.38 0.1 var(--h)); }
-.dark .st-mark { background: oklch(0.34 0.07 var(--h)); color: oklch(0.92 0.04 var(--h)); }
-.st-mark.lg { width: 3rem; height: 3rem; font-size: 1rem; border-radius: calc(var(--radius) + 4px); }
 .st-dot { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 999px; background: var(--muted-foreground); }
 .st-dot.st-approved { background: var(--success); }
 .st-dot.st-in_review { background: var(--warning); }
@@ -191,7 +187,6 @@
 }
 @media (max-width: 40rem) {
   .st-ed-title { font-size: 1.375rem; }
-  .st-mark.lg { width: 2.5rem; height: 2.5rem; }
   .st-sec { padding: 1rem; }
   .st-grid2, .st-grid3, .st-dd { grid-template-columns: minmax(0, 1fr); }
   .st-colors { grid-template-columns: minmax(0, 1fr); }

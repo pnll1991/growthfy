@@ -76,7 +76,7 @@
         <template x-for="c in shown" :key="c.id">
           <tr tabindex="0" @click="openClient(c.id)" @keydown.enter.prevent="openClient(c.id)" :aria-label="'Abrir ' + c.name" :class="{ 'is-archived': c.archived_at }">
             <td class="c-main"><div class="row">
-              <span class="cl-mark" :style="'--h:' + hue(c.id)" x-text="initials(c.name)" aria-hidden="true"></span>
+              <span class="client-mark" :style="'--h:' + hue(c.id)" x-text="initials(c.name)" aria-hidden="true"></span>
               <div class="cl-min0"><div class="t-title cl-name" x-text="c.name"></div>
                 <div class="t-sub"><span x-text="c.industry || lbl('taxCondition', c.tax_condition)"></span><span class="cl-sm-inline" x-show="c.owner_id"> · <span class="nowrap" x-text="memberName(c.owner_id)"></span></span></div></div></div></td>
             <td class="c-status"><div class="cl-status">
@@ -119,7 +119,7 @@
   <article>
     <header>
       <div class="row cl-head">
-        <span class="cl-mark lg" :style="'--h:' + hue(cid || 'nuevo')" x-text="mode === 'create' ? '+' : initials(current?.name)" aria-hidden="true"></span>
+        <span class="client-mark lg" :style="'--h:' + hue(cid || 'nuevo')" x-text="mode === 'create' ? '+' : initials(current?.name)" aria-hidden="true"></span>
         <div class="grow cl-min0">
           <div class="cl-title-row"><h2 id="cl-drawer-title" class="title-md cl-title" x-text="mode === 'create' ? 'Nuevo cliente' : current?.name"></h2>
             <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" x-show="canEdit" aria-label="Editar nombre y datos del cliente" title="Editar datos" @click="editName()"><svg class="i"><use href="/ui/icons.svg#pencil"/></svg></button>
