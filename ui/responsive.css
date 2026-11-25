@@ -51,8 +51,8 @@
   .stats.cols-3 .stat:nth-child(odd) { border-left: 0; }
   .stats.cols-3 .stat:nth-child(-n + 2) { border-top: 0; }
   /* barra de guardado en el borde inferior, una fila de estado y una de botones */
-  .savebar { bottom: 0; margin-inline: -1rem; border-radius: var(--card-radius) var(--card-radius) 0 0; border-bottom: 0; }
-  .savebar > .small { flex: 1 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .savebar { bottom: var(--tabbar-h); margin-inline: -1rem; border-radius: var(--card-radius) var(--card-radius) 0 0; border-bottom: 0; }
+  .savebar > .small { flex: 1 0 100%; max-width: none; margin-right: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .savebar > .grow, .savebar kbd { display: none; }
   .savebar .btn { flex: 1 1 0; min-width: 0; }
   .page:has(.savebar.is-visible) { padding-bottom: 5.5rem; }

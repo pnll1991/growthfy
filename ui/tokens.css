@@ -5,6 +5,7 @@
    color de acento es el naranja de los gráficos (--chart-accent). */
 :root {
   color-scheme: light;                   /* controles nativos (calendario, barras de desplazamiento) en claro; .dark lo invierte */
+  --tabbar-h: 0px;                       /* alto de la barra de accesos del teléfono (shell.css); 0 donde no hay barra */
   --radius: 0.625rem;                    /* Basecoat deriva de acá: 8 px en botones y campos (radius-md de Untitled UI) */
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;   /* la fuente de shadcn/ui; con cv05/cv11 (l con cola, a de un piso) para leer mejor */
   --font-mono: "Geist Mono", ui-monospace, monospace;

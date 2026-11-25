@@ -189,6 +189,7 @@ La guía manda sobre la opinión de quien revisa: lo que acá está decidido no 
 - **V24** 🧪 Avisos con la estructura `svg.i + section > p`: ningún texto, `<strong>` ni `<span>` suelto como hijo de `.alert > section`, y nunca `x-text` en la `section`.
 - **V25** 🧪 en parte. Una sola acción primaria rellena visible por pantalla en el page-head y su toolbar; las demás van en `outline` o `ghost` (dos primarias solo si se excluyen con `x-show`).
 - **V26** 🧪 La cifra de un KPI (`.stat-value`, `.kpi-value`, `.rp-kpi-value`, `.bo-kpi-value`) va en el color del texto. Solo pasa a rojo (`.danger` / `.neg`) cuando la cifra misma es un problema para atender (vencidas, en riesgo, sobreasignadas, churn, margen negativo), y entonces el ícono del rótulo la acompaña (regla compartida en `patterns.css`). Nunca va en verde ni en naranja: lo bueno («cobrado», «ganado») y los avisos van en el pie.
+- **V27** 🧪 En el teléfono (≤ 40rem) hay una barra de accesos fija abajo (`.app-tabbar`): Inicio, Tareas, Horas y Clientes —o las siguientes que la persona pueda abrir— y «Más», que abre el menú entero (por eso ahí no está el botón del menú en la barra superior). Lo que va fijo o pegado al borde inferior (la barra de guardado, el «¿Terminada?» de Tareas) suma `var(--tabbar-h)` a su `bottom`; el token vale 0 donde no hay barra.
 
 ## 11. Estructura del CSS
 El CSS se carga siempre en este orden, después de Basecoat:

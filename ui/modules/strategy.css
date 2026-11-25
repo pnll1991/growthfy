@@ -194,7 +194,7 @@
   .st-ch > .st-formats, .st-ch > input:not([type=number]) { grid-column: 1 / -1; }
   .st-ch > .btn { grid-row: 1; grid-column: 3; }
   .st-note { max-width: none; flex-basis: 100%; order: 2; }
-  .st-savebar { bottom: 0.5rem; flex-wrap: wrap; }
+  .st-savebar { bottom: calc(0.5rem + var(--tabbar-h)); flex-wrap: wrap; }
   .st-save-msg { flex-basis: 100%; }
 }
 

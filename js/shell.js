@@ -29,6 +29,9 @@ const pageFromHash = (can = () => true) => {
  * tone: mine = pendiente tuyo · alert = urgente · info = en curso. `title(n)` es el texto del número (tooltip y lector de pantalla).
  */
 const pl = (n, one, other) => n + ' ' + (n === 1 ? one : other);
+/** Orden de preferencia para la barra del teléfono; las que la persona no puede abrir (o están apagadas) se saltean. */
+const TAB_PRIORITY = ['home', 'tasks', 'time', 'clients', 'projects', 'content', 'invoices'];
+
 const BADGE_META = {
   clients: { hide: true }, projects: { hide: true },
   tasks: { tone: 'mine', title: n => pl(n, 'tarea abierta asignada a vos', 'tareas abiertas asignadas a vos') },
@@ -383,6 +386,13 @@ export function createShell() {
     get today() { return todayIn(cfg.TIMEZONE); },
 
     // ---- navegación
+    /** Los cuatro accesos de la barra del teléfono: las pantallas de todos los días, entre las que la persona puede abrir (si falta alguna, entra la siguiente). */
+    get tabItems() {
+      const all = this.nav.flatMap(g => g.items).filter(m => !m.soon);
+      const pick = TAB_PRIORITY.map(id => all.find(m => m.id === id)).filter(Boolean);
+      for (const m of all) if (pick.length < 4 && !pick.includes(m)) pick.push(m);
+      return pick.slice(0, 4);
+    },
     get nav() {
       const groups = [];
       const dev = this.isDev;   // se lee primero: así Alpine vuelve a armar el menú cuando cambia

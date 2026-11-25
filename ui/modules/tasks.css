@@ -213,7 +213,7 @@
 .cm-pop li[aria-selected="true"], .cm-pop li:hover { background: var(--accent); }
 
 /* ---- «¿Cuánto te llevó?» */
-.done-ask { position: fixed; z-index: 60; right: 1rem; bottom: 1rem; width: min(22rem, calc(100vw - 2rem)); display: grid; gap: 0.625rem; padding: 0.875rem;
+.done-ask { position: fixed; z-index: 60; right: 1rem; bottom: calc(1rem + var(--tabbar-h)); width: min(22rem, calc(100vw - 2rem)); display: grid; gap: 0.625rem; padding: 0.875rem;
   background: var(--popover, var(--card)); color: var(--popover-foreground, var(--foreground)); border: 1px solid var(--border); border-radius: var(--radius-xl);
   box-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.3); animation: done-ask-in .18s ease-out; }
 @keyframes done-ask-in { from { opacity: 0; transform: translateY(8px); } }
@@ -226,7 +226,7 @@
 .done-ask-other .input { flex: 1; min-width: 0; }
 .done-ask-foot { display: flex; justify-content: flex-end; margin-top: -0.25rem; }
 .done-ask .danger { margin: 0; }
-@media (max-width: 40rem) { .done-ask { right: 0.75rem; left: 0.75rem; bottom: 0.75rem; width: auto; } }
+@media (max-width: 40rem) { .done-ask { right: 0.75rem; left: 0.75rem; bottom: calc(0.75rem + var(--tabbar-h)); width: auto; } }
 
 /* Revisar lo que se hizo (aprobar / pedir cambios) y plantillas de brief */
 .task-review { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid color-mix(in oklab, var(--status-review) 45%, var(--border)); border-radius: var(--radius); background: color-mix(in oklab, var(--status-review) 6%, transparent); }

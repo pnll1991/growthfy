@@ -272,3 +272,28 @@ body, .app-main { background: var(--canvas); }
 /* ---------- Encabezado de pantalla ---------- */
 .page-head h1 { font-size: var(--h1-size); font-weight: var(--h1-weight); letter-spacing: var(--h1-track); line-height: 1.2; }
 .page-head p { margin-top: 0.375rem; }
+
+/* ---------- Barra de accesos del teléfono ----------
+   Cuatro pantallas de todos los días y «Más» (abre el menú entero). Solo en ≤ 40rem: ahí reemplaza al botón del menú de la barra superior.
+   Lo que va pegado abajo (la barra de guardado, el aviso de «¿Terminada?») se sube var(--tabbar-h). */
+.app-tabbar { display: none; }
+@media (max-width: 40rem) {
+  :root { --tabbar-h: calc(3.75rem + env(safe-area-inset-bottom)); }
+  .app-tabbar { position: fixed; inset: auto 0 0; z-index: 30; box-sizing: border-box; height: var(--tabbar-h); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.125rem;
+    padding: 0.25rem 0.25rem calc(0.25rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--border);
+    background: color-mix(in oklch, var(--canvas) 92%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .app-tabbar > :is(a, button) { all: unset; box-sizing: border-box; display: grid; justify-items: center; align-content: center; gap: 0.125rem; min-width: 0;
+    border-radius: var(--radius-md); font-size: var(--fs-3xs); font-weight: 500; color: var(--muted-foreground); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .app-tabbar > :is(a, button):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .app-tabbar > [aria-current="page"] { color: var(--foreground); }
+  .tabbar-ic { position: relative; display: grid; place-items: center; width: 2.75rem; height: 1.75rem; border-radius: var(--radius-pill); }
+  .app-tabbar > [aria-current="page"] .tabbar-ic { background: var(--subtle); }
+  .app-tabbar .i { width: 1.25rem; height: 1.25rem; }
+  .tabbar-l { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tabbar-n { position: absolute; top: -2px; right: 2px; min-width: 1rem; height: 1rem; padding: 0 0.25rem; border-radius: var(--radius-pill);
+    background: var(--foreground); color: var(--background); font-size: var(--fs-3xs); font-weight: 600; line-height: 1rem; text-align: center; font-variant-numeric: tabular-nums;
+    box-shadow: 0 0 0 2px var(--canvas); }
+  .app-main { padding-bottom: var(--tabbar-h); }
+  .topbar > .btn[aria-controls="sidebar"] { display: none; }   /* «Más» abre el mismo menú */
+}
+@media print { .app-tabbar { display: none !important; } }

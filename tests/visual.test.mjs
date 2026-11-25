@@ -570,6 +570,24 @@ test('§11 · !important solo en las reglas que tienen que ganarle a todo', () =
   assert.equal(bad.length, 0, '!important para ganar una pelea de especificidad (docs/STYLE-GUIDE.md §11): usá un selector más específico o una variable:\n' + bad.join('\n'));
 });
 
+// En el teléfono hay una barra de accesos fija abajo (.app-tabbar, shell.css): lo que va fijo o pegado al borde inferior
+// (la barra de guardado, el «¿Terminada?» de Tareas) se sube var(--tabbar-h); si no, queda tapado.
+test('V27 · en el teléfono, lo fijo o pegado abajo deja lugar a la barra de accesos (var(--tabbar-h))', () => {
+  const APP = RULES.filter(r => !/ui\/(admin|portal|legal)\.css$/.test(r.file) && !/print/.test(r.media));
+  const pinned = new Set(APP.filter(r => /^(fixed|sticky)$/.test(noImp(r.decls.position || '').trim())).flatMap(r => r.sels)
+    .filter(sel => !/::|\.app-tabbar|card-ghost|\.topbar|\.st-index|thead|th\b|\.sidebar/.test(sel)));
+  const bad = [];
+  for (const sel of pinned) {
+    const rules = APP.filter(r => r.sels.includes(sel) && r.decls.bottom && noImp(r.decls.bottom).trim() !== 'auto');
+    if (!rules.length) continue;
+    // mandan las del teléfono (@media max-width); si no hay, la regla base
+    const mobile = rules.filter(r => /max-width/.test(r.media) && !/min-width/.test(r.media));
+    for (const r of mobile.length ? mobile : rules.filter(r => !r.media))
+      if (!/--tabbar-h/.test(r.decls.bottom)) bad.push(`${where(r)} ${r.media}: bottom: ${r.decls.bottom}`);
+  }
+  assert.equal(bad.length, 0, 'Queda tapado por la barra de accesos del teléfono: sumale var(--tabbar-h) al bottom:\n' + bad.join('\n'));
+});
+
 test('§11 · tamaños de letra y radios con su token', () => {
   const bad = [];
   for (const r of RULES.filter(r => r.file !== 'ui/tokens.css')) {

@@ -395,6 +395,14 @@
     <div id="views"></div>
   </main>
 
+  <!-- ============ Accesos del teléfono (≤ 40rem): cuatro pantallas y «Más», que abre el menú entero ============ -->
+  <nav class="app-tabbar" aria-label="Accesos rápidos" x-show="view === 'app'" x-cloak>
+    <template x-for="m in tabItems" :key="m.id">
+      <a :href="'#/' + m.path" @click.prevent="go(m.id)" :aria-current="navActive === m.id ? 'page' : null"><span class="tabbar-ic"><svg class="i"><use :href="'/ui/icons.svg#' + m.icon"/></svg><span class="tabbar-n" x-show="m.count != null" x-text="m.count"></span></span><span class="tabbar-l" x-text="m.label"></span><span class="sr-only" x-show="m.count != null" x-text="' (' + m.countTitle + ')'"></span></a>
+    </template>
+    <button type="button" aria-controls="sidebar" :aria-expanded="sidebarOpen" @click="document.getElementById('sidebar')?.toggle(); sidebarOpen = !sidebarOpen"><span class="tabbar-ic"><svg class="i"><use href="/ui/icons.svg#more"/></svg></span><span class="tabbar-l">Más</span></button>
+  </nav>
+
   <!-- ============ Paleta de comandos ============ -->
   <dialog id="command" class="command-dialog" aria-label="Buscar y comandos"
     @pointerdown="$el.dataset.backdropPress = $event.target === $el"
