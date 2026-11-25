@@ -29,7 +29,10 @@
 
 .cap-strip { display: grid; gap: 0.375rem; padding: 0.75rem 1.25rem; border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); }
 .cap-strip p { margin: 0; }
-.cap-nums { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; font-size: 0.875rem; }
+/* Cabecera de la tarjeta: las cifras a la izquierda, las acciones de la semana a la derecha; al pie la nota y el estado */
+.cap-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+.cap-nums { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; font-size: 0.875rem; }
+.cap-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; }
 .cap-nums b { font-size: 1.125rem; font-weight: 600; }
 .cap-nums .unit { font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground); }   /* V9: la unidad más chica y gris que la cifra */
 .cap-pct .tnum { font-weight: 600; }
@@ -151,7 +154,6 @@
 [data-module="time"] .option .tick:not(.on), .option .tick:not(.on) { background: transparent; }
 
 /* ---- semana: estado (enviada / aprobada / rechazada / cerrada) y acciones */
-.wk-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
 .wk-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0; }
 .wk-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.375rem; margin-left: auto; }
 .wk-actions .btn[aria-pressed="true"] { background: var(--accent); }
@@ -163,6 +165,9 @@
 .wk-badge[data-state="rejected"] { background: var(--warning-soft); color: var(--warning-on-soft); }
 .wk-badge[data-state="closed"] { background: var(--muted); color: var(--muted-foreground); }
 @media (max-width: 40rem) { .wk-actions { margin-left: 0; justify-content: flex-start; width: 100%; }
+  /* En el teléfono la tarjeta lee de arriba abajo: cifras, barra, nota y estado, y al final las acciones */
+  .cap-head { display: contents; }
+  .cap-strip > .wk-actions, .cap-head > .wk-actions { order: 9; margin-top: 0.375rem; }
   .wk-actions > .btn { flex: 1 1 auto; }
   .wk-actions > .btn:not([data-variant]) { flex-basis: 100%; order: 99; }   /* la acción que cierra la semana, al pie y a lo ancho */
   .time-page .toolbar > .select.sm { flex: 1 1 100%; }

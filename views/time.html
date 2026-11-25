@@ -27,12 +27,25 @@
     </div>
   </div>
 
-  <div class="tabbar">
+  <!-- Una sola fila: vista y, en Semana, la semana y la persona (como Capacidad) -->
+  <div class="toolbar tm-toolbar">
     <div class="segmented" role="group" aria-label="Vista">
       <button type="button" :aria-pressed="tab === 'week'" @click="tab = 'week'"><svg class="i sm"><use href="/ui/icons.svg#calendar"/></svg>Semana</button>
       <button type="button" :aria-pressed="tab === 'list'" @click="tab = 'list'"><svg class="i sm"><use href="/ui/icons.svg#list"/></svg>Lista</button>
       <button type="button" x-show="canViewAll" :aria-pressed="tab === 'team'" @click="tab = 'team'"><svg class="i sm"><use href="/ui/icons.svg#users"/></svg>Equipo</button>
     </div>
+      <div class="week-nav" x-show="tab === 'week' && loaded && !loading && !loadError">
+        <button type="button" class="btn" data-variant="outline" data-size="icon-sm" aria-label="Semana anterior" title="Semana anterior (←)" @click="goWeek(-1)"><svg class="i rot-180"><use href="/ui/icons.svg#chevron-right"/></svg></button>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" @click="goWeek(0)" :disabled="isThisWeek">Hoy</button>
+        <button type="button" class="btn" data-variant="outline" data-size="icon-sm" aria-label="Semana siguiente" title="Semana siguiente (→)" @click="goWeek(1)" :disabled="!canNextWeek"><svg class="i"><use href="/ui/icons.svg#chevron-right"/></svg></button>
+        <strong class="week-label" x-text="weekLabel" aria-live="polite"></strong>
+        <span class="badge" data-variant="secondary" x-show="isThisWeek">Esta semana</span>
+      </div>
+      <span class="grow" x-show="tab === 'week' && loaded && !loading && !loadError"></span>
+      <select class="select sm" x-show="tab === 'week' && loaded && !loading && !loadError && canViewAll" aria-label="Persona" @change="setWeekMember($event.target.value)">
+        <template x-for="m in activeMembers" :key="m.id"><option :value="m.id" :selected="m.id === weekMember" x-text="m.id === meId ? m.name + ' (vos)' : m.name"></option></template>
+      </select>
+      <span class="badge" data-variant="outline" x-show="tab === 'week' && loaded && !loading && !loadError && !weekEditable"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span>
   </div>
 
   <div class="alert" data-variant="destructive" x-show="loadError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
@@ -50,57 +63,43 @@
 
   <!-- ================= Semana ================= -->
   <div class="stack" x-show="tab === 'week' && loaded && !loading && !loadError">
-    <div class="toolbar">
-      <div class="week-nav">
-        <button type="button" class="btn" data-variant="outline" data-size="icon-sm" aria-label="Semana anterior" title="Semana anterior (←)" @click="goWeek(-1)"><svg class="i rot-180"><use href="/ui/icons.svg#chevron-right"/></svg></button>
-        <button type="button" class="btn" data-variant="outline" data-size="sm" @click="goWeek(0)" :disabled="isThisWeek">Hoy</button>
-        <button type="button" class="btn" data-variant="outline" data-size="icon-sm" aria-label="Semana siguiente" title="Semana siguiente (→)" @click="goWeek(1)" :disabled="!canNextWeek"><svg class="i"><use href="/ui/icons.svg#chevron-right"/></svg></button>
-        <strong class="week-label" x-text="weekLabel" aria-live="polite"></strong>
-        <span class="badge" data-variant="secondary" x-show="isThisWeek">Esta semana</span>
-      </div>
-      <span class="grow"></span>
-      <select class="select sm" x-show="canViewAll" aria-label="Persona" @change="setWeekMember($event.target.value)">
-        <template x-for="m in activeMembers" :key="m.id"><option :value="m.id" :selected="m.id === weekMember" x-text="m.id === meId ? m.name + ' (vos)' : m.name"></option></template>
-      </select>
-      <span class="badge" data-variant="outline" x-show="!weekEditable"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span>
-    </div>
 
     <div class="alert" data-variant="destructive" x-show="weekError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
       <section><p x-text="weekError"></p><button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" @click="loadWeek()">Reintentar</button></section></div>
 
-    <!-- Estado de la semana (enviada / aprobada / rechazada / cerrada) y acciones -->
-    <div class="wk-bar" :data-state="weekState">
-      <div class="wk-state">
-        <span class="badge wk-badge" :data-state="weekState" x-show="weekState !== 'open'">
-          <svg class="i sm"><use :href="'/ui/icons.svg#' + ({ submitted: 'send', approved: 'check', rejected: 'alert', closed: 'lock' }[weekState] || 'clock')"/></svg><span x-text="weekStateText"></span></span>
-        <span class="small muted" x-text="weekStateNote"></span>
+    <!-- La semana en una tarjeta: horas contra la capacidad, estado (enviada / aprobada / rechazada / cerrada) y acciones -->
+    <div class="cap-strip" :data-state="weekState">
+      <div class="cap-head">
+        <div class="cap-nums">
+          <span><b class="tnum" x-text="figParts(hoursText(grid.total))[1]"></b><span class="unit" x-text="figParts(hoursText(grid.total))[2]"></span> <span class="muted">de</span> <span class="tnum" x-text="figParts(hoursText(capacity))[1]"></span><span class="unit" x-text="figParts(hoursText(capacity))[2]"></span> <span class="muted">de capacidad</span></span>
+          <span class="row gap-sm" x-show="capacity"><span class="pace-text cap-pct" :class="'pace-' + capPace"><span class="tnum" x-text="figParts(pctText(capPct, 0))[1]"></span><span class="unit" x-text="figParts(pctText(capPct, 0))[2]"></span></span>
+          <span class="state" :data-tone="capPace"><svg class="i xs" aria-hidden="true"><use :href="'/ui/icons.svg#' + (capPace === 'ok' ? 'check' : 'alert')"/></svg><span x-text="{ ok: 'Al día', warn: 'Atrasada', over: 'Se pasó' }[capPace]"></span></span></span>
+        </div>
+        <div class="wk-actions">
+          <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="calPanelAvailable" :aria-pressed="cal.open" aria-controls="tm-cal" @click="toggleCal()">
+            <svg class="i"><use href="/ui/icons.svg#calendar-check"/></svg>Del calendario</button>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="calPanelAvailable && weekEditable && !isFuture(week)" @click="openPropose()" :disabled="prop.loading">
+            <svg class="i"><use href="/ui/icons.svg#list-check"/></svg><span x-text="prop.loading ? 'Armando…' : 'Proponer mi semana'"></span></button>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canWithdraw" @click="reopenWeek()" :disabled="busy">Retirar envío</button>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canReopen && !canWithdraw" @click="reopenWeek()" :disabled="busy">Reabrir semana</button>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canReview" @click="openReject(weekSheet)" :disabled="busy">Rechazar</button>
+          <button type="button" class="btn" data-size="sm" x-show="canReview" @click="approveSheet(weekSheet)" :disabled="busy"><svg class="i"><use href="/ui/icons.svg#check"/></svg>Aprobar</button>
+          <button type="button" class="btn" data-size="sm" x-show="canSendWeek" @click="askSendWeek()" :disabled="busy"><svg class="i"><use href="/ui/icons.svg#send"/></svg>Enviar semana</button>
+        </div>
       </div>
-      <div class="wk-actions">
-        <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="calPanelAvailable" :aria-pressed="cal.open" aria-controls="tm-cal" @click="toggleCal()">
-          <svg class="i"><use href="/ui/icons.svg#calendar-check"/></svg>Del calendario</button>
-        <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="calPanelAvailable && weekEditable && !isFuture(week)" @click="openPropose()" :disabled="prop.loading">
-          <svg class="i"><use href="/ui/icons.svg#list-check"/></svg><span x-text="prop.loading ? 'Armando…' : 'Proponer mi semana'"></span></button>
-        <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canWithdraw" @click="reopenWeek()" :disabled="busy">Retirar envío</button>
-        <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canReopen && !canWithdraw" @click="reopenWeek()" :disabled="busy">Reabrir semana</button>
-        <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canReview" @click="openReject(weekSheet)" :disabled="busy">Rechazar</button>
-        <button type="button" class="btn" data-size="sm" x-show="canReview" @click="approveSheet(weekSheet)" :disabled="busy"><svg class="i"><use href="/ui/icons.svg#check"/></svg>Aprobar</button>
-        <button type="button" class="btn" data-size="sm" x-show="canSendWeek" @click="askSendWeek()" :disabled="busy"><svg class="i"><use href="/ui/icons.svg#send"/></svg>Enviar semana</button>
+      <div class="burn" :class="'pace-' + capPace" x-progress="capPct" aria-label="Horas cargadas contra la capacidad semanal">
+        <span :style="'width:' + Math.min(100, capPct) + '%'"></span><i x-show="capExpected > 0 && capExpected < 100" :style="'left:' + capExpected + '%'"></i></div>
+      <div class="cap-foot">
+        <p class="xs muted" x-text="capNote"></p>
+        <div class="wk-state" x-show="weekState !== 'open' || weekStateNote">
+          <span class="badge wk-badge" :data-state="weekState" x-show="weekState !== 'open'">
+            <svg class="i sm"><use :href="'/ui/icons.svg#' + ({ submitted: 'send', approved: 'check', rejected: 'alert', closed: 'lock' }[weekState] || 'clock')"/></svg><span x-text="weekStateText"></span></span>
+          <span class="xs muted" x-text="weekStateNote"></span>
+        </div>
       </div>
     </div>
     <div class="alert" data-variant="warning" role="note" x-show="weekState === 'rejected' && weekSheet?.review_note"><svg class="i"><use href="/ui/icons.svg#message"/></svg>
       <section><p><b x-text="(weekSheet?.reviewed_by ? memberName(weekSheet.reviewed_by) : 'Quien aprueba') + ':'"></b> <span x-text="weekSheet?.review_note"></span></p></section></div>
-
-    <!-- Capacidad de la semana -->
-    <div class="cap-strip">
-      <div class="cap-nums">
-        <span><b class="tnum" x-text="figParts(hoursText(grid.total))[1]"></b><span class="unit" x-text="figParts(hoursText(grid.total))[2]"></span> <span class="muted">de</span> <span class="tnum" x-text="figParts(hoursText(capacity))[1]"></span><span class="unit" x-text="figParts(hoursText(capacity))[2]"></span> <span class="muted">de capacidad</span></span>
-        <span class="row gap-sm" x-show="capacity"><span class="pace-text cap-pct" :class="'pace-' + capPace"><span class="tnum" x-text="figParts(pctText(capPct, 0))[1]"></span><span class="unit" x-text="figParts(pctText(capPct, 0))[2]"></span></span>
-        <span class="state" :data-tone="capPace"><svg class="i xs" aria-hidden="true"><use :href="'/ui/icons.svg#' + (capPace === 'ok' ? 'check' : 'alert')"/></svg><span x-text="{ ok: 'Al día', warn: 'Atrasada', over: 'Se pasó' }[capPace]"></span></span></span>
-      </div>
-      <div class="burn" :class="'pace-' + capPace" x-progress="capPct" aria-label="Horas cargadas contra la capacidad semanal">
-        <span :style="'width:' + Math.min(100, capPct) + '%'"></span><i x-show="capExpected > 0 && capExpected < 100" :style="'left:' + capExpected + '%'"></i></div>
-      <p class="xs muted" x-text="capNote"></p>
-    </div>
 
     <!-- Del calendario: eventos de la semana para cargar como horas -->
     <section class="tm-cal" id="tm-cal" x-show="cal.open && calPanelAvailable" aria-labelledby="tm-cal-t">
@@ -596,8 +595,8 @@
             <span class="grow" :class="{ muted: !e.note }" x-text="e.note || 'Sin nota'"></span>
             <span class="badge" data-variant="outline" x-show="e.billable === false">No facturable</span>
             <span class="lock-mark" x-show="e.invoice_id" title="Esta hora ya se facturó." aria-label="Facturada"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg></span>
-            <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canEdit(e)" aria-label="Editar horas" title="Editar horas" @click="openEdit(e)"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
-            <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canEdit(e)" aria-label="Eliminar horas" title="Eliminar horas" @click="askDelete(e)"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
+          <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canEdit(e)" aria-label="Editar horas" title="Editar horas" @click="openEdit(e)"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
+          <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canEdit(e)" aria-label="Eliminar horas" title="Eliminar horas" @click="askDelete(e)"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
           </div>
         </template>
       </div>
