@@ -27,7 +27,8 @@
 .cap-stats .stat:hover { background: none; }
 
 /* ---------- Grilla ---------- */
-.cap-grid { table-layout: fixed; min-width: 44rem; }
+.cap-grid { table-layout: fixed; min-width: max(44rem, calc(15.5rem + var(--wks, 6) * 7.5rem)); }   /* cada semana necesita ~120 px para «38 / 40 h», «Sobreasignada» y «217 h · 90 %»: si no entran, la grilla se desplaza en vez de pisarse */
+.cap-grid.cap-pgrid { min-width: max(44rem, calc(29.5rem + var(--wks, 6) * 6.25rem)); }   /* proyecto + mes + ~100 px por semana («Esta semana» en la cabecera) */
 .cap-grid .cap-who { width: 15.5rem; }
 .cap-grid thead th { vertical-align: top; }   /* «Persona» y las semanas en la misma línea */
 .cap-grid .cap-wk span { display: block; }

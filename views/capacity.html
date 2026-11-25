@@ -90,7 +90,7 @@
 
       <!-- Escritorio -->
       <div class="list-wrap cap-wrap hide-sm" data-grid="d" x-show="rows.length">
-        <table class="tbl static cap-grid">
+        <table class="tbl static cap-grid" :style="'--wks:' + weeks.length">
           <caption class="sr-only">Horas planificadas contra la capacidad de cada persona, por semana</caption>
           <thead><tr>
             <th scope="col" class="cap-who">Persona</th>
@@ -224,7 +224,7 @@
         <span class="small" x-text="canManage ? 'Abrí la vista Equipo, elegí una persona y agregá un proyecto, o usá «Planificar proyecto mensual».' : 'Cuando se planifique el trabajo del equipo lo vas a ver acá.'"></span>
       </div>
       <div class="list-wrap cap-wrap hide-sm" x-show="projectRows.length">
-        <table class="tbl static cap-grid cap-pgrid">
+        <table class="tbl static cap-grid cap-pgrid" :style="'--wks:' + weeks.length">
           <caption class="sr-only">Horas planificadas por proyecto y semana, y para los proyectos mensuales el total del mes contra las horas incluidas</caption>
           <thead><tr>
             <th scope="col" class="cap-who">Proyecto</th>
