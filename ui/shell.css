@@ -121,7 +121,7 @@
 @keyframes bell-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--danger) 55%, transparent); } 25%, 100% { box-shadow: 0 0 0 8px transparent; } }
 @media (prefers-reduced-motion: reduce) {
   .bell-btn.ringing > svg, .bell-btn.ringing::after { animation: none; }
-  .bell-btn.ringing::after { box-shadow: 0 0 0 2px var(--danger); }
+  .bell-btn.ringing { background: color-mix(in oklch, var(--danger) 10%, transparent); }   /* sin movimiento: un fondo rojizo suave (el anillo de 2 px parecía un error de foco); el ícono rojo y el número ya avisan */
 }
 /* Pantalla emergente de críticas: tiene que leerse como una alarma (ícono grande que late, encabezado rojizo, cada ítem con su ícono). */
 .alert-critical > div { border-top: 4px solid var(--danger); overflow: hidden;
