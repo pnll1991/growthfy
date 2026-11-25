@@ -1,45 +1,45 @@
 /* Importar datos (js/modules/import.js, views/import.html) */
 .imp-main { display: grid; gap: var(--gutter); max-width: 64rem; }
-.imp-steps { display: flex; align-items: center; gap: 0.25rem; margin-bottom: 0.25rem; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
-.imp-steps li { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.375rem 0.75rem 0.375rem 0.375rem; border-radius: var(--radius-pill); font-size: var(--fs-sm); color: var(--muted-foreground); }
+.imp-steps { display: flex; align-items: center; gap: var(--space-4); margin-bottom: var(--space-4); list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
+.imp-steps li { display: inline-flex; align-items: center; gap: var(--space-8); padding: var(--space-6) var(--space-12) var(--space-6) var(--space-6); border-radius: var(--radius-pill); font-size: var(--fs-sm); color: var(--muted-foreground); }
 .imp-steps li.on { color: var(--foreground); font-weight: 500; }   /* sin píldora: el paso activo lo marca el punto relleno */
-.imp-steps li + li::before { content: ""; width: 1rem; height: 1px; background: var(--border); margin-right: 0.25rem; }
+.imp-steps li + li::before { content: ""; width: 1rem; height: 1px; background: var(--border); margin-right: var(--space-4); }
 .imp-dot { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: var(--radius-pill); border: 1px solid var(--input); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .imp-steps li.on .imp-dot { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
 .imp-steps li.done .imp-dot { background: var(--success-soft); border-color: transparent; color: var(--success-on-soft); }
-.imp-card, .imp-history { border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--card); padding: var(--card-pad); display: grid; gap: 1rem; min-width: 0; }
-.imp-q { display: grid; gap: 0.25rem; }
+.imp-card, .imp-history { border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--card); padding: var(--card-pad); display: grid; gap: var(--space-16); min-width: 0; }
+.imp-q { display: grid; gap: var(--space-4); }
 .imp-q p { margin: 0; }
-.imp-h { font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); margin: 0; display: flex; align-items: center; gap: 0.5rem; }
-.imp-kinds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
-.imp-kind { all: unset; box-sizing: border-box; position: relative; display: grid; gap: 0.25rem; align-content: start; padding: 0.875rem 1rem; border: 1px solid var(--input);   /* son controles: borde ≥ 3:1 (V21) */
+.imp-h { font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); margin: 0; display: flex; align-items: center; gap: var(--space-8); }
+.imp-kinds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-12); }
+.imp-kind { all: unset; box-sizing: border-box; position: relative; display: grid; gap: var(--space-4); align-content: start; padding: var(--space-14) var(--space-16); border: 1px solid var(--input);   /* son controles: borde ≥ 3:1 (V21) */
   border-radius: var(--radius); cursor: pointer; min-height: 5.5rem; }
 .imp-kind:hover:not(:disabled) { border-color: color-mix(in oklch, var(--foreground) 30%, transparent); }
 .imp-kind:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .imp-kind[aria-checked="true"] { border-color: var(--foreground); box-shadow: inset 0 0 0 1px var(--foreground); }
 .imp-kind:disabled { cursor: not-allowed; opacity: 1; border-style: dashed; background: var(--muted); }   /* sin opacidad: el motivo (sin permiso) tiene que leerse */
 .imp-kind:disabled strong { color: var(--muted-foreground); }
-.imp-kind strong { font-size: var(--fs-md); font-weight: 500; padding-right: 1.5rem; }   /* el nombre de la opción, por debajo del título de la tarjeta (único 600 del bloque); «all: unset» lo dejaba en 1rem/700 */
+.imp-kind strong { font-size: var(--fs-md); font-weight: 500; padding-right: var(--space-24); }   /* el nombre de la opción, por debajo del título de la tarjeta (único 600 del bloque); «all: unset» lo dejaba en 1rem/700 */
 .imp-kind > span.small { text-wrap: pretty; line-height: 1.45; }
-.imp-kind-ic { width: 18px; height: 18px; color: var(--muted-foreground); margin-bottom: 0.25rem; }
+.imp-kind-ic { width: 18px; height: 18px; color: var(--muted-foreground); margin-bottom: var(--space-4); }
 .imp-kind[aria-checked="true"] .imp-kind-ic { color: var(--foreground); }
 .imp-radio { position: absolute; top: 0.75rem; right: 0.75rem; display: grid; place-items: center; width: 1rem; height: 1rem; border-radius: var(--radius-pill); border: 1px solid var(--input); color: transparent; }
 .imp-kind[aria-checked="true"] .imp-radio { background: var(--foreground); border-color: var(--foreground); color: var(--background); }
 .imp-lock { position: absolute; top: 0.75rem; right: 0.75rem; }
-.imp-source { display: grid; gap: 1rem; }
-.imp-drop { display: grid; justify-items: center; gap: 0.375rem; text-align: center; padding: 1.75rem 1rem; border: 1.5px dashed var(--border); border-radius: var(--radius); cursor: pointer; }
+.imp-source { display: grid; gap: var(--space-16); }
+.imp-drop { display: grid; justify-items: center; gap: var(--space-6); text-align: center; padding: 1.75rem var(--space-16); border: 1.5px dashed var(--border); border-radius: var(--radius); cursor: pointer; }
 .imp-drop:hover, .imp-drop.over { border-color: var(--foreground); background: color-mix(in oklch, var(--muted) 50%, transparent); }
 .imp-drop:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .imp-drop > .i { width: 1.5rem; height: 1.5rem; }
 .imp-paste { font-size: var(--fs-xs); min-height: 6rem; }
-.imp-file-line { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
-.imp-map { display: grid; gap: 0.5rem; }
-.imp-map-row { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(10rem, 16rem) minmax(0, 1fr); gap: 0.75rem; align-items: center; }
-.imp-map-row label { font-size: var(--fs-md); display: flex; align-items: center; gap: 0.375rem; flex-wrap: wrap; }
+.imp-file-line { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; }
+.imp-map { display: grid; gap: var(--space-8); }
+.imp-map-row { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(10rem, 16rem) minmax(0, 1fr); gap: var(--space-12); align-items: center; }
+.imp-map-row label { font-size: var(--fs-md); display: flex; align-items: center; gap: var(--space-6); flex-wrap: wrap; }
 .imp-sample { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.imp-options { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: end; }
+.imp-options { display: flex; flex-wrap: wrap; gap: var(--space-16) var(--space-24); align-items: end; }
 .imp-options .field { min-width: 14rem; }
-.imp-foot { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; justify-content: flex-end; border-top: 1px solid var(--border); padding-top: 1rem; }
+.imp-foot { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; justify-content: flex-end; border-top: 1px solid var(--border); padding-top: var(--space-16); }
 .imp-foot > :first-child { margin-right: auto; }
 .imp-stats .stat-foot { overflow: hidden; text-overflow: ellipsis; }
 .imp-review-bar { align-items: center; }
@@ -48,29 +48,29 @@
 .imp-msgs { font-size: var(--fs-sm); min-width: 14rem; }
 .imp-err { color: var(--destructive); }
 .imp-table tr.st-skip td { color: var(--muted-foreground); }
-.imp-progress, .imp-done { display: grid; gap: 0.75rem; }
-.imp-sum { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.25rem; }
+.imp-progress, .imp-done { display: grid; gap: var(--space-12); }
+.imp-sum { margin: 0; padding-left: var(--space-20); display: grid; gap: var(--space-4); }
 .imp-hist-list { list-style: none; margin: 0; padding: 0; display: grid; }
-.imp-hist-list li { display: flex; align-items: center; gap: 0.75rem; padding: 0.625rem 0; border-top: 1px solid var(--border); }
+.imp-hist-list li { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-10) 0; border-top: 1px solid var(--border); }
 .imp-hist-list li:first-child { border-top: 0; }
 .imp-hist-list li.undone { opacity: 0.65; }
 
 @media (max-width: 900px) { .imp-kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
-  .imp-card, .imp-history { padding: 1rem; }
-  .imp-kinds { grid-template-columns: 1fr; gap: 0.5rem; }
-  .imp-kind { min-height: 0; padding: 0.75rem 0.875rem; }
-  .imp-map-row { grid-template-columns: 1fr; gap: 0.25rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border); }
+  .imp-card, .imp-history { padding: var(--space-16); }
+  .imp-kinds { grid-template-columns: 1fr; gap: var(--space-8); }
+  .imp-kind { min-height: 0; padding: var(--space-12) var(--space-14); }
+  .imp-map-row { grid-template-columns: 1fr; gap: var(--space-4); padding-bottom: var(--space-8); border-bottom: 1px solid var(--border); }
   .imp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .imp-stats .stat:nth-child(3) { border-left: 0; }
   .imp-stats .stat:nth-child(n+3) { border-top: 1px solid var(--border); }
   .imp-steps li:not(.on) > span:last-child { display: none; }
-  .imp-steps li:not(.on) { padding: 0.375rem 0; gap: 0; }
+  .imp-steps li:not(.on) { padding: var(--space-6) 0; gap: 0; }
   .imp-steps li + li::before { width: 0.5rem; }
   .imp-steps li.on + li > span:last-child { display: inline; }   /* el paso siguiente conserva el rótulo: se sabe qué viene */
-  .imp-steps li.on + li { gap: 0.5rem; }
+  .imp-steps li.on + li { gap: var(--space-8); }
   .imp-table thead { display: none; }
-  .imp-table tr { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.5rem; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--border); }
+  .imp-table tr { display: grid; grid-template-columns: auto 1fr; gap: var(--space-4) var(--space-8); padding: var(--space-10) var(--space-12); border-bottom: 1px solid var(--border); }
   .imp-table td { padding: 0; border: 0; }
   .imp-table td.num { text-align: left; }
   .imp-table .imp-label, .imp-table .imp-msgs { grid-column: 1 / -1; min-width: 0; }

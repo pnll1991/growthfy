@@ -620,5 +620,12 @@ test('§11 · tamaños de letra y radios con su token', () => {
     const fs = r.decls['font-size'] && noImp(r.decls['font-size']).trim();
     if (fs && /^[\d.]+(rem|px)$/.test(fs) && !FS_SCALE[fs]) bad.push(`${where(r)}: font-size: ${fs} fuera de la escala → el --fs-* más cercano`);
   }
+  // Espaciado: gap, padding y margin con un valor de la escala van con su --space-N (N = px)
+  const SPACE = { '0.125rem': 2, '0.25rem': 4, '0.375rem': 6, '0.5rem': 8, '0.625rem': 10, '0.75rem': 12, '0.875rem': 14, '1rem': 16, '1.25rem': 20, '1.5rem': 24, '2rem': 32, '2.5rem': 40, '3rem': 48 };
+  for (const r of RULES.filter(r => r.file !== 'ui/tokens.css'))
+    for (const [k, v] of Object.entries(r.decls)) {
+      if (!/^((row-|column-)?gap|padding|margin)(-|$)/.test(k)) continue;
+      for (const [, x] of noImp(v).matchAll(/(?<![\w.(-])(\d*\.?\d+rem)\b/g)) if (SPACE[x]) bad.push(`${where(r)}: ${k}: ${x} → var(--space-${SPACE[x]})`);
+    }
   assert.equal(bad.length, 0, 'Medidas escritas a mano que ya tienen token (docs/STYLE-GUIDE.md §11):\n' + bad.join('\n'));
 });

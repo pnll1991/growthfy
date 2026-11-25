@@ -8,7 +8,7 @@
   @media (max-width: 40rem) { .show-sm-inline { display: inline; } }
 
   /* KPIs con una línea por moneda */
-  .money-stack { display: grid; gap: 0.125rem; min-height: 1.75rem; align-content: start; }
+  .money-stack { display: grid; gap: var(--space-2); min-height: 1.75rem; align-content: start; }
   .money-stack .skeleton.line { width: 70%; height: 1.25rem; }
   /* Facturación: con más de una moneda, la primera (la base) a --kpi-size y las demás un escalón abajo; nunca se suman */
   .inv-stats .money-stack > .money + .money :is(.unit, .cur) { font-size: inherit; }   /* la moneda de la 2.ª línea no se achica otra vez (quedaba en 7,8 px) */
@@ -17,7 +17,7 @@
   :is(.inv-stats, .exp-stats) .stat-foot { align-self: end; }
 
   /* Segmentos con contador */
-  .seg-n { font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; color: var(--muted-foreground); background: var(--muted); border-radius: var(--radius-pill); padding: 0 0.375rem; line-height: 1.125rem; }
+  .seg-n { font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; color: var(--muted-foreground); background: var(--muted); border-radius: var(--radius-pill); padding: 0 var(--space-6); line-height: 1.125rem; }
   /* el contador de la opción activa lleva pastilla en los dos temas (sobre --card, el --muted no se ve en claro) */
   .segmented button[aria-pressed="true"] .seg-n { background: color-mix(in oklch, var(--foreground) 9%, transparent); }
   /* todas las opciones llevan contador; el 0 va sin pastilla (no con opacity: sigue en muted pleno, 4,5:1) */
@@ -42,11 +42,11 @@
 
   /* Por facturar */
   .bill-todo { min-width: 0; border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--card); }
-  .bill-todo-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; padding: 0.625rem 1.25rem; }
+  .bill-todo-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-12); padding: var(--space-10) var(--space-20); }
   .bill-todo-head .link-btn { color: var(--foreground); font-size: var(--fs-md); }
   .bill-todo-title { font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); }
   .bill-todo-body { border-top: 1px solid var(--border); }
-  .bill-todo-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 1.25rem; font-size: var(--fs-sm); border-bottom: 1px solid var(--border); }
+  .bill-todo-row { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8) var(--space-20); font-size: var(--fs-sm); border-bottom: 1px solid var(--border); }
   .bill-todo-row:last-child { border-bottom: 0; }
   .bill-todo-row .t-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bill-todo-row .btn { flex-shrink: 0; }
@@ -54,7 +54,7 @@
   /* Gastos: cliente arriba y proyecto abajo, enteros (V13); «Agencia» en gris para distinguir el costo propio */
   @media (min-width: 40.0625rem) {
     .tbl.exp-table td.c-meta { min-width: 11rem; }
-    .tbl.exp-table td.c-desc .flags { margin-top: 0.25rem; }
+    .tbl.exp-table td.c-desc .flags { margin-top: var(--space-4); }
   }
   /* Tabla de facturas: en el teléfono cada fila es una tarjeta */
   @media (max-width: 40rem) {
@@ -62,11 +62,11 @@
     .tbl.inv-table thead, .tbl.exp-table thead { display: none; }
     /* el total de la lista filtrada sigue a la vista: una fila-tarjeta final (saldo en Por cobrar y Vencidas) */
     .tbl.inv-table tfoot { display: block; }
-    .tbl.inv-table tfoot tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 0.75rem; padding: 0.75rem 1.25rem; border-top: 2px solid var(--border); }
+    .tbl.inv-table tfoot tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-4) var(--space-12); padding: var(--space-12) var(--space-20); border-top: 2px solid var(--border); }
     .tbl.inv-table tfoot :is(th, td) { display: block; padding: 0; border: 0; }
     .tbl.inv-table tfoot td:empty, .tbl.inv-table tfoot tr[data-bal] td.c-ftot, .tbl.inv-table tfoot tr:not([data-bal]) td.c-fbal { display: none; }
-    .tbl.inv-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "client total" "due status"; gap: 0.25rem 0.75rem;
-      padding: 0.625rem 1.25rem; border-bottom: 1px solid var(--border); align-items: center; }
+    .tbl.inv-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "client total" "due status"; gap: var(--space-4) var(--space-12);
+      padding: var(--space-10) var(--space-20); border-bottom: 1px solid var(--border); align-items: center; }
     .tbl.inv-table tbody tr:last-child, .tbl.exp-table tbody tr:last-child { border-bottom: 0; }
     .tbl.inv-table td, .tbl.exp-table td { display: block; padding: 0; border: 0; min-width: 0; }
     .tbl.inv-table td.c-client { grid-area: client; }
@@ -74,12 +74,12 @@
     .tbl.inv-table td.c-due { grid-area: due; font-size: var(--fs-xs); }
     .tbl.inv-table td.c-due .t-sub { display: inline; }
     .tbl.inv-table td.c-status { grid-area: status; justify-self: end; }
-    .tbl.exp-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "desc amount" "meta meta"; gap: 0.25rem 0.75rem;
-      padding: 0.625rem 1.25rem; border-bottom: 1px solid var(--border); align-items: start; }
+    .tbl.exp-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "desc amount" "meta meta"; gap: var(--space-4) var(--space-12);
+      padding: var(--space-10) var(--space-20); border-bottom: 1px solid var(--border); align-items: start; }
     .tbl.exp-table td.c-desc { grid-area: desc; }
     .tbl.exp-table td.c-amount { grid-area: amount; }
     .tbl.exp-table td.c-meta { grid-area: meta; font-size: var(--fs-xs); color: var(--muted-foreground); }
-    .tbl.exp-table td.c-desc .flags { margin-top: 0.375rem; }
+    .tbl.exp-table td.c-desc .flags { margin-top: var(--space-6); }
     /* «Crear borrador» queda en la fila como botón de ícono: .btn.icon-on-sm (responsive.css) */
     .bill-todo-row .t-title { white-space: normal; overflow: visible; }   /* «Cliente · proyecto» entero (V13) */
     .toolbar .search-field { flex: 1 1 100%; }
@@ -95,10 +95,10 @@
   .inv-table tfoot th, .inv-table tfoot td { border-top: 2px solid var(--border); font-weight: 600; vertical-align: top; text-align: left; }
   .inv-table tfoot .num { text-align: right; }
   .inv-table tfoot .t-sub { font-weight: 400; display: block; }
-  .inv-line { display: grid; gap: 0.5rem; padding: 0.625rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
-  .inv-line-top { display: flex; gap: 0.375rem; align-items: center; }
+  .inv-line { display: grid; gap: var(--space-8); padding: var(--space-10); border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+  .inv-line-top { display: flex; gap: var(--space-6); align-items: center; }
   .inv-line-top .input { flex: 1; min-width: 0; }
-  .inv-line-grid { display: grid; grid-template-columns: 1.3fr 0.7fr 1.1fr 1.1fr; gap: 0.5rem; align-items: end; }
+  .inv-line-grid { display: grid; grid-template-columns: 1.3fr 0.7fr 1.1fr 1.1fr; gap: var(--space-8); align-items: end; }
   .inv-line-grid.two { grid-template-columns: 1.6fr 1fr; }
   .inv-line-amount { justify-items: end; text-align: right; }
   .inv-line-amount .money { height: 2.25rem; display: flex; align-items: center; font-weight: 500; }
@@ -106,8 +106,8 @@
     .inv-line-grid { grid-template-columns: 1fr 1fr; }
     .inv-line-grid.two { grid-template-columns: 1fr; }
   }
-  .inv-totals { display: grid; gap: 0.25rem; margin: 0; padding: 0.75rem 0.875rem; border: 1px solid var(--border); border-radius: var(--radius); background: color-mix(in oklch, var(--muted) 35%, transparent); font-size: var(--fs-md); }
-  .inv-totals > div { display: flex; justify-content: space-between; gap: 1rem; }
+  .inv-totals { display: grid; gap: var(--space-4); margin: 0; padding: var(--space-12) var(--space-14); border: 1px solid var(--border); border-radius: var(--radius); background: color-mix(in oklch, var(--muted) 35%, transparent); font-size: var(--fs-md); }
+  .inv-totals > div { display: flex; justify-content: space-between; gap: var(--space-16); }
   .inv-totals dt { color: var(--muted-foreground); }
   .inv-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
   .inv-totals .total { font-weight: 600; font-size: var(--fs-xl); }
@@ -115,16 +115,16 @@
   .inv-totals .danger { color: var(--destructive-text, var(--danger)); }
   .mini-row.items-start { align-items: flex-start; }
   .drawer footer .btn { flex-shrink: 0; }
-  .inv-drawer footer .form-summary, .exp-drawer footer .form-summary { order: -1; flex: 1 1 100%; max-width: none; margin: 0 0 0.125rem; }
+  .inv-drawer footer .form-summary, .exp-drawer footer .form-summary { order: -1; flex: 1 1 100%; max-width: none; margin: 0 0 var(--space-2); }
 
   /* Gastos: marcas */
-  .flags { display: flex; flex-wrap: wrap; gap: 0.25rem; justify-content: flex-start; }
+  .flags { display: flex; flex-wrap: wrap; gap: var(--space-4); justify-content: flex-start; }
   .flag-link { all: unset; cursor: pointer; }
   .flag-link:focus-visible .badge { outline: 2px solid var(--ring); outline-offset: 1px; }
   .flag-link:hover .badge { text-decoration: underline; }
-  .exp-split { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: var(--fs-sm); padding: 0 0.25rem; }
+  .exp-split { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-20); font-size: var(--fs-sm); padding: 0 var(--space-4); }
   .exp-split b { font-variant-numeric: tabular-nums; font-weight: 500; }
-  .check-card { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.625rem; align-items: start; padding: 0.625rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
+  .check-card { display: grid; grid-template-columns: auto 1fr; gap: var(--space-4) var(--space-10); align-items: start; padding: var(--space-10) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
   .check-card:has(input:checked) { border-color: color-mix(in oklab, var(--brand) 45%, var(--border)); background: color-mix(in oklab, var(--brand) 5%, transparent); }
   .check-card input { margin-top: 0.15rem; }
   .check-card .xs { grid-column: 2; }
@@ -141,8 +141,8 @@
 }
 .ps > * + * { margin-top: 1.1rem; }
 .ps { position: relative; font-family: var(--font-sans, system-ui, sans-serif); }
-.ps-head { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; padding-bottom: 0.9rem; border-bottom: 2px solid #111; }
-.ps-brand { display: flex; gap: 0.75rem; align-items: center; min-width: 0; }
+.ps-head { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-16); align-items: start; padding-bottom: 0.9rem; border-bottom: 2px solid #111; }
+.ps-brand { display: flex; gap: var(--space-12); align-items: center; min-width: 0; }
 .ps-head { grid-template-areas: "agency doc"; break-after: avoid; }
 .ps-brand { grid-area: agency; }
 .ps-doc { grid-area: doc; display: grid; gap: 0.15rem; text-align: right; }
@@ -167,7 +167,7 @@
 .ps-lines td { padding: 0.4rem; border-bottom: 1px solid #ddd; vertical-align: top; }
 .ps-lines .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ps-totals { break-inside: avoid; justify-self: end; min-width: 16rem; display: grid; gap: 0.2rem; margin: 0.6rem 0 0 auto; }
-.ps-totals > div { display: flex; justify-content: space-between; gap: 2rem; }
+.ps-totals > div { display: flex; justify-content: space-between; gap: var(--space-32); }
 .ps-totals dt { color: #444; }
 .ps-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
 .ps-totals .total { border-top: 1px solid #111; padding-top: 0.3rem; font-weight: 700; font-size: 1.1em; }
@@ -179,18 +179,18 @@
 .ps-void::after { content: "ANULADA"; position: absolute; inset: 30% 0 auto; text-align: center; font-size: 5rem; font-weight: 700; color: rgb(220 38 38 / 18%); transform: rotate(-18deg); pointer-events: none; }
 
 /* Factura electrónica de ARCA */
-.arca-box { padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius, 0.5rem); }
+.arca-box { padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius, 0.5rem); }
 .arca-box .alert { margin: 0; }
 .arca-kv { margin: 0; }
-.arca-obs { padding-left: 1rem; }
-.arca-issuers { padding-top: 0.75rem; border-top: 1px solid var(--border); }
-.arca-cert { padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius, 0.5rem); }
+.arca-obs { padding-left: var(--space-16); }
+.arca-issuers { padding-top: var(--space-12); border-top: 1px solid var(--border); }
+.arca-cert { padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius, 0.5rem); }
 .arca-steps { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; }
 .ps-letter { justify-self: end; display: grid; justify-items: center; width: 3.2rem; padding: 0.15rem 0; border: 2px solid #111; line-height: 1.1; }
 .ps-letter b { font-size: 1.9rem; }
 .ps-letter span { font-size: 0.65em; }
 .ps-original { justify-self: end; font-size: 0.75em; font-weight: 700; letter-spacing: 0.18em; }
-.ps-arca { display: flex; gap: 1rem; align-items: center; padding: 0.6rem 0.8rem; border: 1px solid #111; break-inside: avoid; }
+.ps-arca { display: flex; gap: var(--space-16); align-items: center; padding: 0.6rem 0.8rem; border: 1px solid #111; break-inside: avoid; }
 .ps-qr { flex: none; width: 32mm; height: 32mm; }
 .ps-qr svg { display: block; width: 100%; height: 100%; }
 .ps-arca-data { display: grid; gap: 0.15rem; min-width: 0; }
@@ -200,8 +200,8 @@
 .arca-box > .row { flex-wrap: wrap; row-gap: 0.4rem; }
 .arca-box .alert section, .arca-box .alert p { min-width: 0; overflow-wrap: anywhere; }
 
-.c-balance > svg.i { display: inline-block; margin-right: 0.25rem; vertical-align: -0.125rem; }
-svg.i.show-sm-inline.danger { margin-right: 0.25rem; vertical-align: -0.125rem; }   /* el display lo decide .show-sm-inline */
+.c-balance > svg.i { display: inline-block; margin-right: var(--space-4); vertical-align: -0.125rem; }
+svg.i.show-sm-inline.danger { margin-right: var(--space-4); vertical-align: -0.125rem; }   /* el display lo decide .show-sm-inline */
 .c-balance > svg.i.danger { color: var(--danger-on-soft); }
 /* Teléfono: el pie de «Por cobrar» es una sola línea (V8); el total convertido queda en los totales de la lista */
 @media (max-width: 30rem) { .inv-stats .stat-foot .nowrap { display: none; } }

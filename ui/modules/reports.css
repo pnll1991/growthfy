@@ -1,17 +1,17 @@
 /* Reportes (js/modules/reports.js · views/reports.html). Reusa .viz-panel, .tbl, .segmented, .empty-state y .skeleton de las capas compartidas de ui/. */
 
 /* ---------- cabecera: rango ---------- */
-.rp-range { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; }
-.rp-custom { display: inline-flex; align-items: center; gap: 0.375rem; }
+.rp-range { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-8); }
+.rp-custom { display: inline-flex; align-items: center; gap: var(--space-6); }
 .rp-custom .input { width: 9.75rem; }
 .rp-presets button, .rp-tabs button { white-space: nowrap; }
 .rp .alert section > p { margin: 0; }
-.rp-panel { display: grid; gap: 1.25rem; min-width: 0; }
+.rp-panel { display: grid; gap: var(--space-20); min-width: 0; }
 .rp .is-stale { opacity: 0.6; transition: opacity 0.15s; }
 
 /* ---------- pestañas ---------- */
 .rp-tabbar { margin-top: 0; }
-.rp-tabs { max-width: 100%; margin: 0; padding: 0 1rem; flex: 1 1 100%; }   /* pestañas subrayadas (.cl-tabs): no se confunden con el selector de rango */
+.rp-tabs { max-width: 100%; margin: 0; padding: 0 var(--space-16); flex: 1 1 100%; }   /* pestañas subrayadas (.cl-tabs): no se confunden con el selector de rango */
 .rp-tabs button .i { width: 16px; height: 16px; color: currentColor; }
 .rp-revisar { cursor: help; color: var(--warning); text-decoration: underline dotted; text-underline-offset: 2px; }
 
@@ -21,10 +21,10 @@
 @media (min-width: 64.01rem) { .rp-kpis.rp-kpis3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .rp-kpis.rp-kpis5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 @media (max-width: 64rem) { :is(.rp-kpis.rp-kpis5, .rp-kpis.rp-kpis3) > :last-child { grid-column: 1 / -1; } }   /* KPIs con sesiones: la quinta cifra no queda huérfana en la grilla de dos */   /* Clientes sin el módulo Horas: no hay sobreservicio */
 /* Columna flex: el pie va pegado abajo (margin-top:auto), así todos los pies de la fila terminan en la misma línea aunque uno ocupe dos renglones (V7) */
-.rp-kpi { display: flex; flex-direction: column; gap: 0.375rem; padding: 0.875rem 1.25rem 1rem; min-width: 0;   /* mismo padding lateral que .viz-panel: el texto arranca en la misma columna */
+.rp-kpi { display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-14) var(--space-20) var(--space-16); min-width: 0;   /* mismo padding lateral que .viz-panel: el texto arranca en la misma columna */
   background: var(--card); }
 .rp-kpi > .rp-kpi-value + .rp-kpi-foot { margin-top: auto; }
-.rp-kpi-label { display: flex; align-items: center; gap: 0.375rem; font-size: var(--fs-sm); color: var(--muted-foreground); }
+.rp-kpi-label { display: flex; align-items: center; gap: var(--space-6); font-size: var(--fs-sm); color: var(--muted-foreground); }
 .rp-kpi-value { font-size: var(--kpi-size); font-weight: var(--kpi-weight); letter-spacing: -0.03em; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }   /* sin «…» (V9) */
 .rp-kpi-foot { font-size: var(--fs-xs); color: var(--muted-foreground); line-height: 1.45; text-wrap: pretty; }
 .rp-kpi-foot .pos, .rp-kpi-foot .neg { font-weight: 500; }
@@ -35,8 +35,8 @@
 .rp-help:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
 
 /* ---------- grillas de gráficos ---------- */
-.rp-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; align-items: stretch; }   /* los dos paneles del par, del mismo alto */
-.rp-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; align-items: stretch; }
+.rp-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-20); align-items: stretch; }   /* los dos paneles del par, del mismo alto */
+.rp-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-20); align-items: stretch; }
 .rp-grid2 > .viz-panel, .rp-grid3 > .viz-panel { align-content: start; }
 .rp .viz-panel { --viz-c1: var(--chart-accent); }
 .dark .rp .viz-panel { --viz-c1: var(--chart-accent); }
@@ -48,37 +48,37 @@
 .rp-grid2 > .viz-panel > .viz-box { align-self: end; }
 /* Una sola serie: el título ya la nombra, la leyenda no suma. En el par lado a lado se reserva su renglón (mismo alto que .viz-legend) para que las dos áreas de trazado coincidan */
 @media (min-width: 56.0625rem) {
-  .rp-grid2 > .viz-panel > .viz-box.rp-nolegend::before { content: "\00a0"; display: block; font-size: var(--fs-xs); font-weight: 500; padding-bottom: 0.25rem; }
+  .rp-grid2 > .viz-panel > .viz-box.rp-nolegend::before { content: "\00a0"; display: block; font-size: var(--fs-xs); font-weight: 500; padding-bottom: var(--space-4); }
 }
 /* Puntos de la línea (Neto, Margen): mismo marcador en claro y oscuro */
 .rp .viz-pt { fill: var(--viz-surface); stroke: var(--viz-ink); stroke-width: 1.5; paint-order: normal; }
 .rp .rp-pct .viz-pt { stroke: var(--viz-c3); }
 .dark .rp .rp-hatch-bg { fill-opacity: 0.35; }   /* mes en curso en oscuro: la franja de fondo no se hunde contra la tarjeta */
-.rp figure.viz-panel .viz-empty { padding: 3rem 0; }
+.rp figure.viz-panel .viz-empty { padding: var(--space-48) 0; }
 
 /* ---------- tablas ---------- */
-.rp-tbl :is(th, td) { padding-inline: 0.5rem; }
+.rp-tbl :is(th, td) { padding-inline: var(--space-8); }
 .rp-tbl td.rp-key { font-weight: 600; color: var(--foreground); }   /* MRR, Ingresos y Margen: lo que responde a la pantalla (V19) */
 .rp-tbl td.rp-ctx { font-weight: 400; color: var(--muted-foreground); }
 .rp-tbl td.rp-mov { font-weight: 400; }
-.rp-tbl th[scope="row"], .rp-tbl th[scope="rowgroup"] { text-align: left; font-weight: 500; color: var(--foreground); padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
-.rp-tbl th[scope="row"] .badge { margin-left: 0.5rem; }
+.rp-tbl th[scope="row"], .rp-tbl th[scope="rowgroup"] { text-align: left; font-weight: 500; color: var(--foreground); padding: var(--space-8) var(--space-12); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.rp-tbl th[scope="row"] .badge { margin-left: var(--space-8); }
 .rp-tbl thead th { white-space: nowrap; }
 .rp-tbl tfoot td, .rp-tbl tfoot th { font-weight: 600; border-top: 1px solid var(--border); border-bottom: 0; background: color-mix(in oklch, var(--muted) 35%, transparent); }
 .rp-tbl tr.rp-hot > td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
-.rp-over { display: inline-flex; align-items: center; gap: 0.25rem; justify-content: flex-end; }
+.rp-over { display: inline-flex; align-items: center; gap: var(--space-4); justify-content: flex-end; }
 .rp-over.hot { color: var(--warning); font-weight: 600; }
 .rp-over .i { width: 13px; height: 13px; }
 .rp-period th { font-weight: 600; }
-.rp-period-name { margin-right: 0.75rem; }
+.rp-period-name { margin-right: var(--space-12); }
 .rp-period-sum { font-weight: 400; font-size: var(--fs-xs); white-space: normal; }
 .rp-ktbl tbody + tbody .rp-period th { border-top: 1px solid var(--border); }
 .rp-knote { display: block; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rp-chip { display: inline-flex; align-items: center; gap: 0.375rem; font-weight: 500; white-space: nowrap; }
+.rp-chip { display: inline-flex; align-items: center; gap: var(--space-6); font-weight: 500; white-space: nowrap; }
 .rp-chip::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 2px; background: var(--ch, var(--muted-foreground)); flex-shrink: 0; }
 .rp-chip[data-ch="meta"] { --ch: #2a78d6; } .rp-chip[data-ch="google"] { --ch: #1baf7a; } .rp-chip[data-ch="tiktok"] { --ch: #e87ba4; }
 .rp-chip[data-ch="linkedin"] { --ch: #6250d6; } .rp-chip[data-ch="seo"] { --ch: #eda100; } .rp-chip[data-ch="email"] { --ch: #eb6834; } .rp-chip[data-ch="web"] { --ch: #0e9aa7; }
-.rp-origin { display: flex; width: fit-content; margin-top: 0.25rem; }   /* de qué conexión vino la fila (la fecha de la sincronización va en el title) */
+.rp-origin { display: flex; width: fit-content; margin-top: var(--space-4); }   /* de qué conexión vino la fila (la fecha de la sincronización va en el title) */
 .dark .rp-chip[data-ch="meta"] { --ch: #3987e5; } .dark .rp-chip[data-ch="google"] { --ch: #199e70; } .dark .rp-chip[data-ch="linkedin"] { --ch: #9085e9; }
 
 /* ---------- KPIs de performance ---------- */
@@ -86,8 +86,8 @@
 .rp-chan { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .rp-chan button { white-space: nowrap; flex-shrink: 0; }
 .rp-drawer { --drawer-w: 32rem; }
-.rp-preview { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.375rem; margin: 0; }
-.rp-preview > div { display: grid; gap: 0.125rem; padding: 0.5rem 0.625rem; border: 1px solid var(--border); border-radius: var(--radius); background: color-mix(in oklch, var(--muted) 30%, var(--card)); min-width: 0; }
+.rp-preview { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-6); margin: 0; }
+.rp-preview > div { display: grid; gap: var(--space-2); padding: var(--space-8) var(--space-10); border: 1px solid var(--border); border-radius: var(--radius); background: color-mix(in oklch, var(--muted) 30%, var(--card)); min-width: 0; }
 .rp-preview dt { font-size: var(--fs-2xs); color: var(--muted-foreground); }
 .rp-preview dd { margin: 0; font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -106,7 +106,7 @@
   .rp-tabbar > .rp-tabs { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
   .rp-tabbar > .rp-tabs::-webkit-scrollbar { display: none; }
   .rp-tabs button { flex-shrink: 0; }
-  .rp-kpi { padding: 0.875rem; }   /* = .viz-panel en el teléfono */
+  .rp-kpi { padding: var(--space-14); }   /* = .viz-panel en el teléfono */
   .rp-kbar .rp-client { flex: 1 1 100%; }
   .rp-kbar .rp-client .select { width: 100%; min-width: 0; }
   .rp-kbar .grow { display: none; }
@@ -116,10 +116,10 @@
   /* tablas → tarjetas: la primera celda arriba a todo el ancho y el resto en dos columnas con su rótulo */
   .rp-tbl, .rp-tbl tbody, .rp-tbl tfoot { display: block; }
   .rp-tbl thead { display: none; }
-  .rp-tbl tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem 0.75rem; padding: 0.75rem; border-bottom: 1px solid var(--border); }
+  .rp-tbl tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8) var(--space-12); padding: var(--space-12); border-bottom: 1px solid var(--border); }
   .rp-tbl tbody:last-child tr:last-child, .rp-tbl tfoot tr { border-bottom: 0; }
   .rp-tbl td, .rp-tbl th[scope="row"], .rp-tbl th[scope="rowgroup"] { display: block; padding: 0; border: 0; min-width: 0; text-align: left; white-space: normal; background: none; }
-  .rp-tbl td { padding-block: 0.75rem; }
+  .rp-tbl td { padding-block: var(--space-12); }
   .rp-tbl .rp-main, .rp-tbl th[scope="row"], .rp-tbl th[scope="rowgroup"] { grid-column: 1 / -1; }
   .rp-tbl td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.0625rem; font-size: var(--fs-2xs); font-weight: 500; color: var(--muted-foreground); }
   .rp-tbl td.num { font-size: var(--fs-md); text-align: left; }   /* le gana a .tbl td.num: en la tarjeta la cifra va bajo su rótulo */
@@ -130,18 +130,18 @@
   .rp-tbl tr.rp-hot { box-shadow: inset 3px 0 0 var(--warning); }
   .rp-tbl tr.rp-hot > td:first-child { box-shadow: none; }
   .rp-tbl .rp-over { justify-content: flex-start; }
-  .rp-ktbl tr.rp-period { display: block; padding: 0.5rem 0.75rem; background: color-mix(in oklch, var(--muted) 45%, transparent); }
+  .rp-ktbl tr.rp-period { display: block; padding: var(--space-8) var(--space-12); background: color-mix(in oklch, var(--muted) 45%, transparent); }
   .rp-ktbl tbody + tbody .rp-period th { border-top: 0; }
-  .rp-period-sum { display: block; margin-top: 0.125rem; }
+  .rp-period-sum { display: block; margin-top: var(--space-2); }
   .rp-knote { max-width: none; }
 }
 @media (pointer: coarse) { .rp-tabs button { height: 2.25rem; } }
 
-.rp-msort { align-items: center; gap: 0.5rem; }
+.rp-msort { align-items: center; gap: var(--space-8); }
 .rp-msort .select { flex: 1 1 auto; min-width: 0; }
 
 /* ---------- mes en curso y cifras mensual / puntual (auditoría UX) ---------- */
-.rp-live-note { display: flex; align-items: center; gap: 0.5rem; margin: -0.25rem 0 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--muted-foreground); cursor: help; }
+.rp-live-note { display: flex; align-items: center; gap: var(--space-8); margin: -0.25rem 0 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--muted-foreground); cursor: help; }
 .rp-live-note > i { flex: none; width: 1rem; height: 10px; border: 1px solid var(--viz-c1); border-radius: 2px;
   background: repeating-linear-gradient(45deg, color-mix(in oklch, var(--viz-c1) 75%, transparent) 0 2px, color-mix(in oklch, var(--viz-c1) 14%, transparent) 2px 5px); }
 .rp-tbl tr.rp-live > th, .rp-tbl tr.rp-live > td { background: color-mix(in oklch, var(--muted) 35%, transparent); font-style: italic; }
@@ -149,9 +149,9 @@
 .rp-kpi-value.sm { font-size: var(--kpi-size); }
 .rp-kpi-value.sm + .rp-kpi-value.sm { font-size: var(--fs-sm); font-weight: 500; letter-spacing: 0; color: var(--muted-foreground); }   /* 2.ª cifra del par (única vez): contexto, como .money-pair */
 .rp-kpi-value.sm + .rp-kpi-value.sm :is(.cur, .unit) { font-size: inherit; }
-.rp-kpi-value.money-pair { display: flex; align-items: baseline; gap: 0.375rem; }
+.rp-kpi-value.money-pair { display: flex; align-items: baseline; gap: var(--space-6); }
 .rp-kpi-value.money-pair small { font-size: var(--fs-2xs); font-weight: 400; letter-spacing: 0; color: var(--muted-foreground); }
-.rp-drawer footer .form-summary { order: -1; flex: 1 1 100%; max-width: none; margin: 0 0 0.125rem; }
+.rp-drawer footer .form-summary { order: -1; flex: 1 1 100%; max-width: none; margin: 0 0 var(--space-2); }
 /* Aviso de la cotización ARS→USD: nota al pie de la columna de «Movimientos de MRR» (explica su contracción), no una banda entre las dos filas */
 .rp-fx-note { grid-column: 2; margin-top: -0.625rem; }
 @media (max-width: 56rem) { .rp-fx-note { grid-column: auto; } }
