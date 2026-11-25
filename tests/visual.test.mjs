@@ -613,5 +613,12 @@ test('§11 · tamaños de letra y radios con su token', () => {
     const hit = br && RADIUS_TOKEN.find(([re]) => re.test(br));
     if (hit) bad.push(`${where(r)}: border-radius: ${br} → var(--${hit[1]})`);
   }
+  // Fuera de la escala solo lo que se exhibe o se imprime: títulos grandes (.lg h1, .st-ed-title, .st-font-sample), los comprobantes
+  // impresos (.ps-*, .pps-*), el texto de los gráficos SVG (.viz-*), la letra del avatar mínimo (.av.xxs) y @media print.
+  const DISPLAY = /\.lg h1|\.st-ed-title|\.st-font-sample|\.p?ps-|\.viz-|\.av\.xxs/;
+  for (const r of RULES.filter(r => r.file !== 'ui/tokens.css' && !/print/.test(r.media) && !DISPLAY.test(r.sel))) {
+    const fs = r.decls['font-size'] && noImp(r.decls['font-size']).trim();
+    if (fs && /^[\d.]+(rem|px)$/.test(fs) && !FS_SCALE[fs]) bad.push(`${where(r)}: font-size: ${fs} fuera de la escala → el --fs-* más cercano`);
+  }
   assert.equal(bad.length, 0, 'Medidas escritas a mano que ya tienen token (docs/STYLE-GUIDE.md §11):\n' + bad.join('\n'));
 });

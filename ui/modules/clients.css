@@ -55,7 +55,7 @@
 .cl-dstats { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
 .cl-dstats4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 34rem) { .cl-dstats4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.drawer-stats.cl-dstats b, .drawer-stats.cl-dstats4 b { font-size: 1.0625rem; overflow-wrap: anywhere; white-space: normal; }
+.drawer-stats.cl-dstats b, .drawer-stats.cl-dstats4 b { font-size: var(--fs-2xl); overflow-wrap: anywhere; white-space: normal; }
 .drawer-stats .danger b { color: var(--danger); }
 .cl-primary { gap: 0.625rem; }
 

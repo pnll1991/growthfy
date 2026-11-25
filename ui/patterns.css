@@ -554,7 +554,7 @@ body.is-resizing, body.is-resizing * { cursor: ew-resize !important; user-select
 
 /* Montos */
 .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.field-error::before { content: '!'; display: inline-grid; place-items: center; flex: none; width: 1rem; height: 1rem; margin-top: 0.05rem; border-radius: 50%; background: var(--destructive); color: var(--background); font-size: 0.7rem; font-weight: 700; }
+.field-error::before { content: '!'; display: inline-grid; place-items: center; flex: none; width: 1rem; height: 1rem; margin-top: 0.05rem; border-radius: 50%; background: var(--destructive); color: var(--background); font-size: var(--fs-2xs); font-weight: 700; }
 .cl-tabs button:hover { color: var(--foreground); }
 .cl-tabs button[aria-selected="true"] { color: var(--foreground); font-weight: 600; border-bottom-color: var(--brand); }   /* la activa es la que más pesa */
 .cl-tabs button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: 4px; }

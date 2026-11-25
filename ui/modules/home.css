@@ -165,7 +165,7 @@
 .day-hours p.xs, .home-week-hours .xs { text-wrap: balance; }
 .day-hours-title { margin: 0; font-size: var(--eyebrow-size); font-weight: var(--eyebrow-weight); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--muted-foreground); }
 .day-hours-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
-.day-hours-head b { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.day-hours-head b { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 /* la unidad de las horas, como en los KPIs: más chica y en gris */
 .home-hours-fig .unit { font-size: 0.75em; font-weight: 500; letter-spacing: 0; color: var(--muted-foreground); }
 .day-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
@@ -373,7 +373,7 @@
 .setup-step.done .setup-text strong { text-decoration: line-through; color: var(--muted-foreground); font-weight: 500; }
 .setup-foot { display: flex; justify-content: flex-end; }
 @media (max-width: 40rem) { .setup-step { flex-wrap: wrap; } .setup-step .btn { margin-left: 2.75rem; } .setup-bar { width: 5rem; } }
-.setup-card .setup-head h2 { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.01em; }
+.setup-card .setup-head h2 { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -0.01em; }
 .setup-card > footer.setup-foot { padding-top: 0; }
 
 /* cabecera: mes + chip del mes en curso */
