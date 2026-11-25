@@ -266,6 +266,22 @@ test('V6 · el subtítulo del page-head tiene medida de lectura (≤ 80ch) y tex
   assert.ok(tw.length && tw.every(v => v === 'pretty'), `.page-head p: text-wrap ${tw.join(', ') || '(falta)'} → pretty (docs/STYLE-GUIDE.md §10, V6)`);
 });
 
+// El subtítulo resume la pantalla en un renglón (como «8 personas · 1 pendiente»): con las acciones al lado,
+// a 1024 px quedan ~300 px. Cuentan el texto fijo y cada variante de x-text; la pista de atajos (.kbd-hint) se oculta sola.
+test('V28 · el subtítulo de cada pantalla entra en un renglón (≤ 80 caracteres por variante)', () => {
+  const bad = [];
+  for (const f of list('views', '.html')) {
+    const src = read(f);
+    for (const m of src.matchAll(/<div class="page-head[^"]*"[^>]*>[\s\S]*?<p\b((?:[^>"]|"[^"]*")*)>([\s\S]*?)<\/p>/g)) {
+      const xt = /x-text="([^"]*)"/.exec(m[1]);
+      const texts = xt ? [...xt[1].matchAll(/'([^']*)'/g)].map(x => x[1]).filter(t => t.length > 12)
+        : [m[2].replace(/<span class="kbd-hint">[\s\S]*?<\/span>/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()];
+      for (const t of texts) if (t.length > 80) bad.push(`${f}: ${t.length} caracteres «${t}»`);
+    }
+  }
+  fail(bad, 'Subtítulo de pantalla de más de un renglón: resumilo (V28)');
+});
+
 /* ═════════════════════════ KPIs ═════════════════════════ */
 
 const FOOT = ['stat-foot', 'kpi-foot', 'rp-kpi-foot', 'bo-kpi-foot'], LABEL = ['stat-label', 'kpi-label', 'rp-kpi-label', 'bo-kpi-label'];

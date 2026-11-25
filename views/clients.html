@@ -3,7 +3,7 @@
   <div class="page-head">
     <div>
       <h1>Clientes</h1>
-      <p class="muted small" x-text="canFees || canBilling ? 'Ficha de cada cliente: datos fiscales, contactos, accesos, onboarding, historial, fee y saldo.' : 'Ficha de cada cliente: datos fiscales, contactos, accesos, onboarding, historial y estrategia.'"></p>
+      <p class="muted small" x-text="canFees || canBilling ? 'Datos fiscales, contactos, accesos, onboarding, historial, fee y saldo.' : 'Datos fiscales, contactos, accesos, onboarding, historial y estrategia.'"></p>
     </div>
     <div class="row">
       <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage" @click="$dispatch('gf:import', { kind: 'clients' })"><svg class="i"><use href="/ui/icons.svg#import"/></svg>Importar</button>

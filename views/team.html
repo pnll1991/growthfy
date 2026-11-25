@@ -3,7 +3,7 @@
   <div class="page-head">
     <div>
       <h1>Equipo</h1>
-      <p class="muted small" x-text="hoursOn ? 'Quiénes trabajan en la agencia, cuántas horas tienen por semana, cuánto cuestan y qué pueden hacer según su rol.' : 'Quiénes trabajan en la agencia y qué pueden hacer según su rol.'"></p>
+      <p class="muted small" x-text="hoursOn ? 'Quiénes trabajan, cuántas horas tienen, cuánto cuestan y qué puede cada rol.' : 'Quiénes trabajan en la agencia y qué puede hacer cada rol.'"></p>
     </div>
     <div class="page-actions" x-show="canManage || canManageAI">
       <button type="button" class="btn" data-size="sm" x-show="tab === 'people' && !canManage" @click="openAddAI()"><svg class="i"><use href="/ui/icons.svg#sparkles"/></svg>Sumar IA</button>

@@ -282,7 +282,7 @@ function importPage() {
     /** ¿La agencia carga horas? Con el módulo Horas apagado no se ofrece importar horas. */
     get hoursOn() { void app().settings; return app().hoursOn !== false; },   // `settings` es reactivo: al guardar los módulos la vista se entera
     get offered() { return importKinds(this.hoursOn); },
-    get headText() { return 'Traé tus ' + kindsText(this.offered) + ' desde planillas' + (this.hoursOn ? ', Harvest o ClickUp' : '') + '. Revisás todo antes de importar.'; },
+    get headText() { return 'Traé tus datos desde planillas' + (this.hoursOn ? ', Harvest o ClickUp' : '') + '. Revisás todo antes de importar.'; },   // qué se puede traer lo dicen las tarjetas de abajo
     get deniedHint() { return 'Hace falta poder editar ' + kindsText(this.offered, 'o') + '. Pedíselo a quien administra tu agencia.'; },
     get kinds() { return this.offered.map(k => ({ id: k, label: I.KIND_LABELS[k], icon: KIND_ICON[k], ok: can(k), hint: this.kindHint(k), denied: this.deniedText(k) })); },
     kindHint(k) {

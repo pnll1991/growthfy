@@ -278,6 +278,7 @@
 }
 
 @media (max-width: 48rem), (hover: none) { .btn .kbd, .page-head .kbd, .kbd-hint { display: none; } }   /* la pista entera, no solo las teclas («Atajos:» suelto) */
+@media (max-width: 75rem) { .page-head .kbd-hint { display: none; } }   /* con las acciones al lado no entra: el subtítulo queda en un renglón (los atajos siguen en ⌘K y en «?») */
 @media (hover: none) {
   .touch-hint { display: block; font-size: var(--fs-xs); font-weight: 400; color: var(--muted-foreground); }
   .touch-hint.inline { display: inline; font-size: inherit; }

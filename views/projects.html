@@ -3,7 +3,7 @@
   <div class="page-head">
     <div>
       <h1>Proyectos</h1>
-      <p class="muted small" x-text="!canFees ? (hoursOn ? 'Proyectos mensuales y puntuales: entregables, horas consumidas y entregas.' : 'Proyectos mensuales y puntuales: entregables y fechas de entrega.') : hoursOn ? 'Proyectos mensuales y puntuales: entregables, horas consumidas, ajustes de fee y entregas.' : 'Proyectos mensuales y puntuales: fee, entregables, ajustes y fechas de entrega.'"></p>
+      <p class="muted small" x-text="!canFees ? (hoursOn ? 'Mensuales y puntuales: entregables, horas consumidas y entregas.' : 'Mensuales y puntuales: entregables y fechas de entrega.') : hoursOn ? 'Mensuales y puntuales: entregables, horas, ajustes de fee y entregas.' : 'Mensuales y puntuales: fee, entregables, ajustes y fechas de entrega.'"></p>
     </div>
     <div class="row">
       <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage" @click="$dispatch('gf:import', { kind: 'projects' })"><svg class="i"><use href="/ui/icons.svg#import"/></svg>Importar</button>

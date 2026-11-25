@@ -3,7 +3,7 @@
       <div class="page-head">
         <div>
           <h1>Tareas</h1>
-          <p class="muted small" x-text="canViewAll ? 'Todo el trabajo de los clientes. Arrastrá las tarjetas para cambiar estado u orden.' : (tasks.some(x => canChangeStatus(x)) ? 'Tus tareas asignadas. Podés mover las tuyas; las demás son de solo lectura.' : 'Tus tareas asignadas.')"></p>
+          <p class="muted small" x-text="canViewAll ? 'El trabajo de todos los clientes. Arrastrá para cambiar estado u orden.' : (tasks.some(x => canChangeStatus(x)) ? 'Tus tareas asignadas. Podés mover las tuyas; las demás, solo verlas.' : 'Tus tareas asignadas.')"></p>
         </div>
         <div class="row">
           <div class="segmented" role="group" aria-label="Vista" x-show="!noTasks">
