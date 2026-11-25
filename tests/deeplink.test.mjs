@@ -40,3 +40,14 @@ test('cada ruta que arman los webhooks es una pantalla de la app con su método 
     assert.match(read(`js/modules/${{ tasks: 'tasks', content: 'content', invoices: 'invoices' }[paths.get(p)]}.js`), new RegExp(`async ${method}\\(`));
   }
 });
+
+// El editor de Estrategia vive en «#/estrategia/<cliente>» (openStrategy lo escribe así). En producción el id es un UUID: si Estrategia no
+// tuviera su método en TARGETS, el shell limpiaba el hash a «#/estrategia» sin abrir nada (al recargar o con un link pegado).
+test('«#/estrategia/<uuid>» abre el editor de ese cliente: Estrategia tiene su método en TARGETS', () => {
+  assert.deepEqual(deepLink('#/estrategia/' + ID), { path: 'estrategia', id: ID });
+  assert.match(read('js/alerts.js'), /strategy: \{ module: 'strategy', method: 'openStrategy'/);
+  const st = read('js/modules/strategy.js');
+  assert.match(st, /async openStrategy\(/);
+  assert.match(st, /history\.replaceState\(null, '', '#\/estrategia\/' \+ encodeURIComponent\(client_id\)\)/);
+  assert.match(st, /addEventListener\('hashchange'/, 'con la pantalla abierta, un hash nuevo (ids de la demo) también abre el editor');
+});

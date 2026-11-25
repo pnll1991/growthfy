@@ -336,6 +336,12 @@ function strategyPage() {
       window.addEventListener('beforeunload', e => { if (this.cid && this.dirty && this.canEdit) { e.preventDefault(); e.returnValue = ''; } });
       registerPageGuard('strategy', () => !!this.cid && this.dirty && this.canEdit);   // app.go() pregunta antes de irse con cambios sin guardar
       window.addEventListener('afterprint', () => document.body.classList.remove('gf-printing-strat'));
+      // «#/estrategia/<cliente>» con la pantalla ya abierta (link pegado en la misma pestaña, «adelante» del navegador): abre ese editor.
+      // Al cargar lo hace load(); openStrategy pregunta antes de descartar cambios de otra estrategia.
+      window.addEventListener('hashchange', () => {
+        const m = location.hash.match(/^#\/estrategia\/([^/?#]+)/);
+        if (m && this.loaded && this.cid !== decodeURIComponent(m[1])) this.openStrategy(decodeURIComponent(m[1]));
+      });
       this.$watch('$store.app.page', p => { if (p !== 'strategy') { this.disconnect(); if (this.form) this.original = this.formKey; /* ya se confirmó el descarte en app.go() */ } else if (this.cid) this.$nextTick(() => this.observe()); });
       maybeLoad();
     },

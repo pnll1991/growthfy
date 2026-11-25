@@ -45,6 +45,7 @@ export const TARGETS = {
   capacity: { module: 'capacity', method: 'focusMember', label: 'la planificación' },
   timesheet: { module: 'time', method: 'openTimesheet', label: 'la semana' },
   member: { module: 'team', method: 'openPerson', label: 'la ficha' },
+  strategy: { module: 'strategy', method: 'openStrategy', label: 'la estrategia' },   // «#/estrategia/<cliente>»: el editor de ese cliente (al cargar y al cambiar el hash)
 };
 const ICONS = { burn_warn: 'clock', burn_over: 'clock', budget_over: 'gauge', deliverables_behind: 'list-check', invoice_overdue: 'receipt-due', period_unbilled: 'receipt',
   contract_ending: 'calendar', fee_adjust_due: 'trending-up', task_overdue: 'tasks', task_ai_review: 'sparkles', ai_notice_failing: 'alert', timesheet_missing: 'timer', onboarding_stuck: 'building',

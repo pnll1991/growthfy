@@ -176,7 +176,7 @@
 @media (max-width: 64rem) {
   .st-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-12); }
   .st-index { position: sticky; top: 3.25rem; z-index: 10; max-height: none; overflow: visible; padding: var(--space-8) 0; margin: 0 -1rem; padding-inline: var(--space-16);
-    background: color-mix(in oklch, var(--background) 92%, transparent); backdrop-filter: blur(6px); border-bottom: 1px solid var(--border); gap: var(--space-8); }
+    background: color-mix(in oklch, var(--background) 92%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border-bottom: 1px solid var(--border); gap: var(--space-8); }
   .st-meter, .st-share { display: none; }
   .st-toc { display: flex; gap: var(--space-4); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
   .st-toc::-webkit-scrollbar { display: none; }
@@ -194,7 +194,7 @@
   .st-ch > .st-formats, .st-ch > input:not([type=number]) { grid-column: 1 / -1; }
   .st-ch > .btn { grid-row: 1; grid-column: 3; }
   .st-note { max-width: none; flex-basis: 100%; order: 2; }
-  .st-savebar { bottom: calc(0.5rem + var(--tabbar-h)); flex-wrap: wrap; }
+  .st-savebar { bottom: var(--tabbar-h); flex-wrap: wrap; }   /* pegada a la barra de accesos, como .savebar: sin franja de contenido entre las dos */
   .st-save-msg { flex-basis: 100%; }
 }
 
