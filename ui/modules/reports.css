@@ -16,7 +16,7 @@
 .rp-revisar { cursor: help; color: var(--warning); text-decoration: underline dotted; text-underline-offset: 2px; }
 
 /* ---------- KPIs ---------- */
-.rp-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px);
+.rp-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--border); border-radius: var(--card-radius);
   background: var(--border); overflow: hidden; }   /* un solo panel con divisorias, como la franja de KPIs de las demás pantallas (.stats): el gap de 1 px deja ver el borde entre celdas en 4, 2 × 2 y 5 columnas */
 @media (min-width: 64.01rem) { .rp-kpis.rp-kpis3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .rp-kpis.rp-kpis5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 @media (max-width: 64rem) { :is(.rp-kpis.rp-kpis5, .rp-kpis.rp-kpis3) > :last-child { grid-column: 1 / -1; } }   /* KPIs con sesiones: la quinta cifra no queda huérfana en la grilla de dos */   /* Clientes sin el módulo Horas: no hay sobreservicio */
@@ -24,12 +24,12 @@
 .rp-kpi { display: flex; flex-direction: column; gap: 0.375rem; padding: 0.875rem 1.25rem 1rem; min-width: 0;   /* mismo padding lateral que .viz-panel: el texto arranca en la misma columna */
   background: var(--card); }
 .rp-kpi > .rp-kpi-value + .rp-kpi-foot { margin-top: auto; }
-.rp-kpi-label { display: flex; align-items: center; gap: 0.375rem; font-size: 0.8125rem; color: var(--muted-foreground); }
+.rp-kpi-label { display: flex; align-items: center; gap: 0.375rem; font-size: var(--fs-sm); color: var(--muted-foreground); }
 .rp-kpi-value { font-size: var(--kpi-size); font-weight: var(--kpi-weight); letter-spacing: -0.03em; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }   /* sin «…» (V9) */
-.rp-kpi-foot { font-size: 0.75rem; color: var(--muted-foreground); line-height: 1.45; text-wrap: pretty; }
+.rp-kpi-foot { font-size: var(--fs-xs); color: var(--muted-foreground); line-height: 1.45; text-wrap: pretty; }
 .rp-kpi-foot .pos, .rp-kpi-foot .neg { font-weight: 500; }
 .skeleton.rp-h-kpi { height: 1.75rem; width: 70%; }
-.rp-help { display: inline-grid; place-items: center; width: 1rem; height: 1rem; border-radius: 50%; border: 1px solid var(--border); font-size: 0.625rem; font-weight: 600;
+.rp-help { display: inline-grid; place-items: center; width: 1rem; height: 1rem; border-radius: 50%; border: 1px solid var(--border); font-size: var(--fs-3xs); font-weight: 600;
   line-height: 1; cursor: help; background: var(--card); color: var(--muted-foreground); }
 .rp-help:hover, .rp-help:focus-visible { color: var(--foreground); border-color: var(--input); outline: none; }
 .rp-help:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
@@ -48,7 +48,7 @@
 .rp-grid2 > .viz-panel > .viz-box { align-self: end; }
 /* Una sola serie: el título ya la nombra, la leyenda no suma. En el par lado a lado se reserva su renglón (mismo alto que .viz-legend) para que las dos áreas de trazado coincidan */
 @media (min-width: 56.0625rem) {
-  .rp-grid2 > .viz-panel > .viz-box.rp-nolegend::before { content: "\00a0"; display: block; font-size: 0.75rem; font-weight: 500; padding-bottom: 0.25rem; }
+  .rp-grid2 > .viz-panel > .viz-box.rp-nolegend::before { content: "\00a0"; display: block; font-size: var(--fs-xs); font-weight: 500; padding-bottom: 0.25rem; }
 }
 /* Puntos de la línea (Neto, Margen): mismo marcador en claro y oscuro */
 .rp .viz-pt { fill: var(--viz-surface) !important; stroke: var(--viz-ink); stroke-width: 1.5; paint-order: normal; }
@@ -71,7 +71,7 @@
 .rp-over .i { width: 13px; height: 13px; }
 .rp-period th { font-weight: 600; }
 .rp-period-name { margin-right: 0.75rem; }
-.rp-period-sum { font-weight: 400; font-size: 0.75rem; white-space: normal; }
+.rp-period-sum { font-weight: 400; font-size: var(--fs-xs); white-space: normal; }
 .rp-ktbl tbody + tbody .rp-period th { border-top: 1px solid var(--border); }
 .rp-knote { display: block; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rp-chip { display: inline-flex; align-items: center; gap: 0.375rem; font-weight: 500; white-space: nowrap; }
@@ -88,8 +88,8 @@
 .rp-drawer > article { width: min(100vw, 32rem) !important; }
 .rp-preview { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.375rem; margin: 0; }
 .rp-preview > div { display: grid; gap: 0.125rem; padding: 0.5rem 0.625rem; border: 1px solid var(--border); border-radius: var(--radius); background: color-mix(in oklch, var(--muted) 30%, var(--card)); min-width: 0; }
-.rp-preview dt { font-size: 0.6875rem; color: var(--muted-foreground); }
-.rp-preview dd { margin: 0; font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-preview dt { font-size: var(--fs-2xs); color: var(--muted-foreground); }
+.rp-preview dd { margin: 0; font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 64rem) {
@@ -121,8 +121,8 @@
   .rp-tbl td, .rp-tbl th[scope="row"], .rp-tbl th[scope="rowgroup"] { display: block; padding: 0; border: 0; min-width: 0; text-align: left !important; white-space: normal; background: none; }
   .rp-tbl td { padding-block: 0.75rem; }
   .rp-tbl .rp-main, .rp-tbl th[scope="row"], .rp-tbl th[scope="rowgroup"] { grid-column: 1 / -1; }
-  .rp-tbl td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.0625rem; font-size: 0.6875rem; font-weight: 500; color: var(--muted-foreground); }
-  .rp-tbl td.num { font-size: 0.875rem; }
+  .rp-tbl td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.0625rem; font-size: var(--fs-2xs); font-weight: 500; color: var(--muted-foreground); }
+  .rp-tbl td.num { font-size: var(--fs-md); }
   .rp-tbl td.actions { grid-column: 1 / -1; width: auto; text-align: right !important; }
   .rp-tbl td.actions .row-actions { justify-content: flex-end; }
   .rp-tbl tfoot tr { background: color-mix(in oklch, var(--muted) 35%, transparent); }
@@ -141,16 +141,16 @@
 .rp-msort .select { flex: 1 1 auto; min-width: 0; }
 
 /* ---------- mes en curso y cifras mensual / puntual (auditoría UX) ---------- */
-.rp-live-note { display: flex; align-items: center; gap: 0.5rem; margin: -0.25rem 0 0; font-size: 0.75rem; line-height: 1.45; color: var(--muted-foreground); cursor: help; }
+.rp-live-note { display: flex; align-items: center; gap: 0.5rem; margin: -0.25rem 0 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--muted-foreground); cursor: help; }
 .rp-live-note > i { flex: none; width: 1rem; height: 10px; border: 1px solid var(--viz-c1); border-radius: 2px;
   background: repeating-linear-gradient(45deg, color-mix(in oklch, var(--viz-c1) 75%, transparent) 0 2px, color-mix(in oklch, var(--viz-c1) 14%, transparent) 2px 5px); }
 .rp-tbl tr.rp-live > th, .rp-tbl tr.rp-live > td { background: color-mix(in oklch, var(--muted) 35%, transparent); font-style: italic; }
-.rp-sub { display: block; font-size: 0.6875rem; font-style: normal; font-weight: 400; color: var(--muted-foreground); }
+.rp-sub { display: block; font-size: var(--fs-2xs); font-style: normal; font-weight: 400; color: var(--muted-foreground); }
 .rp-kpi-value.sm { font-size: var(--kpi-size); }
-.rp-kpi-value.sm + .rp-kpi-value.sm { font-size: 0.8125rem; font-weight: 500; letter-spacing: 0; color: var(--muted-foreground); }   /* 2.ª cifra del par (única vez): contexto, como .money-pair */
+.rp-kpi-value.sm + .rp-kpi-value.sm { font-size: var(--fs-sm); font-weight: 500; letter-spacing: 0; color: var(--muted-foreground); }   /* 2.ª cifra del par (única vez): contexto, como .money-pair */
 .rp-kpi-value.sm + .rp-kpi-value.sm :is(.cur, .unit) { font-size: inherit; }
 .rp-kpi-value.money-pair { display: flex; align-items: baseline; gap: 0.375rem; }
-.rp-kpi-value.money-pair small { font-size: 0.6875rem; font-weight: 400; letter-spacing: 0; color: var(--muted-foreground); }
+.rp-kpi-value.money-pair small { font-size: var(--fs-2xs); font-weight: 400; letter-spacing: 0; color: var(--muted-foreground); }
 .rp-drawer footer .form-summary { order: -1; flex: 1 1 100%; max-width: none; margin: 0 0 0.125rem; }
 /* Aviso de la cotización ARS→USD: nota al pie de la columna de «Movimientos de MRR» (explica su contracción), no una banda entre las dos filas */
 .rp-fx-note { grid-column: 2; margin-top: -0.625rem; }

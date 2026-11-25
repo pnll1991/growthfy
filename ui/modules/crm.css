@@ -81,7 +81,7 @@
   [data-module="crm"] .crm-board .crm-col-head { position: relative; padding-top: 0.75rem; padding-right: 2.5rem; }
   [data-module="crm"] .crm-board .crm-col-title { position: absolute; top: 0.5rem; right: 0.625rem; }
   /* sin el nombre de la etapa, la suma lleva un rótulo para no quedar suelta */
-  [data-module="crm"] .crm-board .crm-col-lbl { display: block; flex-basis: 100%; font-size: 0.75rem; font-weight: 400; color: var(--muted-foreground); }
+  [data-module="crm"] .crm-board .crm-col-lbl { display: block; flex-basis: 100%; font-size: var(--fs-xs); font-weight: 400; color: var(--muted-foreground); }
 }
 
 [data-module="crm"] .column { min-height: 9rem; }
@@ -94,14 +94,14 @@
 .crm-col-head { display: grid; gap: 0.125rem; padding-bottom: 0.625rem; }
 .crm-col-title { display: flex; align-items: center; gap: 0.5rem; min-width: 0;
   font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); }
-.crm-col-title .count { font-size: 0.875rem; letter-spacing: 0; }
+.crm-col-title .count { font-size: var(--fs-md); letter-spacing: 0; }
 .crm-col-title .btn { margin-left: auto; }
 /* V19: el total de la etapa pesa al menos como el monto de cada tarjeta; el ponderado queda chico y gris */
-.crm-col-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.crm-col-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; font-size: var(--fs-md); font-weight: 600; font-variant-numeric: tabular-nums; }
 .crm-col-sum .muted { font-weight: 400; }
-.crm-col-sum .crm-col-w { flex-basis: 100%; font-size: 0.75rem; }
+.crm-col-sum .crm-col-w { flex-basis: 100%; font-size: var(--fs-xs); }
 .crm-col-sum .crm-conv { margin-left: 0; }
-.crm-hint { font-size: 0.75rem; }
+.crm-hint { font-size: var(--fs-xs); }
 /* Total de la columna: la moneda, «/mes» y «única vez» más chicos y en gris (V9); cada cifra baja entera si no entra */
 .crm-sum { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.25rem; max-width: 100%; }
 .crm-sum > span { white-space: nowrap; }
@@ -114,18 +114,18 @@
 /* El responsable va arriba, a la derecha (el pie queda solo para la fecha de cierre) */
 .crm-card .card-top:has(.grow) .badge { margin-left: 0; }
 .crm-card .card-top :is(.owner-none, .av) { flex: none; overflow: visible; }
-.crm-card .card-title { font-size: 0.875rem; font-weight: 600; }   /* un escalón bajo el nombre de la etapa */
+.crm-card .card-title { font-size: var(--fs-md); font-weight: 600; }   /* un escalón bajo el nombre de la etapa */
 /* Monto: moneda y unidad pegadas, chicas y en gris (V9), igual que el total de la columna */
-.crm-value { display: flex; align-items: baseline; gap: 0.25rem; min-width: 0; font-size: 0.875rem; }
+.crm-value { display: flex; align-items: baseline; gap: 0.25rem; min-width: 0; font-size: var(--fs-md); }
 .crm-value .money { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .crm-value :is(.cur, .unit) { font-size: 0.8em; font-weight: 500; color: var(--muted-foreground); }
 .crm-value .money > .cur:first-child { margin-left: 0; }   /* la moneda arranca en la misma x que el título y el cliente */
 .crm-value .av { align-self: center; }
-.crm-prob { font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--muted-foreground); padding: 0 0.375rem; border-radius: 999px; background: var(--muted); line-height: 1.25rem; }
+.crm-prob { font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--muted-foreground); padding: 0 0.375rem; border-radius: var(--radius-pill); background: var(--muted); line-height: 1.25rem; }
 .crm-stale { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--warning-on-soft); font-weight: 500; }
 .crm-stale-inline { color: var(--warning-on-soft); }
 .crm-card.is-archived { opacity: 0.7; border-style: dashed; }
-.crm-card-closed .card-title { font-size: 0.8125rem; }
+.crm-card-closed .card-title { font-size: var(--fs-sm); }
 /* Línea donde cae la tarjeta que se arrastra */
 .crm-card.drop-before::before, .crm-col.drop-end .column-body::after {
   content: ""; display: block; height: 2px; border-radius: 1px; background: var(--brand); pointer-events: none; }
@@ -135,8 +135,8 @@
 /* Cerrados (plegable; los encabezados siguen siendo zonas para soltar) */
 .crm-closed { margin-top: 1.5rem; display: grid; gap: 0.5rem; }   /* otra sección: el mismo aire que de la toolbar al tablero */
 .crm-closed-toggle { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.375rem; border-radius: var(--radius);
-  cursor: pointer; font-size: 0.875rem; justify-self: start; }
-.crm-closed-toggle .muted { font-size: 0.8125rem; }   /* como .stat-foot: un solo tamaño de texto secundario */
+  cursor: pointer; font-size: var(--fs-md); justify-self: start; }
+.crm-closed-toggle .muted { font-size: var(--fs-sm); }   /* como .stat-foot: un solo tamaño de texto secundario */
 .crm-closed-toggle:hover { background: color-mix(in oklch, var(--muted) 60%, transparent); }
 .crm-closed-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .crm-folded { transform: rotate(-90deg); }
@@ -171,7 +171,7 @@
 .crm-head .row.xs { margin-top: 0.25rem; }
 .crm-title-row { flex-wrap: wrap; align-items: center; }
 .crm-title { margin: 0; overflow-wrap: anywhere; line-height: 1.25; }
-.crm-mark { width: 2.5rem; height: 2.5rem; flex-shrink: 0; display: grid; place-items: center; border-radius: calc(var(--radius) + 2px);
+.crm-mark { width: 2.5rem; height: 2.5rem; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--card-radius);
   background: color-mix(in oklch, var(--st, var(--brand)) 14%, var(--card)); color: var(--st, var(--brand)); }
 .crm-mark[data-stage="lead"] { --st: var(--muted-foreground); }
 .crm-value-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.8fr) auto; gap: 1rem; align-items: end; }
@@ -187,14 +187,14 @@
 .crm-prop:hover { background: color-mix(in oklch, var(--muted) 40%, transparent); }
 .crm-prop:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .crm-prop .grow { display: grid; }
-.crm-prop-n { font-size: 0.75rem; color: var(--muted-foreground); }
+.crm-prop-n { font-size: var(--fs-xs); color: var(--muted-foreground); }
 .crm-prop-amt { display: grid; text-align: right; }
 [data-module="crm"] .badge.accent { color: var(--status-review); border-color: color-mix(in oklch, var(--status-review) 40%, transparent); }
 @media (max-width: 30rem) { .crm-prop { flex-wrap: wrap; } .crm-prop .grow { flex-basis: calc(100% - 3rem); } .crm-prop-amt { text-align: left; margin-left: 2.5rem; } }
 
 /* ---------- Diálogos de cierre ---------- */
 .crm-reasons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
-.crm-reason { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.625rem; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; font-size: 0.8125rem; }
+.crm-reason { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.625rem; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; font-size: var(--fs-sm); }
 .crm-reason.on { border-color: var(--foreground); background: color-mix(in oklch, var(--muted) 50%, transparent); }
 .crm-reason input { margin: 0; flex-shrink: 0; }
 .crm-check { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
@@ -203,7 +203,7 @@
 .crm-check input { margin-top: 0.125rem; flex-shrink: 0; }
 .crm-next { display: grid; gap: 0.5rem; }
 .crm-next-btn { all: unset; box-sizing: border-box; display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
-.crm-next-btn > span { display: grid; gap: 0.125rem; font-size: 0.8125rem; }
+.crm-next-btn > span { display: grid; gap: 0.125rem; font-size: var(--fs-sm); }
 .crm-next-btn > .i { margin-top: 0.125rem; color: var(--brand); flex-shrink: 0; }
 .crm-next-btn:hover { border-color: color-mix(in oklch, var(--foreground) 25%, transparent); background: color-mix(in oklch, var(--muted) 40%, transparent); }
 .crm-next-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }

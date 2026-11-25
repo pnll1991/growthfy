@@ -1,6 +1,6 @@
 /* Componentes: botones, campos, badges, avisos, tablas, tonos e íconos. Ver docs/STYLE-GUIDE.md → «Estructura del CSS». */
 .dark .av { background: oklch(0.36 0.07 var(--h)); color: oklch(0.95 0.03 var(--h)); }
-.av.lg { width: 2rem; height: 2rem; font-size: 0.75rem; }
+.av.lg { width: 2rem; height: 2rem; font-size: var(--fs-xs); }
 /* Sin responsable: disco gris con «agregar persona» (el aro punteado vacío parecía un error de carga) */
 .av.none, .dark .av.none { background: var(--muted); border: 0; color: var(--muted-foreground); }
 .av.none:empty::before { content: ""; width: 62%; height: 62%; background: currentColor;
@@ -14,7 +14,7 @@
 :is(.input, .textarea)::placeholder { color: var(--muted-foreground); }
 .task-title-input::placeholder { color: var(--muted-foreground); }
 .task-desc-input::placeholder { color: var(--muted-foreground); }
-.props { display: grid; grid-template-columns: 7.5rem 1fr; gap: 0.25rem 0.75rem; align-items: center; font-size: 0.8125rem; }
+.props { display: grid; grid-template-columns: 7.5rem 1fr; gap: 0.25rem 0.75rem; align-items: center; font-size: var(--fs-sm); }
 .props dt { color: var(--muted-foreground); display: flex; align-items: center; gap: 0.5rem; height: 2rem; }
 .props dd { margin: 0; display: flex; align-items: center; gap: 0.5rem; min-height: 2rem; }
 .props .select { width: 100%; }
@@ -22,7 +22,7 @@
 
 /* ---------- Avisos ---------- */
 .notif-list { width: 22rem; max-height: 24rem; overflow-y: auto; display: grid; }
-.notif-head { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; align-items: center; justify-content: space-between; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--border); font-size: 0.875rem; font-weight: 600; }
+.notif-head { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; align-items: center; justify-content: space-between; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--border); font-size: var(--fs-md); font-weight: 600; }
 .notif:hover { background: var(--muted); }
 .notif:last-child { border-bottom: 0; }
 .notif:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
@@ -51,8 +51,8 @@
 
 /* Tamaños de componente */
 .i.xs { width: 12px; height: 12px; stroke-width: 2; }   /* a 10 px el trazo de 1,75 quedaba en 0,7 px reales */
-.av.xs { width: 1.375rem; height: 1.375rem; font-size: 0.625rem; letter-spacing: 0; }
-.owner-none { color: var(--muted-foreground); font-size: 0.75rem; }
+.av.xs { width: 1.375rem; height: 1.375rem; font-size: var(--fs-3xs); letter-spacing: 0; }
+.owner-none { color: var(--muted-foreground); font-size: var(--fs-xs); }
 .minw-11 { min-width: 11rem; } .minw-15 { min-width: 15rem; } .maxw-14 { max-width: 14rem; }
 .skeleton.h4 { height: 4rem; } .skeleton.h5 { height: 5rem; } .skeleton.h6 { height: 6rem; } .skeleton.h7 { height: 7rem; }
 .skeleton.line { height: 1rem; } .skeleton.line.short { width: 40%; } .skeleton.row { height: 2.5rem; } .skeleton.card { height: 11rem; } .skeleton.panel { height: 16rem; }
@@ -61,7 +61,7 @@
 .toolbar .btn[data-size^="icon"], .page-head .btn[data-size^="icon"] { width: var(--control-h); height: var(--control-h); }
 .toolbar .btn[data-size="sm"] { height: var(--control-h); }
 /* Botón chico: 13 px/500, como el segmentado y el select chico (Basecoat lo deja en 14 px) */
-.btn[data-size="sm"] { font-size: 0.8125rem; font-weight: 500; }
+.btn[data-size="sm"] { font-size: var(--fs-sm); font-weight: 500; }
 /* Ghost en el borde de una cabecera o de una fila de acciones: se compensa su padding para que el texto quede en el borde del contenido */
 :is(.bo-box-head, .viz-head, .card > header, .add-row) > .btn[data-variant="ghost"]:not([data-size^="icon"]):last-child { margin-right: -0.5rem; }
 :is(.bo-box-head, .viz-head, .card > header, .add-row) > .btn[data-variant="ghost"]:not([data-size^="icon"]):first-child { margin-left: -0.5rem; }
@@ -107,7 +107,7 @@
 [data-tone="neutral"]  { --tone: var(--muted-foreground); --tone-solid: var(--foreground); }
 
 /* Segmentados: la opción elegida toma el color de su tono; las demás muestran un punto tenue */
-.segmented button[data-tone]::before { content: ""; width: 0.4375rem; height: 0.4375rem; border-radius: 999px; background: var(--tone); opacity: 0.5; flex-shrink: 0; }
+.segmented button[data-tone]::before { content: ""; width: 0.4375rem; height: 0.4375rem; border-radius: var(--radius-pill); background: var(--tone); opacity: 0.5; flex-shrink: 0; }
 .segmented button[data-tone]:has(svg)::before { display: none; }
 .segmented button[data-tone] svg { color: var(--tone); }
 .segmented button[data-tone][aria-pressed="true"]::before { opacity: 1; }
@@ -133,11 +133,11 @@
 /* Monograma del cliente: el mismo en Clientes, Proyectos y Estrategia. Croma bajo: identifica al cliente (--h = hue(client_id),
    el mismo tono que el punto de las tarjetas de tarea) sin competir con los colores de estado. .lg en paneles, .xl en el editor. */
 .client-mark { width: 2rem; height: 2rem; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--radius);
-  font-size: 0.6875rem; font-weight: 600; letter-spacing: -0.01em; color: oklch(0.42 0.05 var(--h, 155)); background: oklch(0.95 0.025 var(--h, 155)); }
+  font-size: var(--fs-2xs); font-weight: 600; letter-spacing: -0.01em; color: oklch(0.42 0.05 var(--h, 155)); background: oklch(0.95 0.025 var(--h, 155)); }
 .dark .client-mark { color: oklch(0.86 0.045 var(--h, 155)); background: oklch(0.31 0.03 var(--h, 155)); }
 .client-mark.neutral { color: var(--muted-foreground); background: var(--muted); }
-.client-mark.lg { width: 2.5rem; height: 2.5rem; font-size: 0.875rem; border-radius: calc(var(--radius) + 2px); }
-.client-mark.xl { width: 3rem; height: 3rem; font-size: 1rem; border-radius: calc(var(--radius) + 4px); }
+.client-mark.lg { width: 2.5rem; height: 2.5rem; font-size: var(--fs-md); border-radius: var(--card-radius); }
+.client-mark.xl { width: 3rem; height: 3rem; font-size: var(--fs-xl); border-radius: var(--radius-xl); }
 
 /* Marcas de color: tarjetas de proyecto y de caja con su propio tono (--h) */
 .logo-mark.tint { --h: 262; background: oklch(0.93 0.05 var(--h)); color: oklch(0.42 0.13 var(--h)); }
@@ -154,7 +154,7 @@
 .dark .card-task.card-late:not(.card-done) { border-color: color-mix(in oklch, var(--danger) 55%, var(--border)); }
 
 /* Vencimientos: el estado como píldora */
-.due.pill { padding: 0.0625rem 0.5rem; border-radius: 999px; font-weight: 500; background: var(--muted); }
+.due.pill { padding: 0.0625rem 0.5rem; border-radius: var(--radius-pill); font-weight: 500; background: var(--muted); }
 .due.pill.late { background: var(--danger-soft); color: var(--danger-on-soft); }
 .due.pill.soon { background: color-mix(in oklab, var(--warning) 15%, transparent); }
 .due.pill.ok { background: var(--success-soft); color: var(--success-on-soft); }
@@ -198,26 +198,26 @@ p .kbd { border: 1px solid var(--border); background: var(--card); box-shadow: 0
 .pr-high { color: var(--priority-high); }
 .pr-normal, .pr-low { color: var(--priority-normal); }
 .av { --h: 260; width: 1.5rem; height: 1.5rem; border-radius: 50%; display: inline-grid; place-items: center; flex-shrink: 0;
-  font-size: 0.6875rem; font-weight: 600; letter-spacing: -0.02em;
+  font-size: var(--fs-2xs); font-weight: 600; letter-spacing: -0.02em;
   background: oklch(0.9 0.05 var(--h)); color: oklch(0.36 0.09 var(--h)); }   /* tono sobre tono: 4,5:1 también en los matices claros (amarillo, teal) */
 .av-stack .av { box-shadow: 0 0 0 2px var(--card); margin-left: -0.375rem; }
-.task-title-input { all: unset; width: 100%; font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.3; }
-.task-desc-input { all: unset; width: 100%; min-height: 4.5rem; font-size: 0.875rem; line-height: 1.55; white-space: pre-wrap; field-sizing: content; }
-.props select, .props input { height: 2rem; font-size: 0.8125rem; }
-.meta { font-size: 0.75rem; color: var(--muted-foreground); display: grid; gap: 0.25rem; }
+.task-title-input { all: unset; width: 100%; font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -0.02em; line-height: 1.3; }
+.task-desc-input { all: unset; width: 100%; min-height: 4.5rem; font-size: var(--fs-md); line-height: 1.55; white-space: pre-wrap; field-sizing: content; }
+.props select, .props input { height: 2rem; font-size: var(--fs-sm); }
+.meta { font-size: var(--fs-xs); color: var(--muted-foreground); display: grid; gap: 0.25rem; }
 .hr { height: 1px; background: var(--border); border: 0; margin: 0; }
-.notif { display: grid; grid-template-columns: auto 1fr auto; gap: 0.625rem; align-items: start; padding: 0.625rem 0.75rem; font-size: 0.8125rem;
+.notif { display: grid; grid-template-columns: auto 1fr auto; gap: 0.625rem; align-items: start; padding: 0.625rem 0.75rem; font-size: var(--fs-sm);
   border-bottom: 1px solid var(--border); cursor: pointer; }
 /* Alertas: nivel de cada una (ALERTAS.md). Crítica = rojo, aviso = ámbar, info = neutro. */
 .notif.sev-critical { box-shadow: inset 3px 0 0 var(--danger); }
 .notif.sev-warning { box-shadow: inset 3px 0 0 var(--warning); }
 .sev-tag { font-weight: 600; margin-right: 0.375rem; text-transform: uppercase; letter-spacing: var(--eyebrow-track); font-size: var(--eyebrow-size); }
 .bell-btn { position: relative; overflow: visible; }
-.bell-count { position: absolute; z-index: 2; top: -5px; right: -5px; min-width: 1.0625rem; height: 1.0625rem; padding: 0 0.3125rem; box-sizing: border-box; font-variant-numeric: tabular-nums; pointer-events: none; border-radius: 999px; display: grid; place-items: center;
-  font-size: 0.625rem; font-weight: 700; line-height: 1; letter-spacing: 0; background: var(--muted-foreground); color: var(--background); box-shadow: 0 0 0 2px var(--background); }
+.bell-count { position: absolute; z-index: 2; top: -5px; right: -5px; min-width: 1.0625rem; height: 1.0625rem; padding: 0 0.3125rem; box-sizing: border-box; font-variant-numeric: tabular-nums; pointer-events: none; border-radius: var(--radius-pill); display: grid; place-items: center;
+  font-size: var(--fs-3xs); font-weight: 700; line-height: 1; letter-spacing: 0; background: var(--muted-foreground); color: var(--background); box-shadow: 0 0 0 2px var(--background); }
 
 /* Avisos: .alert oficial de Basecoat (svg + section). Solo se ajusta el tamaño de texto, el tinte del error (con el texto oscurecido para llegar a ≥ 4,5:1) y el énfasis. */
-.alert { font-size: 0.8125rem; border-radius: 0.75rem; background: color-mix(in oklch, var(--muted) 50%, transparent); }
+.alert { font-size: var(--fs-sm); border-radius: 0.75rem; background: color-mix(in oklch, var(--muted) 50%, transparent); }
 .alert[data-variant="destructive"] { background: color-mix(in oklch, var(--danger) 10%, var(--card)); border-color: color-mix(in oklch, var(--danger) 30%, transparent); color: color-mix(in oklch, var(--danger) 72%, var(--foreground)); }
 /* Severidades (docs/STYLE-GUIDE.md §3): sin variante = info (azul) · warning = atención (ámbar) · success = bien (verde) · destructive = error (rojo).
    Ícono + texto siempre; el color solo refuerza. Los enlaces dentro del aviso toman el tono de su severidad. */
@@ -233,15 +233,15 @@ p .kbd { border: 1px solid var(--border); background: var(--card); box-shadow: 0
 .badge.warn { color: var(--warning-on-soft); }
 /* .bad y .danger son el mismo badge rojo (se conservan los dos nombres) */
 .badge.bad, .badge.danger { color: var(--danger-on-soft); }
-.input.sm, .select.sm { height: 2rem; font-size: 0.8125rem; }
-.input.xs { height: 1.75rem; font-size: 0.8125rem; }
+.input.sm, .select.sm { height: 2rem; font-size: var(--fs-sm); }
+.input.xs { height: 1.75rem; font-size: var(--fs-sm); }
 .logo-mark.neutral { background: var(--muted); color: var(--foreground); }
 
 /* Formularios */
 .fieldset-reset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .check { gap: 0.5rem; cursor: pointer; }
 .field .select, .field .input:not([type="checkbox"]), .field .textarea { width: 100%; max-width: 100%; } /* el .select de Basecoat es fit-content */
-.toolbar :is(.input, .select) { height: var(--control-h); font-size: 0.8125rem; }  /* barras de filtros: 36 px (--control-h) / 13 px */
+.toolbar :is(.input, .select) { height: var(--control-h); font-size: var(--fs-sm); }  /* barras de filtros: 36 px (--control-h) / 13 px */
 .toolbar input[type="date"] { width: 9.5rem; }
 /* Más altos que la pantalla: el cuerpo se desplaza y el pie con los botones queda a la vista */
 .dialog > form, .dialog > div { max-height: calc(100dvh - 2rem); display: flex; flex-direction: column; }
@@ -261,7 +261,7 @@ p .kbd { border: 1px solid var(--border); background: var(--card); box-shadow: 0
 .segmented button[data-tone][aria-pressed="true"] { background: color-mix(in oklab, var(--tone) 14%, var(--card)); color: color-mix(in oklab, var(--tone) 72%, var(--foreground));
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone) 40%, transparent); font-weight: 500; }
 /* En diálogos, el tipo es la decisión principal: botones más grandes */
-.dialog .segmented.big button { height: 2.25rem; padding: 0 0.875rem; font-size: 0.875rem; }
+.dialog .segmented.big button { height: 2.25rem; padding: 0 0.875rem; font-size: var(--fs-md); }
 [data-tone] > footer .btn[type="submit"]:not([data-variant]) { background: var(--tone-solid); color: oklch(0.99 0 0); }
 [data-tone] .input:focus-visible, [data-tone] .select:focus-visible { border-color: var(--tone); box-shadow: 0 0 0 3px color-mix(in oklab, var(--tone) 22%, transparent); }
 .tone-chip { display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: var(--radius); flex-shrink: 0;
@@ -286,7 +286,7 @@ p .kbd { border: 1px solid var(--border); background: var(--card); box-shadow: 0
 .toaster .toast { --tone: var(--border); border-left: 0; }
 .toaster .toast .toast-content > svg { color: var(--muted-foreground); margin-top: 0.125rem; flex-shrink: 0; }
 .toaster .toast :is(h2, p, section) { word-break: normal; overflow-wrap: break-word; hyphens: manual; text-wrap: pretty; }
-.field-help { color: var(--muted-foreground); font-size: 0.75rem; }
+.field-help { color: var(--muted-foreground); font-size: var(--fs-xs); }
 
 /* Campo de contraseña con «mostrar». */
 .pw-field { position: relative; display: block; }
@@ -299,8 +299,8 @@ p .kbd { border: 1px solid var(--border); background: var(--card); box-shadow: 0
 
 /* ---------- Variantes compartidas: tamaños y piezas que antes redefinía cada módulo (STYLE-GUIDE §11) ---------- */
 /* Badges chicos: .sm en tarjetas y listas densas; .xs dentro de títulos de tabla y comentarios */
-.badge.sm { height: 1.25rem; padding: 0 0.375rem; font-size: 0.75rem; line-height: 1; gap: 0.25rem; }
-.badge.xs { height: 1.125rem; padding: 0 0.375rem; font-size: 0.6875rem; line-height: 1; }
+.badge.sm { height: 1.25rem; padding: 0 0.375rem; font-size: var(--fs-xs); line-height: 1; gap: 0.25rem; }
+.badge.xs { height: 1.125rem; padding: 0 0.375rem; font-size: var(--fs-2xs); line-height: 1; }
 /* Avatar mínimo, para chips de filtro */
 .av.xxs { width: 1rem; height: 1rem; font-size: 0.5rem; letter-spacing: 0; }
 /* Campo con ícono adelante: <label class="field-icon"><svg class="i">…</svg><select class="select">…</select></label> */
@@ -311,11 +311,11 @@ p .kbd { border: 1px solid var(--border); background: var(--card); box-shadow: 0
 .input-unit { position: relative; display: flex; }
 .input-unit > .input { flex: 1; min-width: 0; padding-right: 1.5rem; text-align: right; font-variant-numeric: tabular-nums; }
 .input-unit.wide > .input { padding-right: 3.25rem; }
-.input-unit > .unit { position: absolute; right: 0.625rem; top: 50%; translate: 0 -50%; font-size: 0.75rem; color: var(--muted-foreground); pointer-events: none; }
+.input-unit > .unit { position: absolute; right: 0.625rem; top: 50%; translate: 0 -50%; font-size: var(--fs-xs); color: var(--muted-foreground); pointer-events: none; }
 /* Campo con prefijo pegado (o sufijo con .suffix): <div class="input-addon"><span>USD</span><input class="input"></div> */
 .input-addon { display: flex; align-items: stretch; min-width: 0; }
 .input-addon > span {
-  display: inline-flex; align-items: center; padding: 0 0.625rem; font-size: 0.75rem; font-weight: 500; color: var(--muted-foreground);
+  display: inline-flex; align-items: center; padding: 0 0.625rem; font-size: var(--fs-xs); font-weight: 500; color: var(--muted-foreground);
   border: 1px solid var(--input, var(--border)); border-right: 0; border-radius: var(--radius) 0 0 var(--radius); background: var(--muted);
 }
 .input-addon > .input { flex: 1; min-width: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; font-variant-numeric: tabular-nums; }
@@ -327,7 +327,7 @@ p .kbd { border: 1px solid var(--border); background: var(--card); box-shadow: 0
 
 /* ---------- Terminación visual (STYLE-GUIDE §8): radios, sombras y pesos de Untitled UI ---------- */
 /* ---------- Botones: 8 px de radio, semibold y el filo de abajo de Untitled UI ---------- */
-.btn { border-radius: 0.5rem; font-weight: 600; }
+.btn { border-radius: var(--radius-md); font-weight: 600; }
 /* Principal: tinta (blanco en oscuro), con borde interior, un hilo de luz y el filo inferior */
 .btn:not([data-variant]), .btn[data-variant="primary"] {
   background-image: none; border-color: transparent;
@@ -343,13 +343,13 @@ p .kbd { border: 1px solid var(--border); background: var(--card); box-shadow: 0
 .btn :is(svg.i, svg) { color: currentColor; }
 
 /* ---------- Campos: 8 px de radio y sombra xs ---------- */
-:is(.input, .select, .textarea, input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="date"], input[type="search"], select, textarea) { border-radius: 0.5rem; }
+:is(.input, .select, .textarea, input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="date"], input[type="search"], select, textarea) { border-radius: var(--radius-md); }
 
 /* ---------- Badges: píldoras; las de tono, sin borde y con fondo suave («Beta») ---------- */
-.badge { border-radius: 999px; font-weight: 500; }
+.badge { border-radius: var(--radius-pill); font-weight: 500; }
 .badge:is(.ok, .warn, .bad, .danger, .info, .accent) { border-color: color-mix(in oklab, currentColor 22%, transparent); }   /* fondo: --*-soft por tono (las capas compartidas); borde del mismo tono, como las píldoras de Untitled UI */
 .badge[data-variant="outline"]:not(:is(.ok, .warn, .bad, .danger, .info, .accent, .tag-oos)) { border-color: var(--border); background: var(--subtle); }
-[data-popover] { border-radius: 0.5rem; box-shadow: var(--shadow-lg); }
+[data-popover] { border-radius: var(--radius-md); box-shadow: var(--shadow-lg); }
 :is(.dialog, dialog) > article { border-radius: 1rem; }
 
 /* ---------- Avatares: un poco más grandes y con anillo, como en las listas de personas ---------- */

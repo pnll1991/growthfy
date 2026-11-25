@@ -53,7 +53,22 @@
   --burn-track: color-mix(in oklch, var(--muted-foreground) 22%, transparent);   /* riel vacío de las barras de consumo: se ve dónde está el 100 % */
   --danger-included: color-mix(in oklch, var(--danger) 30%, var(--muted-foreground));   /* barra de consumo superada: la parte dentro de lo incluido */
   /* Etiquetas en versalitas (secciones del menú, cabeceras de tabla) */
-  --eyebrow-size: 0.6875rem;
+  /* Escala de texto (§11): todo font-size fijo sale de acá. 10 · 11 · 12 · 13 · 14 · 15 · 16 · 18 · 20 px; las cifras y títulos grandes tienen su token propio */
+  --fs-3xs: 0.625rem;
+  --fs-2xs: 0.6875rem;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.8125rem;
+  --fs-md: 0.875rem;
+  --fs-lg: 0.9375rem;
+  --fs-xl: 1rem;
+  --fs-2xl: 1.125rem;
+  --fs-3xl: 1.25rem;
+  /* Radios: los de Basecoat salen de --radius (10 px); acá quedan con nombre para no escribir calc() a mano */
+  --radius-sm: calc(var(--radius) - 4px);   /* 6 px */
+  --radius-md: calc(var(--radius) - 2px);   /* 8 px: botones y campos */
+  --radius-xl: calc(var(--radius) + 4px);   /* 14 px */
+  --radius-pill: 999px;                     /* pastillas, puntos y barras redondeadas */
+  --eyebrow-size: var(--fs-2xs);
   --eyebrow-track: 0.06em;
   --eyebrow-weight: 500;
   /* Escala de títulos y cifras: el h1 (26 px) siempre por encima de la cifra de KPI (22 px; 20 px en el teléfono), con aire suficiente para que la entrada
@@ -69,8 +84,8 @@
   --h1-track: -0.012em;
   --kpi-size: 1.375rem;
   --kpi-weight: 600;
-  --figure-card-size: 1.25rem;
-  --title-card-size: 0.9375rem;
+  --figure-card-size: var(--fs-3xl);
+  --title-card-size: var(--fs-lg);
   --title-card-weight: 600;
   --title-card-track: -0.012em;
   --muted-foreground: oklch(0.439 0 0);  /* texto terciario (neutral-600): 7,9:1 sobre blanco */

@@ -553,3 +553,19 @@ test('§11 · rótulo, cifra y pie de KPI se definen una sola vez para .stat y .
   assert.equal(shared.size, 3, 'falta la anatomía compartida :is(.stat-label, .kpi-label), :is(.stat-value, .kpi-value) y :is(.stat-foot, .kpi-foot) en ui/patterns.css');
   assert.equal(bad.length, 0, 'Tipografía de KPI redefinida fuera de la anatomía compartida (docs/STYLE-GUIDE.md §11):\n' + bad.join('\n'));
 });
+
+// Medidas con nombre (§11): un tamaño de letra que está en la escala se escribe con su token (--fs-*), y los radios derivados
+// de --radius, con el suyo (--radius-sm/md/xl, --card-radius, --radius-pill). Lo que queda fuera de la escala (em, tamaños de exhibición) sigue escrito.
+const FS_SCALE = { '0.625rem': 'fs-3xs', '0.6875rem': 'fs-2xs', '0.75rem': 'fs-xs', '0.8125rem': 'fs-sm', '0.875rem': 'fs-md', '0.9375rem': 'fs-lg', '1rem': 'fs-xl', '1.125rem': 'fs-2xl', '1.25rem': 'fs-3xl', '10px': 'fs-3xs', '11px': 'fs-2xs', '12px': 'fs-xs', '13px': 'fs-sm', '14px': 'fs-md', '15px': 'fs-lg', '16px': 'fs-xl', '18px': 'fs-2xl', '20px': 'fs-3xl' };
+const RADIUS_TOKEN = [[/calc\(var\(--radius\) \+ 2px\)/, 'card-radius'], [/calc\(var\(--radius\) - 2px\)|^0\.5rem$|^8px$/, 'radius-md'], [/calc\(var\(--radius\) - 4px\)|^6px$/, 'radius-sm'], [/calc\(var\(--radius\) \+ 4px\)/, 'radius-xl'], [/^999px$/, 'radius-pill']];
+test('§11 · tamaños de letra y radios con su token', () => {
+  const bad = [];
+  for (const r of RULES.filter(r => r.file !== 'ui/tokens.css')) {
+    const fs = r.decls['font-size'] && noImp(r.decls['font-size']).trim();
+    if (FS_SCALE[fs]) bad.push(`${where(r)}: font-size: ${fs} → var(--${FS_SCALE[fs]})`);
+    const br = r.decls['border-radius'] && noImp(r.decls['border-radius']).trim();
+    const hit = br && RADIUS_TOKEN.find(([re]) => re.test(br));
+    if (hit) bad.push(`${where(r)}: border-radius: ${br} → var(--${hit[1]})`);
+  }
+  assert.equal(bad.length, 0, 'Medidas escritas a mano que ya tienen token (docs/STYLE-GUIDE.md §11):\n' + bad.join('\n'));
+});

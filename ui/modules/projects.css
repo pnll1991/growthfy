@@ -8,7 +8,7 @@
   /* las cuatro pestañas entran en el teléfono sin cortar «Todos» */
   .pj-page .tabbar .segmented button { padding-inline: 0.375rem; gap: 0.1875rem; }
   /* el contador más chico que el rótulo: se lee como parte de su pestaña y no de la siguiente */
-  .pj-page .tabbar .segmented button > .muted { font-size: 0.6875rem; }
+  .pj-page .tabbar .segmented button > .muted { font-size: var(--fs-2xs); }
 }
 
 /* ---- tarjetas */
@@ -19,7 +19,7 @@
 .pj-titles { display: grid; gap: 0.125rem; flex: 1; min-width: 0; }
 /* V13: el título del proyecto y el cliente envuelven, no se recortan */
 .pj-titles h3 { font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); line-height: 1.3; overflow-wrap: anywhere; text-wrap: balance; }
-.pj-client { font-size: 0.75rem; line-height: 1.3; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.pj-client { font-size: var(--fs-xs); line-height: 1.3; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .pj-top .badge { flex-shrink: 0; }
 /* fila del monto: cifra a la izquierda, estado del ritmo a la derecha (siempre hay lugar) */
 .pj-money { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: last baseline; gap: 0.625rem; min-width: 0; }
@@ -28,16 +28,16 @@
 /* V9: moneda y unidad más chicas y en gris, como las cifras de KPI */
 .pj-amount :is(.cur, .unit) { font-size: 0.8em; font-weight: 500; letter-spacing: 0; color: var(--muted-foreground); }
 .pj-amount .cur:not(:empty) { margin-right: 0.15em; }
-.pj-pace { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; white-space: nowrap; }
+.pj-pace { display: inline-flex; align-items: center; gap: 0.375rem; font-size: var(--fs-xs); white-space: nowrap; }
 .pj-pace .pace-text { font-weight: 500; }
 /* ritmo bien pero con un aviso vencido en el pie: el punto pasa a neutro para no contradecirlo */
 /* V19: la cifra de consumo pesa más que el contexto */
-.pj-line { margin: 0; font-size: 0.75rem; color: var(--muted-foreground); min-width: 0; }
-.pj-line b { font-size: 0.8125rem; font-weight: 600; color: var(--foreground); }
+.pj-line { margin: 0; font-size: var(--fs-xs); color: var(--muted-foreground); min-width: 0; }
+.pj-line b { font-size: var(--fs-sm); font-weight: 600; color: var(--foreground); }
 /* en la tarjeta el consumo es lo que responde: cifra al tamaño del título a 600. Dos renglones fijos en todas las tarjetas:
    la cifra y «30 % del mes» (explica la marca de la barra) arriba, «quedan 17,8 h» / «6,3 h de más» abajo */
 .pj-card .pj-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 0.5rem; row-gap: 0.0625rem; }
-.pj-card .pj-line b { font-size: 0.8125rem; letter-spacing: 0; }
+.pj-card .pj-line b { font-size: var(--fs-sm); letter-spacing: 0; }
 /* un renglón: la cifra a la izquierda y lo que falta o sobra a la derecha; «77 % del mes» abajo, una sola vez si las dos barras comparten período */
 .pj-card .pj-line .pj-ctx { grid-column: 2; grid-row: 1; text-align: right; }
 .pj-card .pj-line .pj-elapsed { grid-column: 1 / -1; grid-row: 2; text-align: right; white-space: nowrap; }
@@ -48,13 +48,13 @@
 /* una pista por renglón; el responsable comparte la fila si entra junto a la más larga, si no baja a la suya */
 .pj-hints { display: grid; justify-items: start; gap: 0.25rem; flex: 1 1 max-content; min-width: 0; }
 .pj-foot:not(:has(.pj-hint)) .pj-hints { display: none; }
-.pj-hint { display: inline-flex; align-items: flex-start; gap: 0.3rem; font-size: 0.75rem; line-height: 1rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; text-wrap: pretty; }
+.pj-hint { display: inline-flex; align-items: flex-start; gap: 0.3rem; font-size: var(--fs-xs); line-height: 1rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; text-wrap: pretty; }
 .pj-hint > .i { flex-shrink: 0; margin-top: 0.125rem; }
 /* el color de estado basta: a 400 el pie no pesa más que el título y el consumo */
 .pj-hint.warn { color: var(--warning-on-soft); }
 .pj-hint.danger { color: var(--danger-on-soft); }
 /* responsable: metadato neutro (el color queda para la marca del cliente) con el nombre de pila */
-.pj-owner { display: inline-flex; align-items: flex-start; gap: 0.25rem; flex-shrink: 0; margin-left: auto; font-size: 0.75rem; line-height: 1rem; color: var(--muted-foreground); }
+.pj-owner { display: inline-flex; align-items: flex-start; gap: 0.25rem; flex-shrink: 0; margin-left: auto; font-size: var(--fs-xs); line-height: 1rem; color: var(--muted-foreground); }
 /* el responsable va siempre a la derecha, haya avisos o no; el ícono con la misma lógica de línea que las pistas */
 .pj-owner > .i { flex-shrink: 0; margin-top: 0.125rem; }
 .pj-card .burn { margin-block: 0.125rem; height: 0.3125rem; }
@@ -66,45 +66,45 @@
 
 /* ---- panel */
 .pj-drawer header { display: grid; gap: 0.625rem; }
-.pj-dtitle { margin: 0; font-size: 1.125rem; font-weight: 600; letter-spacing: -0.015em; line-height: 1.3; overflow-wrap: anywhere; }
+.pj-dtitle { margin: 0; font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -0.015em; line-height: 1.3; overflow-wrap: anywhere; }
 .pj-tabs { margin-top: 0.125rem; }
 .pj-tabs button { white-space: nowrap; }
-.pj-box { padding: 0.875rem 1rem; border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); }
+.pj-box { padding: 0.875rem 1rem; border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--card); }
 
 /* elegir tipo al crear */
 .pj-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
 @media (max-width: 30rem) { .pj-kinds { grid-template-columns: minmax(0, 1fr); } }
 .pj-kind {
   all: unset; box-sizing: border-box; display: grid; gap: 0.5rem; align-content: start; padding: 1rem; cursor: pointer;
-  border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--card); transition: border-color 0.15s, box-shadow 0.15s;
+  border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); transition: border-color 0.15s, box-shadow 0.15s;
 }
 .pj-kind:hover { border-color: color-mix(in oklch, var(--brand) 55%, transparent); box-shadow: var(--shadow-md); }
 .pj-kind:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .pj-kind > .i { color: var(--brand); }
-.pj-kind strong { font-size: 0.9375rem; }
+.pj-kind strong { font-size: var(--fs-lg); }
 
 /* inputs de dinero / porcentaje con prefijo o sufijo */
 .pj-drawer .input[readonly] { background: var(--muted); color: var(--muted-foreground); }
 .pj-drawer [aria-invalid="true"] { border-color: var(--danger); }
 .field > .segmented.pj-pricing[role="group"] { display: flex; width: 100%; justify-self: stretch; }
 .pj-pricing button { flex: 1; white-space: nowrap; }
-@media (max-width: 30rem) { .pj-pricing button { font-size: 0.75rem; padding-inline: 0.375rem; } }
+@media (max-width: 30rem) { .pj-pricing button { font-size: var(--fs-xs); padding-inline: 0.375rem; } }
 
 /* meses */
-.pj-month { display: grid; gap: 0.625rem; padding: 0.875rem 1rem; border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); }
+.pj-month { display: grid; gap: 0.625rem; padding: 0.875rem 1rem; border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--card); }
 .pj-month.now { border-color: color-mix(in oklch, var(--brand) 45%, var(--border)); }
 .pj-mgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; margin: 0; }
-.pj-mgrid dt { font-size: 0.6875rem; color: var(--muted-foreground); }
-.pj-mgrid dd { margin: 0; font-size: 0.8125rem; font-weight: 500; }
+.pj-mgrid dt { font-size: var(--fs-2xs); color: var(--muted-foreground); }
+.pj-mgrid dd { margin: 0; font-size: var(--fs-sm); font-weight: 500; }
 @media (max-width: 26rem) { .pj-mgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* entregables */
 .pj-dl-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 0.75rem; padding: 0.625rem 0.875rem; border-bottom: 1px solid var(--border); }
 .pj-dl-row:last-child { border-bottom: 0; }
 .pj-dl-main { display: grid; gap: 0.375rem; min-width: 0; }
-.pj-dl-name { font-size: 0.875rem; font-weight: 500; overflow-wrap: anywhere; }
-.pj-dl-count { font-size: 0.8125rem; white-space: nowrap; }
-.pj-dl-count b { font-size: 0.9375rem; font-weight: 600; }
+.pj-dl-name { font-size: var(--fs-md); font-weight: 500; overflow-wrap: anywhere; }
+.pj-dl-count { font-size: var(--fs-sm); white-space: nowrap; }
+.pj-dl-count b { font-size: var(--fs-lg); font-weight: 600; }
 .pj-dl-step, .pj-dl-edit { display: inline-flex; gap: 0.25rem; }
 .pj-dl-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.625rem; padding-top: 0.25rem; }
 .pj-dl-form .grow { flex: 1 1 12rem; }
@@ -115,7 +115,7 @@
 /* horas por persona */
 .pj-stats { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
 .pj-person .av { flex-shrink: 0; }
-.pj-share { width: 5rem; height: 0.375rem; border-radius: 999px; background: var(--muted); overflow: hidden; flex-shrink: 0; }
+.pj-share { width: 5rem; height: 0.375rem; border-radius: var(--radius-pill); background: var(--muted); overflow: hidden; flex-shrink: 0; }
 .pj-share > span { display: block; height: 100%; background: var(--brand); border-radius: inherit; }
 
 /* rentabilidad */
@@ -126,9 +126,9 @@
   .pj-tbl, .pj-tbl tbody, .pj-tbl tfoot { display: block; }
   .pj-tbl thead { display: none; }
   .pj-tbl tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem 0.75rem; padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
-  .pj-tbl td { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0 !important; border: 0 !important; text-align: left !important; font-size: 0.8125rem; }
+  .pj-tbl td { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0 !important; border: 0 !important; text-align: left !important; font-size: var(--fs-sm); }
   .pj-tbl td.c-main { grid-column: 1 / -1; }
-  .pj-tbl td[data-label]::before { content: attr(data-label); color: var(--muted-foreground); font-weight: 400; font-size: 0.75rem; }
+  .pj-tbl td[data-label]::before { content: attr(data-label); color: var(--muted-foreground); font-weight: 400; font-size: var(--fs-xs); }
 }
 .pj-num { font-variant-numeric: tabular-nums; }
 .pj-check { margin-top: -0.5rem; }
@@ -136,8 +136,8 @@
 /* Vista de solo lectura: los datos como lista (mismo aspecto que la ficha de Clientes) */
 .pj-doc { display: grid; gap: 0.75rem 1.25rem; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
 .pj-doc > div { min-width: 0; }
-.pj-doc dt { font-size: 0.75rem; color: var(--muted-foreground); margin-bottom: 0.125rem; }
-.pj-doc dd { margin: 0; font-size: 0.875rem; overflow-wrap: anywhere; }
+.pj-doc dt { font-size: var(--fs-xs); color: var(--muted-foreground); margin-bottom: 0.125rem; }
+.pj-doc dd { margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
 @media (max-width: 34rem) { .pj-doc { grid-template-columns: 1fr; } }
 .pj-drawer .pj-dtitle { margin: 0; }
 .pj-stats .danger b { color: var(--danger); }
@@ -146,5 +146,5 @@
 .pj-card > *, .pj-card .stack-xs { min-width: 0; }
 /* Consumo de la tarjeta: la unidad y el «de 36 h» van más chicos y en gris, como el fee (V9) */
 .pj-card .pj-line b .unit { font-size: 0.8em; font-weight: 500; color: var(--muted-foreground); letter-spacing: 0; }
-.pj-card .pj-line .pj-of { font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground); letter-spacing: 0; white-space: pre; }
+.pj-card .pj-line .pj-of { font-size: var(--fs-sm); font-weight: 500; color: var(--muted-foreground); letter-spacing: 0; white-space: pre; }
 .pj-card .pj-line .pj-of .unit { font-size: 0.8em; font-weight: 500; letter-spacing: 0; }

@@ -12,12 +12,12 @@
   .money-stack .skeleton.line { width: 70%; height: 1.25rem; }
   /* Facturación: con más de una moneda, la primera (la base) a --kpi-size y las demás un escalón abajo; nunca se suman */
   .inv-stats .money-stack > .money + .money :is(.unit, .cur) { font-size: inherit; }   /* la moneda de la 2.ª línea no se achica otra vez (quedaba en 7,8 px) */
-  .inv-stats .money-stack > .money + .money { font-size: 0.8125rem; font-weight: 500; letter-spacing: 0; color: var(--muted-foreground); }   /* 2.ª línea de un par (V9): 13 px/500 gris */
+  .inv-stats .money-stack > .money + .money { font-size: var(--fs-sm); font-weight: 500; letter-spacing: 0; color: var(--muted-foreground); }   /* 2.ª línea de un par (V9): 13 px/500 gris */
   /* Los pies de una fila de KPIs terminan en la misma línea inferior (V7), también en el 2×2 del teléfono */
   :is(.inv-stats, .exp-stats) .stat-foot { align-self: end; }
 
   /* Segmentos con contador */
-  .seg-n { font-size: 0.6875rem; font-variant-numeric: tabular-nums; color: var(--muted-foreground); background: var(--muted); border-radius: 999px; padding: 0 0.375rem; line-height: 1.125rem; }
+  .seg-n { font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; color: var(--muted-foreground); background: var(--muted); border-radius: var(--radius-pill); padding: 0 0.375rem; line-height: 1.125rem; }
   /* el contador de la opción activa lleva pastilla en los dos temas (sobre --card, el --muted no se ve en claro) */
   .segmented button[aria-pressed="true"] .seg-n { background: color-mix(in oklch, var(--foreground) 9%, transparent); }
   /* todas las opciones llevan contador; el 0 va sin pastilla (no con opacity: sigue en muted pleno, 4,5:1) */
@@ -41,13 +41,13 @@
   .empty-state .row.ctr { justify-content: center; }
 
   /* Por facturar */
-  .bill-todo { min-width: 0; border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); }
+  .bill-todo { min-width: 0; border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--card); }
   .bill-todo-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; padding: 0.625rem 1.25rem; }
-  .bill-todo-head .link-btn { color: var(--foreground); font-size: 0.875rem; }
+  .bill-todo-head .link-btn { color: var(--foreground); font-size: var(--fs-md); }
   .bill-todo-title { font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); }
   .bill-todo-head .i { transition: transform 0.15s; }
   .bill-todo-body { border-top: 1px solid var(--border); }
-  .bill-todo-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 1.25rem; font-size: 0.8125rem; border-bottom: 1px solid var(--border); }
+  .bill-todo-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 1.25rem; font-size: var(--fs-sm); border-bottom: 1px solid var(--border); }
   .bill-todo-row:last-child { border-bottom: 0; }
   .bill-todo-row .t-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bill-todo-row .btn { flex-shrink: 0; }
@@ -72,14 +72,14 @@
     .tbl.inv-table td, .tbl.exp-table td { display: block; padding: 0; border: 0; min-width: 0; }
     .tbl.inv-table td.c-client { grid-area: client; }
     .tbl.inv-table td.c-total { grid-area: total; }
-    .tbl.inv-table td.c-due { grid-area: due; font-size: 0.75rem; }
+    .tbl.inv-table td.c-due { grid-area: due; font-size: var(--fs-xs); }
     .tbl.inv-table td.c-due .t-sub { display: inline; }
     .tbl.inv-table td.c-status { grid-area: status; justify-self: end; }
     .tbl.exp-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "desc amount" "meta meta"; gap: 0.25rem 0.75rem;
       padding: 0.625rem 1.25rem; border-bottom: 1px solid var(--border); align-items: start; }
     .tbl.exp-table td.c-desc { grid-area: desc; }
     .tbl.exp-table td.c-amount { grid-area: amount; }
-    .tbl.exp-table td.c-meta { grid-area: meta; font-size: 0.75rem; color: var(--muted-foreground); }
+    .tbl.exp-table td.c-meta { grid-area: meta; font-size: var(--fs-xs); color: var(--muted-foreground); }
     .tbl.exp-table td.c-desc .flags { margin-top: 0.375rem; }
     /* «Crear borrador» queda en la fila como botón de ícono: .btn.icon-on-sm (responsive.css) */
     .bill-todo-row .t-title { white-space: normal; overflow: visible; }   /* «Cliente · proyecto» entero (V13) */
@@ -107,11 +107,11 @@
     .inv-line-grid { grid-template-columns: 1fr 1fr; }
     .inv-line-grid.two { grid-template-columns: 1fr; }
   }
-  .inv-totals { display: grid; gap: 0.25rem; margin: 0; padding: 0.75rem 0.875rem; border: 1px solid var(--border); border-radius: var(--radius); background: color-mix(in oklch, var(--muted) 35%, transparent); font-size: 0.875rem; }
+  .inv-totals { display: grid; gap: 0.25rem; margin: 0; padding: 0.75rem 0.875rem; border: 1px solid var(--border); border-radius: var(--radius); background: color-mix(in oklch, var(--muted) 35%, transparent); font-size: var(--fs-md); }
   .inv-totals > div { display: flex; justify-content: space-between; gap: 1rem; }
   .inv-totals dt { color: var(--muted-foreground); }
   .inv-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
-  .inv-totals .total { font-weight: 600; font-size: 1rem; }
+  .inv-totals .total { font-weight: 600; font-size: var(--fs-xl); }
   .inv-totals .total dt { color: var(--foreground); }
   .inv-totals .danger { color: var(--destructive-text, var(--danger)); }
   .mini-row.items-start { align-items: flex-start; }
@@ -123,7 +123,7 @@
   .flag-link { all: unset; cursor: pointer; }
   .flag-link:focus-visible .badge { outline: 2px solid var(--ring); outline-offset: 1px; }
   .flag-link:hover .badge { text-decoration: underline; }
-  .exp-split { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: 0.8125rem; padding: 0 0.25rem; }
+  .exp-split { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: var(--fs-sm); padding: 0 0.25rem; }
   .exp-split b { font-variant-numeric: tabular-nums; font-weight: 500; }
   .check-card { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.625rem; align-items: start; padding: 0.625rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
   .check-card:has(input:checked) { border-color: color-mix(in oklab, var(--brand) 45%, var(--border)); background: color-mix(in oklab, var(--brand) 5%, transparent); }

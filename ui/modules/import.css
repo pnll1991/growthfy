@@ -1,13 +1,13 @@
 /* Importar datos (js/modules/import.js, views/import.html) */
 .imp-main { display: grid; gap: var(--gutter); max-width: 64rem; }
 .imp-steps { display: flex; align-items: center; gap: 0.25rem; margin-bottom: 0.25rem; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
-.imp-steps li { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.375rem 0.75rem 0.375rem 0.375rem; border-radius: 999px; font-size: 0.8125rem; color: var(--muted-foreground); }
+.imp-steps li { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.375rem 0.75rem 0.375rem 0.375rem; border-radius: var(--radius-pill); font-size: var(--fs-sm); color: var(--muted-foreground); }
 .imp-steps li.on { color: var(--foreground); font-weight: 500; }   /* sin píldora: el paso activo lo marca el punto relleno */
 .imp-steps li + li::before { content: ""; width: 1rem; height: 1px; background: var(--border); margin-right: 0.25rem; }
-.imp-dot { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; border: 1px solid var(--input); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.imp-dot { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: var(--radius-pill); border: 1px solid var(--input); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .imp-steps li.on .imp-dot { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
 .imp-steps li.done .imp-dot { background: var(--success-soft); border-color: transparent; color: var(--success-on-soft); }
-.imp-card, .imp-history { border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); padding: var(--card-pad); display: grid; gap: 1rem; min-width: 0; }
+.imp-card, .imp-history { border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--card); padding: var(--card-pad); display: grid; gap: 1rem; min-width: 0; }
 .imp-q { display: grid; gap: 0.25rem; }
 .imp-q p { margin: 0; }
 .imp-h { font-size: var(--title-card-size); font-weight: var(--title-card-weight); letter-spacing: var(--title-card-track); margin: 0; display: flex; align-items: center; gap: 0.5rem; }
@@ -19,11 +19,11 @@
 .imp-kind[aria-checked="true"] { border-color: var(--foreground); box-shadow: inset 0 0 0 1px var(--foreground); }
 .imp-kind:disabled { cursor: not-allowed; opacity: 1; border-style: dashed; background: var(--muted); }   /* sin opacidad: el motivo (sin permiso) tiene que leerse */
 .imp-kind:disabled strong { color: var(--muted-foreground); }
-.imp-kind strong { font-size: 0.875rem; font-weight: 500; padding-right: 1.5rem; }   /* el nombre de la opción, por debajo del título de la tarjeta (único 600 del bloque); «all: unset» lo dejaba en 1rem/700 */
+.imp-kind strong { font-size: var(--fs-md); font-weight: 500; padding-right: 1.5rem; }   /* el nombre de la opción, por debajo del título de la tarjeta (único 600 del bloque); «all: unset» lo dejaba en 1rem/700 */
 .imp-kind > span.small { text-wrap: pretty; line-height: 1.45; }
 .imp-kind-ic { width: 18px; height: 18px; color: var(--muted-foreground); margin-bottom: 0.25rem; }
 .imp-kind[aria-checked="true"] .imp-kind-ic { color: var(--foreground); }
-.imp-radio { position: absolute; top: 0.75rem; right: 0.75rem; display: grid; place-items: center; width: 1rem; height: 1rem; border-radius: 999px; border: 1px solid var(--input); color: transparent; }
+.imp-radio { position: absolute; top: 0.75rem; right: 0.75rem; display: grid; place-items: center; width: 1rem; height: 1rem; border-radius: var(--radius-pill); border: 1px solid var(--input); color: transparent; }
 .imp-kind[aria-checked="true"] .imp-radio { background: var(--foreground); border-color: var(--foreground); color: var(--background); }
 .imp-lock { position: absolute; top: 0.75rem; right: 0.75rem; }
 .imp-source { display: grid; gap: 1rem; }
@@ -31,11 +31,11 @@
 .imp-drop:hover, .imp-drop.over { border-color: var(--foreground); background: color-mix(in oklch, var(--muted) 50%, transparent); }
 .imp-drop:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .imp-drop > .i { width: 1.5rem; height: 1.5rem; }
-.imp-paste { font-size: 0.75rem; min-height: 6rem; }
+.imp-paste { font-size: var(--fs-xs); min-height: 6rem; }
 .imp-file-line { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 .imp-map { display: grid; gap: 0.5rem; }
 .imp-map-row { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(10rem, 16rem) minmax(0, 1fr); gap: 0.75rem; align-items: center; }
-.imp-map-row label { font-size: 0.875rem; display: flex; align-items: center; gap: 0.375rem; flex-wrap: wrap; }
+.imp-map-row label { font-size: var(--fs-md); display: flex; align-items: center; gap: 0.375rem; flex-wrap: wrap; }
 .imp-sample { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .imp-options { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: end; }
 .imp-options .field { min-width: 14rem; }
@@ -45,7 +45,7 @@
 .imp-review-bar { align-items: center; }
 .imp-table td { vertical-align: top; }
 .imp-table .imp-label { min-width: 12rem; overflow-wrap: anywhere; }
-.imp-msgs { font-size: 0.8125rem; min-width: 14rem; }
+.imp-msgs { font-size: var(--fs-sm); min-width: 14rem; }
 .imp-err { color: var(--destructive); }
 .imp-table tr.st-skip td { color: var(--muted-foreground); }
 .imp-progress, .imp-done { display: grid; gap: 0.75rem; }
