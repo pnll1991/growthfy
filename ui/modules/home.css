@@ -454,4 +454,17 @@
 
 /* KPIs en un solo panel: las líneas salen de cada celda para que el «?» pueda seguir saliendo del recuadro */
 .home-kpis, .home-kpis.no-hours { gap: 0; border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--card); box-shadow: var(--shadow-card); }
-.home-kpis > .kpi, .home-kpis > .kpi:has(> .kpi-go):hover { border: 0; border-radius: 0; background: transparent; box-shadow: -1px -1px 0 0 var(--border); }
+.home-kpis > .kpi, .home-kpis > .kpi:has(> .kpi-go):hover { border: 0; border-radius: 0; background: transparent; box-shadow: 0 -1px 0 0 var(--kt), -1px 0 0 0 var(--kl); }
+/* Divisorias solo entre celdas: la primera fila no lleva la de arriba ni la primera columna la izquierda (las da el borde del panel).
+   Si las dibujaran, sus puntas rectas asomaban por fuera de las esquinas redondeadas. «of .kpi» cuenta solo KPIs (no los <template>). */
+.home-kpis > .kpi:nth-child(n of .kpi) { --kt: transparent; --kl: var(--border); }   /* 5 o 6 en una fila */
+.home-kpis > .kpi:nth-child(1 of .kpi) { --kl: transparent; }
+@media (max-width: 90rem) {   /* tres por fila (sin Horas: tres y dos) */
+  .home-kpis > .kpi:nth-child(n+4 of .kpi) { --kt: var(--border); }
+  .home-kpis > .kpi:nth-child(3n+1 of .kpi) { --kl: transparent; }
+}
+@media (max-width: 40rem) {   /* dos por fila */
+  .home-kpis > .kpi:nth-child(n of .kpi) { --kl: var(--border); }
+  .home-kpis > .kpi:nth-child(n+3 of .kpi) { --kt: var(--border); }
+  .home-kpis > .kpi:nth-child(2n+1 of .kpi) { --kl: transparent; }
+}
