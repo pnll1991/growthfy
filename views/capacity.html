@@ -116,7 +116,7 @@
                       <div class="cap-note">
                         <span class="state" :data-tone="STATE_TONE[st(m.id, w)]" x-text="STATE_TEXT[st(m.id, w)]"></span>
                         <span class="xs" :class="c(m.id, w).over ? 'cap-excess' : 'muted'" x-text="freeText(m.id, w)"></span>
-                        <span class="cap-real xs" x-show="hasReal(m.id, w)"><span class="tick" aria-hidden="true"></span><span x-text="'real ' + hText(realMin(m.id, w)) + ' h'"></span></span></div>
+                        <span class="cap-real xs" x-show="hasReal(m.id, w)"><span class="cap-tick" aria-hidden="true"></span><span x-text="'real ' + hText(realMin(m.id, w)) + ' h'"></span></span></div>
                     </div>
                   </td>
                 </template>
@@ -181,7 +181,7 @@
             <div class="cap-bar" role="meter" :aria-label="cellTitle(m.id, mW)" aria-valuemin="0" :aria-valuemax="c(m.id, mW).capacity" :aria-valuenow="c(m.id, mW).planned">
               <span :class="{ some: c(m.id, mW).planned > 0 }" :style="'width:' + fill(m.id, mW) + '%'"></span><i class="real" x-show="hasReal(m.id, mW)" :style="{ left: realPos(m.id, mW) + '%' }"></i></div>
             <div class="cap-card-foot xs"><span class="cap-state" x-text="STATE_TEXT[st(m.id, mW)]"></span><span :class="c(m.id, mW).over ? 'cap-excess' : 'muted'" x-text="freeText(m.id, mW)"></span>
-              <span class="cap-real" x-show="hasReal(m.id, mW)"><span class="tick" aria-hidden="true"></span><span x-text="'real ' + hText(realMin(m.id, mW)) + ' h'"></span></span></div>
+              <span class="cap-real" x-show="hasReal(m.id, mW)"><span class="cap-tick" aria-hidden="true"></span><span x-text="'real ' + hText(realMin(m.id, mW)) + ' h'"></span></span></div>
             <div class="cap-card-body" x-show="expanded[m.id]">
               <template x-for="p in memberProjects(m.id)" :key="p.id">
                 <div class="m-row"><div class="grow minw-0"><div class="t-title" x-text="p.name"></div><div class="t-sub" x-text="clientLabel(p.id)"></div></div>
@@ -209,7 +209,7 @@
 
       <div class="cap-legend xs muted" aria-hidden="true" x-show="rows.length">
         <span class="st-free"><svg class="i xs cap-ic"><use href="/ui/icons.svg#circle-dashed"/></svg>Con lugar (menos del 70 %)</span><span class="st-ok"><svg class="i xs cap-ic"><use href="/ui/icons.svg#circle-check"/></svg>Bien ocupada (70 a 94 %)</span><span class="st-full"><svg class="i xs cap-ic"><use :href="'/ui/icons.svg#' + CAP_ICON.full"/></svg>Completa (95 a 100 %)</span><span class="st-over"><svg class="i xs cap-ic"><use href="/ui/icons.svg#alert"/></svg>Sobreasignada (más del 100 %)</span>
-        <span x-show="real && showReal"><i class="tick"></i>Real: lo cargado en Horas</span>
+        <span x-show="real && showReal"><i class="cap-tick"></i>Real: lo cargado en Horas</span>
       </div>
       <p class="xs muted hide-sm" x-show="canManage && rows.length">Elegí una persona para ver sus proyectos. Escribí las horas de la semana (8, 7:30 o 12,5) y apretá Enter; vaciá la celda para borrar.</p>
     </div>
