@@ -99,7 +99,7 @@ SELECT t.fails($$UPDATE public.proposal_item SET unit_cents = 1 WHERE proposal_i
 SELECT t.fails($$UPDATE public.proposal SET title = 'Otra' WHERE id = '$$ || t.id('pr1') || $$'$$, 'duplicala', 'texto congelado al enviar');
 UPDATE public.proposal SET valid_until = '2026-11-30' WHERE id = t.id('pr1');
 SELECT t.eq('la validez sí se puede extender', t.val($$SELECT valid_until FROM public.proposal WHERE id = '$$ || t.id('pr1') || $$'$$), '2026-11-30');
-SELECT t.fails($$DELETE FROM public.proposal WHERE id = '$$ || t.id('pr1') || $$'$$, 'Solo se pueden borrar propuestas en borrador', 'no se borra una enviada');
+SELECT t.fails($$DELETE FROM public.proposal WHERE id = '$$ || t.id('pr1') || $$'$$, 'se eliminan desde su ficha', 'no se borra con un DELETE directo (20261223000200: solo delete_proposal)');
 
 -- permisos de las RPC
 SELECT t.as_m('a5');

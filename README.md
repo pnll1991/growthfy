@@ -27,8 +27,8 @@ Es SaaS multi-agencia: cada agencia es un tenant, aislado por RLS en Supabase. U
 | **Gastos** | Freelancers, herramientas y pauta, con la marca *pass-through* (no cuenta como costo ni ingreso) y re-facturación |
 | **Equipo** | Personas, invitaciones, costo y tarifa por hora, capacidad, roles con matriz de permisos y excepciones por persona |
 | **Configuración** | Datos de la agencia, monedas (base y de reporte), tipos de cambio, umbrales de alertas, plantilla de onboarding y módulos activos |
-| **Oportunidades** (Fase 2) | Pipeline comercial con arrastre entre etapas, valor ponderado, motivos de pérdida, actividad y paso a cliente al ganar |
-| **Propuestas** (Fase 2) | Servicios mensuales y puntuales, envío por link, vista del cliente, aceptación que crea solo el cliente y sus proyectos, versión para imprimir |
+| **Oportunidades** (Fase 2) | Pipeline comercial con arrastre entre etapas, valor ponderado, motivos de pérdida, actividad y paso a cliente al ganar. Archivar, y eliminar (dueño o dirección; una ganada se archiva) |
+| **Propuestas** (Fase 2) | Servicios mensuales y puntuales, envío por link, vista del cliente, aceptación que crea solo el cliente y sus proyectos, versión para imprimir. Eliminar: borradores con «Gestionar oportunidades», enviadas solo dueño o dirección, aceptadas no |
 | **Contenidos** (Fase 2) | Calendario, semana, tablero y lista por cliente; flujo de revisión y aprobación del cliente por link, comentarios |
 | **Capacidad** (Fase 2) | Horas planificadas por persona y semana contra su capacidad, por proyecto, planificado vs real, sobreasignación |
 | **Reportes** (Fase 2) | Movimientos de MRR, rentabilidad y LTV por cliente, realización del equipo, comercial, y KPIs de performance cargados a mano |
@@ -80,6 +80,6 @@ PAGE='/portal.html?demo' node tests/browser-check.mjs '#t=demo-portal-4-k7Qx2pLm
 ## Publicar (todavía no se publicó)
 
 `node build.mjs` arma `dist/`, con `config.js` y `_headers`, para Vercel, Cloudflare Pages o Netlify. `node build.mjs --demo` publica solo la demo.
-`vercel.json` ya trae el comando de build y las cabeceras; se regenera con `node build.mjs --write-vercel`.
+`vercel.json` ya trae el comando de build y las cabeceras; se regenera con `node build.mjs --write-vercel`. Hay que regenerarlo cada vez que cambia un script en línea (el del tema en `index.html`): la CSP lo autoriza por hash y `tests/csp.test.mjs` falla si no coincide.
 Vercel no despliega las ramas `pr-assets/*` (solo guardan capturas de las PR): `git.deploymentEnabled` en `vercel.json`.
 Antes de producción: aplicar las migraciones (ver [supabase/README.md](supabase/README.md)), configurar Auth (URLs de redirección y SMTP) y desplegar la Edge Function `invite-member`.

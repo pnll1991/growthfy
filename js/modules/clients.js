@@ -11,6 +11,7 @@ import { saveDemoLinks, mergeDemoLinks } from '../portal/demo-links.js';
 import { strategyCompleteness, missingSections, brandGuide } from '../data/strategy.js';
 import { sampleInfo } from '../sample-data.js';
 import { EXPORT_COUNTRIES } from '../data/arca.js';
+import { confirmsName, countList } from '../data/delete.js';
 
 const MANAGE = 'clientes:manage', PORTAL = 'clientes:portal';   // clientes:portal: el link del portal (20261223000100); clientes:manage lo incluye
 const NO_EDIT = 'No tenés permiso para editar clientes.';
@@ -215,13 +216,11 @@ export function projectDelivery(p, deliverables, logs, today) {
 }
 
 // ---------------------------------------------------------------- eliminar un cliente
-const one = (n, sing, plur) => n + ' ' + (n === 1 ? sing : plur);
 const DELETE_BLOCKERS = [['invoices', 'factura', 'facturas'], ['time_entries', 'carga de horas', 'cargas de horas'], ['expenses', 'gasto', 'gastos']];
 const DELETE_GOES = [['projects', 'proyecto', 'proyectos'], ['tasks', 'tarea', 'tareas'], ['content_items', 'contenido', 'contenidos'], ['contacts', 'contacto', 'contactos'],
   ['accesses', 'acceso registrado', 'accesos registrados'], ['onboarding_items', 'ítem de onboarding', 'ítems de onboarding'], ['activities', 'nota de actividad', 'notas de actividad'],
   ['kpi_snapshots', 'mes de KPIs', 'meses de KPIs'], ['share_links', 'link compartido', 'links compartidos'], ['strategy', 'estrategia', 'estrategias']];
 const DELETE_STAYS = [['deals', 'oportunidad', 'oportunidades'], ['proposals', 'propuesta', 'propuestas']];
-const countList = (obj, defs) => defs.filter(([k]) => obj?.[k] > 0).map(([k, a, b]) => one(obj[k], a, b));
 /**
  * Qué pasa si se borra el cliente, con la misma forma que public.client_delete_preview: lo que lo impide (facturas en cualquier estado, horas
  * y gastos: historia económica que no se borra), lo que se va con él y lo que queda sin cliente. rows: { tabla: filas } (nombres de la base).
@@ -241,7 +240,7 @@ export function deleteImpact(client, rows = {}) {
 /** Los conteos en palabras, para la confirmación: { blockers, deletes, unlinks } → listas de «2 facturas», «1 proyecto»… (sin los ceros). */
 export const deleteImpactText = imp => ({ blockers: countList(imp?.blockers, DELETE_BLOCKERS), deletes: countList(imp?.deletes, DELETE_GOES), unlinks: countList(imp?.unlinks, DELETE_STAYS) });
 /** ¿Lo que escribió la persona es el nombre del cliente? (sin distinguir mayúsculas ni espacios de más, igual que delete_client). */
-export const confirmsName = (typed, name) => !!String(name || '').trim() && String(typed || '').trim().toLowerCase() === String(name).trim().toLowerCase();
+export { confirmsName };
 /** Mensaje de por qué no se puede borrar (el mismo texto que delete_client). */
 export const deleteBlockedText = imp => 'No se puede eliminar a «' + imp.client.name + '»: tiene ' + deleteImpactText(imp).blockers.join(', ') + '. Archivalo para sacarlo de las listas sin perder ese historial.';
 
