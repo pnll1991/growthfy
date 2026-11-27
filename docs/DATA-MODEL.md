@@ -127,13 +127,14 @@ Al crear un cliente se copian los ítems de la plantilla `tenant_settings.onboar
 `project_id`, `effective_on date` (día 1 del mes desde el que vale), `fee_cents`, `reason text` (`alta`, `ajuste IPC`, `renegociación`…).
 El fee de un período = el de la fila con mayor `effective_on ≤ período`. Al crear un retainer se inserta la primera fila con `start_on`.
 Un ajuste (`apply_fee_adjustment`) suma una fila; no reemplaza la de un mes que ya tiene. Corregir un monto mal cargado cambia el `fee_cents` de una
-fila existente (`correct_project_fee`, ver «Corregir el fee»).
+fila existente (`correct_project_fee`, o el UPDATE de `project.fee_cents` desde Datos: ver «Corregir el fee»).
 
 ### project_fee_correction — registro de correcciones de fee
-`project_id`, `fee_id` (el tramo de `project_fee` corregido; null en un puntual), `field` (`fee_cents` | `hourly_rate_cents`), `effective_on`
-(primer mes del tramo; null en un puntual = todo el proyecto), `old_cents`, `new_cents`, `note` (≤ 200), `member_id` (quién), `created_at` (cuándo).
-Lo escriben solo disparadores (`z_project_fee_correction_log`: cada cambio de `project_fee.fee_cents` y del precio o la tarifa de un puntual, también
-desde Datos o la API); se lee con `proyectos:fees`. Sin INSERT/UPDATE/DELETE desde la API.
+`project_id`, `fee_id` (el tramo de `project_fee` corregido; null en un puntual), `field` (`fee_cents` | `hourly_rate_cents` | `currency`), `effective_on`
+(primer mes del tramo; null en un puntual = todo el proyecto), `old_cents`, `new_cents`, `old_currency`, `new_currency` (la moneda de cada valor; en
+`currency`, un cambio de moneda sin cambio de monto, con los montos en null), `note` (≤ 200), `member_id` (quién), `created_at` (cuándo).
+Lo escriben solo disparadores (`z_project_fee_correction_log`: cada cambio de `project_fee.fee_cents`, del precio o la tarifa de un puntual y de la
+moneda, también desde Datos o la API); se lee con `proyectos:fees`. Sin INSERT/UPDATE/DELETE desde la API. La moneda llega con `20261222000200_fee_inline`.
 
 ### task
 | columna | tipo | notas |
@@ -259,7 +260,7 @@ Todas validan tenant y permisos adentro. Ninguna se le concede a `anon`.
 | `record_payment(p_invoice_id uuid, p_date date, p_amount_cents bigint, p_fx_rate numeric, p_method text, p_reference text, p_note text, p_idempotency_key uuid) → payment` | facturacion:manage | registra un cobro; repetir la misma clave devuelve el mismo cobro; no permite cobrar más que el saldo |
 | `delete_payment(p_payment_id uuid)` | facturacion:manage | |
 | `apply_fee_adjustment(p_project_id uuid, p_effective_on date, p_fee_cents bigint, p_reason text)` | proyectos:manage | **aumento**: inserta en `project_fee`, actualiza `project.fee_cents` y corre `next_adjust_on`. Si ya hay una fila desde ese mes, falla («Ya hay un fee desde MM/AAAA… usá «Corregir fee»»): no la pisa |
-| `correct_project_fee(p_project_id uuid, p_fee_cents bigint, p_fee_id uuid default null, p_note text default null, p_dry_run boolean default false) → jsonb` | proyectos:manage + proyectos:fees | **corrección** de un monto mal cargado, sin crear un ajuste (ver «Corregir el fee»). Devuelve `{ project_id, kind, field, fee_id, from, to, old_cents, new_cents, billed, dry_run }` |
+| `correct_project_fee(p_project_id uuid, p_fee_cents bigint, p_fee_id uuid default null, p_note text default null, p_dry_run boolean default false) → jsonb` | proyectos:manage + proyectos:fees | **corrección** de un monto mal cargado, sin crear un ajuste (ver «Corregir el fee»). Devuelve `{ project_id, kind, field, fee_id, from, to, old_cents, new_cents, billed, invoices, currency, dry_run }` (`invoices`: facturas no anuladas del proyecto) |
 | `retainer_periods(p_project_id uuid, p_from date, p_to date) → setof jsonb` | proyectos:view | por mes: `{ period, fee_cents, included, rollover_in, available, used, burn_pct, elapsed_pct, pace, invoice_id }` |
 | `project_usage(p_from date, p_to date, p_project_ids uuid[] default null) → setof jsonb` | proyectos:view o tareas:view | horas agregadas de **todo el equipo** (sin importar `horas:view_all`): una fila por `(project_id, task_id, member_id, period, rate_currency)` con `{ project_id, task_id, member_id, period, minutes, billable_minutes, labor_cents, rate_currency }`. `labor_cents` = Σ round(minutes × cost_rate_cents ÷ 60) solo con `finanzas:view` (si no, null). Es lo que usan Clientes, Proyectos, Tareas e Inicio para consumo, presupuestos y rentabilidad: en el front las filas se convierten con `A.usageToEntries(rows)` (parte cada fila en facturable / no facturable sin perder centavos) y se pasan a las funciones de `js/data/agency.js` como si fueran horas |
 | `agency_metrics(p_month date) → jsonb` | finanzas:view | lo que muestra Inicio (ver «Métricas») |
@@ -674,6 +675,8 @@ edita en Datos, va por **Ajustes de fee**, que acepta pasar de 0 a un fee), se g
 `js/modules/projects.js`). El nombre llega a 160, como en la base. Antes, esos proyectos no se podían editar: el mensual pedía «Escribí el fee mensual»
 con el campo bloqueado. Editar pide lo mismo que crear: `proyectos:manage` con `proyectos:fees` (RLS `module_update` de `project`; pruebas en
 `supabase/tests/61_project_edit.test.sql`). El cliente y el tipo no se cambian en un proyecto que ya existe.
+El nombre también se edita en el lugar, en el título del panel (clic o lápiz; Enter o salir del campo guarda, Esc cancela): el mismo UPDATE y los mismos
+permisos que «Nombre» en Datos (`proyectos:manage`, sin archivar), y los dos quedan sincronizados sin perder otros cambios sin guardar de Datos.
 
 ## Corregir el fee
 Un **ajuste** es un aumento desde un mes (suma un tramo a `project_fee`). Una **corrección** arregla un monto que se cargó mal: `correct_project_fee`.
@@ -689,8 +692,19 @@ Un **ajuste** es un aumento desde un mes (suma un tramo a `project_fee`). Una **
   (mensuales) o en Datos (puntuales).
 - **Reglas**: `proyectos:manage` y `proyectos:fees` (con el implícito negado, no); no archivado; importe ≥ 0; un valor igual al actual falla («El fee
   nuevo es igual al actual.»). `p_dry_run` no escribe nada y no exige que el valor cambie (la vista previa del diálogo).
-- **Panel**: en Datos, debajo del fee de un mensual: «¿Se cargó mal? Corregir fee. ¿Es un aumento? Ajustes de fee»; en un puntual, «Corregir con nota»;
-  en el historial de Ajustes, «Corregir» en cada tramo. El diálogo dice en una línea desde cuándo rige y qué pasa con lo facturado (`correctionScope`).
+- **Desde Datos** (`20261222000200_fee_inline`): el fee mensual, el precio, la tarifa y la moneda se editan como cualquier campo y se guardan con
+  «Guardar» (un solo UPDATE de `project` por PostgREST; la app manda moneda y montos solo si cambiaron, `moneyPatch`). El disparador
+  `b_project_money_edit` hace de ese UPDATE la corrección: en un mensual, si `fee_cents` cambia a un valor que no sale de los tramos (no es el
+  recálculo de `apply_fee_adjustment` ni de `correct_project_fee`), corrige el tramo vigente como `correct_project_fee` sin `p_fee_id` (sin nota) y
+  deja `fee_cents` en el vigente. Cambiar moneda, fee, precio o tarifa pide `proyectos:manage` (RLS) y `proyectos:fees`, con el proyecto sin archivar
+  (lo valida la base para el rol `authenticated`: «No tenés permiso para cambiar la moneda del proyecto.» / «…ver ni corregir fees.», 42501).
+- **Moneda**: cambiarla no toca las facturas ya hechas (`invoice.currency` es de la factura, y sus líneas guardan el importe): rige para lo que se
+  facture después, los meses abiertos, MRR y rentabilidad. La base siempre lo aceptó; lo que lo impedía era la app (fee bloqueado en Datos y «Corregir
+  fee» en una ventana aparte, deshabilitada con cambios sin guardar y con la moneda fija), así que no se podían cambiar moneda y fee juntos.
+- **Panel**: en Datos, debajo del fee cambiado, una línea con desde cuándo rige (`feeEditNote`); sin cambios, «¿Un aumento desde un mes? Va en Ajustes de
+  fee»; debajo de la moneda cambiada, `currencyNote` («Rige para lo que viene: las N facturas ya hechas quedan en ARS.»). Quien no tiene
+  `proyectos:fees` ve moneda y montos sin poder cambiarlos. Para un tramo viejo, «Corregir» en el historial de Ajustes abre el diálogo (con nota),
+  que dice en una línea desde cuándo rige y qué pasa con lo facturado (`correctionScope`).
 - Antes de `20261221000100_fee_correction`, «Ajustes de fee» era la única vía: sugiere el mes siguiente al último tramo y la demo rechazaba el mes de
   origen, así que un fee mal cargado no se podía arreglar desde el mes en que empezó; la base, si se le pedía ese mes, pisaba la fila en silencio y
   la llamaba ajuste.

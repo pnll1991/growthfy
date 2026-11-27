@@ -260,6 +260,27 @@ export function correctionScope(r) {
   return 'Rige para todo el proyecto.' + (billed ? ` ${billed === 1 ? 'La factura ya hecha no cambia' : `Las ${billed} facturas ya hechas no cambian`}.` : '');
 }
 
+/** La ayuda corta debajo del fee en Datos cuando se cambia: desde cuándo rige y que lo facturado no cambia. `r`: vista previa de correctFee. */
+export function feeEditNote(r) {
+  if (!r) return '';
+  const billed = Number(r.billed) > 0 ? ' Lo ya facturado no cambia.' : '';
+  if (r.kind === 'retainer') return `Corrige el fee desde ${monthName(A.periodOf(r.from))}${r.to ? ` hasta ${monthName(A.periodOf(r.to))}` : ''} (no es un ajuste).${billed}`;
+  return billed.trim();
+}
+/** Una línea para la moneda: si hay facturas hechas, quedan en la moneda anterior y el cambio rige para lo que viene. `r`: vista previa de correctFee. */
+export function currencyNote(r, oldCur) {
+  const n = Number(r?.invoices) || 0;
+  if (!n) return 'Rige para todo el proyecto: todavía no tiene facturas.';
+  return `Rige para lo que viene: ${n === 1 ? 'la factura ya hecha queda' : `las ${n} facturas ya hechas quedan`} en ${oldCur}.`;
+}
+/** Al editar, el patch lleva la moneda y los montos solo si cambiaron (en la base, cambiarlos pide proyectos:fees y el fee de un mensual se
+ *  guarda como corrección del tramo vigente: docs/DATA-MODEL.md → «Corregir el fee»). Así quien no ve los montos no los pisa. */
+export function moneyPatch(patch, cur) {
+  const out = { ...patch };
+  for (const k of ['currency', 'fee_cents', 'hourly_rate_cents']) if (k in out && (out[k] ?? null) === (cur?.[k] ?? null)) delete out[k];
+  return out;
+}
+
 // ================================================================ API real (Supabase)
 /** PostgREST devuelve hasta 1000 filas por pedido: pide de a páginas. */
 async function fetchAll(build) {
@@ -309,8 +330,10 @@ const realApi = {
   },
   async corrections(id) {
     if (!app().has(FEES)) return [];
-    return check(await db.from('project_fee_correction').select('id, fee_id, field, effective_on, old_cents, new_cents, note, member_id, created_at')
-      .eq('tenant_id', tid()).eq('project_id', id).order('created_at', { ascending: false }).limit(50));
+    const q = cols => db.from('project_fee_correction').select('id, fee_id, field, effective_on, old_cents, new_cents, note, member_id, created_at' + cols)
+      .eq('tenant_id', tid()).eq('project_id', id).order('created_at', { ascending: false }).limit(50);
+    const r = await q(', old_currency, new_currency');   // sin la migración 20261222000200, sin la moneda de cada valor
+    return check(r.error ? await q('') : r);
   },
   async fees(id) { if (!app().has(FEES)) return []; return check(await db.from('project_fee').select('*').eq('tenant_id', tid()).eq('project_id', id).order('effective_on', { ascending: false })); },
   async periods(p, periods) {
@@ -391,8 +414,24 @@ export const demoApi = {
     const r = normalizeProject({ ...cur, ...patch });
     const err = validateProject(r, { skipContract: isStatusPatch(patch), internal: !!table('client').get(r.client_id)?.is_internal, feeOptional: editFeeOptional(cur, patch) }); if (err) fail(err);
     this.checkRefs(r);
+    // en la base: b_project_money_edit (moneda, fee o precio piden proyectos:fees; el fee de un mensual corrige el tramo vigente)
+    const money = r.currency !== cur.currency || (r.fee_cents ?? null) !== (cur.fee_cents ?? null) || (cur.kind === 'one_off' && (r.hourly_rate_cents ?? null) !== (cur.hourly_rate_cents ?? null));
+    if (money && !demoHas(FEES)) fail(r.currency !== cur.currency ? 'No tenés permiso para cambiar la moneda del proyecto.' : 'No tenés permiso para ver ni corregir fees.', '42501');
+    if (money && cur.archived_at && r.archived_at) fail('El proyecto está archivado: restauralo para corregir el fee o la moneda.');
+    if (cur.kind === 'retainer' && (r.fee_cents ?? null) !== (cur.fee_cents ?? null)) {
+      const t = feeTramo(cur, table('project_fee').list(f => f.project_id === id), demoToday());
+      if (t) {
+        table('project_fee').update(t.fee_id, { fee_cents: r.fee_cents });
+        table('project_fee_correction').insert({ project_id: id, fee_id: t.fee_id, field: 'fee_cents', effective_on: t.from, old_cents: t.old_cents, new_cents: r.fee_cents, note: null, member_id: demoMeId(),
+          old_currency: cur.currency, new_currency: r.currency });
+      } else table('project_fee').insert({ project_id: id, effective_on: A.periodOf(r.start_on), fee_cents: r.fee_cents, reason: 'alta' });
+    }
     if (cur.kind === 'one_off') for (const f of ['fee_cents', 'hourly_rate_cents']) if ((r[f] ?? null) !== (cur[f] ?? null))   // en la base: z_project_fee_correction_log
-      table('project_fee_correction').insert({ project_id: id, fee_id: null, field: f, effective_on: null, old_cents: cur[f] ?? null, new_cents: r[f] ?? null, note: null, member_id: demoMeId() });
+      table('project_fee_correction').insert({ project_id: id, fee_id: null, field: f, effective_on: null, old_cents: cur[f] ?? null, new_cents: r[f] ?? null, note: null, member_id: demoMeId(),
+        old_currency: cur.currency, new_currency: r.currency });
+    if (r.currency !== cur.currency && (r.fee_cents ?? null) === (cur.fee_cents ?? null) && (r.hourly_rate_cents ?? null) === (cur.hourly_rate_cents ?? null))
+      table('project_fee_correction').insert({ project_id: id, fee_id: null, field: 'currency', effective_on: null, old_cents: null, new_cents: null, note: null, member_id: demoMeId(),
+        old_currency: cur.currency, new_currency: r.currency });
     return table('project').update(id, r);
   },
   async setArchived(id, archived) { return this.update(id, { archived_at: archived ? new Date().toISOString() : null }, 'No tenés permiso para archivar proyectos.'); },
@@ -425,17 +464,18 @@ export const demoApi = {
     if (!(Number.isInteger(fee_cents) && fee_cents >= 0)) fail('El fee tiene que ser un importe de 0 o más.', '22023');
     const n = String(note || '').trim(); if (n.length > 200) fail('La nota puede tener hasta 200 caracteres.', '22023');
     const inv = new Map(table('invoice').list().map(i => [i.id, i])), live = l => l.project_id === id && inv.get(l.invoice_id) && inv.get(l.invoice_id).status !== 'void';
+    const invoices = new Set(table('invoice_line').list(live).map(l => l.invoice_id)).size;
     let r;
     if (p.kind === 'retainer') {
       const t = feeTramo(p, table('project_fee').list(f => f.project_id === id), demoToday(), fee_id);
       if (!t) fail('Ese tramo del fee no es de este proyecto.', 'P0002');
       const next = t.to ? A.addMonths(t.to, 1) : null;
       const billed = new Set(table('invoice_line').list(l => live(l) && l.kind === 'fee' && l.period >= t.from && (!next || l.period < next)).map(l => l.period)).size;
-      r = { project_id: id, kind: 'retainer', field: 'fee_cents', ...t, new_cents: fee_cents, billed, dry_run: dry };
+      r = { project_id: id, kind: 'retainer', field: 'fee_cents', ...t, new_cents: fee_cents, billed, invoices, currency: p.currency, dry_run: dry };
     } else {
       const field = p.pricing === 'fixed' ? 'fee_cents' : 'hourly_rate_cents';
       r = { project_id: id, kind: p.kind, field, fee_id: null, from: p.start_on, to: null, old_cents: p[field] ?? null, new_cents: fee_cents,
-        billed: new Set(table('invoice_line').list(live).map(l => l.invoice_id)).size, dry_run: dry };
+        billed: invoices, invoices, currency: p.currency, dry_run: dry };
     }
     if (dry) return r;
     if (fee_cents === r.old_cents) fail(r.field === 'hourly_rate_cents' ? 'La tarifa nueva es igual a la actual.' : 'El fee nuevo es igual al actual.');
@@ -444,7 +484,7 @@ export const demoApi = {
       table('project').update(id, { fee_cents: A.feeFor(p, [A.periodOf(demoToday()), A.periodOf(p.start_on)].sort().pop(), table('project_fee').list(f => f.project_id === id)) });
     } else table('project').update(id, { [r.field]: fee_cents });
     table('project_fee_correction').insert({ project_id: id, fee_id: r.fee_id, field: r.field, effective_on: p.kind === 'retainer' ? r.from : null, old_cents: r.old_cents,
-      new_cents: fee_cents, note: n || null, member_id: demoMeId() });
+      new_cents: fee_cents, note: n || null, member_id: demoMeId(), old_currency: p.currency, new_currency: p.currency });
     return r;
   },
   async corrections(id) {
@@ -496,7 +536,7 @@ export const demoApi = {
 const api = () => (demo ? demoApi : realApi);
 
 // ================================================================ componente
-const EMPTY_DET = () => ({ loading: false, error: '', periods: [], fees: [], corrections: [], month: [], tasks: [], profit: [], profitTotal: null, missingFx: false, financeError: '' });
+const EMPTY_DET = () => ({ loading: false, error: '', periods: [], fees: [], corrections: [], scope: null, month: [], tasks: [], profit: [], profitTotal: null, missingFx: false, financeError: '' });
 
 function projectsPage() {
   return {
@@ -510,6 +550,7 @@ function projectsPage() {
     det: EMPTY_DET(), gen: 0,
     adj: { effective: '', pct: '', fee: '', reason: '', error: '', busy: false },
     fix: { fee_id: null, fee: '', note: '', preview: null, error: '', busy: false },
+    title: { on: false, value: '', error: '', busy: false },
     st: { to: '', end_on: '', month: '', error: '', busy: false },
     confirmBox: { title: '', desc: '', label: '', run: null },
 
@@ -829,12 +870,19 @@ function projectsPage() {
       return { fixed: 'Precio cerrado. Las horas son solo un presupuesto interno para controlar el consumo.', hourly: 'Se cobra cada hora facturable cargada, a la tarifa indicada.',
         capped: 'Se cobra por hora hasta el tope de horas: lo que pase del tope no se factura.' }[p];
     },
-    get feeLocked() { return this.mode !== 'create' && this.draft.kind === 'retainer'; },
+    /** Al editar, moneda, fee, precio y tarifa se cambian en Datos con proyectos:manage y proyectos:fees (lo valida la base). */
+    get canMoney() { return this.mode === 'create' || (this.canFix && this.canFees); },
+    /** ¿Cambió el monto o la moneda en el borrador? (para las líneas de ayuda debajo de cada campo). */
+    get feeChanged() { const o = this.original ? JSON.parse(this.original) : {}; return this.mode !== 'create' && (o.fee !== this.draft.fee || o.rate !== this.draft.rate); },
+    get currencyChanged() { return this.mode !== 'create' && !!this.current && this.draft.currency !== this.current.currency; },
+    get feeHint() { return this.feeChanged && this.det.scope ? feeEditNote(this.det.scope) : ''; },
+    get currencyHint() { return this.currencyChanged && this.det.scope ? currencyNote(this.det.scope, this.current.currency) : ''; },
     fieldErr(f) { return this.errField === f; },
 
     async save() {
       if (this.busy || (this.readOnly && this.mode !== 'create')) return;   // busy: un segundo clic o Ctrl+Enter mantenido no duplica el alta
-      const { row, error, field } = rowFromDraft(this.draft, { internal: this.isInt, feeOptional: this.mode !== 'create' && (this.feeLocked || !(Number(this.current?.fee_cents) > 0)) });
+      const c0 = this.current, money = this.mode !== 'create' && c0 ? moneyPatch(rowFromDraft(this.draft, { internal: this.isInt, feeOptional: true }).row || {}, c0) : {};
+      const { row, error, field } = rowFromDraft(this.draft, { internal: this.isInt, feeOptional: this.mode !== 'create' && editFeeOptional(c0, money) });
       if (error) return this.showError(error, field);
       this.busy = true; this.formError = ''; this.errField = '';
       try {
@@ -844,11 +892,16 @@ function projectsPage() {
           emitChange('project', 'projects', { id: p.id }); await this.load(true);
           this.mode = 'view'; this.setDraft(draftFrom(p)); this.tab = 'datos'; this.loadDetail();
         } else {
-          const patch = { ...row }; if (this.feeLocked) delete patch.fee_cents;
+          const patch = moneyPatch(row, c0), scope = this.det.scope;
+          if (!this.canMoney) { delete patch.currency; delete patch.fee_cents; delete patch.hourly_rate_cents; }
           delete patch.kind; delete patch.status;
           const p = await api().update(this.draft.id, patch);
-          app().toast('success', 'Cambios guardados', p.name);
-          emitChange('project', 'projects', { id: p.id }); await this.load(true); this.setDraft(draftFrom(p)); this.loadDetail();
+          const k = 'hourly_rate_cents' in patch ? 'hourly_rate_cents' : 'fee_cents' in patch ? 'fee_cents' : null, lines = [];
+          if (k) lines.push(this.fmtCents(c0[k], c0.currency) + ' → ' + this.fmtCents(patch[k], p.currency) + (c0.kind === 'retainer' ? ', sin crear un ajuste.' : '.'));
+          else if ('currency' in patch) lines.push('Moneda: ' + c0.currency + ' → ' + p.currency + '.');
+          if ((k || 'currency' in patch) && Number(scope?.invoices) > 0) lines.push('Lo ya facturado no cambia.');
+          app().toast('success', 'Cambios guardados', lines.join(' ') || p.name);
+          emitChange('project' + ('fee_cents' in patch ? '_fee' : ''), 'projects', { id: p.id }); await this.load(true); this.setDraft(draftFrom(this.projects.find(x => x.id === p.id) || p)); this.loadDetail();
         }
       } catch (e) { this.showError(this.missingFeature(e, 'projects') || this.msg(e), '', true); }
       this.busy = false;
@@ -872,7 +925,32 @@ function projectsPage() {
       if (this.mode === 'create') return '';
       return this.dirty ? 'Hay cambios sin guardar' : 'Sin cambios';
     },
-    onDrawerClose() { this.gen++; this.formError = ''; this.adj.error = ''; this.resetDlForm(); },
+    onDrawerClose() { this.gen++; this.formError = ''; this.adj.error = ''; this.resetDlForm(); this.title = { on: false, value: '', error: '', busy: false }; },
+
+    // ---- nombre en el encabezado, editable en el lugar: el mismo guardado (api().update) y permisos que «Nombre» en Datos
+    get canRename() { return this.mode !== 'create' && !!this.current && !this.readOnly; },
+    startTitle() {
+      if (!this.canRename) return;
+      this.title = { on: true, value: this.draft.name || this.current.name, error: '', busy: false };
+      this.$nextTick(() => { const i = this.$refs.titleInput; i?.focus(); i?.select(); });
+    },
+    cancelTitle() { this.title = { on: false, value: '', error: '', busy: false }; this.$nextTick(() => this.$refs.drawer.querySelector('.pj-title-btn')?.focus()); },
+    async saveTitle() {
+      const t = this.title, c = this.current; if (!t.on || t.busy || !c) return;
+      const name = String(t.value ?? '').trim();
+      if (name === c.name) { if (this.draft.name !== name) this.draft.name = name; return this.cancelTitle(); }
+      const err = name.length < NAME_MIN ? `El nombre necesita al menos ${NAME_MIN} caracteres.` : name.length > NAME_MAX ? `El nombre puede tener hasta ${NAME_MAX} caracteres.` : '';
+      if (err) { t.error = err; return this.$nextTick(() => this.$refs.titleInput?.focus()); }
+      t.busy = true; t.error = '';
+      try {
+        const p = await api().update(c.id, { name });
+        // sincroniza Datos sin perder otros cambios sin guardar: el nombre pasa a ser el guardado
+        const o = JSON.parse(this.original || '{}'); o.name = p.name; this.original = JSON.stringify(o); this.draft.name = p.name;
+        emitChange('project', 'projects', { id: p.id }); await this.load(true);
+        app().toast('success', 'Nombre guardado', p.name);
+        this.cancelTitle();
+      } catch (e) { t.busy = false; t.error = this.missingFeature(e, 'projects') || this.msg(e); this.$nextTick(() => this.$refs.titleInput?.focus()); }
+    },
 
     // ---- estado y archivo
     askStatus(to) {
@@ -956,15 +1034,16 @@ function projectsPage() {
       const finFrom = A.addMonths(this.cur, -3);
       try {
         const fees = c.kind === 'retainer' ? await api().fees(c.id) : [];
-        const [rows, month, tasks, fin, corrections] = await Promise.all([
+        const [rows, month, tasks, fin, corrections, scope] = await Promise.all([
           c.kind === 'retainer' ? api().periods(c, periods, fees) : [],
           api().monthEntries(c.id, this.cur), api().openTasks(c.id).catch(() => null),
           this.canFinance ? api().finance(c, finFrom).catch(e => ({ error: this.msg(e) })) : null,
           this.canFees ? api().corrections(c.id).catch(() => []) : [],   // sin la migración 20261221000100, sin registro
+          this.canFix && this.canFees ? api().correctFee(c.id, 0, null, '', true).catch(() => null) : null,   // desde cuándo rige y facturas hechas
         ]);
         if (g !== this.gen) return;
         const opts = { today: this.today, warnPct: this.alertCfg.burn_warn_pct ?? 80, critPct: this.alertCfg.burn_crit_pct ?? 100 };
-        const det = { ...EMPTY_DET(), fees, corrections: corrections || [], periods: rows.map(r => periodView(c, r, opts)), month, tasks };
+        const det = { ...EMPTY_DET(), fees, corrections: corrections || [], scope, periods: rows.map(r => periodView(c, r, opts)), month, tasks };
         if (fin?.error) det.financeError = fin.error;
         else if (fin) {
           const currency = cfg.REPORT_CURRENCY || 'USD', ctx = { rates: fin.rates, base: cfg.CURRENCY || 'ARS', fees, entries: fin.entries, expenses: fin.expenses };
@@ -1036,7 +1115,8 @@ function projectsPage() {
     correctionLine(x) {
       const cur = this.current?.currency, what = x.field === 'hourly_rate_cents' ? 'Tarifa: ' : '';
       return [this.fmtShort(String(x.created_at).slice(0, 10)), this.memberName(x.member_id) || 'Alguien',
-        what + this.fmtCents(x.old_cents, cur) + ' → ' + this.fmtCents(x.new_cents, cur), x.effective_on ? 'desde ' + this.monthLabel(A.periodOf(x.effective_on)).toLowerCase() : ''].filter(Boolean).join(' · ');
+        x.field === 'currency' ? 'Moneda: ' + x.old_currency + ' → ' + x.new_currency
+          : what + this.fmtCents(x.old_cents, x.old_currency || cur) + ' → ' + this.fmtCents(x.new_cents, x.new_currency || cur), x.effective_on ? 'desde ' + this.monthLabel(A.periodOf(x.effective_on)).toLowerCase() : ''].filter(Boolean).join(' · ');
     },
     get adjBase() { const c = this.current; return c ? A.feeFor(c, (this.adj.effective || this.cur.slice(0, 7)) + '-01', this.det.fees) : 0; },
     adjFromPct() { const n = Number(String(this.adj.pct).replace(',', '.')); this.adj.fee = String(this.adj.pct).trim() && Number.isFinite(n) ? A.centsToInput(suggestFee(this.adjBase, n)) : ''; },

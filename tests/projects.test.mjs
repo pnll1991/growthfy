@@ -247,3 +247,52 @@ test('demo: corregir el fee no crea un ajuste, no toca facturas, queda registrad
   await fails(() => api.correctFee(one.id, 1), /No tenés permiso para corregir fees/);
   setDemoPersona('m1');
 });
+
+// ---------------------------------------------------------------- fee y moneda desde Datos (20261222000200_fee_inline)
+test('moneyPatch: moneda y montos solo si cambiaron', () => {
+  const cur = retainer({ currency: 'ARS', fee_cents: 90000000 });
+  assert.deepEqual(P.moneyPatch({ name: 'x', currency: 'ARS', fee_cents: 90000000, hourly_rate_cents: null }, cur), { name: 'x' });
+  assert.deepEqual(P.moneyPatch({ currency: 'USD', fee_cents: 150000 }, cur), { currency: 'USD', fee_cents: 150000 });
+  assert.deepEqual(P.moneyPatch({ fee_cents: 0 }, { ...cur, fee_cents: null }), { fee_cents: 0 }, 'sin ver los montos (null) el 0 cuenta como cambio: la app lo saca aparte');
+});
+
+test('feeEditNote: la ayuda corta del fee en Datos', () => {
+  assert.equal(P.feeEditNote({ kind: 'retainer', from: '2026-10-01', to: null, billed: 2 }), 'Corrige el fee desde octubre de 2026 (no es un ajuste). Lo ya facturado no cambia.');
+  assert.equal(P.feeEditNote({ kind: 'retainer', from: '2026-09-01', to: '2026-11-01', billed: 0 }), 'Corrige el fee desde septiembre de 2026 hasta noviembre de 2026 (no es un ajuste).');
+  assert.equal(P.feeEditNote({ kind: 'one_off', billed: 1 }), 'Lo ya facturado no cambia.');
+  assert.equal(P.feeEditNote({ kind: 'one_off', billed: 0 }), '');
+  assert.equal(P.feeEditNote(null), '');
+});
+
+test('currencyNote: las facturas hechas quedan en la moneda anterior', () => {
+  assert.equal(P.currencyNote({ invoices: 0 }, 'ARS'), 'Rige para todo el proyecto: todavía no tiene facturas.');
+  assert.equal(P.currencyNote({ invoices: 1 }, 'ARS'), 'Rige para lo que viene: la factura ya hecha queda en ARS.');
+  assert.equal(P.currencyNote({ invoices: 4 }, 'USD'), 'Rige para lo que viene: las 4 facturas ya hechas quedan en USD.');
+});
+
+test('demo: guardar Datos con otro fee corrige el tramo vigente; la moneda cambia; pide proyectos:fees', async () => {
+  const api = P.demoApi;
+  setDemoPersona('m1');
+  const ret = table('project').list(p => p.kind === 'retainer' && !p.archived_at && p.status === 'active' && table('project_fee').list(f => f.project_id === p.id).length > 1)[0]
+    || table('project').list(p => p.kind === 'retainer' && !p.archived_at && p.status === 'active')[0];
+  const n = table('project_fee').list(f => f.project_id === ret.id).length, logs = table('project_fee_correction').list(x => x.project_id === ret.id).length;
+  const t = P.feeTramo(ret, table('project_fee').list(f => f.project_id === ret.id), A.periodOf(new Date().toISOString().slice(0, 10)));
+  const other = ret.currency === 'USD' ? 'EUR' : 'USD', lines = JSON.stringify(table('invoice_line').list(l => l.project_id === ret.id));
+  const p = await api.update(ret.id, { currency: other, fee_cents: 123400 });
+  assert.equal(p.currency, other); assert.equal(p.fee_cents, 123400);
+  assert.equal(table('project_fee').list(f => f.project_id === ret.id).length, n, 'no suma un ajuste');
+  assert.equal(table('project_fee').get(t.fee_id).fee_cents, 123400, 'corrige el tramo vigente');
+  const log = table('project_fee_correction').list(x => x.project_id === ret.id);
+  assert.equal(log.length, logs + 1); assert.equal(log.at(-1).old_cents, t.old_cents);
+  assert.equal(JSON.stringify(table('invoice_line').list(l => l.project_id === ret.id)), lines, 'las facturas no cambian');
+  const pre = await api.correctFee(ret.id, 0, null, '', true);
+  assert.equal(pre.currency, other); assert.ok(Number.isInteger(pre.invoices));
+  // proyectos:manage sin proyectos:fees
+  const m = table('member').get('m1'), denies = m.denies;
+  table('member').update('m1', { denies: ['proyectos:fees'] });
+  try {
+    await fails(() => api.update(ret.id, { currency: 'ARS' === other ? 'USD' : 'ARS' }), /cambiar la moneda/);
+    await fails(() => api.update(ret.id, { fee_cents: 1 }), /ver ni corregir fees/);
+    assert.equal((await api.update(ret.id, { name: 'Renombrado' })).name, 'Renombrado', 'lo demás se edita');
+  } finally { table('member').update('m1', { denies }); }
+});
