@@ -126,7 +126,8 @@ async function legacyCheck(c) {
       VIEWER: 'clientes:view,proyectos:view,equipo:view,crm:view,contenidos:view,proyectos:fees,reportes:view',
       // 20261218000100_no_money: el rol nuevo, y quien veía proyectos o clientes sigue viendo los fees (proyectos:fees);
       // 20261218000400_reports_perm: quien veía clientes sigue viendo Reportes (reportes:view), menos OPS
-      OPS: 'clientes:view,proyectos:view,tareas:*,contenidos:*,horas:own,equipo:view,ia:manage,conexiones:manage',
+      // 20261223000100_project_edit: el rol OPS que ve proyectos suma proyectos:edit (al final: no se reordena lo que había)
+      OPS: 'clientes:view,proyectos:view,tareas:*,contenidos:*,horas:own,equipo:view,ia:manage,conexiones:manage,proyectos:edit',
     };
     for (const k of Object.keys(want)) if (got[k] !== want[k]) throw new Error(`rol ${k} de la agencia vieja: esperaba ${want[k]} y fue ${got[k]}`);
     console.log('    ok  roles de una agencia previa: suman crm/contenidos/capacidad según su preset, proyectos:fees y el rol OPS, y conservan lo que la agencia editó');

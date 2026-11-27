@@ -22,13 +22,13 @@ INSERT INTO public.project_deliverable (tenant_id, project_id, name, quantity) V
 
 -- ================================================================= catálogo y rol
 SELECT t.eq('el rol de fábrica OPS', t.val($$SELECT name || ' = ' || array_to_string(perms, ',') FROM public.role WHERE preset = 'OPS' AND tenant_id = '$$ || t.id('A') || $$'$$),
-    'Operaciones y contenido = clientes:view,proyectos:view,tareas:*,contenidos:*,horas:own,equipo:view,ia:manage,conexiones:manage');
+    'Operaciones y contenido = clientes:view,proyectos:view,proyectos:edit,tareas:*,contenidos:*,horas:own,equipo:view,ia:manage,conexiones:manage');
 SELECT t.as_m('a7');
 SELECT t.eq('permisos efectivos: sin finanzas, facturación, gastos, comercial ni fees', public.effective_permissions(),
-    ARRAY['clientes:view', 'proyectos:view', 'tareas:view', 'tareas:manage', 'contenidos:view', 'contenidos:manage', 'horas:own', 'equipo:view', 'ia:manage', 'conexiones:manage']);
-SELECT t.eq('proyectos:manage incluye proyectos:fees', private.effective_perms(ARRAY['proyectos:manage'], '{}', '{}'), ARRAY['proyectos:manage', 'proyectos:fees']);
-SELECT t.eq('salvo que se le niegue proyectos:fees', private.effective_perms(ARRAY['proyectos:manage'], '{}', ARRAY['proyectos:fees']), ARRAY['proyectos:manage']);
-SELECT t.eq('o el que lo da', private.effective_perms(ARRAY['proyectos:*'], '{}', ARRAY['proyectos:manage']), ARRAY['proyectos:view', 'proyectos:fees']);
+    ARRAY['clientes:view', 'proyectos:view', 'proyectos:edit', 'tareas:view', 'tareas:manage', 'contenidos:view', 'contenidos:manage', 'horas:own', 'equipo:view', 'ia:manage', 'conexiones:manage']);
+SELECT t.eq('proyectos:manage incluye proyectos:fees (y proyectos:edit, 20261223000100)', private.effective_perms(ARRAY['proyectos:manage'], '{}', '{}'), ARRAY['proyectos:edit', 'proyectos:manage', 'proyectos:fees']);
+SELECT t.eq('salvo que se le niegue proyectos:fees', private.effective_perms(ARRAY['proyectos:manage'], '{}', ARRAY['proyectos:fees']), ARRAY['proyectos:edit', 'proyectos:manage']);
+SELECT t.eq('o el que lo da', private.effective_perms(ARRAY['proyectos:*'], '{}', ARRAY['proyectos:manage']), ARRAY['proyectos:view', 'proyectos:edit', 'proyectos:fees']);
 
 -- ================================================================= montos de los proyectos
 SELECT t.as_m('a7');

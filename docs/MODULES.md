@@ -194,6 +194,8 @@ Todos los paneles (`<dialog class="drawer">` y diálogos con formulario) siguen 
 4. **Navegar desde un panel.** `app().go()` ahora es asíncrono y cierra los paneles abiertos (preguntando si hay cambios). Los botones que van a otro módulo escriben `if (await app().go('x')) instanceOf('x')?.openAlgo(...)`.
    Nunca descartes un borrador en silencio: si el panel tiene cambios y el botón navega, el usuario confirma o se queda.
 5. **Solo lectura = vista de documento**, no un formulario deshabilitado: texto plano (valores con su etiqueta), badge «Solo lectura» con ícono de candado **junto al título**, y sin botones de guardar. Pie: un único «Cerrar».
+   Si la persona edita una parte y otra no (Proyectos con `proyectos:edit`: lo operativo sí, la plata no), el candado dice qué queda bloqueado
+   («Edición sin montos» / «Montos: solo lectura»), el formulario trae solo lo editable y lo demás va como texto debajo.
 6. **Errores de guardado en la red/base** (lo que no es validación de un campo): toast de error **y** resumen en el pie. Nunca solo uno de los dos.
 7. **Pestañas de un panel:** siempre el mismo componente (subrayadas, `role="tablist"`, con contador cuando sirve); si no entran en una fila, se pasan a un menú «Más».
 

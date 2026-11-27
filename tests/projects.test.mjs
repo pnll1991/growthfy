@@ -304,3 +304,46 @@ test('demo: dos responsables al crear y editar; el segundo marca entregables y r
   assert.deepEqual(rules('m2'), ['contract_ending']);
   assert.deepEqual(rules('m4'), [], 'quien no es responsable, no');
 });
+
+// ---------------------------------------------------------------- editar sin montos (20261223000100_project_edit)
+test('editar sin montos: EDIT_FIELDS son las columnas de private.project_edit_columns y editRowFromDraft solo arma esas', async () => {
+  const fs = await import('node:fs');
+  const sql = fs.readFileSync(new URL('../supabase/migrations/20261223000100_project_edit.sql', import.meta.url), 'utf8');
+  const cols = sql.match(/FUNCTION private\.project_edit_columns\(\)[\s\S]*?ARRAY\[([^\]]*)\]/)[1].match(/'([a-z_]+)'/g).map(x => x.slice(1, -1));
+  assert.deepEqual(P.EDIT_FIELDS, cols, 'mismas columnas en la app y en la base');
+  const d = P.draftFrom(retainer({ co_owner_id: 'm3', fee_cents: null, hourly_rate_cents: null }));   // sin proyectos:fees: sin montos en el borrador
+  const { row } = P.editRowFromDraft({ ...d, name: '  Social + Ads 2027 ', end_on: '2027-06-30' });
+  assert.deepEqual(row, { name: 'Social + Ads 2027', start_on: '2026-06-01', end_on: '2027-06-30', owner_id: 'm2', co_owner_id: 'm3' });
+  assert.ok(P.isEditPatch(row), 'el patch entra en EDIT_FIELDS');
+  assert.ok(!P.isEditPatch({ ...row, fee_cents: 0 }) && !P.isEditPatch({ currency: 'USD' }) && !P.isEditPatch({ hours_budget_minutes: 60 }) && !P.isEditPatch({}));
+  assert.deepEqual(P.editRowFromDraft({ ...d, owner_id: '' }).row.owner_id, 'm3', 'sin principal, el segundo pasa a principal');
+  assert.match(P.editRowFromDraft({ ...d, name: 'x' }).error, /al menos 2/);
+  assert.equal(P.editRowFromDraft({ ...d, name: 'x' }).field, 'name');
+  assert.equal(P.editRowFromDraft({ ...d, start_on: '' }).field, 'start_on');
+  assert.match(P.editRowFromDraft({ ...d, end_on: '2026-01-01' }).error, /anterior al inicio/);
+  assert.match(P.editRowFromDraft({ ...d, end_on: '' }, { status: 'done' }).error, /indicá la fecha de fin/);
+});
+
+test('demo: «Operaciones y contenido» edita lo no económico y marca entregables, pero no toca fee, moneda ni horas', async () => {
+  const api = P.demoApi;
+  setDemoPersona('m5');   // Camila: rol OPS (proyectos:view + proyectos:edit, sin manage ni fees)
+  const p = table('project').list(x => x.kind === 'retainer' && !x.archived_at && !A.isProjectOwner(x, 'm5') && !table('client').get(x.client_id)?.is_internal)[0];
+  const fee = p.fee_cents;
+  const r = await api.update(p.id, { name: p.name + ' (2027)', co_owner_id: 'm5', end_on: '2027-12-31' });
+  assert.equal(r.name, p.name + ' (2027)'); assert.equal(table('project').get(p.id).co_owner_id, 'm5');
+  await api.update(p.id, { status: 'paused' });
+  assert.equal(table('project').get(p.id).status, 'paused', 'cambia el estado');
+  await api.update(p.id, { status: 'active' });
+  await fails(() => api.update(p.id, { fee_cents: 1 }), /Solo podés cambiar el nombre, los responsables, las fechas y el estado/);
+  await fails(() => api.update(p.id, { currency: 'USD' }), /Solo podés cambiar/);
+  await fails(() => api.update(p.id, { hours_budget_minutes: 60 }), /Solo podés cambiar/);
+  await fails(() => api.setArchived(p.id, true), /Solo podés cambiar/);
+  assert.equal(table('project').get(p.id).fee_cents, fee, 'el fee queda como estaba');
+  await fails(() => api.applyAdjustment(p.id, '2027-01-01', 5, 'x'), /permiso/);
+  await fails(() => api.saveDeliverable({ project_id: p.id, name: 'Reels', quantity: 2 }), /permiso/);
+  await api.update(p.id, { co_owner_id: null });
+  const q = table('project').list(x => !x.archived_at && !A.isProjectOwner(x, 'm5'))[0];
+  const d = table('project_deliverable').insert({ project_id: q.id, name: 'Historias', quantity: 20, position: 9 });
+  assert.equal(await api.setDone(d.id, '2026-11-01', 3), 3, 'marca entregables sin ser responsable');
+  setDemoPersona('m1');
+});

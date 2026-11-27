@@ -673,8 +673,35 @@ La base acepta `fee_cents = 0` y nombres de 1 a 160 caracteres, y el MCP (`creat
 pide fee o precio **solo al crear** (y al sacárselo a un proyecto que lo tenía): al editar un proyecto que ya estaba sin fee, o un mensual (su fee no se
 edita en Datos, va por **Ajustes de fee**, que acepta pasar de 0 a un fee), se guarda sin pedirlo (`validateProject(…, { feeOptional })` en
 `js/modules/projects.js`). El nombre llega a 160, como en la base. Antes, esos proyectos no se podían editar: el mensual pedía «Escribí el fee mensual»
-con el campo bloqueado. Editar pide lo mismo que crear: `proyectos:manage` con `proyectos:fees` (RLS `module_update` de `project`; pruebas en
-`supabase/tests/61_project_edit.test.sql`). El cliente y el tipo no se cambian en un proyecto que ya existe.
+con el campo bloqueado. Editar todo pide lo mismo que crear: `proyectos:manage` con `proyectos:fees` (RLS `module_update` de `project`; pruebas en
+`supabase/tests/61_project_edit.test.sql`). El cliente y el tipo no se cambian en un proyecto que ya existe. Lo no económico también se edita con
+`proyectos:edit`: ver «Editar proyectos sin montos».
+
+## Editar proyectos sin montos (migración 20261223000100)
+Pedido: que «Operaciones y contenido» pueda editar los proyectos, sobre todo ir marcando los entregables del mes, sin tocar nada de plata. Hasta
+acá editar pedía `proyectos:manage`, que incluye `proyectos:fees` (ver los fees): no se le podía dar a ese rol.
+- **Permiso `proyectos:edit`** «Editar proyectos sin montos: nombre, responsables, fechas, estado y entregables del mes». `proyectos:manage` lo
+  incluye (`IMPLIED` en `rbac.js`, `private.effective_perms`), salvo que se le niegue. 27 permisos en total.
+- **Qué deja hacer**: cambiar `name`, `owner_id`, `co_owner_id`, `status` (pausar, reactivar, terminar, cancelar) y `start_on` / `end_on`
+  (`EDIT_FIELDS` en `js/modules/projects.js` = `private.project_edit_columns()`), y marcar entregables (`set_deliverable_done`: `proyectos:edit`,
+  `proyectos:manage` o ser uno de los responsables). Las tareas del proyecto se gestionan con `tareas:manage` (la pestaña Tareas del panel tiene
+  «Nueva tarea» y abre cada tarea).
+- **Qué no**: fee, precio, tarifa, moneda, horas incluidas, rollover, ajustes y correcciones de fee, cliente, tipo, archivar, eliminar, crear
+  proyectos, definir los entregables (siguen con `proyectos:manage`); ver montos (`proyectos:fees`) y rentabilidad (`finanzas:view`), como antes.
+- **En la base**: la RLS `module_update` de `project` acepta `proyectos:manage` o `proyectos:edit`; el disparador `y_project_edit_scope` (último
+  BEFORE UPDATE) rechaza, sin `proyectos:manage`, cualquier cambio fuera de esas columnas: compara la fila entera menos las permitidas, así una
+  columna nueva queda cerrada sin tocar la regla. Solo mira lo que escribe el navegador (`private.client_write()`): las RPC (ajustes, correcciones)
+  validan lo suyo.
+- **Panel**: sin `proyectos:edit` ni `proyectos:manage`, vista de documento con «Solo lectura». Con `proyectos:edit` sin `proyectos:manage`
+  (o sin `proyectos:fees`), formulario con nombre, responsables y fechas, el bloque Estado, y lo demás como texto debajo («Moneda, horas y lo
+  económico: los cambia quien administra proyectos»); el candado dice «Edición sin montos» (o «Montos: solo lectura» si ve los fees). Entregables:
+  + / − para marcar; sumar o editar entregables, no.
+- **Roles**: el preset `OPS` suma `proyectos:edit` (agencias nuevas). En las que ya existen, la migración lo suma al rol de preset `OPS` que
+  todavía ve proyectos (aunque lo hayan renombrado o editado) y **no toca** las excepciones de las personas: quien tenga negado `proyectos:*` o
+  `proyectos:edit` sigue sin poder. Los demás presets no cambian (Especialista, por ejemplo, marca solo si es responsable); a quien haga falta se le
+  da `proyectos:edit` en Equipo. Una agencia que no lo quiera para OPS lo saca del rol.
+- **MCP**: `set_deliverable_done` dice quién puede marcar (envoltorio de `assistant.catalog_write`). No hay herramienta para editar proyectos.
+- Pruebas: `supabase/tests/64_project_edit_no_money.test.sql`, `tests/projects.test.mjs`, `tests/rbac.test.mjs`.
 
 ## Responsables del proyecto
 Un proyecto tiene hasta **dos** responsables (migración 20261222000100_project_owners): `owner_id` es el **principal** (el de siempre: los proyectos
@@ -683,7 +710,7 @@ se editan con el mismo UPDATE del proyecto y todo lo que leía `owner_id` sigue 
 - **Reglas en la base** (disparador `a_project_owners`, CHECK `project_co_owner_check`): sin principal, el segundo pasa a ser el principal; la misma
   persona dos veces queda una sola. Si se borra la persona principal, el segundo pasa a principal. Las dos tienen que ser de la agencia (`a_same_tenant`).
   La demo y el formulario hacen lo mismo (`A.normalizeOwners`).
-- **Quién los cambia**: lo mismo que editar el proyecto, `proyectos:manage` (RLS `module_update` de `project`). Ser responsable no da permiso de edición.
+- **Quién los cambia**: lo mismo que editar el proyecto, `proyectos:manage` o `proyectos:edit` (RLS `module_update` de `project`; «Editar proyectos sin montos»). Ser responsable no da permiso de edición.
 - **Principal**: va primero en la tarjeta, la ficha y las respuestas del MCP, y es el que toman las funciones que necesitan una sola persona.
 - **Dónde cuenta cualquiera de los dos** (`A.isProjectOwner`): alertas de proyecto (consumo, tope, contrato, ajuste de fee) y de entregables atrasados,
   marcar entregables (`set_deliverable_done`), el resumen semanal (sus proyectos), Inicio («mis» retainers: `agency_metrics` y la consulta de
@@ -1135,7 +1162,7 @@ Mensual (`kind = 'retainer'`): `quantity` es **por mes**. Puntual: `quantity` es
 
 ### deliverable_log — lo entregado por entregable y mes
 `id`, `tenant_id`, `deliverable_id` (cascade), `period` (día 1 del mes), `done` (1–99999), `updated_by`, `updated_at`, `created_at`. Única por (`deliverable_id`, `period`).
-Se lee con `proyectos:view` y **solo se escribe con la RPC** `set_deliverable_done(p_deliverable_id, p_period, p_done)` → entero guardado (0 borra la fila). La puede llamar quien tiene `proyectos:manage` o cualquiera de las personas responsables del proyecto (`project.owner_id` o `co_owner_id`).
+Se lee con `proyectos:view` y **solo se escribe con la RPC** `set_deliverable_done(p_deliverable_id, p_period, p_done)` → entero guardado (0 borra la fila). La puede llamar quien tiene `proyectos:edit` (o `proyectos:manage`, que lo incluye) o cualquiera de las personas responsables del proyecto (`project.owner_id` o `co_owner_id`).
 
 ### Avance (`A.deliverableProgress` = `private.deliverable_progress(project, period, today)`)
 - Mensual: lo entregado **en** `period` contra lo pactado. Puntual: lo entregado **hasta** `period` contra el total.
@@ -1532,7 +1559,7 @@ no ve **ningún monto** (ni en pantalla, ni por la API, ni por el MCP).
     probar avisos y la alerta «no le llegan los avisos».
   - `conexiones:manage`: Conexiones (servidores MCP, Google Ads, GA4, Meta, Search Console) sin `agencia:manage` (que abre datos fiscales,
     moneda y módulos). Las políticas de `connection` / `connection_account` y la Edge Function `connections` aceptan cualquiera de los dos.
-- **Rol de fábrica «Operaciones y contenido»** (`OPS`): `clientes:view`, `proyectos:view`, `tareas:*`, `contenidos:*`, `horas:own`,
+- **Rol de fábrica «Operaciones y contenido»** (`OPS`): `clientes:view`, `proyectos:view`, `proyectos:edit` (desde 20261223000100: editar sin montos y marcar entregables), `tareas:*`, `contenidos:*`, `horas:own`,
   `equipo:view`, `ia:manage`, `conexiones:manage`. Se crea en cada agencia nueva y la migración lo suma a las que ya existen. Los roles y las
   excepciones que veían proyectos o clientes recibieron `proyectos:fees`: nadie perdió lo que veía.
 - **En la base**: `authenticated` ya no lee `project.fee_cents` ni `project.hourly_rate_cents` (privilegio por columna, como `time_entry`; un
