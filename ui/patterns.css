@@ -93,7 +93,8 @@
 .column-head { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-10) var(--space-10) var(--space-8) var(--space-12); font-size: var(--fs-md); font-weight: 500; }
 .column-head .count { color: var(--muted-foreground); font-weight: 400; font-variant-numeric: tabular-nums; }
 .column-head .btn { margin-left: auto; }
-.column-body { display: grid; gap: var(--space-8); align-content: start; padding: 0 var(--space-8) var(--space-8); max-height: calc(100dvh - 22rem); min-height: 4rem; overflow-y: auto; }
+/* El cuerpo recorta (scroll): 4 px de aire arriba, compensados con margen negativo, para que no corte el borde de la primera tarjeta al subir 1 px en hover ni su anillo de foco */
+.column-body { display: grid; gap: var(--space-8); align-content: start; padding: var(--space-4) var(--space-8) var(--space-8); margin-top: calc(-1 * var(--space-4)); max-height: calc(100dvh - 22rem); min-height: 4rem; overflow-y: auto; }
 /* una sola columna: sin scroll interno (va después de .column-body para ganar por orden) */
 @container (max-width: 43.4375rem) { .column-body { max-height: none; } }
 .card-task { all: unset; box-sizing: border-box; display: grid; gap: var(--space-6); padding: var(--space-10) var(--space-12); cursor: pointer;
