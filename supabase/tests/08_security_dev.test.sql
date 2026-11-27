@@ -27,7 +27,7 @@ SELECT t.eq('toda función SECURITY DEFINER fija search_path', (SELECT string_ag
 SELECT t.eq('funciones de public que puede llamar authenticated = las RPC del contrato',
     (SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE n.nspname = 'public' AND has_function_privilege('authenticated', p.oid, 'EXECUTE')),
-    'accept_proposal,agency_metrics,agency_reports,ai_agent_test_status,apply_fee_adjustment,assistant_call,assistant_external_tools,assistant_tools,assistant_tools_for,bo_add_admin,bo_admins,bo_agencies,bo_agency,bo_overview,bo_remove_admin,bo_set_note,bo_traffic,bo_users,cancel_task_ai,client_delete_preview,create_agency,create_ai_agent,create_ai_agent_token,'
+    'accept_proposal,agency_metrics,agency_reports,ai_agent_test_status,apply_fee_adjustment,assistant_call,assistant_external_tools,assistant_tools,assistant_tools_for,bo_add_admin,bo_admins,bo_agencies,bo_agency,bo_overview,bo_remove_admin,bo_set_note,bo_traffic,bo_users,cancel_task_ai,client_delete_preview,correct_project_fee,create_agency,create_ai_agent,create_ai_agent_token,'
     'create_assistant_token,create_share_link,current_alerts,current_context,delete_client,delete_payment,dev_clear_logs,dev_update_bug_report,'
     'duplicate_proposal,effective_permissions,import_begin,import_rows,invoice_from_period,is_app_developer,issue_invoice,list_ai_agents,'
     'load_sample_data,log_client_event,move_deal,portal_act,portal_get,project_money,project_usage,record_payment,reject_proposal,remove_sample_data,reopen_timesheet,request_task_ai,'

@@ -600,7 +600,7 @@ export function buildSeed(today) {
     email: `ia-${id}@agentes.growthfy.invalid`, role_id: 'r-ACCOUNT', grants: [], denies: [], title: 'Agente de IA', cost_rate_cents: 0, bill_rate_cents: 0, rate_currency: 'ARS',
     weekly_capacity_minutes: 0, active: true, is_owner: false, kind: 'ai', ai_owner_id: owner, created_at: tenant.created_at, tokens: [], endpoint: null }));
   for (const r of task_ai_run) r.agent_id = 'ag1';
-  return { tenant, settings, roles, members: [...members, ...agents], clients, contacts, client_access, onboarding_item, activity, projects, project_fee, project_deliverable, deliverable_log, connection, connection_account, fx_rate,
+  return { tenant, settings, roles, members: [...members, ...agents], clients, contacts, client_access, onboarding_item, activity, projects, project_fee, project_fee_correction: [], project_deliverable, deliverable_log, connection, connection_account, fx_rate,
     time_entry, task, expense, invoice, invoice_line, payment, billing_entity: [], timesheet, task_comment, task_ai_run, member_calendar,
     // ARCA (factura electrónica): la agencia ya configurada en homologación, así «Emitir en ARCA» se puede probar (simula el CAE)
     arca_config: [{ ...base, id: 'arca-cfg', billing_entity_id: null, point_of_sale: 3, export_point_of_sale: 4, environment: 'homologacion', provider: 'wsfe', credentials_set_at: ts(ago(20)),
