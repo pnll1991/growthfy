@@ -132,3 +132,21 @@ test('botones de estado: todos con verbo (Marcar programada / Marcar publicada)'
   assert.equal(C.ACTION_LABEL.scheduled, 'Marcar programada');
   assert.equal(C.ACTION_LABEL.published, 'Marcar publicada');
 });
+
+test('tablero: encabezado de carril en una línea de alto fijo, contadores con su significado y filtros agrupados', async () => {
+  const { readFileSync } = await import('node:fs');
+  const view = readFileSync(new URL('../views/content.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../ui/modules/content.css', import.meta.url), 'utf8');
+  const head = view.slice(view.indexOf('<header class="column-head"'), view.indexOf('</header>', view.indexOf('<header class="column-head"')));
+  // título, total y contadores dentro del grupo que se oculta entero; el «+» afuera, en la misma línea
+  assert.match(head, /class="cc-lane-main">.*cc-lane-title.*class="count".*cc-lane-sub/s);
+  assert.ok(head.indexOf('</span></span>\n            <button') > 0, 'el «+» va después de .cc-lane-main, dentro del encabezado');
+  // cada contador dice qué cuenta (tooltip + aria-label) y el encabezado los resume
+  assert.match(head, /role="img" :title="laneCountLabel\(l, s\)" :aria-label="laneCountLabel\(l, s\)"/);
+  assert.match(head, /:title="l\.label \+ ': ' \+ laneSummary\(l\)"/);
+  assert.match(css, /\.cc-board \.column-head \{[^}]*flex-wrap: nowrap;[^}]*height: 2\.5rem;/);
+  assert.match(css, /\.cc-lane-main \{[^}]*flex-wrap: wrap;[^}]*height: 2\.5rem;[^}]*overflow: hidden;/);
+  // los chips de filtro forman un grupo (nunca queda «Mías» solo en otra línea)
+  const filters = view.slice(view.indexOf('<div class="cc-filters">'), view.indexOf('<span class="grow"></span>'));
+  for (const chip of ['pop-cc-client', 'pop-cc-assignee', 'filters.mine = !filters.mine']) assert.ok(filters.includes(chip), chip);
+});

@@ -27,7 +27,7 @@
 .cs-pill .cc-si { color: var(--cs-si, inherit); margin-right: var(--space-4); }
 .cs-pill { display: inline-flex; }
 .cc-legend > span.cs-idea, .cc-legend > span[class*="cs-"] { color: var(--muted-foreground); }
-.cc-lane-sub { display: inline-flex; gap: var(--space-8); margin-left: auto; font-size: var(--fs-2xs); font-weight: 500; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.cc-lane-sub { display: inline-flex; align-items: center; gap: var(--space-8); margin-left: auto; font-size: var(--fs-2xs); font-weight: 500; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .cc-lane-sub > span { display: inline-flex; align-items: center; gap: 0.1875rem; }
 
 /* Cliente: siglas con un matiz estable por cliente (el mismo hue() de los avatares) */
@@ -213,7 +213,18 @@
 .cc-board .column[data-col="revision"] { --c: var(--transfer); }
 .cc-board .column[data-col="listas"] { --c: var(--success); }
 .cc-board .column[data-col="publicadas"] { --c: oklch(0.55 0.03 165); }
-.cc-board .column-head { flex-wrap: wrap; }
+/* Encabezado: una sola línea del mismo alto en los 4 carriles (con o sin «+»), así el área de tarjetas y el «Vacío» arrancan parejos.
+   Nunca parte la línea: con poco ancho primero se achican los contadores y se ocultan los que están en 0; si igual no entran,
+   el grupo entero pasa a una segunda línea que queda oculta (nunca se ve un contador cortado). El tooltip del encabezado y el
+   aria-label del carril dicen siempre todos los números. */
+.cc-board .column { container: cc-lane / inline-size; }
+.cc-board .column-head { flex-wrap: nowrap; height: 2.5rem; padding-block: 0; gap: var(--space-6); min-width: 0; }
+.cc-lane-main { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-8); height: 2.5rem; overflow: hidden; }
+.cc-lane-main > * { height: 2.5rem; line-height: 2.5rem; white-space: nowrap; }
+.cc-lane-title { flex: 0 1 auto; min-width: 0; max-width: calc(100% - 2.5rem); overflow: hidden; text-overflow: ellipsis; }   /* deja lugar al total, que nunca se oculta */
+.cc-board .column-head .btn { flex: none; margin-left: 0; margin-right: calc(-1 * var(--space-4)); }
+@container cc-lane (max-width: 15.5rem) { .cc-lane-main { column-gap: var(--space-6); } .cc-lane-sub { gap: var(--space-6); } .cc-lane-sub > span { gap: var(--space-2); } }
+@container cc-lane (max-width: 13.5rem) { .cc-lane-main { column-gap: var(--space-4); } .cc-lane-title { font-size: var(--fs-sm); } .cc-lane-sub > .zero { display: none; } }
 .cc-board .column-body { grid-template-columns: minmax(0, 1fr); max-height: none; overflow: visible; }
 .cc-bcard { grid-template-columns: minmax(0, 1fr); border-left: 3px solid var(--cs); }
 .cc-bstate { justify-self: start; max-width: 100%; overflow: hidden; }
@@ -293,7 +304,6 @@
 .cc-modes { margin-left: auto; }
 /* 32 px fuera de la cabecera; el de la cabecera (.cc-modes) toma el alto de adentro (components.css) */
 [data-module="content"] .segmented button { height: 2rem; }
-.cc-board .column-head .cc-lane-sub + .btn { margin-left: 0; }
 
 /* Casilla sin marcar: transparente (Basecoat la pinta de negro) */
 [data-module="content"] .option .tick:not(.on), .option .tick:not(.on) { background: transparent; }
@@ -305,3 +315,14 @@
 @media (pointer: coarse) { [data-module="content"] .search-field .kbd { display: none; } }
 /* KPI «Esta semana sin aprobar»: un plazo por vencer es atención (ámbar), no vencido; marcador del mismo tipo que los otros tres */
 .cs-dot.cs-due { --cs: var(--warning); }
+
+/* Barra de filtros: el buscador entra con 12rem (lo justo para «Filtrar contenidos…») (y crece); los chips forman un grupo que envuelve entero, sin dejar uno solo abajo */
+.cc-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); min-width: 0; }
+@media (min-width: 40.0625rem) { [data-module="content"] .toolbar > .search-field { flex-basis: 12rem; min-width: 12rem; } }
+/* Teléfono: buscador arriba y los filtros de a dos por fila, como en el resto de la app (patterns.css) */
+@media (max-width: 40rem) {
+  .toolbar > .cc-filters { flex: 1 1 100%; }
+  .cc-filters > :is(.popover, .chip-btn) { flex: 1 1 calc(50% - 0.3125rem); min-width: 0; }
+  .cc-filters > .popover > .chip-btn { width: 100%; }
+  .cc-filters > .btn { flex: 1 1 100%; }
+}
