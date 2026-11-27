@@ -597,7 +597,7 @@ function strategyPage() {
       const cid = this.cid; let has = true;
       try { has = await api().portalLink(app().tenant.id, cid); } catch (_) { /* si no se puede saber, se envía como antes */ }
       if (has) return this.applyStatus('in_review');
-      const name = this.clientName(cid), can = app().hasAny('clientes:portal', 'clientes:manage');   // clientes:portal crea el link si no hay (20261223000100)
+      const name = this.clientName(cid), can = app().hasAny('clientes:portal', 'clientes:manage');   // clientes:portal crea el link si no hay (20261223000300)
       this.confirm(name + ' todavía no tiene portal', 'Sin un link de portal, el cliente no puede ver la estrategia ni aprobarla.' + (can ? ' Podés crear el link y enviarla ahora.' : ' Pedile a quien administra los clientes que cree el link (Clientes → Resumen → Portal del cliente).'),
         can ? 'Crear link y enviar' : 'Enviar igual', async () => {
           if (can) { try { await api().createPortalLink(app().tenant.id, cid, 'Portal de ' + name); emitChange('share_link', 'strategy'); }

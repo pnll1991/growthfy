@@ -446,7 +446,7 @@ Reglas: `client_review` → `approved` o `changes_requested` (desde el link del 
 | created_by | uuid | → member |
 
 URL pública: `<origen>/portal.html#t=<token>` (el token va en el `#`: no viaja en logs del servidor ni en el Referer).
-Permisos para crear/revocar: proposal → `crm:manage`; content → `contenidos:manage`; portal → `clientes:manage`.
+Permisos para crear/revocar: proposal → `crm:manage`; content → `contenidos:manage`; portal → `clientes:manage`. El portal además se ve, copia y crea (si no hay uno activo) con `clientes:portal`: ver «Compartir el portal del cliente».
 
 ### kpi_snapshot — KPIs de performance por cliente y mes (carga manual en Fase 2)
 `client_id`, `period date` (día 1), `channel` ∈ `meta`, `google`, `tiktok`, `linkedin`, `seo`, `email`, `other`, `spend_cents bigint null`, `currency`, `impressions bigint null`, `clicks bigint null`,
@@ -545,7 +545,7 @@ Definiciones (las mismas funciones de `js/data/agency.js`):
 ## Aclaraciones de la implementación (Fase 2)
 
 - Un link puede hacer 30 acciones por hora; las acciones que fallan no cuentan (se deshacen con la transacción). La demo replica esto.
-- El `token` de un `share_link` lo leen solo quienes gestionan ese tipo de link (`crm:manage`, `contenidos:manage`, `clientes:manage`): es la llave del cliente.
+- El `token` de un `share_link` lo leen solo quienes gestionan ese tipo de link (`crm:manage`, `contenidos:manage`, `clientes:manage`) y, los de portal, quien tiene `clientes:portal`: es la llave del cliente.
 - Al borrar una oportunidad se borran las actividades que son solo de ella (las que además tienen `client_id` quedan en el cliente).
 - `proposal_item.adjust_index` ∈ `none`, `ipc`, `usd` (los ítems no tienen `adjust_pct`); `rollover capped` sin horas → tope 0.
 - `accept_proposal` desde la app: nombre opcional. `reject_proposal` desde la app exige un motivo de al menos 3 caracteres; desde el portal es opcional.
@@ -715,11 +715,11 @@ con el campo bloqueado. Editar todo pide lo mismo que crear: `proyectos:manage` 
 El nombre también se edita en el lugar, en el título del panel (clic o lápiz; Enter o salir del campo guarda, Esc cancela): el mismo UPDATE y los mismos
 permisos que «Nombre» en Datos (`proyectos:manage` o `proyectos:edit`, sin archivar), y los dos quedan sincronizados sin perder otros cambios sin guardar de Datos.
 
-## Editar proyectos sin montos (migración 20261223000100)
+## Editar proyectos sin montos (migración 20261223000300)
 Pedido: que «Operaciones y contenido» pueda editar los proyectos, sobre todo ir marcando los entregables del mes, sin tocar nada de plata. Hasta
 acá editar pedía `proyectos:manage`, que incluye `proyectos:fees` (ver los fees): no se le podía dar a ese rol.
 - **Permiso `proyectos:edit`** «Editar proyectos sin montos: nombre, responsables, fechas, estado y entregables del mes». `proyectos:manage` lo
-  incluye (`IMPLIED` en `rbac.js`, `private.effective_perms`), salvo que se le niegue. 27 permisos en total.
+  incluye (`IMPLIED` en `rbac.js`, `private.effective_perms`), salvo que se le niegue (con `clientes:portal`, 28 permisos en total).
 - **Qué deja hacer**: cambiar `name`, `owner_id`, `co_owner_id`, `status` (pausar, reactivar, terminar, cancelar) y `start_on` / `end_on`
   (`EDIT_FIELDS` en `js/modules/projects.js` = `private.project_edit_columns()`), y marcar entregables (`set_deliverable_done`: `proyectos:edit`,
   `proyectos:manage` o ser uno de los responsables). Las tareas del proyecto se gestionan con `tareas:manage` (la pestaña Tareas del panel tiene
@@ -739,7 +739,25 @@ acá editar pedía `proyectos:manage`, que incluye `proyectos:fees` (ver los fee
   `proyectos:edit` sigue sin poder. Los demás presets no cambian (Especialista, por ejemplo, marca solo si es responsable); a quien haga falta se le
   da `proyectos:edit` en Equipo. Una agencia que no lo quiera para OPS lo saca del rol.
 - **MCP**: `set_deliverable_done` dice quién puede marcar (envoltorio de `assistant.catalog_write`). No hay herramienta para editar proyectos.
-- Pruebas: `supabase/tests/64_project_edit_no_money.test.sql`, `tests/projects.test.mjs`, `tests/rbac.test.mjs`.
+- Pruebas: `supabase/tests/66_project_edit_no_money.test.sql`, `tests/projects.test.mjs`, `tests/rbac.test.mjs`.
+
+## Compartir el portal del cliente (migración 20261223000300)
+Pedido: que «Operaciones y contenido» le pueda mandar al cliente el link de cómo va todo (el portal). Hasta acá el link del portal (`share_link`
+kind `portal`) se leía, creaba y revocaba con `clientes:manage`, y la ficha del cliente quedaba en «Solo lectura» sin el bloque del portal.
+- **Permiso `clientes:portal`** «Ver, copiar y compartir el link del portal del cliente (y crearlo si no hay)». `clientes:manage` lo incluye
+  (`IMPLIED`, `private.effective_perms`), salvo que se le niegue. 28 permisos en total.
+- **En la base**: `private.share_perm('portal', 'share')` = `clientes:portal` o `clientes:manage`. RLS de `share_link`: lee los links de portal;
+  `INSERT` solo de uno sin vencimiento y si el cliente no tiene uno activo (`private.portal_link_active`). `create_share_link('portal', …)` con
+  solo `clientes:portal`: devuelve el activo si ya hay (no rota) o crea uno sin vencimiento (con bloqueo por cliente: dos a la vez dan uno).
+  **Revocar y generar uno nuevo (rotar) siguen con `clientes:manage`** (`share_link_update` y `revoke_share_link` sin cambios). Los demás datos del
+  cliente, igual: `clientes:manage`.
+- **Ficha del cliente**: el bloque «Portal del cliente» (Resumen) aparece con `clientes:portal`: link, copiar, abrir como lo ve el cliente,
+  WhatsApp y email, y «Crear link del portal» si no hay. «Generar link nuevo» y «Desactivar», solo con `clientes:manage`. El candado dice
+  «Datos en solo lectura» (no «Solo lectura»). Estrategia: al enviarla sin portal, ofrece crear el link también con `clientes:portal`.
+- **Roles**: el preset `OPS` suma `clientes:portal`; la migración lo suma al rol `OPS` de cada agencia que ve clientes, sin tocar excepciones.
+  Account manager lo tiene por `clientes:*`.
+- **Link de aprobación de Contenidos** (`share_link` kind `content`): sigue con `contenidos:manage`, que OPS ya tenía (`contenidos:*`).
+- Pruebas: `supabase/tests/66_project_edit_no_money.test.sql` (sección portal), `tests/clients.test.mjs`, `tests/rbac.test.mjs`.
 
 ## Responsables del proyecto
 Un proyecto tiene hasta **dos** responsables (migración 20261222000100_project_owners): `owner_id` es el **principal** (el de siempre: los proyectos
@@ -1608,7 +1626,7 @@ no ve **ningún monto** (ni en pantalla, ni por la API, ni por el MCP).
     probar avisos y la alerta «no le llegan los avisos».
   - `conexiones:manage`: Conexiones (servidores MCP, Google Ads, GA4, Meta, Search Console) sin `agencia:manage` (que abre datos fiscales,
     moneda y módulos). Las políticas de `connection` / `connection_account` y la Edge Function `connections` aceptan cualquiera de los dos.
-- **Rol de fábrica «Operaciones y contenido»** (`OPS`): `clientes:view`, `proyectos:view`, `proyectos:edit` (desde 20261223000100: editar sin montos y marcar entregables), `tareas:*`, `contenidos:*`, `horas:own`,
+- **Rol de fábrica «Operaciones y contenido»** (`OPS`): `clientes:view`, `clientes:portal` (desde 20261223000300: compartir el portal), `proyectos:view`, `proyectos:edit` (desde 20261223000300: editar sin montos y marcar entregables), `tareas:*`, `contenidos:*`, `horas:own`,
   `equipo:view`, `ia:manage`, `conexiones:manage`. Se crea en cada agencia nueva y la migración lo suma a las que ya existen. Los roles y las
   excepciones que veían proyectos o clientes recibieron `proyectos:fees`: nadie perdió lo que veía.
 - **En la base**: `authenticated` ya no lee `project.fee_cents` ni `project.hourly_rate_cents` (privilegio por columna, como `time_entry`; un

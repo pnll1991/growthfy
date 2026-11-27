@@ -27,7 +27,7 @@ SELECT t.eq('cliente interno y su proyecto «Gestión interna»',
     'Agencia Nueva (interno)/true/active/Gestión interna/one_off/true');
 SELECT t.eq('el cliente interno no tiene onboarding', t.cnt('SELECT 1 FROM public.onboarding_item'), 0);
 SELECT t.eq('current_context de la nueva agencia', public.current_context() #>> '{tenant,name}', 'Agencia Nueva');
-SELECT t.eq('la dueña tiene los 27 permisos', jsonb_array_length(public.current_context() -> 'permissions'), 27);
+SELECT t.eq('la dueña tiene los 28 permisos', jsonb_array_length(public.current_context() -> 'permissions'), 28);
 SELECT t.fails($$SELECT public.create_agency('Otra más', 'Nadia')$$, 'ya es parte de una agencia', 'no se crea una segunda agencia');
 SELECT t.as_m('a2');
 SELECT t.fails($$SELECT public.create_agency('Paralela', 'Beto')$$, 'ya es parte de una agencia', 'quien ya es de una agencia no crea otra');

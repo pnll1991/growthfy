@@ -13,7 +13,7 @@ import { sampleInfo } from '../sample-data.js';
 import { EXPORT_COUNTRIES } from '../data/arca.js';
 import { confirmsName, countList } from '../data/delete.js';
 
-const MANAGE = 'clientes:manage', PORTAL = 'clientes:portal';   // clientes:portal: el link del portal (20261223000100); clientes:manage lo incluye
+const MANAGE = 'clientes:manage', PORTAL = 'clientes:portal';   // clientes:portal: el link del portal (20261223000300); clientes:manage lo incluye
 const NO_EDIT = 'No tenés permiso para editar clientes.';
 /** Archivar, restaurar y eliminar clientes: solo dueño o dirección (los dos permisos). La base lo valida igual (20261220000100_client_delete). */
 export const CLIENT_ADMIN = ['clientes:manage', 'agencia:manage'];

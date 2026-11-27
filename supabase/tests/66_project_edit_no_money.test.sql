@@ -1,4 +1,4 @@
--- Editar proyectos sin montos (20261223000100_project_edit): proyectos:edit deja cambiar nombre, responsables, fechas y estado y marcar los
+-- Editar proyectos sin montos (20261223000300_project_edit): proyectos:edit deja cambiar nombre, responsables, fechas y estado y marcar los
 -- entregables del mes; el fee, la moneda, las horas, los ajustes, el cliente, el tipo y el archivo siguen con proyectos:manage. El rol de
 -- fábrica «Operaciones y contenido» lo tiene (también el de las agencias que ya existían); las excepciones de cada persona se respetan.
 -- Hoy = 2026-11-12.
@@ -23,7 +23,7 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA t TO anon, authenticated, service_role;
 SELECT t.eq('permiso en el catálogo, después de ver proyectos', t.val($$SELECT string_agg(code, ',' ORDER BY sort) FROM public.rbac_permission WHERE module = 'proyectos'$$),
     'proyectos:view,proyectos:edit,proyectos:manage,proyectos:fees');
 SELECT t.eq('el rol de fábrica OPS lo tiene', t.val($$SELECT array_to_string(perms, ',') FROM public.role WHERE preset = 'OPS' AND tenant_id = '$$ || t.id('A') || $$'$$),
-    'clientes:view,proyectos:view,proyectos:edit,tareas:*,contenidos:*,horas:own,equipo:view,ia:manage,conexiones:manage');
+    'clientes:view,clientes:portal,proyectos:view,proyectos:edit,tareas:*,contenidos:*,horas:own,equipo:view,ia:manage,conexiones:manage');
 SELECT t.eq('todos los roles OPS que ven proyectos lo tienen (también los de agencias que ya existían)',
     t.sval($$SELECT count(*)::text FROM public.role WHERE preset = 'OPS' AND private.covers(perms, 'proyectos:view') AND NOT private.covers(perms, 'proyectos:edit')$$), '0');
 SELECT t.eq('los demás presets, sin cambios', t.sval($$SELECT string_agg(preset, ',' ORDER BY preset) FROM public.role WHERE tenant_id = '$$ || t.id('A') || $$' AND 'proyectos:edit' = ANY (perms)$$), 'OPS');
@@ -92,5 +92,43 @@ SELECT t.as_m('a1');
 SELECT public.apply_fee_adjustment(t.id('p1'), '2027-01-01', 11000000, 'ajuste');
 SELECT t.eq('las RPC siguen andando (el disparador solo mira lo que escribe el navegador)',
     t.sval($$SELECT fee_cents::text FROM public.project_fee WHERE project_id = '$$ || t.id('p1') || $$' AND effective_on = '2027-01-01'$$), '11000000');
+
+-- ================================================================= portal del cliente (clientes:portal)
+SELECT t.as_postgres();
+UPDATE public.member SET denies = '{}' WHERE id = t.id('a7');
+SELECT t.eq('catálogo: clientes:portal después de clientes:manage', t.val($$SELECT string_agg(code, ',' ORDER BY sort) FROM public.rbac_permission WHERE module = 'clientes'$$),
+    'clientes:view,clientes:manage,clientes:portal');
+SELECT t.eq('clientes:manage lo incluye', private.effective_perms(ARRAY['clientes:manage'], '{}', '{}'), ARRAY['clientes:manage', 'clientes:portal']);
+SELECT t.eq('todos los roles OPS que ven clientes lo tienen',
+    t.sval($$SELECT count(*)::text FROM public.role WHERE preset = 'OPS' AND private.covers(perms, 'clientes:view') AND NOT private.covers(perms, 'clientes:portal')$$), '0');
+SELECT t.eq('de los presets, OPS y los que tienen clientes:* (account)', t.sval($$SELECT string_agg(preset, ',' ORDER BY preset) FROM public.role
+    WHERE tenant_id = '$$ || t.id('A') || $$' AND private.covers(perms, 'clientes:portal') AND NOT perms @> ARRAY['*']$$), 'ACCOUNT,OPS');
+SELECT t.as_m('a7');
+SELECT t.eq('sin link todavía', t.cnt($$SELECT 1 FROM public.share_link WHERE kind = 'portal' AND client_id = '$$ || t.id('c1') || $$'$$), 0);
+SELECT t.set_id('sl1', (public.create_share_link('portal', t.id('c1'), NULL, 'Portal de Cliente Uno', NULL)).id);
+SELECT t.eq('crea el link del portal y lo lee (con el token)', t.val($$SELECT (length(token) > 20)::text FROM public.share_link WHERE id = '$$ || t.id('sl1') || $$'$$), 'true');
+SELECT t.eq('si ya hay uno, create_share_link devuelve el mismo', (public.create_share_link('portal', t.id('c1'), NULL, 'otro', NULL)).id, t.id('sl1'));
+SELECT t.fails($$INSERT INTO public.share_link (kind, client_id, label) VALUES ('portal', '$$ || t.id('c1') || $$', 'directo')$$, 'row-level security',
+    'tampoco crea un segundo por la API');
+SELECT t.fails($$SELECT public.create_share_link('portal', '$$ || t.id('c1') || $$', NULL, 'x', now() + interval '1 day')$$, 'vencimiento', 'el vencimiento lo pone quien administra clientes');
+SELECT t.fails($$SELECT public.revoke_share_link('$$ || t.id('sl1') || $$')$$, 'No tenés permiso para revocar|no tenés acceso', 'no lo revoca');
+UPDATE public.share_link SET revoked_at = now() WHERE id = t.id('sl1');
+SELECT t.eq('ni por la API', t.sval($$SELECT (revoked_at IS NULL)::text FROM public.share_link WHERE id = '$$ || t.id('sl1') || $$'$$), 'true');
+SELECT t.fails($$SELECT public.create_share_link('proposal', NULL, gen_random_uuid(), 'x', NULL)$$, 'No tenés permiso para crear este tipo', 'links de propuestas, no');
+UPDATE public.client SET name = 'Otro' WHERE id = t.id('c1');
+SELECT t.eq('los datos del cliente siguen sin editarse', t.sval($$SELECT name FROM public.client WHERE id = '$$ || t.id('c1') || $$'$$), 'Cliente Uno');
+SELECT t.eq('el portal anda con ese link', public.portal_get((SELECT token FROM public.share_link WHERE id = t.id('sl1'))) #>> '{client,name}', 'Cliente Uno');
+SELECT t.as_m('a3');   -- especialista: sin clientes:portal
+SELECT t.eq('no ve los links del portal', t.cnt($$SELECT 1 FROM public.share_link WHERE kind = 'portal'$$), 0);
+SELECT t.fails($$SELECT public.create_share_link('portal', '$$ || t.id('c1') || $$', NULL, 'x', NULL)$$, 'No tenés permiso para crear', 'ni lo crea');
+SELECT t.as_postgres();
+UPDATE public.member SET denies = ARRAY['clientes:portal'] WHERE id = t.id('a7');
+SELECT t.as_m('a7');
+SELECT t.eq('negado: no lo ve', t.cnt($$SELECT 1 FROM public.share_link WHERE kind = 'portal'$$), 0);
+SELECT t.as_m('a1');   -- dueña: rota y revoca
+SELECT t.set_id('sl2', (public.create_share_link('portal', t.id('c1'), NULL, 'Portal nuevo', NULL)).id);
+SELECT t.ok(t.id('sl2') <> t.id('sl1'), 'quien administra clientes crea uno nuevo aunque haya otro (rotar)');
+SELECT public.revoke_share_link(t.id('sl1'));
+SELECT t.eq('y revoca el anterior', t.sval($$SELECT (revoked_at IS NOT NULL)::text FROM public.share_link WHERE id = '$$ || t.id('sl1') || $$'$$), 'true');
 
 ROLLBACK;

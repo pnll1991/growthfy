@@ -355,10 +355,10 @@ test('demo: dos responsables al crear y editar; el segundo marca entregables y r
   assert.deepEqual(rules('m4'), [], 'quien no es responsable, no');
 });
 
-// ---------------------------------------------------------------- editar sin montos (20261223000100_project_edit)
+// ---------------------------------------------------------------- editar sin montos (20261223000300_project_edit)
 test('editar sin montos: EDIT_FIELDS son las columnas de private.project_edit_columns y editRowFromDraft solo arma esas', async () => {
   const fs = await import('node:fs');
-  const sql = fs.readFileSync(new URL('../supabase/migrations/20261223000100_project_edit.sql', import.meta.url), 'utf8');
+  const sql = fs.readFileSync(new URL('../supabase/migrations/20261223000300_project_edit.sql', import.meta.url), 'utf8');
   const cols = sql.match(/FUNCTION private\.project_edit_columns\(\)[\s\S]*?ARRAY\[([^\]]*)\]/)[1].match(/'([a-z_]+)'/g).map(x => x.slice(1, -1));
   assert.deepEqual(P.EDIT_FIELDS, cols, 'mismas columnas en la app y en la base');
   const d = P.draftFrom(retainer({ co_owner_id: 'm3', fee_cents: null, hourly_rate_cents: null }));   // sin proyectos:fees: sin montos en el borrador

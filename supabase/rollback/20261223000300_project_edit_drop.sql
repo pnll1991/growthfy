@@ -1,4 +1,4 @@
--- Vuelta atrás de 20261223000100_project_edit.sql: editar un proyecto y marcar entregables vuelve a pedir proyectos:manage (o ser
+-- Vuelta atrás de 20261223000300_project_edit.sql: editar un proyecto y marcar entregables vuelve a pedir proyectos:manage (o ser
 -- responsable, para marcar); se quita proyectos:edit de roles, excepciones y catálogo; vuelven effective_perms, create_agency,
 -- set_deliverable_done, la RLS de UPDATE de project y el catálogo del MCP anteriores. Lo que ya se editó o marcó queda. También el portal: se
 -- quita clientes:portal y los links del portal vuelven a leerse y crearse solo con clientes:manage (share_perm, RLS de share_link y

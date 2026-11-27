@@ -12,10 +12,10 @@ SELECT t.set_id('inv1', public.invoice_from_period(t.id('p1'), '2026-10-01'));
 
 -- permisos efectivos de cada rol (orden del catálogo)
 SELECT t.as_m('a1');
-SELECT t.eq('dueña: todos los permisos', array_length(public.effective_permissions(), 1), 27);
+SELECT t.eq('dueña: todos los permisos', array_length(public.effective_permissions(), 1), 28);
 SELECT t.as_m('a2');
 SELECT t.eq('account: permisos del preset', public.effective_permissions(),
-    ARRAY['crm:view', 'crm:manage', 'clientes:view', 'clientes:manage', 'reportes:view', 'proyectos:view', 'proyectos:edit', 'proyectos:manage', 'proyectos:fees', 'tareas:view', 'tareas:manage',
+    ARRAY['crm:view', 'crm:manage', 'clientes:view', 'clientes:manage', 'clientes:portal', 'reportes:view', 'proyectos:view', 'proyectos:edit', 'proyectos:manage', 'proyectos:fees', 'tareas:view', 'tareas:manage',
           'contenidos:view', 'contenidos:manage', 'horas:own', 'horas:view_all', 'gastos:view', 'facturacion:view', 'capacidad:manage', 'equipo:view']);
 SELECT t.as_m('a3');
 SELECT t.eq('especialista: permisos del preset', public.effective_permissions(),

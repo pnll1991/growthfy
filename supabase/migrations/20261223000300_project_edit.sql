@@ -24,7 +24,7 @@
 --     clientes:portal, devuelve el activo si ya hay. Revocar y generar uno nuevo (rotar) siguen con clientes:manage (UPDATE y revoke_share_link
 --     sin cambios). Los demás datos del cliente, igual. El link de aprobación de Contenidos ya se maneja con contenidos:manage (OPS lo tiene).
 --   * Preset OPS: suma clientes:portal; el rol OPS de cada agencia que ve clientes lo suma (sin tocar grants/denies).
--- Vuelta atrás: rollback/20261223000100_project_edit_drop.sql.
+-- Vuelta atrás: rollback/20261223000300_project_edit_drop.sql.
 
 BEGIN;
 

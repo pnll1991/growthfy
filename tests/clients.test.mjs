@@ -283,7 +283,7 @@ test('withClientArchive: los proyectos de un cliente archivado salen de selector
   assert.deepEqual([...A.archivedClientIds(clients)], ['c1']);
 });
 
-// ---------------------------------------------------------------- compartir el portal (20261223000100, clientes:portal)
+// ---------------------------------------------------------------- compartir el portal (20261223000300, clientes:portal)
 test('demo: «Operaciones y contenido» ve, copia y crea el link del portal, pero no lo rota ni lo desactiva', async () => {
   const api = C.demoApi;
   const rejects = (fn, re) => assert.rejects(fn, e => { assert.match(e.message, re); return true; });

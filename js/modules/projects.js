@@ -9,7 +9,7 @@
 //  * Ajustes: RPC apply_fee_adjustment. El primer project_fee de un retainer lo crea un trigger de la base (acá no se inserta).
 //  * Montos (20261218000100_no_money): project.fee_cents y hourly_rate_cents no se leen directo (se piden las columnas de PROJECT_COLS); con
 //    proyectos:fees llegan por la RPC project_money y se suman a cada proyecto. Sin él, ni fee, ni precio, ni tarifa, ni ajustes (quedan en null).
-//  * Editar sin montos (20261223000100_project_edit): con proyectos:edit y sin proyectos:manage el panel edita solo EDIT_FIELDS (nombre,
+//  * Editar sin montos (20261223000300_project_edit): con proyectos:edit y sin proyectos:manage el panel edita solo EDIT_FIELDS (nombre,
 //    responsables, fechas y estado) y marca entregables; fee, moneda, horas y ajustes quedan en solo lectura (la base lo cierra igual).
 import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT, tid, shortcutBlocked, tabFromKey } from '../core.js';
 import { table, requirePerm, delay, clone, fail, deny, demoHas, demoMeId, demoToday } from '../demo/db.js';
@@ -963,7 +963,7 @@ function projectsPage() {
         const p = await api().update(this.draft.id, row);
         app().toast('success', 'Cambios guardados', p.name);
         emitChange('project', 'projects', { id: p.id }); await this.load(true); this.setDraft(draftFrom(p)); this.loadDetail();
-      } catch (e) { this.showError(this.missingFeature(e, '20261223000100_project_edit.sql') || this.msg(e), '', true); }
+      } catch (e) { this.showError(this.missingFeature(e, '20261223000300_project_edit.sql') || this.msg(e), '', true); }
       this.busy = false;
     },
     /** Error en el campo + resumen en el pie + foco en el primero. `toast`: también aviso (fallas de guardado que no son de un campo). */
