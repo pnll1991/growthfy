@@ -4,6 +4,7 @@
 // Permisos (la base los vuelve a validar; la demo aplica las mismas reglas y mensajes):
 //  * crm:view → ve el pipeline, la actividad y las propuestas.
 //  * crm:manage → crea, edita, mueve (RPC move_deal), archiva y carga actividad. Crear el cliente al ganar pide además clientes:manage.
+//  * crm:manage + agencia:manage (dueño o dirección) → elimina para siempre, archivada o no (RPC delete_deal; una ganada no: se archiva).
 // Los cálculos del pipeline son los de js/data/agency.js (STAGE_PROBABILITY, isOpenDeal, pipelineStats, convert).
 import { app, emitChange, cfg, demo, db, check, store, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, shortcutBlocked, tabFromKey } from '../core.js';
 import { table, requirePerm, demoHas, demoSettings, delay, fail, demoMeId, nowIso, demoToday, vfail } from '../demo/db.js';
@@ -12,6 +13,7 @@ import { dragCard } from '../drag.js';
 import { waLink, telHref, textOrNull } from '../data/text.js';
 import { newClientFromDeal } from '../data/proposals.js';
 import { insertClientFromDeal, linkDealActivities } from '../demo/convert.js';
+import { CRM_ADMIN, isCrmAdmin, dealDeleteImpact, dealDeleteText, dealBlockedText, dealConfirmText, confirmsName, proposalAccepted, NO_DEAL_DELETE, MIGRATION as DELETE_MIGRATION } from '../data/delete.js';
 
 const VIEW = 'crm:view', MANAGE = 'crm:manage';
 const NO_VIEW = 'No tenés permiso para ver oportunidades.';
@@ -226,6 +228,8 @@ const realApi = {
     return check(await db.from('activity').insert({ ...row, client_id: null, tenant_id: tid, author_id: meId }).select().single());
   },
   async reload(tid, id) { return check(await db.from('deal').select('*').eq('tenant_id', tid).eq('id', id).single()); },
+  async deletePreview(tid, id) { return check(await db.rpc('deal_delete_preview', { p_id: id })); },
+  async remove(tid, id, confirm) { return check(await db.rpc('delete_deal', { p_id: id, p_confirm: confirm || null })); },
 };
 
 // ---------------------------------------------------------------- API de la demo (mismas reglas y mensajes)
@@ -290,7 +294,27 @@ const demoApi = {
     return a;
   },
   async reload(_, id) { await delay(40); return own(id); },
+  async deletePreview(_, id) { await delay(120); CRM_ADMIN.forEach(p => requirePerm(p, NO_DEAL_DELETE)); return demoDealImpact(id); },
+  async remove(_, id, confirm) {
+    await delay(150); CRM_ADMIN.forEach(p => requirePerm(p, NO_DEAL_DELETE));
+    const imp = demoDealImpact(id), d = own(id);
+    if (!imp.can_delete) fail(dealBlockedText(imp), '23503');
+    if (imp.confirm_required && !confirmsName(confirm, d.title)) fail(dealConfirmText(d.title), '22023');
+    // Lo mismo que delete_deal: las propuestas no aceptadas con ítems y links; las aceptadas y la actividad del cliente quedan sin oportunidad.
+    const drop = (t, pred) => table(t).list(pred).forEach(x => table(t).remove(x.id));
+    const props = new Set(table('proposal').list(p => p.deal_id === id && !proposalAccepted(p)).map(p => p.id));
+    drop('proposal_item', i => props.has(i.proposal_id)); drop('share_link', l => props.has(l.proposal_id)); drop('proposal', p => props.has(p.id));
+    table('proposal').list(p => p.duplicated_from && !table('proposal').get(p.duplicated_from)).forEach(p => table('proposal').update(p.id, { duplicated_from: null }));
+    table('proposal').list(p => p.deal_id === id).forEach(p => table('proposal').update(p.id, { deal_id: null }));
+    drop('activity', a => a.deal_id === id && !a.client_id);
+    table('activity').list(a => a.deal_id === id).forEach(a => table('activity').update(a.id, { deal_id: null }));
+    table('deal').remove(id);
+    return { ...imp, deleted: true };
+  },
 };
+function demoDealImpact(id) {
+  return dealDeleteImpact(own(id), Object.fromEntries(['activity', 'proposal', 'proposal_item', 'share_link'].map(t => [t, table(t).list()])));
+}
 const api = () => (demo ? demoApi : realApi);
 
 // ---------------------------------------------------------------- componente
@@ -321,6 +345,8 @@ function crmPage() {
     // cerrar como perdida / ganada
     lose: { id: null, position: 0, code: '', detail: '', error: '', busy: false },
     win: { id: null, position: 0, step: 1, createClient: true, error: '', busy: false, deal: null, client: null },
+    // eliminar para siempre (vista previa de la base)
+    del: { impact: null, typed: '', error: '' },
 
     init() {
       this.draft = blankDraft();
@@ -329,7 +355,7 @@ function crmPage() {
       this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
       window.addEventListener('gf:context', () => {
         this.loaded = false; this.ready = false; this.deals = []; this.gen++; Alpine.store('counts').deals = null;
-        for (const r of ['drawer', 'loseDlg', 'winDlg']) if (this.$refs[r]?.open) this.$refs[r].close();
+        for (const r of ['drawer', 'loseDlg', 'winDlg', 'delDlg']) if (this.$refs[r]?.open) this.$refs[r].close();
         if (active()) this.load(true).then(() => maybeLoad());
       });
       let t = null;
@@ -347,6 +373,8 @@ function crmPage() {
     // ---- permisos
     get canManage() { return app().has(MANAGE); },
     get canClients() { return app().has('clientes:manage'); },
+    /** Eliminar para siempre: dueño o dirección (la base lo valida igual). */
+    get canAdmin() { return isCrmAdmin(p => app().has(p)); },
     get canProposals() { return app().has(MANAGE) && app().isEnabled('proposals'); },
     get canProjects() { return app().has('proyectos:manage') && app().isEnabled('projects'); },
     get isMac() { return app().isMac; },
@@ -740,6 +768,29 @@ function crmPage() {
       this.busy = false;
     },
     reopen() { const d = this.current; if (d) this.moveDeal(d.id, 'negotiation'); },
+    /** Pide a la base qué pasa si se borra y abre la confirmación: o explica por qué no se puede (y ofrece archivar), o muestra qué se va. */
+    async askDelete() {
+      const d = this.current; if (!d || this.busy || !this.canAdmin) return;
+      this.busy = true; this.error = '';
+      try { this.del = { impact: await api().deletePreview(app().tenant.id, d.id), typed: '', error: '' }; this.$refs.delDlg.showModal(); }
+      catch (e) { this.error = this.missingFeature(e, DELETE_MIGRATION) || this.msg(e); app().toast('error', 'No se pudo eliminar', this.error); }
+      this.busy = false;
+    },
+    get delText() { return dealDeleteText(this.del.impact); },
+    get delReady() { const i = this.del.impact; return !!i?.can_delete && (!i.confirm_required || confirmsName(this.del.typed, i.deal.title)); },
+    closeDelete() { this.$refs.delDlg.close(); },
+    async archiveInstead() { this.closeDelete(); await this.toggleArchive(); },
+    async doDelete() {
+      const d = this.current; if (!d || this.busy || !this.delReady) return; this.busy = true; this.del.error = '';
+      try {
+        await api().remove(app().tenant.id, d.id, this.del.typed);
+        this.closeDelete(); this.$refs.drawer.close();
+        this.deals = this.deals.filter(x => x.id !== d.id); this.proposals = this.proposals.filter(p => p.deal_id !== d.id); this.did = null;
+        ['proposal', 'activity'].forEach(t => emitChange(t, 'crm')); this.afterWrite();
+        app().toast('success', 'Se eliminó «' + d.title + '»', '');
+      } catch (e) { this.del.error = this.missingFeature(e, DELETE_MIGRATION) || this.msg(e); }
+      this.busy = false;
+    },
 
     // ---- actividad
     async loadActs() {

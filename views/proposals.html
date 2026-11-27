@@ -362,7 +362,7 @@
 
     <template x-if="form">
     <footer>
-      <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="editable && form.id" @click="askDelete()" :disabled="busy" aria-label="Eliminar borrador" title="Eliminar borrador"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
+      <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="form.id && canDelete" @click="askDelete()" :disabled="busy" :aria-label="current?.status === 'draft' ? 'Eliminar borrador' : 'Eliminar propuesta'" :title="current?.status === 'draft' ? 'Eliminar borrador' : 'Eliminar propuesta'"><svg class="i"><use href="/ui/icons.svg#trash"/></svg></button>
       <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="current" @click="printDoc()"><svg class="i sm"><use href="/ui/icons.svg#file"/></svg>Imprimir / PDF</button>
       <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage && current && current.status !== 'draft'" @click="duplicate()" :disabled="busy"><svg class="i sm"><use href="/ui/icons.svg#copy"/></svg>Duplicar como nueva versión</button>
       <span class="grow"></span>
@@ -460,6 +460,34 @@
       <button type="submit" class="btn" data-variant="destructive" :disabled="busy" x-text="busy ? 'Guardando…' : 'Marcar rechazada'"></button>
     </footer>
   </form>
+</dialog>
+
+<!-- Eliminar una propuesta: o se explica por qué no se puede (aceptada), o se muestra qué se borra y, si tiene links, se pide el título -->
+<dialog class="alert-dialog" x-ref="delDialog" aria-labelledby="pp-del-title" aria-describedby="pp-del-desc" @close="del.typed = ''; del.error = ''">
+  <div x-show="del.impact">
+    <header>
+      <h2 id="pp-del-title" x-text="del.impact?.can_delete ? '¿Eliminar la propuesta #' + del.impact?.proposal.number + ' para siempre?' : 'No se puede eliminar la propuesta #' + del.impact?.proposal.number"></h2>
+      <div id="pp-del-desc" class="stack-sm">
+        <template x-if="del.impact && !del.impact.can_delete"><div class="stack-sm">
+          <p>El cliente la aceptó y de ahí salieron su ficha y sus proyectos. Queda como constancia de lo aceptado.</p>
+          <p>Si ya no corresponde, cerrá o archivá los proyectos que salieron de ella.</p>
+        </div></template>
+        <template x-if="del.impact?.can_delete"><div class="stack-sm">
+          <p><span x-text="'«' + del.impact.proposal.title + '». '"></span>No se puede deshacer.</p>
+          <p x-show="delText.deletes.length"><strong>Se borra con ella:</strong> <span x-text="delText.deletes.join(', ') + '.'"></span>
+            <span x-show="del.impact.deletes.share_links" x-text="(del.impact.deletes.share_links === 1 ? 'El link' : 'Los links') + ' que tiene el cliente deja' + (del.impact.deletes.share_links === 1 ? '' : 'n') + ' de funcionar.'"></span></p>
+          <p x-show="delText.unlinks.length"><strong>Queda:</strong> <span x-text="delText.unlinks.join(', ') + ', como propuesta suelta.'"></span></p>
+          <div class="field" x-show="del.impact.confirm_required"><label class="label" for="pp-del-name" x-text="'Para confirmar, escribí «' + del.impact.proposal.title + '»'"></label>
+            <input class="input" id="pp-del-name" autocomplete="off" spellcheck="false" x-model="del.typed" @keydown.enter.prevent="doDelete()"></div>
+          <p class="field-error" role="alert" x-show="del.error" x-text="del.error"></p>
+        </div></template>
+      </div>
+    </header>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="closeDelete()" x-text="del.impact?.can_delete ? 'Cancelar' : 'Entendido'"></button>
+      <button type="button" class="btn" data-variant="destructive" x-show="del.impact?.can_delete" @click="doDelete()" :disabled="busy || !delReady" x-text="busy ? 'Eliminando…' : 'Eliminar para siempre'"></button>
+    </footer>
+  </div>
 </dialog>
 
 <!-- Confirmación genérica -->
