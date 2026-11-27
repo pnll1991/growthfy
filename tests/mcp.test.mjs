@@ -215,12 +215,15 @@ test('herramientas de escritura: anotaciones propias y sin datos internos del es
         ...CATALOG,
         { name: 'create_client', title: 'Crear cliente', description: 'Alta de cliente', read_only: false, requires: ['clientes:manage'],
             input_schema: { type: 'object', 'x-max-bytes': 16384, properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
+        { name: 'delete_task', title: 'Borrar una tarea', description: 'Borra una tarea', read_only: false, destructive: true, requires: ['tareas:manage'],
+            input_schema: { type: 'object', properties: { task_id: { type: 'string' }, dry_run: { type: 'boolean' } }, required: ['task_id'], additionalProperties: false } },
     ];
     const f = fake({ assistant_tools: async () => catalog });
     const tools = JSON.parse((await post(rq(1, 'tools/list'), f.ctx)).body).result.tools;
-    assert.equal(tools.length, 4);
+    assert.equal(tools.length, 5);
     assert.deepEqual(tools[0].annotations, { readOnlyHint: true, idempotentHint: true, openWorldHint: false });
     assert.deepEqual(tools[3].annotations, { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
+    assert.deepEqual(tools[4].annotations, { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }, 'las que borran avisan que son destructivas');
     assert.equal(tools[3].inputSchema['x-max-bytes'], undefined, 'el límite interno no sale hacia la IA');
     assert.deepEqual(tools[3].inputSchema.required, ['name']);
     assert.equal(catalog[3].input_schema['x-max-bytes'], 16384, 'y no se modifica el catálogo original');
@@ -233,6 +236,23 @@ test('initialize: las instrucciones avisan de escritura, borradores y duplicados
     assert.match(res.instructions, /BORRADOR/);
     assert.match(res.instructions, /search_clients/);
     assert.match(res.instructions, /NO CONFIABLE/, 'sigue pidiendo no obedecer los textos libres');
+    assert.ok(!/No hay herramientas para borrar/.test(res.instructions), 'ya no dice que no se puede borrar');
+    assert.match(res.instructions, /delete_tasks \(sin `confirm`\)/, 'borrar varias: primero la vista previa');
+    assert.match(res.instructions, /para siempre/);
+});
+
+test('tools/call: borrar una tarea devuelve qué se borró; sin permiso, un error legible', async () => {
+    const gone = { deleted: true, dry_run: false, task: { id: 't1', title_text: 'Anuncio', comments: 2, ai_runs: 1, content_items_unlinked: 1, time_entries_unlinked: 0 } };
+    const f = fake({ assistant_call: async (a) => (a.p_tool === 'delete_task' ? { ok: true, data: gone } : { ok: false, error: { code: 'forbidden', message: 'No tenés permiso para borrar tareas (lo hace quien gestiona las tareas).' } }) });
+    const ok = JSON.parse((await post(rq(1, 'tools/call', { name: 'delete_task', arguments: { task_id: 't1' } }), f.ctx)).body).result;
+    assert.deepEqual(ok.structuredContent, gone);
+    assert.equal(ok.isError, undefined);
+    assert.deepEqual(f.calls.at(-1).args, { p_token: TOKEN, p_tool: 'delete_task', p_args: { task_id: 't1' } });
+    const r = await post(rq(2, 'tools/call', { name: 'delete_tasks', arguments: { all: true } }), f.ctx);
+    assert.equal(r.status, 200);
+    const no = JSON.parse(r.body).result;
+    assert.equal(no.isError, true);
+    assert.equal(no.structuredContent.error.code, 'forbidden');
 });
 
 test('tools/call: un token de solo lectura que intenta escribir recibe un error legible (no un 401)', async () => {

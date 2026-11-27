@@ -1472,3 +1472,40 @@ no ve **ningún monto** (ni en pantalla, ni por la API, ni por el MCP).
 - **Prueba de filtraciones**: `supabase/tests/58_no_money_sweep.test.sql` recorre, con el rol OPS y datos de todo tipo, cada columna con pinta de
   monto de las tablas y vistas que puede leer, las RPC de lectura y **todas** las herramientas del MCP; falla si aparece un monto de la agencia.
 
+
+## Borrar tareas desde el MCP (migración 20261219000100)
+
+Las primeras herramientas del MCP que borran (issue #2). Son de escritura: piden un token con escritura (`write_not_allowed` si no), corren como
+la persona dueña del token (RLS `task_delete`: `tareas:manage`, solo su agencia) y cuentan en los topes de siempre (`assistant.rate_limits()`:
+una llamada = una escritura, borre 1 o 50). Cada llamada queda en `ai_audit` con sus argumentos. **No hay papelera: es para siempre.**
+
+| herramienta | qué hace |
+|---|---|
+| `delete_task(task_id, dry_run?)` | Borra una tarea por id. `dry_run: true` devuelve lo mismo sin borrar. Responde `{ deleted, dry_run, task, note }`. |
+| `delete_tasks(task_ids? \| client? \| project? \| status? \| assignee? \| all?, confirm?, expected_count?)` | Borra varias. Los filtros se combinan (tienen que cumplirse todos); `status`: `pending`, `approved`, `in_progress`, `review`, `done` u `open` (las no terminadas); `assignee`: nombre, email, id o `none`; `all: true` = todas las de la agencia (no se combina). Sin ningún filtro responde `invalid_args`. Responde `{ deleted, dry_run, matched, count, remaining, max_per_call, tasks, totals, note }`. |
+
+**Dos pasos en el lote.** Sin `confirm` es una **vista previa**: no borra y devuelve `matched` (cuántas coinciden) y la lista. Para borrar hay que
+repetir la llamada con `confirm: true` y `expected_count` = ese `matched`; si la cantidad cambió entre una y otra, no borra nada (`invalid_args`).
+**Tope: 50 tareas por llamada**, las más viejas primero (`created_at`, `id`); `remaining` dice cuántas quedan y con ese número se pide la tanda
+siguiente. Todo o nada por llamada.
+
+**Lo que devuelve por tarea** (`task` / `tasks[]`): `id`, `title_text`, `status`, `status_label`, `assignee`, `client`, `project`, `due_date`,
+`comments`, `ai_runs`, `ai_in_progress`, `content_items_unlinked`, `time_entries_unlinked`, `minutes_unlinked`; `totals` suma esas cuentas. Las
+cuentas son exactas aunque la persona no vea las horas de otros (`private.task_delete_links`, DEFINER: solo números, solo con `tareas:manage`).
+
+**Lo que cuelga de la tarea** (igual que al borrarla desde la app):
+- `task_comment` y `task_ai_run` se borran con ella (`ON DELETE CASCADE`).
+- `content_item.task_id` y `time_entry.task_id` quedan en `NULL` (`ON DELETE SET NULL`): las piezas de contenido y las horas cargadas **no se
+  borran**, quedan sin tarea. Las horas siguen en su proyecto, también las ya facturadas y las de semanas cerradas (no es un cambio de horas). Se
+  eligió desligar y no rechazar: es lo que ya hace la app, y rechazar dejaría sin poder borrarse justo las tareas con trabajo cargado. Por si una
+  base quedó con esas claves sin acción (ahí el borrado fallaría), la migración las deja en `SET NULL`.
+- **Storage**: las tareas no tienen adjuntos; no hay archivos que limpiar. El material vive en las piezas de contenido (`asset_url`), que no se tocan.
+- **Agente de IA trabajándola** (`task_ai_run` en `queued` / `working`): antes de borrar se le avisa `task.ai_canceled` (disparador
+  `z_task_deleted_ai`, que vale también para el borrado desde la app y nunca frena el borrado). No hay webhook `task.deleted`.
+
+**Quién no puede**: sin `tareas:manage` → `forbidden` (tampoco la tarea propia); **un agente de IA (`member.kind = 'ai'`) nunca**, aunque su rol
+gestione tareas → `forbidden` (trabaja solo, leyendo texto no confiable: una instrucción escondida en un comentario no tiene que poder vaciar el
+tablero); otra agencia o una tarea que ya no existe → `not_found`.
+
+El catálogo marca las dos con `destructive: true`, y el servidor las anuncia con `destructiveHint: true` para que el cliente pida confirmación.
+Pruebas: `supabase/tests/59_mcp_delete_tasks.test.sql`, `supabase/tests/local/mcp-e2e.mjs` (2e) y `tests/mcp.test.mjs`.

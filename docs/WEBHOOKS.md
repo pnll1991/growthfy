@@ -193,7 +193,8 @@ Growthfy Watch. Si la key de la rutina no se puede descifrar, el aviso queda rei
 
 Simplifica lo anterior: el agente trabaja con las mismas reglas que una persona.
 - **Se la das asignándosela** (responsable = el agente; en la app, «Dársela a mi Grok»): sale `task.ai_requested` a su rutina, con el brief.
-  Sacársela (asignarla a otra persona o a otro agente) le manda `task.ai_canceled`.
+  Sacársela (asignarla a otra persona o a otro agente) le manda `task.ai_canceled`. Borrar la tarea mientras la tenía en cola o en curso
+  también (desde 20261219000100; la tarea ya no existe: `get_task` responde `not_found`). No hay evento `task.deleted`.
 - **Le hablás con @** en un comentario (cualquier persona que ve la tarea): siempre sale `task.ai_message` (`detail.assigned_to_agent` dice si la
   tarea es suya). Ya no crea pedidos.
 - **Él la mueve** con `update_task` (MCP): `in_progress` al arrancar, `review` al terminar, `pending` si le falta algo (antes te @menciona). Esos
