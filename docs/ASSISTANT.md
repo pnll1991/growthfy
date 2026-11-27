@@ -148,7 +148,8 @@ Esto relaja el principio 2 de arriba («las escrituras se devuelven como propues
 
 - **Opt-in por token**: un token existente no se amplía; los tokens de bot (`gf_ses_`) siguen siendo de solo lectura.
 - **Mismos permisos que la persona**: corre como ella (RLS, disparadores y `has_perm`). Lo que no puede en la app, no lo hace su IA.
-- **Solo crea y edita lo básico**: clientes, proyectos, horas, tareas, oportunidades y **borradores** de factura. No borra, no emite facturas, no registra cobros, no da de baja ni archiva clientes. Archivar y eliminar clientes se hace solo desde la app, con dueño o dirección (`docs/DATA-MODEL.md` → «Archivar y eliminar clientes»).
+- **Solo crea y edita lo básico**: clientes, proyectos, horas, tareas, oportunidades y **borradores** de factura. No emite facturas, no registra cobros, no da de baja ni archiva clientes. Archivar y eliminar clientes se hace solo desde la app, con dueño o dirección (`docs/DATA-MODEL.md` → «Archivar y eliminar clientes»).
+- **Lo único que borra son tareas** (desde la migración 20261219000100: `delete_task` y `delete_tasks`), con `tareas:manage`, nunca un agente de IA, y en lote solo después de una vista previa y con la cantidad esperada. Detalle en `docs/DATA-MODEL.md` → «Borrar tareas desde el MCP».
 - **Anti-duplicados y errores claros**: un cliente con el mismo nombre responde `conflict`; las reglas de la app (CUIT válido, fechas, tarifas) devuelven su mensaje en español para que la IA lo corrija.
 - **Límite y rastro**: 1000 cambios por hora y por token (60 antes de la migración 20261209000100); cada llamada queda en `ai_audit` (los pedidos grandes solo con la marca `_truncated`).
 

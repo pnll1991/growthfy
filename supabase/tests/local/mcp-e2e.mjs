@@ -87,12 +87,13 @@ try {
 
     // 1) catálogo
     const list = await mcp(owner.token, 'tools/list');
-    assert.equal(list.json.result.tools.length, 28);
+    assert.equal(list.json.result.tools.length, 30);
     const tl = list.json.result.tools;
     assert.ok(tl.every((t) => t.inputSchema.type === 'object' && !('x-max-bytes' in t.inputSchema)));
     assert.equal(tl.filter((t) => t.annotations.readOnlyHint).length, 15);
     assert.equal(tl.filter((t) => !t.annotations.readOnlyHint && t.annotations.destructiveHint === false).length, 13);
-    ok('tools/list devuelve las 28 herramientas con esquema (15 de lectura con readOnlyHint, 13 de escritura sin destructiveHint)');
+    assert.deepEqual(tl.filter((t) => t.annotations.destructiveHint === true).map((t) => t.name), ['delete_task', 'delete_tasks']);
+    ok('tools/list devuelve las 30 herramientas con esquema (15 de lectura con readOnlyHint, 13 de escritura sin destructiveHint y las 2 que borran con destructiveHint)');
     assert.equal((await mcp(null, 'tools/list')).status, 401);
     ok('tools/list sin token: 401');
 
@@ -180,6 +181,24 @@ try {
     assert.equal((await call(owner.token, 'update_task', { task_id: row.id, status: 'done' })).json.result.structuredContent.error.code, 'write_not_allowed');
     ok('Grok como compañero: se le asigna, la mueve (En curso → En revisión), comenta con su nombre y el cronómetro sale del tablero; un token de solo lectura no escribe');
 
+    // 2e) borrar tareas: solo con escritura y tareas:manage, nunca un agente de IA ni otra agencia; vista previa, confirmación y resumen de lo borrado
+    const sc = async (tok, tool, args) => (await call(tok, tool, args)).json.result.structuredContent;
+    const dtl = (await mcp(ownerW.token, 'tools/list', {})).json.result.tools;
+    assert.deepEqual(dtl.find(x => x.name === 'delete_task').annotations, { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
+    assert.equal(dtl.find(x => x.name === 'update_task').annotations.destructiveHint, false);
+    assert.equal((await sc(owner.token, 'delete_task', { task_id: row.id })).error.code, 'write_not_allowed');
+    assert.equal((await sc(agentTok, 'delete_task', { task_id: row.id })).error.code, 'forbidden');
+    const pv = await sc(ownerW.token, 'delete_tasks', { task_ids: [row.id] });
+    assert.equal(pv.dry_run, true); assert.equal(pv.deleted, false); assert.equal(pv.matched, 1);
+    assert.equal(pv.tasks[0].comments, 1); assert.equal(pv.tasks[0].ai_runs >= 1, true);
+    assert.equal((await sc(ownerW.token, 'delete_tasks', { task_ids: [row.id], confirm: true, expected_count: 2 })).error.code, 'invalid_args');
+    assert.equal((await sc(owner.token, 'get_task', { task_id: row.id })).task.id, row.id, 'la vista previa y el conteo equivocado no borran');
+    const del = await sc(ownerW.token, 'delete_task', { task_id: row.id });
+    assert.equal(del.deleted, true); assert.equal(del.task.id, row.id); assert.equal(del.task.title_text, 'Anuncio del Bodegón'); assert.equal(del.task.comments, 1);
+    assert.equal((await sc(owner.token, 'get_task', { task_id: row.id })).error.code, 'not_found');
+    assert.equal((await c.query('SELECT count(*)::int AS n FROM public.task_comment WHERE task_id = $1', [row.id])).rows[0].n, 0);
+    ok('borrar tareas: un token de solo lectura y un agente de IA no pueden; vista previa sin borrar; delete_task devuelve qué se fue y la tarea ya no existe');
+
     // 3) argumentos inválidos y herramienta desconocida: resultado isError, no error de protocolo
     const bad = await call(owner.token, 'get_hours', { from: 'x' });
     assert.equal(bad.json.result.isError, true);
@@ -231,7 +250,7 @@ try {
     });
     const s1 = await smoke([owner.token, 'get_my_day']);
     assert.equal(s1.code, 0, s1.stdout + s1.stderr);
-    assert.match(s1.stdout, /tools\/list OK: 28/);
+    assert.match(s1.stdout, /tools\/list OK: 30/);
     assert.ok(!s1.stdout.includes(owner.token));
     ok('scripts/mcp-smoke.mjs corre completo contra el servidor local (initialize, tools/list, tools/call)');
     const s2 = await smoke(['gf_pat_' + 'Q'.repeat(43), 'get_my_day']);

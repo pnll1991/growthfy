@@ -30,9 +30,10 @@ export const TOOL_LABELS = {
   create_invoice: 'Crear borrador de factura', create_retainer_invoice: 'Crear borrador del fee mensual', create_task: 'Crear tarea', create_deal: 'Crear oportunidad',
   set_deliverable_done: 'Marcar entregables entregados', create_deliverable: 'Sumar un entregable',
   set_task_ai_status: 'Informar el avance de la IA en una tarea (obsoleta)', update_task: 'Mover o reasignar una tarea', add_task_comment: 'Comentar una tarea',
+  delete_task: 'Borrar una tarea', delete_tasks: 'Borrar varias tareas',
 };
 /** Las que cambian datos (el resto solo lee). */
-export const WRITE_TOOLS = ['create_client', 'update_client', 'create_project', 'log_hours', 'create_invoice', 'create_retainer_invoice', 'create_task', 'create_deal', 'set_deliverable_done', 'create_deliverable', 'set_task_ai_status', 'add_task_comment', 'update_task'];
+export const WRITE_TOOLS = ['create_client', 'update_client', 'create_project', 'log_hours', 'create_invoice', 'create_retainer_invoice', 'create_task', 'create_deal', 'set_deliverable_done', 'create_deliverable', 'set_task_ai_status', 'add_task_comment', 'update_task', 'delete_task', 'delete_tasks'];
 /** Las que dependen de horas cargadas: el servidor no las ofrece ni las ejecuta si la agencia apagó el módulo Horas (assistant.hours_tools en la base). */
 export const HOURS_TOOLS = ['get_hours', 'log_hours', 'list_retainers_at_risk'];
 export const canWrite = token => Array.isArray(token?.scopes) && token.scopes.includes('write');
