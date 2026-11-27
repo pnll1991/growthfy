@@ -163,9 +163,9 @@
 [data-module="tasks"] .g-out { background: var(--card); padding: 0 var(--space-4); border-radius: 3px; }
 /* Objetivos de clic de 32 px */
 [data-module="tasks"] .segmented button { height: 2rem; }
-/* En la cabecera el segmentado ya mide 36 px: los botones toman su alto para que la píldora quede centrada */
+/* En la cabecera el segmentado mide --control-h: los botones toman el alto que queda adentro (sin mínimo: con 28 px se salían por abajo del de 32) para que la píldora quede centrada */
 [data-module="tasks"] .page-head .segmented { align-items: stretch; }
-[data-module="tasks"] .page-head .segmented button { height: auto; min-height: 1.75rem; }
+[data-module="tasks"] .page-head .segmented button { height: auto; }
 [data-module="tasks"] .stat-label { text-wrap: balance; }
 /* Teléfono: el segmentado ocupa el ancho, igual que «Nueva tarea» */
 @media (max-width: 40rem) {
