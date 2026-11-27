@@ -71,12 +71,16 @@ test('reglas de effective (las que replica private.effective_perms)', () => {
   assert.deepEqual(effective({ role: ['proyectos:manage'], denies: ['proyectos:edit'] }), ['proyectos:manage', 'proyectos:fees'], 'deny edit');
   assert.deepEqual(effective({ role: ['proyectos:*'], denies: ['proyectos:manage'] }), ['proyectos:view', 'proyectos:edit', 'proyectos:fees'], 'deny manage: edit y fees por comodín');
   assert.deepEqual(effective({ role: ['proyectos:view', 'proyectos:edit'] }), ['proyectos:view', 'proyectos:edit'], 'edit no da fees ni manage');
+  // clientes:manage incluye clientes:portal (el link del portal)
+  assert.deepEqual(effective({ role: ['clientes:manage'] }), ['clientes:manage', 'clientes:portal'], 'manage incluye portal');
+  assert.deepEqual(effective({ role: ['clientes:manage'], denies: ['clientes:portal'] }), ['clientes:manage'], 'deny portal');
+  assert.deepEqual(effective({ role: ['clientes:view', 'clientes:portal'] }), ['clientes:view', 'clientes:portal'], 'portal no da manage');
   assert.deepEqual(effective({ role: ['proyectos:view', 'proyectos:manage'], denies: ['proyectos:manage'] }), ['proyectos:view'], 'deny manage quita el fees implícito');
 });
 
 test('rol «Operaciones y contenido»: nada económico', () => {
   const perms = effective({ role: PRESETS.OPS[1] });
-  assert.deepEqual(perms, ['clientes:view', 'proyectos:view', 'proyectos:edit', 'tareas:view', 'tareas:manage', 'contenidos:view', 'contenidos:manage', 'horas:own', 'equipo:view', 'ia:manage', 'conexiones:manage'],
+  assert.deepEqual(perms, ['clientes:view', 'clientes:portal', 'proyectos:view', 'proyectos:edit', 'tareas:view', 'tareas:manage', 'contenidos:view', 'contenidos:manage', 'horas:own', 'equipo:view', 'ia:manage', 'conexiones:manage'],
     'lo mismo que verifica supabase/tests/57_no_money.test.sql');
   for (const p of ['proyectos:fees', 'proyectos:manage', 'reportes:view', 'finanzas:view', 'facturacion:view', 'gastos:view', 'crm:view', 'equipo:manage', 'horas:view_all']) assert.ok(!perms.includes(p), 'no tiene ' + p);
 });

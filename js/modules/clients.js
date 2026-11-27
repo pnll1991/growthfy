@@ -12,7 +12,7 @@ import { strategyCompleteness, missingSections, brandGuide } from '../data/strat
 import { sampleInfo } from '../sample-data.js';
 import { EXPORT_COUNTRIES } from '../data/arca.js';
 
-const MANAGE = 'clientes:manage';
+const MANAGE = 'clientes:manage', PORTAL = 'clientes:portal';   // clientes:portal: el link del portal (20261223000100); clientes:manage lo incluye
 const NO_EDIT = 'No tenés permiso para editar clientes.';
 /** Archivar, restaurar y eliminar clientes: solo dueño o dirección (los dos permisos). La base lo valida igual (20261220000100_client_delete). */
 export const CLIENT_ADMIN = ['clientes:manage', 'agencia:manage'];
@@ -444,11 +444,16 @@ export const demoApi = {
       rates: withRates ? table('fx_rate').list() : [] };
   },
   async portalLink(_, cid) {
-    await delay(80); requirePerm(MANAGE, NO_EDIT);
+    await delay(80); if (!demoHas(MANAGE)) requirePerm(PORTAL, NO_EDIT);
     return table('share_link').list(l => l.client_id === cid && l.kind === 'portal' && !l.revoked_at).sort((a, b) => b.created_at.localeCompare(a.created_at))[0] || null;
   },
   async createPortalLink(_, cid, label) {
-    await delay(150); requirePerm(MANAGE, NO_EDIT); editable(cid);
+    await delay(150);
+    if (!demoHas(MANAGE)) {   // clientes:portal: si ya hay uno activo lo devuelve (como create_share_link); rotar o revocar, no
+      requirePerm(PORTAL, NO_EDIT); own('client', cid);
+      const cur = table('share_link').list(l => l.client_id === cid && l.kind === 'portal' && !l.revoked_at && (!l.expires_at || l.expires_at > nowIso()))[0];
+      if (cur) return cur;
+    } else editable(cid);
     const l = table('share_link').insert({ kind: 'portal', client_id: cid, proposal_id: null, token: newToken(), label, expires_at: null, revoked_at: null,
       last_viewed_at: null, view_count: 0, created_by: demoMeId() });
     saveDemoLinks(table('share_link').rows()); return l;
@@ -517,6 +522,10 @@ function clientsPage() {
 
     // ---- permisos (solo para mostrar u ocultar: la base valida de nuevo)
     get canManage() { return app().has(MANAGE); },
+    /** Ve, copia y comparte el link del portal (y lo crea si no hay): clientes:portal, que clientes:manage incluye. */
+    get canPortal() { return app().has(PORTAL) || this.canManage; },
+    /** Candado del título: «Solo lectura» si no hace nada; «Datos en solo lectura» si comparte el portal pero no edita. */
+    get lockText() { return this.mode !== 'view' || this.canManage ? '' : this.canPortal ? 'Datos en solo lectura' : 'Solo lectura'; },
     /** Archivar, restaurar y eliminar: solo dueño o dirección. */
     get canAdmin() { return isClientAdmin(p => app().has(p)); },
     get canBilling() { return app().has('facturacion:view'); },
@@ -904,7 +913,7 @@ function clientsPage() {
     // ---- portal del cliente (link privado sin login: docs/DATA-MODEL.md → share_link)
     async loadPortal() {
       const cid = this.cid, gen = ++this.portalGen; this.portal = null; this.portalLoaded = false; this.portalError = '';
-      if (!cid || !this.canManage) return;
+      if (!cid || !this.canPortal) return;
       try { const l = await api().portalLink(app().tenant.id, cid); if (gen === this.portalGen) { this.portal = l; this.portalLoaded = true; } }
       catch (e) { if (gen === this.portalGen) { this.portalError = this.missingFeature(e, 'de la Fase 2 (share_link)') || this.msg(e); this.portalLoaded = true; } }
     },

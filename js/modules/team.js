@@ -541,9 +541,9 @@ function teamPage() {
     },
     get rlEffective() { return effective({ role: this.rl?.perms || [] }); },
     groupCount(g, eff = this.rlEffective) { return g.items.filter(i => eff.includes(i.code)).length; },
-    /** ¿El permiso está prendido solo porque lo incluye otro (IMPLIED: horas:own por horas:view_all, proyectos:edit y proyectos:fees por proyectos:manage)? */
+    /** ¿El permiso está prendido solo porque lo incluye otro (IMPLIED: clientes:portal por clientes:manage, horas:own por horas:view_all, proyectos:edit y proyectos:fees por proyectos:manage)? */
     impliedOn(code, perms = this.rl?.perms || []) { const via = IMPLIED[code]; return !!via && effective({ role: perms }).includes(via) && !perms.some(p => matches(p, code)); },
-    impliedShort(code) { return { 'horas:own': 'ver las de todos', 'proyectos:edit': 'crear y editar proyectos', 'proyectos:fees': 'crear y editar proyectos' }[code] || LABEL[IMPLIED[code]] || ''; },
+    impliedShort(code) { return { 'clientes:portal': 'crear y editar clientes', 'horas:own': 'ver las de todos', 'proyectos:edit': 'crear y editar proyectos', 'proyectos:fees': 'crear y editar proyectos' }[code] || LABEL[IMPLIED[code]] || ''; },
     viaWildcard(code, perms = this.rl?.perms || []) { return effective({ role: perms }).includes(code) && !perms.includes(code); },
     get rlWildcards() { return (this.rl?.perms || []).filter(p => !(p in LABEL)); },
     removeWildcard(p) { this.rl.perms = this.rl.perms.filter(x => x !== p); },

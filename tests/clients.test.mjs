@@ -282,3 +282,24 @@ test('withClientArchive: los proyectos de un cliente archivado salen de selector
   assert.equal(A.withClientArchive(projects, [clients[1]]), projects, 'sin clientes archivados devuelve lo mismo');
   assert.deepEqual([...A.archivedClientIds(clients)], ['c1']);
 });
+
+// ---------------------------------------------------------------- compartir el portal (20261223000100, clientes:portal)
+test('demo: «Operaciones y contenido» ve, copia y crea el link del portal, pero no lo rota ni lo desactiva', async () => {
+  const api = C.demoApi;
+  const rejects = (fn, re) => assert.rejects(fn, e => { assert.match(e.message, re); return true; });
+  setDemoPersona('m5');   // Camila: OPS (clientes:view + clientes:portal, sin clientes:manage)
+  const c = table('client').list(x => !x.is_internal && !x.archived_at && !table('share_link').list(l => l.client_id === x.id && l.kind === 'portal' && !l.revoked_at).length)[0];
+  assert.ok(c, 'hay un cliente sin portal en la demo');
+  assert.equal(await api.portalLink(null, c.id), null);
+  const l = await api.createPortalLink(null, c.id, 'Portal de ' + c.name);
+  assert.ok(l.token, 'crea el link');
+  assert.equal((await api.portalLink(null, c.id)).id, l.id, 'y lo ve');
+  assert.equal((await api.createPortalLink(null, c.id, 'otro')).id, l.id, 'si ya hay uno, devuelve el mismo (no rota)');
+  await rejects(() => api.revokeLink(null, l.id), /permiso/);
+  await rejects(() => api.update(c.id, { name: 'Otro nombre' }), /permiso/);
+  setDemoPersona('m3');   // especialista: sin clientes:portal
+  await rejects(() => api.portalLink(null, c.id), /permiso/);
+  setDemoPersona('m1');
+  await api.revokeLink(null, l.id);   // la dueña sí
+  setDemoPersona('m1');
+});

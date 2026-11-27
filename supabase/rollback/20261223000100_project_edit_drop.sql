@@ -1,6 +1,8 @@
 -- Vuelta atrás de 20261223000100_project_edit.sql: editar un proyecto y marcar entregables vuelve a pedir proyectos:manage (o ser
 -- responsable, para marcar); se quita proyectos:edit de roles, excepciones y catálogo; vuelven effective_perms, create_agency,
--- set_deliverable_done, la RLS de UPDATE de project y el catálogo del MCP anteriores. Lo que ya se editó o marcó queda. Se puede repetir.
+-- set_deliverable_done, la RLS de UPDATE de project y el catálogo del MCP anteriores. Lo que ya se editó o marcó queda. También el portal: se
+-- quita clientes:portal y los links del portal vuelven a leerse y crearse solo con clientes:manage (share_perm, RLS de share_link y
+-- create_share_link anteriores; los links ya creados siguen andando). Se puede repetir.
 BEGIN;
 DO $rb$ BEGIN
     IF to_regprocedure('assistant.catalog_write_pre_project_edit()') IS NOT NULL THEN
@@ -12,13 +14,58 @@ DO $rb$ BEGIN
     END IF;
     DROP FUNCTION IF EXISTS private.project_edit_scope();
     DROP FUNCTION IF EXISTS private.project_edit_columns();
+    IF to_regclass('public.share_link') IS NOT NULL AND to_regprocedure('private.portal_link_active(uuid, uuid)') IS NOT NULL THEN
+        DROP POLICY IF EXISTS share_link_read ON public.share_link;
+        CREATE POLICY share_link_read ON public.share_link FOR SELECT TO authenticated
+            USING (tenant_id = (SELECT private.current_tenant()) AND private.share_perm(kind, 'manage'));
+        DROP POLICY IF EXISTS share_link_insert ON public.share_link;
+        CREATE POLICY share_link_insert ON public.share_link FOR INSERT TO authenticated
+            WITH CHECK (tenant_id = (SELECT private.current_tenant()) AND private.share_perm(kind, 'manage'));
+        DROP FUNCTION private.portal_link_active(uuid, uuid);
+        EXECUTE $f$
+CREATE OR REPLACE FUNCTION private.share_perm(p_kind text, p_action text) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = '' AS $$
+    SELECT private.has_perm(CASE p_kind WHEN 'proposal' THEN 'crm' WHEN 'content' THEN 'contenidos' WHEN 'portal' THEN 'clientes' ELSE 'x' END || ':' || p_action)
+$$;
+$f$;
+        EXECUTE $f$
+CREATE OR REPLACE FUNCTION public.create_share_link(p_kind text, p_client_id uuid, p_proposal_id uuid, p_label text, p_expires_at timestamptz) RETURNS public.share_link
+LANGUAGE plpgsql VOLATILE SET search_path = '' AS $$
+DECLARE v_tenant uuid := private.require(); v_p public.proposal; v_link public.share_link; v_label text := nullif(btrim(coalesce(p_label, '')), '');
+BEGIN
+    IF p_kind IS NULL OR p_kind NOT IN ('proposal', 'content', 'portal') THEN RAISE EXCEPTION 'Tipo de link inválido.' USING ERRCODE = '22023'; END IF;
+    IF NOT private.share_perm(p_kind, 'manage') THEN RAISE EXCEPTION 'No tenés permiso para crear este tipo de link.' USING ERRCODE = '42501'; END IF;
+    IF length(v_label) > 120 THEN RAISE EXCEPTION 'La etiqueta puede tener hasta 120 caracteres.' USING ERRCODE = '22023'; END IF;
+    IF p_expires_at IS NOT NULL AND p_expires_at <= now() THEN RAISE EXCEPTION 'El vencimiento del link tiene que ser futuro.' USING ERRCODE = '22023'; END IF;
+    IF p_kind = 'proposal' THEN
+        SELECT * INTO v_p FROM public.proposal WHERE id = p_proposal_id AND tenant_id = v_tenant;
+        IF NOT FOUND THEN RAISE EXCEPTION 'La propuesta no existe o no tenés acceso.' USING ERRCODE = 'P0002'; END IF;
+        IF v_p.status = 'draft' THEN RAISE EXCEPTION 'Primero enviá la propuesta.' USING ERRCODE = '23514'; END IF;
+        IF v_p.superseded_at IS NOT NULL THEN RAISE EXCEPTION 'La propuesta fue reemplazada por una versión nueva: compartí la nueva.' USING ERRCODE = '23514'; END IF;
+        INSERT INTO public.share_link (tenant_id, kind, proposal_id, label, expires_at)
+        VALUES (v_tenant, 'proposal', v_p.id, v_label, coalesce(p_expires_at, private.end_of_day(v_tenant, v_p.valid_until)))
+        RETURNING * INTO v_link;
+    ELSE
+        IF p_proposal_id IS NOT NULL THEN RAISE EXCEPTION 'Un link de contenidos o de portal no lleva propuesta.' USING ERRCODE = '22023'; END IF;
+        IF p_client_id IS NULL OR NOT private.client_in_tenant(p_client_id, v_tenant) THEN
+            RAISE EXCEPTION 'El cliente no existe o no tenés acceso.' USING ERRCODE = 'P0002';
+        END IF;
+        INSERT INTO public.share_link (tenant_id, kind, client_id, label, expires_at)
+        VALUES (v_tenant, p_kind, p_client_id, v_label, p_expires_at)
+        RETURNING * INTO v_link;
+    END IF;
+    RETURN v_link;
+END $$;
+$f$;
+    END IF;
     IF to_regclass('public.rbac_permission') IS NULL THEN RETURN; END IF;
-    IF NOT EXISTS (SELECT 1 FROM public.rbac_permission WHERE code = 'proyectos:edit') THEN RETURN; END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.rbac_permission WHERE code IN ('proyectos:edit', 'clientes:portal')) THEN RETURN; END IF;
 
-    UPDATE public.role SET perms = array_remove(perms, 'proyectos:edit') WHERE 'proyectos:edit' = ANY (perms);
-    UPDATE public.member SET grants = array_remove(grants, 'proyectos:edit'), denies = array_remove(denies, 'proyectos:edit')
-     WHERE 'proyectos:edit' = ANY (grants) OR 'proyectos:edit' = ANY (denies);
-    DELETE FROM public.rbac_permission WHERE code = 'proyectos:edit';
+    UPDATE public.role SET perms = array_remove(array_remove(perms, 'proyectos:edit'), 'clientes:portal') WHERE perms && ARRAY['proyectos:edit', 'clientes:portal'];
+    UPDATE public.member SET grants = array_remove(array_remove(grants, 'proyectos:edit'), 'clientes:portal'),
+                             denies = array_remove(array_remove(denies, 'proyectos:edit'), 'clientes:portal')
+     WHERE grants && ARRAY['proyectos:edit', 'clientes:portal'] OR denies && ARRAY['proyectos:edit', 'clientes:portal'];
+    DELETE FROM public.rbac_permission WHERE code IN ('proyectos:edit', 'clientes:portal');
     UPDATE public.rbac_permission SET sort = sort + 1000;
     INSERT INTO public.rbac_permission (code, module, label, sort) VALUES
     ('crm:view', 'crm', 'Ver oportunidades comerciales y propuestas', 1),

@@ -123,7 +123,7 @@
         <div class="grow cl-min0">
           <div class="cl-title-row"><h2 id="cl-drawer-title" class="title-md cl-title" x-text="mode === 'create' ? 'Nuevo cliente' : current?.name"></h2>
             <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" x-show="canEdit" aria-label="Editar nombre y datos del cliente" title="Editar datos" @click="editName()"><svg class="i"><use href="/ui/icons.svg#pencil"/></svg></button>
-            <span class="badge" data-variant="outline" x-show="mode === 'view' && !canManage"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span></div>
+            <span class="badge" data-variant="outline" x-show="lockText" :title="canPortal && !canManage ? 'Podés copiar y compartir el link del portal. Los datos del cliente los cambia quien administra clientes.' : null"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg><span x-text="lockText"></span></span></div>
           <div class="row xs muted gap-sm wrap" x-show="mode === 'view' && current">
             <span class="badge" data-variant="outline" :class="statusClass(current?.status)" x-text="lbl('clientStatus', current?.status)"></span>
             <span class="row gap-xs"><span class="pace-dot" :class="healthPace(current?.health)" aria-hidden="true"></span><span x-text="'Salud: ' + lbl('health', current?.health)"></span></span>
@@ -178,13 +178,13 @@
             </dl>
           </div>
             <!-- Portal del cliente (link privado sin login) y KPIs -->
-            <div class="mini-list form-box cl-portal" x-show="canManage">
+            <div class="mini-list form-box cl-portal" x-show="canPortal">
               <div class="row small"><svg class="i"><use href="/ui/icons.svg#share"/></svg><strong class="grow">Portal del cliente</strong>
                 <span class="muted xs" x-show="portal" x-text="portal?.view_count ? plural(portal.view_count, 'visita', 'visitas') + (portal.last_viewed_at ? ' · última ' + relTime(portal.last_viewed_at) : '') : 'Todavía no lo abrió'"></span></div>
               <p class="muted xs">Un link privado, sin usuario ni contraseña: ve el trabajo del mes, los contenidos para aprobar, sus facturas y los resultados. Nunca costos ni horas por persona.</p>
               <div class="stack-xs" x-show="!portalLoaded && !portalError"><div class="skeleton row"></div></div>
               <template x-if="portalLoaded && !portal && !portalError">
-                <div class="row gap-sm wrap"><button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="portalBusy || !canEdit" @click="createPortal()"><svg class="i"><use href="/ui/icons.svg#link"/></svg><span x-text="portalBusy ? 'Creando…' : 'Crear link del portal'"></span></button>
+                <div class="row gap-sm wrap"><button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="portalBusy || mode !== 'view' || !!current?.archived_at" @click="createPortal()"><svg class="i"><use href="/ui/icons.svg#link"/></svg><span x-text="portalBusy ? 'Creando…' : 'Crear link del portal'"></span></button>
                   <span class="muted xs" x-show="current?.archived_at">Restauralo para crear el portal.</span></div>
               </template>
               <template x-if="portal">
