@@ -64,6 +64,26 @@ test('validación (mismas reglas que la base)', () => {
   assert.match(P.validateProject(oneOff({ fee_cents: 0, name: 'x' }), { internal: true }), /al menos 2/);
 });
 
+test('editar un proyecto creado sin fee (MCP create_project): se guarda sin pedir el fee', () => {
+  // La base y el MCP aceptan fee 0 y nombres de hasta 160; el formulario pedía fee > 0 (con el fee del mensual bloqueado) y 120 caracteres.
+  assert.match(P.validateProject(retainer({ fee_cents: 0 })), /fee mensual/, 'al crear sigue siendo obligatorio');
+  assert.equal(P.validateProject(retainer({ fee_cents: 0 }), { feeOptional: true }), '');
+  assert.equal(P.validateProject(oneOff({ fee_cents: 0 }), { feeOptional: true }), '');
+  assert.match(P.validateProject(oneOff({ pricing: 'hourly', fee_cents: 0 }), { feeOptional: true }), /tarifa/, 'la tarifa la exige la base: sigue');
+  assert.equal(P.validateProject(retainer({ name: 'x'.repeat(160) })), '');
+  assert.match(P.validateProject(retainer({ name: 'x'.repeat(161) })), /hasta 160/);
+  // cuándo el fee es opcional al editar
+  assert.equal(P.editFeeOptional({ fee_cents: 90000000 }, { name: 'Otro' }), true, 'el patch no toca el fee (mensual: va por Ajustes de fee)');
+  assert.equal(P.editFeeOptional({ fee_cents: 0 }, { fee_cents: 0, name: 'Otro' }), true, 'ya estaba sin fee');
+  assert.equal(P.editFeeOptional({ fee_cents: null }, { fee_cents: 0 }), true);
+  assert.equal(P.editFeeOptional({ fee_cents: 65000000 }, { fee_cents: 0 }), false, 'sacarle el precio a un proyecto que lo tenía, no');
+  // el borrador de un mensual sin fee, con otro nombre y responsable
+  const d = { ...P.draftFrom(retainer({ fee_cents: 0 })), name: 'Retainer del MCP', owner_id: 'm3' };
+  assert.match(P.rowFromDraft(d).error, /fee mensual/);
+  const { row, error } = P.rowFromDraft(d, { feeOptional: true });
+  assert.equal(error, undefined); assert.equal(row.name, 'Retainer del MCP'); assert.equal(row.owner_id, 'm3');
+});
+
 test('normalizar limpia lo que no aplica', () => {
   const r = P.normalizeProject(oneOff({ rollover: 'capped', rollover_cap_minutes: 60, adjust_index: 'ipc', adjust_every_months: 3, pricing: 'hourly', hourly_rate_cents: 100 }));
   assert.equal(r.rollover, 'none'); assert.equal(r.adjust_index, 'none'); assert.equal(r.fee_cents, 0); assert.equal(r.rollover_cap_minutes, null);
