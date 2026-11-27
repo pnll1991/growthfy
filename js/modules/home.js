@@ -28,7 +28,7 @@ export function buildRetainers(data, month, { today, config = {} } = {}) {
   const entries = data.time_entry || [], fees = data.project_fee || [];
   const warnPct = config.burn_warn_pct ?? 80, critPct = config.burn_crit_pct ?? 100;
   return (data.projects || [])
-    .filter(p => p.kind === 'retainer' && p.status === 'active' && !p.archived_at && !clients.get(p.client_id)?.is_internal && A.retainerRunsIn(p, month))
+    .filter(p => p.kind === 'retainer' && p.status === 'active' && !p.archived_at && !clients.get(p.client_id)?.is_internal && !clients.get(p.client_id)?.archived_at && A.retainerRunsIn(p, month))
     .map(p => {
       const r = A.retainerPeriod(p, month, entries, { today, fees, warnPct, critPct });
       return { project_id: p.id, client_id: p.client_id, name: p.name, client_name: clients.get(p.client_id)?.name || '', owner_id: p.owner_id ?? null,
@@ -224,10 +224,10 @@ const realApi = {
    * desde el mes anterior (para el rollover) + A.usageToEntries + la misma buildRetainers que usa la demo.
    */
   async retainers(month, { meId, all }) {
-    let q = db.from('project').select('id, name, kind, status, client_id, owner_id, currency, hours_budget_minutes, rollover, rollover_cap_minutes, start_on, end_on, archived_at, client:client_id(name, is_internal)')
+    let q = db.from('project').select('id, name, kind, status, client_id, owner_id, currency, hours_budget_minutes, rollover, rollover_cap_minutes, start_on, end_on, archived_at, client:client_id(name, is_internal, archived_at)')
       .eq('tenant_id', tid()).eq('kind', 'retainer').eq('status', 'active').is('archived_at', null);
     if (!all) q = q.eq('owner_id', meId);
-    const projects = (check(await q) || []).filter(p => !p.client?.is_internal && A.retainerRunsIn(p, month));
+    const projects = (check(await q) || []).filter(p => !p.client?.is_internal && !p.client?.archived_at && A.retainerRunsIn(p, month));
     if (!projects.length) return [];
     const ids = projects.map(p => p.id);
     const [usage, fees] = await Promise.all([

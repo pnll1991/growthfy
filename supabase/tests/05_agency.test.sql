@@ -40,7 +40,7 @@ SELECT t.eq('onboarding de fábrica (8 pasos, en orden)', t.val($$SELECT count(*
     '8/Kickoff con el cliente/Primer reporte agendado');
 INSERT INTO public.client (name, cuit, tax_condition) VALUES ('Sin CUIT', '', 'RI');
 SELECT t.eq('el CUIT es opcional (también para un responsable inscripto): vacío se guarda como NULL', t.val($$SELECT (cuit IS NULL)::text FROM public.client WHERE name = 'Sin CUIT'$$), 'true');
-DELETE FROM public.client WHERE name = 'Sin CUIT';
+SELECT t.as_postgres(); DELETE FROM public.client WHERE name = 'Sin CUIT'; SELECT t.as_m('a2');   -- desde la API se borra solo con delete_client (59_client_delete)
 SELECT t.fails($$INSERT INTO public.client (name, cuit) VALUES ('Mal CUIT', '30712345675')$$, 'El CUIT no es válido', 'CUIT con dígito verificador inválido');
 SELECT t.fails($$UPDATE public.client SET status = 'churned' WHERE id = '$$ || t.id('cn') || $$'$$, 'indicá la fecha de baja', 'churned exige churned_on');
 UPDATE public.client SET status = 'churned', churned_on = '2026-11-10' WHERE id = t.id('cn');

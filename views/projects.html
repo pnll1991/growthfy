@@ -83,7 +83,7 @@
   <!-- Tarjeta (se usa para clientes e interno) -->
   <div class="grid-cards" x-show="shown.length">
     <template x-for="c in shown" :key="c.id">
-      <button type="button" class="proj pj-card" :class="{ archived: c.archived_at, ended: !c.s.live }" @click="openProject(c.id)"
+      <button type="button" class="proj pj-card" :class="{ archived: gone(c), ended: !c.s.live }" @click="openProject(c.id)"
         :aria-label="c.name + ', ' + c.clientName + (c.s.pace && c.s.live ? ', ' + paceText(c.s.pace) : '') + (c.ownerName ? ', responsable: ' + c.ownerName : '')">
         <div class="pj-top">
           <span class="client-mark" :style="'--h:' + hue(c.client_id)" x-text="markText(c.clientName)" aria-hidden="true"></span>

@@ -639,13 +639,13 @@ function timePage() {
       if (!this.canViewAll && this.tab === 'team') this.tab = 'week';
       this.week ||= A.weekStart(app().today); this.weekMember ||= this.meId;
       try {
-        Object.assign(this, await api().refs(app().tenant.id));
+        Object.assign(this, await api().refs(app().tenant.id)); this.projects = A.withClientArchive(this.projects, this.clients);
         await this.loadTab();
       } catch (e) { this.loadError = 'No se pudieron cargar las horas: ' + this.msg(e); }
       this.loading = false;
     },
     async refresh(refs = false) {
-      try { if (refs) Object.assign(this, await api().refs(app().tenant.id)); } catch (_) {}
+      try { if (refs) { Object.assign(this, await api().refs(app().tenant.id)); this.projects = A.withClientArchive(this.projects, this.clients); } } catch (_) {}
       await this.loadTab();
     },
     loadTab() { if (!this.loaded || !app().tenant) return; return this.tab === 'list' ? this.loadList() : this.tab === 'team' ? this.loadTeam() : this.loadWeek(); },

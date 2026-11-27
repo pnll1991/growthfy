@@ -53,6 +53,7 @@ módulos) y las reglas de `js/rbac.js`, `js/data/agency.js` y `js/data/alerts.js
 | `migrations/20261218000200_own_rates.sql` | **Tarifas propias tampoco.** `member` (con costos y tarifas) solo con `finanzas:view` o `equipo:manage`, ni la fila propia; `current_context` sin `cost_rate_cents` ni `bill_rate_cents` sin esos permisos | `rollback/20261218000200_own_rates_drop.sql` |
 | `migrations/20261218000300_fee_alert.sql` | **«Toca ajustar el fee» solo para quien ve los fees.** `private.current_alerts_base`: `fee_adjust_due` pide `proyectos:fees` (antes le llegaba también al responsable del proyecto) | `rollback/20261218000300_fee_alert_drop.sql` |
 | `migrations/20261218000400_reports_perm.sql` | **Reportes con permiso propio.** `reportes:view` (KPIs de marketing de los clientes); `kpi_snapshot` se lee con él; lo reciben los roles que veían clientes, menos OPS; `create_agency` con los presets nuevos | `rollback/20261218000400_reports_perm_drop.sql` |
+| `migrations/20261219000100_client_delete.sql` | **Archivar y eliminar clientes** (`docs/DATA-MODEL.md` → «Archivar y eliminar clientes»). Archivar / restaurar pide además `agencia:manage` (`private.client_guard`); borrar va solo por `delete_client(id, nombre)` (dueño o dirección, nombre escrito, sin facturas, horas ni gastos; se lleva proyectos, tareas, contenidos y lo demás del cliente) con `client_delete_preview(id)` para los conteos; un `DELETE` directo sobre `client` desde la API falla; `undo_import` sigue borrando los clientes que creó | `rollback/20261219000100_client_delete_drop.sql` (vuelve al `DELETE` directo con `clientes:manage`) |
 
 Las vueltas atrás van en orden inverso y se pueden repetir. Las migraciones se aplican una vez cada una (la CLI lleva la cuenta).
 
@@ -116,6 +117,7 @@ INSERT INTO public.app_developer (email) VALUES ('tu-email@ejemplo.com');
 | Módulo | Dueño / Dirección (`OWNER`) | Account manager (`ACCOUNT`) | Especialista (`SPECIALIST`) | Administración y finanzas (`FINANCE`) | Solo lectura (`VIEWER`) |
 |---|---|---|---|---|---|
 | Clientes (contactos, accesos, onboarding, historial) | ver y editar | ver y editar | ver | ver | ver |
+| Archivar, restaurar y eliminar clientes (`clientes:manage` + `agencia:manage`) | sí | — | — | — | — |
 | Proyectos y retainers (fees, ajustes) | ver y editar | ver y editar | ver | ver | ver |
 | Tareas | todas, editar | todas, editar | ve todas; mueve las suyas | solo las asignadas (mueve) | ve todas |
 | Horas | todas, editar las de cualquiera | ve todas; carga las suyas | carga y edita las suyas | ve todas; carga las suyas; marca facturadas | — |
@@ -147,6 +149,8 @@ mueve **a** `in_progress` o `internal_review` con `set_content_status`. Los toke
 | `invoice_from_period(p_project_id, p_period, p_include_expenses = false) → uuid` | `facturacion:manage` | borrador con la línea `fee` (fee vigente del mes); rechaza un período ya facturado en una factura no anulada |
 | `record_payment(p_invoice_id, p_date, p_amount_cents, p_fx_rate, p_method, p_reference, p_note, p_idempotency_key) → payment` | `facturacion:manage` | idempotente (misma clave → mismo cobro, también entre dos sesiones a la vez); nunca más que el saldo |
 | `delete_payment(p_payment_id)` | `facturacion:manage` | la factura vuelve a `issued` |
+| `client_delete_preview(p_id) → jsonb` | `clientes:manage` + `agencia:manage` | DEFINER. Qué impide borrar al cliente (facturas, horas, gastos), qué se borra con él y qué queda sin cliente, en conteos |
+| `delete_client(p_id, p_confirm_name) → jsonb` | `clientes:manage` + `agencia:manage` | DEFINER. Única forma de borrar un cliente: nombre escrito tal cual, sin facturas, horas ni gastos (si tiene, `23503`: se archiva); borra sus proyectos y lo que depende de él, todo o nada |
 | `apply_fee_adjustment(p_project_id, p_effective_on, p_fee_cents, p_reason)` | `proyectos:manage` | fila en `project_fee` (día 1), `project.fee_cents` = fee vigente hoy, `next_adjust_on` += `adjust_every_months` |
 | `retainer_periods(p_project_id, p_from, p_to) → setof jsonb` | `proyectos:view` | por mes: `period, fee_cents, included, rollover_in, available, used, remaining, burn_pct, elapsed_pct, pace, invoice_id` |
 | `project_usage(p_from, p_to, p_project_ids = null) → setof jsonb` | `proyectos:view` o `tareas:view` | horas de todo el equipo por (proyecto, tarea, persona, mes, moneda); `labor_cents` solo con `finanzas:view` (DEFINER) |
@@ -241,6 +245,7 @@ impersonadas con `request.jwt.claims` vía `t.as_m('a3')`). Se pueden correr tam
 | `16_alerts_phase2` | reglas de Fase 2 de `current_alerts` por persona, mismos textos y orden que `alerts.js`, y cómo se resuelven |
 | `31_import` | lotes por permiso (especialista solo sus horas), filas con la RLS y los disparadores de siempre (snapshot de tarifas, primer fee, onboarding), errores con número de fila, facturas históricas (cobrada / parcial, sin número interno, número externo único, tipo de cambio, total que no cierra, no se editan a mano), numeración interna intacta, deshacer (se niega con datos nuevos, cobros nuevos u horas facturadas; todo o nada; una sola vez), «adoptar» filas viejas, aislamiento |
 | `36_notify_hooks` | avisos de @menciones (quién ve la tarea, quien escribe, edición, preferencias, sin duplicados) y de semanas de horas (enviada a quien aprueba solo con aprobación exigida, devuelta con nota, aprobada), aislamiento |
+| `59_client_delete` | archivar y restaurar solo con `clientes:manage` + `agencia:manage` (account manager, especialista, otra agencia y un rol con uno solo de los dos: no), `DELETE` directo rechazado para todos, `delete_client` por rol, nombre de confirmación, facturas (también borrador) / horas / gastos lo impiden con el mensaje que ofrece archivar, qué se borra y qué queda sin cliente, cliente interno, y que el MCP no tenga herramientas de borrado de clientes |
 
 `tests/rbac.test.mjs` (en la raíz, corre con `npm test`) compara el catálogo y los roles de fábrica de las migraciones con `js/rbac.js`
 (gana la última definición: el último `INSERT` del catálogo y el último `create_agency`).

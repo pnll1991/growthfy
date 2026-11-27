@@ -139,7 +139,7 @@ function expensesPage() {
       const gen = ++this.gen;
       this.loaded = true; this.loading = true; this.loadError = '';
       this.loadPromise = (async () => {
-        try { const d = await api().load(); if (gen === this.gen) Object.assign(this, d); }
+        try { const d = await api().load(); if (gen === this.gen) { Object.assign(this, d); this.projects = A.withClientArchive(this.projects, this.clients); } }
         catch (e) { if (gen === this.gen) this.loadError = 'No se pudieron cargar los gastos: ' + this.msg(e); }
         if (gen === this.gen) this.loading = false;
       })();

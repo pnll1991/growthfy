@@ -192,3 +192,93 @@ test('projectDelivery: avance de entregables del proyecto (sin el módulo Horas)
     [{ deliverable_id: 'd3', period: '2026-10-01', done: 1 }, { deliverable_id: 'd3', period: '2026-11-01', done: 2 }], today);
   assert.equal(o.done, 3); assert.equal(o.planned, 4); assert.equal(o.pct, 75); assert.equal(o.label, 'Al día');
 });
+
+// ---------------------------------------------------------------- archivar y eliminar (20261219000100_client_delete)
+const { table, setDemoPersona } = await import('../js/demo/db.js');
+const fails = async (fn, re) => assert.rejects(fn, e => { assert.match(e.message, re); return true; });
+
+test('deleteImpact: facturas, horas y gastos lo impiden; el resto se cuenta como lo que se borra o lo que queda sin cliente', () => {
+  const c = { id: 'c1', name: 'Global Solutions', archived_at: null };
+  const rows = {
+    project: [{ id: 'p1', client_id: 'c1' }, { id: 'p2', client_id: 'otro' }],
+    task: [{ id: 't1', project_id: 'p1' }, { id: 't2', client_id: 'c1' }, { id: 't3', project_id: 'p2' }],
+    content_item: [{ id: 'k1', client_id: 'c1' }], contact: [{ client_id: 'c1' }, { client_id: 'c1' }], onboarding_item: [{ client_id: 'c1' }],
+    client_strategy: [{ client_id: 'c1' }], deal: [{ client_id: 'c1' }, { client_id: null }], proposal: [{ client_id: 'c1' }],
+  };
+  const free = C.deleteImpact(c, rows);
+  assert.equal(free.can_delete, true);
+  assert.deepEqual(free.blockers, { invoices: 0, time_entries: 0, expenses: 0 });
+  assert.deepEqual(free.deletes, { projects: 1, tasks: 2, content_items: 1, contacts: 2, accesses: 0, onboarding_items: 1, activities: 0, kpi_snapshots: 0, share_links: 0, strategy: 1 });
+  assert.deepEqual(free.unlinks, { deals: 1, proposals: 1 });
+  assert.deepEqual(C.deleteImpactText(free), { blockers: [], deletes: ['1 proyecto', '2 tareas', '1 contenido', '2 contactos', '1 ítem de onboarding', '1 estrategia'], unlinks: ['1 oportunidad', '1 propuesta'] });
+  // una factura en borrador también cuenta; las horas y los gastos del proyecto, y la factura de otro cliente con una línea de este proyecto
+  const busy = C.deleteImpact(c, { ...rows, invoice: [{ id: 'i1', client_id: 'c1', status: 'draft' }, { id: 'i2', client_id: 'otro' }, { id: 'i3', client_id: 'otro' }],
+    invoice_line: [{ invoice_id: 'i3', project_id: 'p1' }], time_entry: [{ project_id: 'p1' }, { project_id: 'p2' }], expense: [{ client_id: 'c1' }, { project_id: 'p1' }, { client_id: 'otro' }] });
+  assert.equal(busy.can_delete, false);
+  assert.deepEqual(busy.blockers, { invoices: 2, time_entries: 1, expenses: 2 });
+  assert.equal(C.deleteBlockedText(busy), 'No se puede eliminar a «Global Solutions»: tiene 2 facturas, 1 carga de horas, 2 gastos. Archivalo para sacarlo de las listas sin perder ese historial.');
+  assert.equal(C.deleteImpact({ ...c, archived_at: '2026-11-01' }, {}).client.archived, true);
+});
+
+test('confirmsName: el nombre escrito tal cual, sin distinguir mayúsculas ni espacios de más', () => {
+  assert.equal(C.confirmsName(' global SOLUTIONS ', 'Global Solutions'), true);
+  assert.equal(C.confirmsName('Global', 'Global Solutions'), false);
+  assert.equal(C.confirmsName('', 'Global Solutions'), false);
+  assert.equal(C.confirmsName('', ''), false);
+  assert.equal(C.confirmsName(undefined, null), false);
+});
+
+test('isClientAdmin: archivar y eliminar piden clientes:manage y agencia:manage (dueño o dirección)', () => {
+  const has = list => p => list.includes(p);
+  assert.deepEqual(C.CLIENT_ADMIN, ['clientes:manage', 'agencia:manage']);
+  assert.equal(C.isClientAdmin(has(['clientes:manage', 'agencia:manage'])), true);
+  assert.equal(C.isClientAdmin(has(['clientes:manage'])), false);   // account manager
+  assert.equal(C.isClientAdmin(has(['agencia:manage'])), false);
+  assert.equal(C.isClientAdmin(has([])), false);
+});
+
+test('demo: solo la dirección archiva, restaura y elimina; con facturas u horas no se elimina; el borrado se lleva lo del cliente', async () => {
+  const api = C.demoApi, withData = table('invoice').list()[0].client_id;
+  setDemoPersona('m1');
+  const cl = table('client').insert({ name: 'Demo Client', tax_condition: 'RI', country: 'AR', currency: 'ARS', status: 'onboarding', health: 'good', is_internal: false, archived_at: null });
+  const p = table('project').insert({ client_id: cl.id, name: 'Proyecto de prueba', kind: 'one_off', status: 'active', currency: 'ARS', archived_at: null });
+  const t1 = table('task').insert({ project_id: p.id, title: 'Del proyecto', status: 'pending' }), t2 = table('task').insert({ client_id: cl.id, title: 'Suelta', status: 'pending' });
+  const ct = table('contact').insert({ client_id: cl.id, name: 'Contacto' }), deal = table('deal').insert({ client_id: cl.id, title: 'Upsell', stage: 'lead' });
+  try {
+    setDemoPersona('m2');   // account manager: edita clientes, pero no archiva ni elimina
+    await fails(() => api.setArchived(null, cl.id, true), /Solo la dirección de la agencia puede archivar/);
+    await fails(() => api.deletePreview(null, cl.id), /Solo la dirección de la agencia puede eliminar/);
+    await fails(() => api.remove(null, cl.id, 'Demo Client'), /Solo la dirección de la agencia puede eliminar/);
+    setDemoPersona('m3');   // especialista
+    await fails(() => api.setArchived(null, cl.id, true), /No tenés permiso/);
+    setDemoPersona('m1');   // dirección
+    assert.ok((await api.setArchived(null, cl.id, true)).archived_at);
+    assert.equal((await api.setArchived(null, cl.id, false)).archived_at, null);
+    const blocked = await api.deletePreview(null, withData);
+    assert.equal(blocked.can_delete, false);
+    await fails(() => api.remove(null, withData, blocked.client.name), /No se puede eliminar a .*: tiene .*Archivalo/);
+    assert.ok(table('client').get(withData), 'el cliente con historial sigue ahí');
+    const imp = await api.deletePreview(null, cl.id);
+    assert.equal(imp.can_delete, true);
+    assert.deepEqual([imp.deletes.projects, imp.deletes.tasks, imp.deletes.contacts, imp.unlinks.deals], [1, 2, 1, 1]);
+    await fails(() => api.remove(null, cl.id, 'Demo'), /escribí el nombre del cliente tal cual/);
+    assert.ok(table('client').get(cl.id), 'sin el nombre no se borra');
+    assert.equal((await api.remove(null, cl.id, 'demo client')).deleted, true);
+    for (const [tb, id] of [['client', cl.id], ['project', p.id], ['task', t1.id], ['task', t2.id], ['contact', ct.id]]) assert.equal(table(tb).get(id), null, tb + ' borrado');
+    assert.equal(table('deal').get(deal.id).client_id, null, 'la oportunidad queda, sin cliente');
+  } finally {
+    setDemoPersona('m1');
+    for (const [tb, id] of [['task', t1.id], ['task', t2.id], ['contact', ct.id], ['project', p.id], ['deal', deal.id], ['client', cl.id]]) if (table(tb).get(id)) table(tb).remove(id);
+  }
+});
+
+test('withClientArchive: los proyectos de un cliente archivado salen de selectores y tableros como si estuvieran archivados', async () => {
+  const A = await import('../js/data/agency.js');
+  const clients = [{ id: 'c1', archived_at: '2026-11-01T00:00:00Z' }, { id: 'c2', archived_at: null }];
+  const projects = [{ id: 'p1', client_id: 'c1', archived_at: null }, { id: 'p2', client_id: 'c2', archived_at: null }, { id: 'p3', client_id: 'c1', archived_at: '2026-01-01T00:00:00Z' }];
+  const out = A.withClientArchive(projects, clients);
+  assert.deepEqual(out.map(p => [p.id, !!p.archived_at, !!p.client_archived]), [['p1', true, true], ['p2', false, false], ['p3', true, false]]);
+  assert.equal(projects[0].archived_at, null, 'no toca las filas originales');
+  assert.equal(A.withClientArchive(projects, [clients[1]]), projects, 'sin clientes archivados devuelve lo mismo');
+  assert.deepEqual([...A.archivedClientIds(clients)], ['c1']);
+});

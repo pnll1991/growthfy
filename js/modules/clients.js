@@ -14,6 +14,11 @@ import { EXPORT_COUNTRIES } from '../data/arca.js';
 
 const MANAGE = 'clientes:manage';
 const NO_EDIT = 'No tenés permiso para editar clientes.';
+/** Archivar, restaurar y eliminar clientes: solo dueño o dirección (los dos permisos). La base lo valida igual (20261219000100_client_delete). */
+export const CLIENT_ADMIN = ['clientes:manage', 'agencia:manage'];
+const NO_ARCHIVE = 'Solo la dirección de la agencia puede archivar o restaurar clientes.';
+const NO_DELETE = 'Solo la dirección de la agencia puede eliminar clientes.';
+export const isClientAdmin = has => CLIENT_ADMIN.every(p => has(p));
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSWORD_RX = /(contraseñ|password|passwd|\bclave\b|\bpass\s*[:=]|\bpwd\b)/i;
 const TAX = Object.keys(LABELS.taxCondition), STATUSES = Object.keys(LABELS.clientStatus), HEALTH = Object.keys(LABELS.health);
@@ -209,6 +214,37 @@ export function projectDelivery(p, deliverables, logs, today) {
     tone: d.pace === 'behind' ? 'warn' : 'ok', label: DELIVERY_TEXT[d.pace] || '' };
 }
 
+// ---------------------------------------------------------------- eliminar un cliente
+const one = (n, sing, plur) => n + ' ' + (n === 1 ? sing : plur);
+const DELETE_BLOCKERS = [['invoices', 'factura', 'facturas'], ['time_entries', 'carga de horas', 'cargas de horas'], ['expenses', 'gasto', 'gastos']];
+const DELETE_GOES = [['projects', 'proyecto', 'proyectos'], ['tasks', 'tarea', 'tareas'], ['content_items', 'contenido', 'contenidos'], ['contacts', 'contacto', 'contactos'],
+  ['accesses', 'acceso registrado', 'accesos registrados'], ['onboarding_items', 'ítem de onboarding', 'ítems de onboarding'], ['activities', 'nota de actividad', 'notas de actividad'],
+  ['kpi_snapshots', 'mes de KPIs', 'meses de KPIs'], ['share_links', 'link compartido', 'links compartidos'], ['strategy', 'estrategia', 'estrategias']];
+const DELETE_STAYS = [['deals', 'oportunidad', 'oportunidades'], ['proposals', 'propuesta', 'propuestas']];
+const countList = (obj, defs) => defs.filter(([k]) => obj?.[k] > 0).map(([k, a, b]) => one(obj[k], a, b));
+/**
+ * Qué pasa si se borra el cliente, con la misma forma que public.client_delete_preview: lo que lo impide (facturas en cualquier estado, horas
+ * y gastos: historia económica que no se borra), lo que se va con él y lo que queda sin cliente. rows: { tabla: filas } (nombres de la base).
+ */
+export function deleteImpact(client, rows = {}) {
+  const of = t => rows[t] || [], id = client.id, mine = x => x.client_id === id;
+  const proj = new Set(of('project').filter(mine).map(p => p.id)), inProj = x => proj.has(x.project_id);
+  const invLines = new Set(of('invoice_line').filter(inProj).map(l => l.invoice_id));
+  const blockers = { invoices: of('invoice').filter(i => mine(i) || invLines.has(i.id)).length, time_entries: of('time_entry').filter(inProj).length,
+    expenses: of('expense').filter(e => mine(e) || inProj(e)).length };
+  const n = t => of(t).filter(mine).length;
+  return { client: { id, name: client.name, archived: !!client.archived_at }, can_delete: !Object.values(blockers).some(Boolean), blockers,
+    deletes: { projects: proj.size, tasks: of('task').filter(t => mine(t) || inProj(t)).length, content_items: n('content_item'), contacts: n('contact'), accesses: n('client_access'),
+      onboarding_items: n('onboarding_item'), activities: n('activity'), kpi_snapshots: n('kpi_snapshot'), share_links: n('share_link'), strategy: n('client_strategy') },
+    unlinks: { deals: n('deal'), proposals: n('proposal') } };
+}
+/** Los conteos en palabras, para la confirmación: { blockers, deletes, unlinks } → listas de «2 facturas», «1 proyecto»… (sin los ceros). */
+export const deleteImpactText = imp => ({ blockers: countList(imp?.blockers, DELETE_BLOCKERS), deletes: countList(imp?.deletes, DELETE_GOES), unlinks: countList(imp?.unlinks, DELETE_STAYS) });
+/** ¿Lo que escribió la persona es el nombre del cliente? (sin distinguir mayúsculas ni espacios de más, igual que delete_client). */
+export const confirmsName = (typed, name) => !!String(name || '').trim() && String(typed || '').trim().toLowerCase() === String(name).trim().toLowerCase();
+/** Mensaje de por qué no se puede borrar (el mismo texto que delete_client). */
+export const deleteBlockedText = imp => 'No se puede eliminar a «' + imp.client.name + '»: tiene ' + deleteImpactText(imp).blockers.join(', ') + '. Archivalo para sacarlo de las listas sin perder ese historial.';
+
 // ---------------------------------------------------------------- API real (Supabase)
 // Sin las columnas de montos (no se pueden leer: 20261218000100_no_money); con proyectos:fees llegan por project_money (A.withMoney).
 const PROJECT_COLS = 'id, client_id, name, kind, status, currency, pricing, hours_budget_minutes, rollover, rollover_cap_minutes, start_on, end_on, owner_id, archived_at';
@@ -227,7 +263,9 @@ const realApi = {
   async create(tid, row) { return check(await db.from('client').insert({ ...row, tenant_id: tid }).select().single()); },
   async update(tid, id, row) { return check(await db.from('client').update(row).eq('tenant_id', tid).eq('id', id).select().single()); },
   async setArchived(tid, id, archived) { return check(await db.from('client').update({ archived_at: archived ? new Date().toISOString() : null }).eq('tenant_id', tid).eq('id', id).select().single()); },
-  async remove(tid, id) { check(await db.from('client').delete().eq('tenant_id', tid).eq('id', id)); },
+  // Borrar va solo por RPC: valida dueño o dirección, el nombre escrito y que no tenga facturas, horas ni gastos (un DELETE directo falla).
+  async deletePreview(tid, id) { return check(await db.rpc('client_delete_preview', { p_id: id })); },
+  async remove(tid, id, confirmName) { return check(await db.rpc('delete_client', { p_id: id, p_confirm_name: confirmName })); },
   async detail(tid, cid) {
     const q = t => db.from(t).select('*').eq('tenant_id', tid).eq('client_id', cid);
     const [contacts, access, items, activity] = await Promise.all([q('contact').order('name'), q('client_access').order('created_at'),
@@ -307,7 +345,13 @@ function demoUsage(entries) {
   }
   return [...m.values()];
 }
-const demoApi = {
+const IMPACT_TABLES = ['project', 'invoice', 'invoice_line', 'time_entry', 'expense', 'task', 'content_item', 'contact', 'client_access', 'onboarding_item', 'activity',
+  'kpi_snapshot', 'share_link', 'client_strategy', 'deal', 'proposal'];
+function demoImpact(id) {
+  const c = own('client', id); if (c.is_internal) fail('El cliente interno de la agencia no se puede eliminar.');
+  return deleteImpact(c, Object.fromEntries(IMPACT_TABLES.map(t => [t, table(t).list()])));
+}
+export const demoApi = {
   async list() { await delay(); requirePerm('clientes:view', 'No tenés permiso para ver clientes.'); return table('client').list(c => !c.is_internal); },
   async members() {
     await delay(60);
@@ -325,12 +369,27 @@ const demoApi = {
     return c;
   },
   async update(_, id, row) { await delay(); requirePerm(MANAGE, NO_EDIT); editable(id); vfail(validateClient(row)); return table('client').update(id, row); },
-  async setArchived(_, id, archived) { await delay(150); requirePerm(MANAGE, NO_EDIT); own('client', id); return table('client').update(id, { archived_at: archived ? nowIso() : null }); },
-  async remove(_, id) {
-    await delay(150); requirePerm(MANAGE, NO_EDIT); own('client', id);
-    if (['project', 'invoice', 'time_entry'].some(t => { try { return table(t).list(x => x.client_id === id).length; } catch { return 0; } })) fail('Tiene datos asociados', '23503');
-    ['contact', 'client_access', 'onboarding_item', 'activity'].forEach(t => table(t).list(x => x.client_id === id).forEach(x => table(t).remove(x.id)));
+  async setArchived(_, id, archived) {
+    await delay(150); requirePerm(MANAGE, NO_EDIT); CLIENT_ADMIN.forEach(p => requirePerm(p, NO_ARCHIVE)); own('client', id);
+    return table('client').update(id, { archived_at: archived ? nowIso() : null });
+  },
+  async deletePreview(_, id) { await delay(120); CLIENT_ADMIN.forEach(p => requirePerm(p, NO_DELETE)); return demoImpact(id); },
+  async remove(_, id, confirmName) {
+    await delay(150); CLIENT_ADMIN.forEach(p => requirePerm(p, NO_DELETE));
+    const imp = demoImpact(id), c = imp.client;
+    if (!confirmsName(confirmName, c.name)) fail('Para eliminarlo, escribí el nombre del cliente tal cual: «' + c.name + '».', '22023');
+    if (!imp.can_delete) fail(deleteBlockedText(imp), '23503');
+    // Lo mismo que hacen las FK de la base: los proyectos con lo suyo, lo del cliente, y las oportunidades y propuestas quedan sin cliente.
+    const drop = (t, pred) => table(t).list(pred).forEach(x => table(t).remove(x.id));
+    const proj = new Set(table('project').list(p => p.client_id === id).map(p => p.id)), inProj = x => proj.has(x.project_id);
+    const tasks = new Set(table('task').list(t => t.client_id === id || inProj(t)).map(t => t.id)), items = new Set(table('content_item').list(x => x.client_id === id).map(x => x.id));
+    drop('task_comment', x => tasks.has(x.task_id)); drop('task_ai_run', x => tasks.has(x.task_id)); drop('content_comment', x => items.has(x.content_item_id));
+    ['project_fee', 'project_deliverable', 'allocation'].forEach(t => drop(t, inProj));
+    drop('task', t => tasks.has(t.id)); drop('project', p => proj.has(p.id));
+    ['content_item', 'contact', 'client_access', 'onboarding_item', 'activity', 'kpi_snapshot', 'share_link', 'client_strategy'].forEach(t => drop(t, x => x.client_id === id));
+    ['deal', 'proposal', 'connection_account'].forEach(t => table(t).list(x => x.client_id === id).forEach(x => table(t).update(x.id, { client_id: null })));
     table('client').remove(id);
+    return { ...imp, deleted: true };
   },
   async detail(_, cid) {
     await delay(160); requirePerm('clientes:view', 'No tenés permiso para ver clientes.');
@@ -432,6 +491,7 @@ function clientsPage() {
     newItem: '', itemError: '', editItem: null, itemBusy: false,
     act: { kind: 'note', body: '', happened_at: '' }, actError: '',
     confirmBox: { title: '', desc: '', label: '', run: null, destructive: true },
+    del: { impact: null, typed: '', error: '' },
     portal: null, portalLoaded: false, portalBusy: false, portalError: '', portalGen: 0,
     strat: null, stratLoaded: false, stratError: '', stratGen: 0,
 
@@ -457,6 +517,8 @@ function clientsPage() {
 
     // ---- permisos (solo para mostrar u ocultar: la base valida de nuevo)
     get canManage() { return app().has(MANAGE); },
+    /** Archivar, restaurar y eliminar: solo dueño o dirección. */
+    get canAdmin() { return isClientAdmin(p => app().has(p)); },
     get canBilling() { return app().has('facturacion:view'); },
     get canInvoice() { return app().has('facturacion:manage'); },
     get canFinance() { return app().has('finanzas:view'); },
@@ -651,24 +713,31 @@ function clientsPage() {
     seeError() { this.tab = 'datos'; this.$nextTick(() => { if (!focusFirstError(this.$refs.drawer)) this.$refs.drawer.querySelector('.drawer-body')?.scrollTo({ top: 0, behavior: 'smooth' }); }); },
     discard() { if (this.mode === 'create') return this.closeDrawer(); const c = this.clients.find(x => x.id === this.cid); if (c) { this.draft = draftOf(c); this.original = this.draftKey; } this.tried = false; this.error = ''; },
     askArchive() {
-      const c = this.current; if (!c || this.busy) return;
+      const c = this.current; if (!c || this.busy || !this.canAdmin) return;
       if (c.archived_at) return this.toggleArchive();
-      this.ask({ title: '¿Archivar a ' + c.name + '?', desc: 'Deja de aparecer en las listas' + (this.hoursOn ? ', en las métricas y al cargar horas' : ' y en las métricas') + '. Podés restaurarlo desde «Archivados».', label: 'Archivar', run: () => this.toggleArchive() });
+      this.ask({ title: '¿Archivar a ' + c.name + '?', desc: 'Deja de aparecer en las listas, los selectores y los tableros, junto con sus proyectos, tareas y contenidos' + (this.hoursOn ? ', y ya no se le cargan horas' : '') + '. No se borra nada: podés restaurarlo desde «Archivados».', label: 'Archivar', run: () => this.toggleArchive() });
     },
-    askDelete() {
-      const c = this.current; if (!c || this.busy) return;
-      this.ask({ title: '¿Eliminar a ' + c.name + '?', desc: 'Se borra para siempre junto con sus contactos, accesos, onboarding y actividad. No se puede deshacer. Si tiene proyectos, facturas u horas, no se puede eliminar: archivalo.', label: 'Eliminar', run: () => this.doDelete() });
+    /** Pide a la base qué pasa si se borra (conteos) y abre la confirmación: o explica por qué no se puede, o pide escribir el nombre. */
+    async askDelete() {
+      const c = this.current; if (!c || this.busy || !this.canAdmin) return;
+      this.busy = true; this.error = '';
+      try { this.del = { impact: await api().deletePreview(app().tenant.id, c.id), typed: '', error: '' }; this.$refs.delDialog.showModal(); }
+      catch (e) { this.error = this.msg(e); app().toast('error', 'No se pudo eliminar', this.error); }
+      this.busy = false;
     },
+    get delText() { return deleteImpactText(this.del.impact); },
+    get delReady() { return !!this.del.impact?.can_delete && confirmsName(this.del.typed, this.del.impact.client.name); },
+    closeDelete() { this.$refs.delDialog.close(); },
+    archiveInstead() { this.closeDelete(); return this.toggleArchive(); },
     async doDelete() {
-      const c = this.current; if (!c || this.busy) return; this.busy = true; this.error = '';
+      const c = this.current; if (!c || this.busy || !this.delReady) return; this.busy = true; this.del.error = '';
       try {
-        await api().remove(app().tenant.id, c.id);
-        app().toast('success', 'Se eliminó «' + c.name + '»', '');
-        emitChange('client', 'clients'); this.$refs.drawer.close?.(); await this.load(true);
-      } catch (e) {
-        this.error = e?.code === '23503' || /foreign key|23503|asociados/i.test(this.msg(e)) ? 'No se puede eliminar: tiene proyectos, facturas u horas. Archivalo en su lugar.' : this.msg(e);
-        app().toast('error', 'No se pudo eliminar', this.error);
-      }
+        await api().remove(app().tenant.id, c.id, this.del.typed);
+        this.closeDelete(); app().toast('success', 'Se eliminó «' + c.name + '»', '');
+        // Se fueron también sus proyectos, tareas y contenidos: que las otras pantallas se enteren.
+        ['client', 'project', 'task', 'content_item', 'deal', 'proposal'].forEach(t => emitChange(t, 'clients'));
+        this.$refs.drawer.close?.(); await this.load(true);
+      } catch (e) { this.del.error = this.msg(e); }
       this.busy = false;
     },
     async toggleArchive() {
