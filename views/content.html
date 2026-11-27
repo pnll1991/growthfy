@@ -57,6 +57,8 @@
       <kbd class="kbd" x-show="!filters.q">/</kbd>
     </label>
 
+    <!-- Los filtros van juntos: si no entran al lado del buscador, bajan todos a la línea siguiente (nunca un chip solo) -->
+    <div class="cc-filters">
     <div class="popover">
       <button type="button" class="chip-btn" :class="{ on: filters.clients.length }" aria-expanded="false" aria-controls="pop-cc-client">
         <svg class="i sm"><use href="/ui/icons.svg#building"/></svg>Cliente<span class="n" x-show="filters.clients.length" x-text="filters.clients.length"></span></button>
@@ -132,6 +134,7 @@
     <button type="button" class="chip-btn" :class="{ on: filters.mine }" :aria-pressed="filters.mine" @click="filters.mine = !filters.mine">
       <span class="av xxs" :style="{ '--h': hue(me?.id) }" x-text="initials(me?.name)"></span>Mías</button>
     <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="activeFilters" @click="clearFilters()">Limpiar filtros <svg class="i sm"><use href="/ui/icons.svg#x"/></svg></button>
+    </div>
 
     <span class="grow"></span>
     <span class="muted xs tnum hide-md" x-show="items.length" x-text="activeFilters ? filtered.length + ' de ' + items.length + ' piezas' : plural(items.length, 'pieza', 'piezas')"></span>
@@ -270,11 +273,13 @@
   <div class="cc-boardwrap" x-show="mode === 'board' && !(loading && !items.length)">
     <div class="cc-board">
       <template x-for="(l, li) in LANES" :key="l.id">
-        <section class="column" :class="{ drop: dropKey === l.id }" :data-col="l.id" :aria-label="'Carril ' + l.label + ': ' + l.statuses.map(statusLabel).join(', ')">
-          <header class="column-head">
-            <span x-text="l.label"></span><span class="count" x-text="byLane(l).length"></span>
-            <span class="cc-lane-sub"><template x-for="s in l.statuses" :key="s"><span :class="'cs-' + s" :title="statusLabel(s)">
-              <svg class="i xs cc-si"><use :href="'/ui/icons.svg#' + statusIcon(s)"/></svg><span x-text="laneCount(l, s)"></span></span></template></span>
+        <section class="column" :class="{ drop: dropKey === l.id }" :data-col="l.id" :aria-label="'Carril ' + l.label + ', ' + plural(byLane(l).length, 'pieza', 'piezas') + ': ' + laneSummary(l)">
+          <!-- Una sola línea de alto fijo en los 4 carriles: título y total a la izquierda; contadores por estado (y el «+» del primero) a la derecha.
+               Si el carril es angosto, los contadores se achican y, si igual no entran, se ocultan enteros (el tooltip del encabezado los repite). -->
+          <header class="column-head" :title="l.label + ': ' + laneSummary(l)">
+            <span class="cc-lane-main"><span class="cc-lane-title" x-text="l.label"></span><span class="count" x-text="byLane(l).length"></span>
+            <span class="cc-lane-sub"><template x-for="s in l.statuses" :key="s"><span :class="'cs-' + s + (laneCount(l, s) ? '' : ' zero')" role="img" :title="laneCountLabel(l, s)" :aria-label="laneCountLabel(l, s)">
+              <svg class="i xs cc-si" aria-hidden="true"><use :href="'/ui/icons.svg#' + statusIcon(s)"/></svg><span aria-hidden="true" x-text="laneCount(l, s)"></span></span></template></span></span>
             <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage && li === 0" @click="openCreate()" :aria-label="'Nuevo contenido (empieza en «' + statusLabel('idea') + '»)'" title="Nuevo contenido">
               <svg class="i sm"><use href="/ui/icons.svg#plus"/></svg></button>
           </header>

@@ -446,6 +446,9 @@ function contentPage() {
     LANES, laneOf,
     byLane(l) { return this.filtered.filter(c => l.statuses.includes(c.status)).sort((a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || cmpItems(a, b)); },
     laneCount(l, s) { return this.filtered.filter(c => c.status === s).length; },
+    /** Qué cuentan los números chicos del encabezado de un carril: «2 Idea · 3 En producción» (tooltip y lector de pantalla). */
+    laneCountLabel(l, s) { return `${this.laneCount(l, s)} ${this.statusLabel(s)}`; },
+    laneSummary(l) { return l.statuses.map(s => this.laneCountLabel(l, s)).join(' · '); },
     byStatus(s) { return this.filtered.filter(c => c.status === s).sort(cmpItems); },
     sortBy(key) { this.sort = { key, dir: this.sort.key === key ? -this.sort.dir : 1 }; },
     get sortedList() {
