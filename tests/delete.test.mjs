@@ -1,5 +1,5 @@
 // node --test tests/  — eliminar oportunidades y propuestas (js/data/delete.js): las mismas reglas y conteos que
-// deal_delete_preview / proposal_delete_preview (supabase/migrations/20261223000100_deal_proposal_delete.sql) y la demo de Oportunidades.
+// deal_delete_preview / proposal_delete_preview (supabase/migrations/20261223000200_deal_proposal_delete.sql) y la demo de Oportunidades.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -71,7 +71,7 @@ test('confirmsName: sin distinguir mayúsculas ni espacios, y nunca con un nombr
 });
 
 test('los textos de la interfaz son los mismos que los de la base', () => {
-  const sql = readFileSync(new URL('../supabase/migrations/20261223000100_deal_proposal_delete.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../supabase/migrations/20261223000200_deal_proposal_delete.sql', import.meta.url), 'utf8');
   for (const s of [D.NO_DEAL_DELETE, D.NO_PROPOSAL_ADMIN, 'ya se ganó (se convirtió en cliente o en proyectos y cuenta en las ventas). Archivala para sacarla del pipeline sin perder ese historial.',
     'el cliente la aceptó y de ahí salieron sus proyectos. Queda como constancia de lo aceptado.', 'Para eliminarla, escribí el nombre de la oportunidad tal cual: «',
     'Para eliminarla, escribí el título de la propuesta tal cual: «']) assert.ok(sql.includes(s), s);

@@ -204,7 +204,7 @@ const realApi = {
     if (f.items.length) check(await db.from('proposal_item').insert(f.items.map(it => ({ ...pickCols(it, ITEM_COLS), tenant_id: t, proposal_id: id }))));
     return id;
   },
-  // Borrar va solo por la RPC (20261223000100_deal_proposal_delete): un borrador con crm:manage, lo demás dueño o dirección; una aceptada no.
+  // Borrar va solo por la RPC (20261223000200_deal_proposal_delete): un borrador con crm:manage, lo demás dueño o dirección; una aceptada no.
   async deletePreview(id) { return check(await db.rpc('proposal_delete_preview', { p_id: id })); },
   async remove(id, confirm) { return check(await db.rpc('delete_proposal', { p_id: id, p_confirm: confirm || null })); },
   async send(id) { return check(await db.rpc('send_proposal', { p_proposal_id: id })); },

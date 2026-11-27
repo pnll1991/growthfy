@@ -646,7 +646,7 @@ Para sacar duplicados y clientes de prueba. **Archivar es la opción por defecto
 - **Importador:** «Deshacer» una importación sigue borrando los clientes que creó ese lote (`undo_import`, con la RLS de quien llama).
 - **MCP:** no tiene herramientas para archivar ni borrar clientes (`update_client` no toca `archived_at`), así que no hay forma de saltear estas reglas por ahí.
 
-## Eliminar oportunidades y propuestas (migración 20261223000100)
+## Eliminar oportunidades y propuestas (migración 20261223000200)
 
 Antes una oportunidad solo se podía archivar (aunque la RLS dejaba un `DELETE` directo con `crm:manage`) y una propuesta se borraba con un
 `DELETE` directo solo si era borrador. Ahora las dos se eliminan desde su ficha, con el mismo patrón que los clientes: vista previa con

@@ -1,8 +1,8 @@
 // Eliminar para siempre: conteos de la confirmación y reglas, con la misma forma que las vistas previas de la base
 // (client_delete_preview, deal_delete_preview, proposal_delete_preview). Las usan la demo y la interfaz; tests/delete.test.mjs.
-// Reglas de oportunidades y propuestas: 20261223000100_deal_proposal_delete y docs/DATA-MODEL.md → «Eliminar oportunidades y propuestas».
+// Reglas de oportunidades y propuestas: 20261223000200_deal_proposal_delete y docs/DATA-MODEL.md → «Eliminar oportunidades y propuestas».
 
-export const MIGRATION = '20261223000100_deal_proposal_delete';
+export const MIGRATION = '20261223000200_deal_proposal_delete';
 /** Eliminar oportunidades y propuestas enviadas: dueño o dirección (los dos permisos). Un borrador de propuesta: solo crm:manage. */
 export const CRM_ADMIN = ['crm:manage', 'agencia:manage'];
 export const isCrmAdmin = has => CRM_ADMIN.every(p => has(p));

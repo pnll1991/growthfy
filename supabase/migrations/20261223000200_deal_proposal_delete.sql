@@ -14,7 +14,7 @@
 --   * public.deal_delete_preview(p_id) / public.proposal_delete_preview(p_id): los conteos, para mostrarlos antes de confirmar.
 --   * Un DELETE directo sobre deal o proposal desde la API falla siempre (42501). La IA (MCP) no tiene herramienta para borrar ninguna de las dos.
 --   * No hay archivos adjuntos: ni oportunidades ni propuestas guardan archivos en Storage.
--- Vuelta atrás: rollback/20261223000100_deal_proposal_delete_drop.sql.
+-- Vuelta atrás: rollback/20261223000200_deal_proposal_delete_drop.sql.
 
 BEGIN;
 

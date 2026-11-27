@@ -1,4 +1,4 @@
--- Eliminar oportunidades y propuestas (20261223000100_deal_proposal_delete): solo por delete_deal / delete_proposal, con vista previa.
+-- Eliminar oportunidades y propuestas (20261223000200_deal_proposal_delete): solo por delete_deal / delete_proposal, con vista previa.
 -- Oportunidades: dueño o dirección (crm:manage + agencia:manage), archivadas o no; una ganada no se borra. Propuestas: un borrador con crm:manage,
 -- lo demás dueño o dirección; una aceptada no se borra. Hay que escribir el título si se borra algo más que la fila. Hoy = 2026-11-12.
 BEGIN;

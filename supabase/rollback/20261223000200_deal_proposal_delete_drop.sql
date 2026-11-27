@@ -1,4 +1,4 @@
--- Vuelta atrás de 20261223000100_deal_proposal_delete.sql: se quitan delete_deal, deal_delete_preview, delete_proposal y proposal_delete_preview;
+-- Vuelta atrás de 20261223000200_deal_proposal_delete.sql: se quitan delete_deal, deal_delete_preview, delete_proposal y proposal_delete_preview;
 -- vuelve el DELETE directo (oportunidades con crm:manage por la RLS; propuestas solo en borrador). Se puede repetir.
 BEGIN;
 DO $rb$ BEGIN
