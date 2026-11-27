@@ -10,7 +10,7 @@
 //  * Montos (20261218000100_no_money): project.fee_cents y hourly_rate_cents no se leen directo (se piden las columnas de PROJECT_COLS); con
 //    proyectos:fees llegan por la RPC project_money y se suman a cada proyecto. Sin él, ni fee, ni precio, ni tarifa, ni ajustes (quedan en null).
 import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT, tid, shortcutBlocked, tabFromKey } from '../core.js';
-import { table, requirePerm, delay, clone, fail, deny, demoHas, demoMeId } from '../demo/db.js';
+import { table, requirePerm, delay, clone, fail, deny, demoHas, demoMeId, demoToday } from '../demo/db.js';
 import * as A from '../data/agency.js';
 import { adjustApplied } from '../data/alerts.js';
 
@@ -235,6 +235,31 @@ export function suggestedEffective(p, fees, today) {
 }
 const monthName = per => new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(A.dayNum(per) * 864e5);
 
+/**
+ * Tramo del fee de un mensual que corrige «Corregir fee» (las mismas reglas que public.correct_project_fee): el de `feeId` o, sin él, el
+ * vigente hoy (si el retainer todavía no empezó, el primero). Devuelve { fee_id, from, to, old_cents } (`to`: último mes del tramo, o null si
+ * sigue) o null si no hay tramos.
+ */
+export function feeTramo(p, fees, today, feeId = null) {
+  const mine = fees.filter(f => f.project_id === p.id).sort((a, b) => a.effective_on.localeCompare(b.effective_on));
+  const cur = [A.periodOf(today), A.periodOf(p.start_on)].sort().pop();
+  const f = feeId ? mine.find(x => x.id === feeId) : [...mine].reverse().find(x => x.effective_on <= cur) || mine[0];
+  if (!f) return null;
+  const next = mine.find(x => x.effective_on > f.effective_on);
+  return { fee_id: f.id, from: f.effective_on, to: next ? A.addMonths(next.effective_on, -1) : null, old_cents: Number(f.fee_cents) || 0 };
+}
+/** Una línea para la interfaz: desde cuándo rige una corrección y qué pasa con lo ya facturado. `r`: respuesta (o vista previa) de correctFee. */
+export function correctionScope(r) {
+  if (!r) return '';
+  const billed = Number(r.billed) || 0;
+  if (r.kind === 'retainer') {
+    const span = r.to ? `de ${monthName(A.periodOf(r.from))} a ${monthName(A.periodOf(r.to))}` : `desde ${monthName(A.periodOf(r.from))} en adelante`;
+    return `Rige ${span}, todo ese tramo, sin crear un ajuste.`
+      + (billed ? ` ${billed === 1 ? 'El mes ya facturado no cambia: su factura queda' : `Los ${billed} meses ya facturados no cambian: sus facturas quedan`} como está${billed === 1 ? '' : 'n'}.` : '');
+  }
+  return 'Rige para todo el proyecto.' + (billed ? ` ${billed === 1 ? 'La factura ya hecha no cambia' : `Las ${billed} facturas ya hechas no cambian`}.` : '');
+}
+
 // ================================================================ API real (Supabase)
 /** PostgREST devuelve hasta 1000 filas por pedido: pide de a páginas. */
 async function fetchAll(build) {
@@ -278,6 +303,15 @@ const realApi = {
   async applyAdjustment(id, effective_on, fee_cents, reason) {
     check(await db.rpc('apply_fee_adjustment', { p_project_id: id, p_effective_on: effective_on, p_fee_cents: fee_cents, p_reason: reason }));
   },
+  /** Corrige un monto mal cargado (no es un ajuste): public.correct_project_fee. Con `dry` solo devuelve qué cambiaría. */
+  async correctFee(id, fee_cents, fee_id = null, note = '', dry = false) {
+    return check(await db.rpc('correct_project_fee', { p_project_id: id, p_fee_cents: fee_cents, p_fee_id: fee_id, p_note: note || null, p_dry_run: dry }));
+  },
+  async corrections(id) {
+    if (!app().has(FEES)) return [];
+    return check(await db.from('project_fee_correction').select('id, fee_id, field, effective_on, old_cents, new_cents, note, member_id, created_at')
+      .eq('tenant_id', tid()).eq('project_id', id).order('created_at', { ascending: false }).limit(50));
+  },
   async fees(id) { if (!app().has(FEES)) return []; return check(await db.from('project_fee').select('*').eq('tenant_id', tid()).eq('project_id', id).order('effective_on', { ascending: false })); },
   async periods(p, periods) {
     if (!periods.length) return [];
@@ -320,7 +354,7 @@ const realApi = {
 
 // ================================================================ API de la demo (mismas reglas y mensajes)
 const light = e => ({ project_id: e.project_id, member_id: e.member_id, date: e.date, minutes: e.minutes, billable: e.billable });
-const demoApi = {
+export const demoApi = {
   async list() {
     await delay(260); requirePerm(VIEW, 'No tenés permiso para ver proyectos.');
     const money = demoHas(FEES);
@@ -357,6 +391,8 @@ const demoApi = {
     const r = normalizeProject({ ...cur, ...patch });
     const err = validateProject(r, { skipContract: isStatusPatch(patch), internal: !!table('client').get(r.client_id)?.is_internal, feeOptional: editFeeOptional(cur, patch) }); if (err) fail(err);
     this.checkRefs(r);
+    if (cur.kind === 'one_off') for (const f of ['fee_cents', 'hourly_rate_cents']) if ((r[f] ?? null) !== (cur[f] ?? null))   // en la base: z_project_fee_correction_log
+      table('project_fee_correction').insert({ project_id: id, fee_id: null, field: f, effective_on: null, old_cents: cur[f] ?? null, new_cents: r[f] ?? null, note: null, member_id: demoMeId() });
     return table('project').update(id, r);
   },
   async setArchived(id, archived) { return this.update(id, { archived_at: archived ? new Date().toISOString() : null }, 'No tenés permiso para archivar proyectos.'); },
@@ -376,11 +412,44 @@ const demoApi = {
     if (!(Number.isInteger(fee_cents) && fee_cents > 0)) fail('Escribí el fee nuevo.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(effective_on || '')) fail('Elegí desde qué mes vale el ajuste.');
     const eff = A.periodOf(effective_on);
-    const last = table('project_fee').list(f => f.project_id === id).map(f => f.effective_on).sort().pop();
-    if (last && eff <= A.periodOf(last)) fail(`El ajuste tiene que valer desde un mes posterior al último (${monthName(A.periodOf(last))}).`);
+    if (table('project_fee').list(f => f.project_id === id && A.periodOf(f.effective_on) === eff).length)
+      fail(`Ya hay un fee desde ${monthName(eff)}: un ajuste empieza en un mes sin fee. Para arreglar un monto mal cargado, usá «Corregir fee».`);
     // todo o nada: se valida antes y después se escribe
     table('project_fee').insert({ project_id: id, effective_on: eff, fee_cents, reason: String(reason || '').trim() || 'ajuste' });
-    table('project').update(id, { fee_cents, next_adjust_on: nextAdjustAfter(p, eff) });
+    table('project').update(id, { fee_cents: A.feeFor(p, A.periodOf(demoToday()), table('project_fee').list(f => f.project_id === id)), next_adjust_on: nextAdjustAfter(p, eff) });
+  },
+  async correctFee(id, fee_cents, fee_id = null, note = '', dry = false) {
+    await delay(); requirePerm(MANAGE, 'No tenés permiso para corregir fees.'); requirePerm(FEES, 'No tenés permiso para ver ni corregir fees.');
+    const p = table('project').get(id); if (!p) fail('El proyecto no existe o no tenés acceso.', 'P0002');
+    if (p.archived_at) fail('El proyecto está archivado: restauralo para corregir el fee.');
+    if (!(Number.isInteger(fee_cents) && fee_cents >= 0)) fail('El fee tiene que ser un importe de 0 o más.', '22023');
+    const n = String(note || '').trim(); if (n.length > 200) fail('La nota puede tener hasta 200 caracteres.', '22023');
+    const inv = new Map(table('invoice').list().map(i => [i.id, i])), live = l => l.project_id === id && inv.get(l.invoice_id) && inv.get(l.invoice_id).status !== 'void';
+    let r;
+    if (p.kind === 'retainer') {
+      const t = feeTramo(p, table('project_fee').list(f => f.project_id === id), demoToday(), fee_id);
+      if (!t) fail('Ese tramo del fee no es de este proyecto.', 'P0002');
+      const next = t.to ? A.addMonths(t.to, 1) : null;
+      const billed = new Set(table('invoice_line').list(l => live(l) && l.kind === 'fee' && l.period >= t.from && (!next || l.period < next)).map(l => l.period)).size;
+      r = { project_id: id, kind: 'retainer', field: 'fee_cents', ...t, new_cents: fee_cents, billed, dry_run: dry };
+    } else {
+      const field = p.pricing === 'fixed' ? 'fee_cents' : 'hourly_rate_cents';
+      r = { project_id: id, kind: p.kind, field, fee_id: null, from: p.start_on, to: null, old_cents: p[field] ?? null, new_cents: fee_cents,
+        billed: new Set(table('invoice_line').list(live).map(l => l.invoice_id)).size, dry_run: dry };
+    }
+    if (dry) return r;
+    if (fee_cents === r.old_cents) fail(r.field === 'hourly_rate_cents' ? 'La tarifa nueva es igual a la actual.' : 'El fee nuevo es igual al actual.');
+    if (p.kind === 'retainer') {
+      table('project_fee').update(r.fee_id, { fee_cents });
+      table('project').update(id, { fee_cents: A.feeFor(p, [A.periodOf(demoToday()), A.periodOf(p.start_on)].sort().pop(), table('project_fee').list(f => f.project_id === id)) });
+    } else table('project').update(id, { [r.field]: fee_cents });
+    table('project_fee_correction').insert({ project_id: id, fee_id: r.fee_id, field: r.field, effective_on: p.kind === 'retainer' ? r.from : null, old_cents: r.old_cents,
+      new_cents: fee_cents, note: n || null, member_id: demoMeId() });
+    return r;
+  },
+  async corrections(id) {
+    await delay(80); if (!demoHas(FEES)) return [];
+    return table('project_fee_correction').list(x => x.project_id === id).sort((a, b) => b.created_at.localeCompare(a.created_at));
   },
   async fees(id) { await delay(120); if (!demoHas(FEES)) return []; return table('project_fee').list(f => f.project_id === id).sort((a, b) => b.effective_on.localeCompare(a.effective_on)); },
   async periods(p, periods, fees) {
@@ -427,7 +496,7 @@ const demoApi = {
 const api = () => (demo ? demoApi : realApi);
 
 // ================================================================ componente
-const EMPTY_DET = () => ({ loading: false, error: '', periods: [], fees: [], month: [], tasks: [], profit: [], profitTotal: null, missingFx: false, financeError: '' });
+const EMPTY_DET = () => ({ loading: false, error: '', periods: [], fees: [], corrections: [], month: [], tasks: [], profit: [], profitTotal: null, missingFx: false, financeError: '' });
 
 function projectsPage() {
   return {
@@ -440,6 +509,7 @@ function projectsPage() {
     mode: 'view', tab: 'datos', draft: draftFrom({}), original: '', formError: '', errField: '', busy: false, showInternalClients: false,
     det: EMPTY_DET(), gen: 0,
     adj: { effective: '', pct: '', fee: '', reason: '', error: '', busy: false },
+    fix: { fee_id: null, fee: '', note: '', preview: null, error: '', busy: false },
     st: { to: '', end_on: '', month: '', error: '', busy: false },
     confirmBox: { title: '', desc: '', label: '', run: null },
 
@@ -886,14 +956,15 @@ function projectsPage() {
       const finFrom = A.addMonths(this.cur, -3);
       try {
         const fees = c.kind === 'retainer' ? await api().fees(c.id) : [];
-        const [rows, month, tasks, fin] = await Promise.all([
+        const [rows, month, tasks, fin, corrections] = await Promise.all([
           c.kind === 'retainer' ? api().periods(c, periods, fees) : [],
           api().monthEntries(c.id, this.cur), api().openTasks(c.id).catch(() => null),
           this.canFinance ? api().finance(c, finFrom).catch(e => ({ error: this.msg(e) })) : null,
+          this.canFees ? api().corrections(c.id).catch(() => []) : [],   // sin la migración 20261221000100, sin registro
         ]);
         if (g !== this.gen) return;
         const opts = { today: this.today, warnPct: this.alertCfg.burn_warn_pct ?? 80, critPct: this.alertCfg.burn_crit_pct ?? 100 };
-        const det = { ...EMPTY_DET(), fees, periods: rows.map(r => periodView(c, r, opts)), month, tasks };
+        const det = { ...EMPTY_DET(), fees, corrections: corrections || [], periods: rows.map(r => periodView(c, r, opts)), month, tasks };
         if (fin?.error) det.financeError = fin.error;
         else if (fin) {
           const currency = cfg.REPORT_CURRENCY || 'USD', ctx = { rates: fin.rates, base: cfg.CURRENCY || 'ARS', fees, entries: fin.entries, expenses: fin.expenses };
@@ -932,6 +1003,41 @@ function projectsPage() {
       this.adj = { effective: eff.slice(0, 7), pct, fee: pct ? A.centsToInput(suggestFee(base, Number(String(pct).replace(',', '.')))) : '',
         reason: { ipc: 'ajuste IPC', usd: 'ajuste por dólar', fixed_pct: 'ajuste ' + (pct || '') + ' %', none: 'renegociación' }[c.adjust_index] || 'ajuste', error: '', busy: false };
     },
+    // ---- corregir el fee (un error de carga, no un aumento): public.correct_project_fee
+    /** Corrige quien crea y edita proyectos y ve los fees, con el proyecto sin archivar (no el interno: no tiene fee). Con cambios sin guardar, primero guardar. */
+    get canFix() { const c = this.current; return !!c && this.canManage && !c.archived_at && !this.isInt; },
+    async openFix(fee_id = null) {
+      const c = this.current; if (!c || !this.canFix) return;
+      this.fix = { fee_id, fee: '', note: '', preview: null, error: '', busy: true };
+      this.$refs.fixDialog.showModal();
+      try { const r = await api().correctFee(c.id, 0, fee_id, '', true); this.fix.preview = r; this.fix.fee = A.centsToInput(r.old_cents); }
+      catch (e) { this.fix.error = this.missingFeature(e, '20261221000100_fee_correction.sql') || this.msg(e); }
+      this.fix.busy = false; this.$nextTick(() => document.getElementById('pj-fix-fee')?.select?.());
+    },
+    get fixLabel() { const r = this.fix.preview; return r?.field === 'hourly_rate_cents' ? 'Tarifa por hora' : (r?.kind || this.current?.kind) === 'retainer' ? 'Fee mensual' : 'Precio total'; },
+    get fixScope() { return correctionScope(this.fix.preview); },
+    async confirmFix() {
+      const c = this.current, f = this.fix; if (!c || f.busy || !f.preview) return;
+      const fee = A.toCents(f.fee);
+      if (fee == null || fee < 0) return (f.error = 'Escribí el monto correcto, por ejemplo 1.400.000.');
+      if (fee === f.preview.old_cents) return (f.error = 'Es el mismo monto que ya está cargado.');
+      if (f.note.trim().length > 200) return (f.error = 'La nota puede tener hasta 200 caracteres.');
+      f.busy = true; f.error = '';
+      try {
+        await api().correctFee(c.id, fee, f.preview.fee_id || null, f.note.trim());
+        this.$refs.fixDialog.open && this.$refs.fixDialog.close();
+        app().toast('success', 'Fee corregido', this.fmtCents(f.preview.old_cents, c.currency) + ' → ' + this.fmtCents(fee, c.currency) + '. ' + correctionScope(f.preview));
+        // como al crear: se recalculan el fee vigente, los meses abiertos y la rentabilidad
+        emitChange('project_fee', 'projects', { id: c.id }); await this.load(true); this.setDraft(draftFrom(this.projects.find(p => p.id === c.id))); await this.loadDetail();
+      } catch (e) { f.error = this.missingFeature(e, '20261221000100_fee_correction.sql') || this.msg(e); }
+      f.busy = false;
+    },
+    /** Una línea del registro de correcciones: «12/11/2026 · Ana · $ 100.000 → $ 120.000 · desde septiembre de 2026». */
+    correctionLine(x) {
+      const cur = this.current?.currency, what = x.field === 'hourly_rate_cents' ? 'Tarifa: ' : '';
+      return [this.fmtShort(String(x.created_at).slice(0, 10)), this.memberName(x.member_id) || 'Alguien',
+        what + this.fmtCents(x.old_cents, cur) + ' → ' + this.fmtCents(x.new_cents, cur), x.effective_on ? 'desde ' + this.monthLabel(A.periodOf(x.effective_on)).toLowerCase() : ''].filter(Boolean).join(' · ');
+    },
     get adjBase() { const c = this.current; return c ? A.feeFor(c, (this.adj.effective || this.cur.slice(0, 7)) + '-01', this.det.fees) : 0; },
     adjFromPct() { const n = Number(String(this.adj.pct).replace(',', '.')); this.adj.fee = String(this.adj.pct).trim() && Number.isFinite(n) ? A.centsToInput(suggestFee(this.adjBase, n)) : ''; },
     adjFromFee() { const c = A.toCents(this.adj.fee), p = c != null ? pctChange(this.adjBase, c) : null; this.adj.pct = p == null ? '' : String(Math.round(p * 100) / 100).replace('.', ','); },
@@ -940,6 +1046,7 @@ function projectsPage() {
       const fee = A.toCents(this.adj.fee), eff = /^\d{4}-\d{2}$/.test(this.adj.effective) ? this.adj.effective + '-01' : '';
       if (!eff) return (this.adj.error = 'Elegí desde qué mes vale el ajuste.');
       if (fee == null || fee <= 0) return (this.adj.error = 'Escribí el fee nuevo o el porcentaje de ajuste.');
+      if (this.det.fees.some(f => A.periodOf(f.effective_on) === eff)) return (this.adj.error = 'Ya hay un fee desde ' + this.monthLabel(eff).toLowerCase() + ': un ajuste empieza en un mes sin fee. Si el monto se cargó mal, usá «Corregir fee».');
       if (fee === this.adjBase) return (this.adj.error = 'El fee nuevo es igual al vigente.');
       this.adj.busy = true; this.adj.error = '';
       try {

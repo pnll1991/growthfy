@@ -296,7 +296,8 @@
                     <label class="label" for="pj-fee">Fee mensual</label>
                     <div class="input-addon"><span x-text="draft.currency"></span>
                       <input id="pj-fee" class="input" inputmode="decimal" autocomplete="off" placeholder="0" x-model="draft.fee" :readonly="feeLocked" :aria-invalid="fieldErr('fee') ? 'true' : null" aria-describedby="pj-fee-err"></div><p class="field-error" id="pj-fee-err" x-show="fieldErr('fee')" x-text="formError" role="alert"></p>
-                    <span class="muted xs" x-show="feeLocked">Para cambiarlo usá <button type="button" class="link-btn link-u" @click="tab = 'ajustes'">Ajustes de fee</button>: así queda el historial.</span>
+                    <span class="muted xs" x-show="feeLocked && canFix">¿Se cargó mal? <button type="button" class="link-btn link-u" @click="openFix()" :disabled="dirty" :title="dirty ? 'Guardá o descartá los cambios primero' : null">Corregir fee</button>. ¿Es un aumento? <button type="button" class="link-btn link-u" @click="tab = 'ajustes'">Ajustes de fee</button>.</span>
+                    <span class="muted xs" x-show="feeLocked && !canFix">Se cambia en <button type="button" class="link-btn link-u" @click="tab = 'ajustes'">Ajustes de fee</button>.</span>
                   </div>
                   <div class="field" x-show="hoursOn">
                     <label class="label" for="pj-hours">Horas incluidas por mes</label>
@@ -356,11 +357,13 @@
                     <label class="label" for="pj-price">Precio total</label>
                     <div class="input-addon"><span x-text="draft.currency"></span>
                       <input id="pj-price" class="input" inputmode="decimal" autocomplete="off" placeholder="0" x-model="draft.fee" :aria-invalid="fieldErr('fee') ? 'true' : null" aria-describedby="pj-price-err"></div><p class="field-error" id="pj-price-err" x-show="fieldErr('fee')" x-text="formError" role="alert"></p>
+                    <span class="muted xs" x-show="mode !== 'create' && canFix">Si lo cambiás queda registrado; las facturas ya hechas no cambian. <button type="button" class="link-btn link-u" @click="openFix()" :disabled="dirty" :title="dirty ? 'Guardá o descartá los cambios primero' : null">Corregir con nota</button></span>
                   </div>
                   <div class="field" x-show="draft.pricing !== 'fixed'">
                     <label class="label" for="pj-rate">Tarifa por hora</label>
                     <div class="input-addon"><span x-text="draft.currency"></span>
                       <input id="pj-rate" class="input" inputmode="decimal" autocomplete="off" placeholder="0" x-model="draft.rate" :aria-invalid="fieldErr('rate') ? 'true' : null" aria-describedby="pj-rate-err"></div><p class="field-error" id="pj-rate-err" x-show="fieldErr('rate')" x-text="formError" role="alert"></p>
+                    <span class="muted xs" x-show="mode !== 'create' && canFix">Si lo cambiás queda registrado; las facturas ya hechas no cambian. <button type="button" class="link-btn link-u" @click="openFix()" :disabled="dirty" :title="dirty ? 'Guardá o descartá los cambios primero' : null">Corregir con nota</button></span>
                   </div>
                   <div class="field" x-show="hoursOn || draft.pricing === 'capped'">
                     <label class="label" for="pj-budget" x-text="draft.pricing === 'capped' ? 'Tope de horas' : 'Presupuesto de horas (opcional)'"></label>
@@ -386,6 +389,14 @@
           </fieldset>
 
         </form>
+        <div class="stack-sm" x-show="canFees && det.corrections.length && current?.kind !== 'retainer'">
+          <strong class="small">Correcciones</strong>
+          <div class="mini-list">
+            <template x-for="x in det.corrections" :key="x.id">
+              <div class="mini-row"><span class="grow small" x-text="correctionLine(x)"></span><span class="muted xs" x-show="x.note" x-text="x.note"></span></div>
+            </template>
+          </div>
+        </div>
 
         <!-- Estado del proyecto -->
         <div class="pj-box stack-sm" x-show="current && canManage && !current?.archived_at && !isInt">
@@ -495,6 +506,7 @@
 
         <form class="pj-box stack-md" x-show="canManage && current?.s.live" @submit.prevent="applyAdj()" novalidate>
           <strong class="small">Aplicar ajuste</strong>
+          <span class="muted xs">Un aumento desde un mes en adelante. Si el monto se cargó mal, <button type="button" class="link-btn link-u" @click="openFix()" x-show="canFix">corregilo</button><span x-show="!canFix">corregilo</span> en lugar de ajustarlo.</span>
           <div class="grid2">
             <div class="field">
               <label class="label" for="pj-adj-from">Desde el mes</label>
@@ -532,10 +544,19 @@
                 <span class="xs" :class="pctChange(det.fees[i + 1]?.fee_cents, f.fee_cents) > 0 ? 'pos' : 'muted'" x-show="det.fees[i + 1]"
                   x-text="(pctChange(det.fees[i + 1]?.fee_cents, f.fee_cents) > 0 ? '+' : '') + pctText(pctChange(det.fees[i + 1]?.fee_cents, f.fee_cents), 1)"></span>
                 <span class="money" x-text="fmtCents(f.fee_cents, current?.currency)"></span>
+                <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="canFix" @click="openFix(f.id)" :aria-label="'Corregir el fee desde ' + monthLabel(f.effective_on).toLowerCase()">Corregir</button>
               </div>
             </template>
           </div>
           <div class="empty-state compact" x-show="!det.loading && !det.fees.length"><span class="ic"><svg class="i"><use href="/ui/icons.svg#percent"/></svg></span><strong>Sin historial de fees</strong></div>
+        </div>
+        <div class="stack-sm" x-show="canFees && det.corrections.length">
+          <strong class="small">Correcciones</strong>
+          <div class="mini-list">
+            <template x-for="x in det.corrections" :key="x.id">
+              <div class="mini-row"><span class="grow small" x-text="correctionLine(x)"></span><span class="muted xs" x-show="x.note" x-text="x.note"></span></div>
+            </template>
+          </div>
         </div>
       </div>
 
@@ -686,6 +707,34 @@
       <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Volver</button>
       <button type="button" class="btn" :data-variant="st.to === 'cancelled' ? 'destructive' : null" @click="confirmStatus()" :disabled="st.busy"
         x-text="st.busy ? 'Guardando…' : (st.to === 'done' ? 'Terminar proyecto' : 'Cancelar proyecto')"></button>
+    </footer>
+  </div>
+</dialog>
+
+<!-- Corregir el fee: un error de carga, no un aumento (public.correct_project_fee) -->
+<dialog class="alert-dialog" x-ref="fixDialog" aria-labelledby="pj-fix-title" aria-describedby="pj-fix-desc">
+  <div>
+    <header>
+      <h2 id="pj-fix-title" x-text="'Corregir ' + fixLabel.toLowerCase()"></h2>
+      <p id="pj-fix-desc">Para un monto que se cargó mal: cambia el valor sin crear un ajuste y queda registrado quién lo corrigió, cuándo y el valor anterior.</p>
+    </header>
+    <form id="pj-fix-form" class="stack-sm py-sm" @submit.prevent="confirmFix()" novalidate>
+      <template x-if="fix.busy && !fix.preview"><div class="skeleton h6"></div></template>
+      <div class="field" x-show="fix.preview">
+        <label class="label small" for="pj-fix-fee" x-text="fixLabel"></label>
+        <div class="input-addon"><span x-text="current?.currency"></span>
+          <input id="pj-fix-fee" class="input" inputmode="decimal" autocomplete="off" x-model="fix.fee"></div>
+        <span class="muted xs" x-show="fix.preview" x-text="'Cargado: ' + fmtCents(fix.preview?.old_cents, current?.currency) + '. ' + fixScope"></span>
+      </div>
+      <div class="field" x-show="fix.preview">
+        <label class="label small" for="pj-fix-note">Nota <span class="muted">(opcional)</span></label>
+        <input id="pj-fix-note" class="input" maxlength="200" autocomplete="off" placeholder="Ej.: se tipeó un cero de menos" x-model="fix.note">
+      </div>
+      <div class="alert" data-variant="destructive" x-show="fix.error" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="fix.error"></p></section></div>
+    </form>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Volver</button>
+      <button type="submit" form="pj-fix-form" class="btn" :disabled="fix.busy || !fix.preview" x-text="fix.busy && fix.preview ? 'Guardando…' : 'Corregir'"></button>
     </footer>
   </div>
 </dialog>

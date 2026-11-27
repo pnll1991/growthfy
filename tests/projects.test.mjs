@@ -193,3 +193,57 @@ test('meses cerrados: sin semáforo de ritmo; el mes en curso sí', () => {
   const cur = P.periodView(p, { period: '2026-11-01', fee_cents: 1, included: 1200, rollover_in: 0, used: 1100 }, { today: '2026-11-04' });
   assert.equal(cur.closed, false); assert.equal(cur.pace, 'warn'); assert.equal(cur.result, null);
 });
+
+// ---------------------------------------------------------------- corregir el fee (public.correct_project_fee)
+const { table, setDemoPersona } = await import('../js/demo/db.js');
+const fails = async (fn, re) => assert.rejects(fn, e => { assert.match(e.message, re); return true; });
+
+test('feeTramo: el vigente hoy (o el primero si no empezó), hasta el mes antes del siguiente', () => {
+  const p = retainer({ start_on: '2026-06-01' }), f = (id, effective_on, fee_cents) => ({ id, project_id: 'p1', effective_on, fee_cents });
+  const fees = [f('a', '2026-06-01', 90000000), f('b', '2026-12-01', 99000000), f('x', '2026-01-01', 1)].map((x, i) => (i === 2 ? { ...x, project_id: 'otro' } : x));
+  assert.deepEqual(P.feeTramo(p, fees, '2026-11-12'), { fee_id: 'a', from: '2026-06-01', to: '2026-11-01', old_cents: 90000000 });
+  assert.deepEqual(P.feeTramo(p, fees, '2027-02-01'), { fee_id: 'b', from: '2026-12-01', to: null, old_cents: 99000000 });
+  assert.equal(P.feeTramo(p, fees, '2026-11-12', 'b').fee_id, 'b', 'el tramo elegido');
+  assert.equal(P.feeTramo(retainer({ start_on: '2027-03-01' }), [f('c', '2027-03-01', 5)], '2026-11-12').fee_id, 'c', 'todavía no empezó: el primero');
+  assert.equal(P.feeTramo(p, [], '2026-11-12'), null);
+  assert.equal(P.feeTramo(p, fees, '2026-11-12', 'x'), null, 'un tramo de otro proyecto no cuenta');
+});
+
+test('correctionScope: una línea con desde cuándo rige y lo ya facturado', () => {
+  assert.equal(P.correctionScope({ kind: 'retainer', from: '2026-09-01', to: null, billed: 0 }), 'Rige desde septiembre de 2026 en adelante, todo ese tramo, sin crear un ajuste.');
+  assert.equal(P.correctionScope({ kind: 'retainer', from: '2026-09-01', to: '2026-11-01', billed: 1 }),
+    'Rige de septiembre de 2026 a noviembre de 2026, todo ese tramo, sin crear un ajuste. El mes ya facturado no cambia: su factura queda como está.');
+  assert.match(P.correctionScope({ kind: 'retainer', from: '2026-09-01', billed: 3 }), /Los 3 meses ya facturados no cambian: sus facturas quedan como están\.$/);
+  assert.equal(P.correctionScope({ kind: 'one_off', billed: 0 }), 'Rige para todo el proyecto.');
+  assert.equal(P.correctionScope({ kind: 'one_off', billed: 2 }), 'Rige para todo el proyecto. Las 2 facturas ya hechas no cambian.');
+  assert.equal(P.correctionScope(null), '');
+});
+
+test('demo: corregir el fee no crea un ajuste, no toca facturas, queda registrado; un ajuste no pisa un tramo', async () => {
+  const api = P.demoApi;
+  setDemoPersona('m1');
+  const ret = table('project').list(p => p.kind === 'retainer' && !p.archived_at && table('project_fee').list(f => f.project_id === p.id).length)[0];
+  const tramos = () => table('project_fee').list(f => f.project_id === ret.id).length;
+  const n = tramos(), lines = JSON.stringify(table('invoice_line').list(l => l.project_id === ret.id));
+  const pre = await api.correctFee(ret.id, 0, null, '', true);
+  assert.equal(pre.dry_run, true); assert.equal(pre.kind, 'retainer');
+  assert.equal(table('project_fee_correction').list(x => x.project_id === ret.id).length, 0, 'la vista previa no registra');
+  await api.correctFee(ret.id, pre.old_cents + 100, null, 'mal cargado');
+  assert.equal(tramos(), n, 'no suma tramos (no es un ajuste)');
+  assert.equal(table('project_fee').get(pre.fee_id).fee_cents, pre.old_cents + 100);
+  assert.equal(JSON.stringify(table('invoice_line').list(l => l.project_id === ret.id)), lines, 'las facturas quedan como están');
+  const log = table('project_fee_correction').list(x => x.project_id === ret.id);
+  assert.equal(log.length, 1); assert.equal(log[0].old_cents, pre.old_cents); assert.equal(log[0].member_id, 'm1'); assert.equal(log[0].note, 'mal cargado');
+  await fails(() => api.correctFee(ret.id, pre.old_cents + 100), /igual al actual/);
+  await fails(() => api.applyAdjustment(ret.id, pre.from, 5, 'x'), /Ya hay un fee desde .*Corregir fee/);
+  // puntual: el precio; también queda registrado al cambiarlo desde Datos
+  const one = table('project').list(p => p.kind === 'one_off' && p.pricing === 'fixed' && !p.archived_at && !table('client').get(p.client_id)?.is_internal)[0];
+  const r = await api.correctFee(one.id, one.fee_cents + 1);
+  assert.equal(r.field, 'fee_cents'); assert.equal(table('project').get(one.id).fee_cents, one.fee_cents + 1);
+  await api.update(one.id, { fee_cents: one.fee_cents + 2 });
+  assert.equal(table('project_fee_correction').list(x => x.project_id === one.id).length, 2);
+  // permisos
+  setDemoPersona('m3');   // especialista: ve fees, no gestiona
+  await fails(() => api.correctFee(one.id, 1), /No tenés permiso para corregir fees/);
+  setDemoPersona('m1');
+});
