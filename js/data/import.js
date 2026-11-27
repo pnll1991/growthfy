@@ -2,7 +2,7 @@
 // Lee CSV o lo pegado desde Google Sheets / Excel, adivina el separador y la codificación, mapea columnas por sinónimos,
 // entiende fechas, números, duraciones, monedas y personas como las escriben las agencias de LatAm, y arma las filas que se importan.
 // Docs: docs/DATA-MODEL.md → «Importación de datos».
-import { rateOn, validCuit } from './agency.js';
+import { normalizeOwners, rateOn, validCuit } from './agency.js';
 import { toCsv } from './text.js';
 
 export const KINDS = ['clients', 'projects', 'time', 'invoices'];
@@ -110,6 +110,7 @@ export const FIELDS = {
     F('start_on', 'Inicio', 'date', ['inicio', 'fecha de inicio', 'desde', 'start', 'start date', 'starts on']),
     F('end_on', 'Fin', 'date', ['fin', 'fecha de fin', 'hasta', 'entrega', 'end', 'end date', 'ends on', 'due date']),
     F('owner', 'Responsable', 'person', ['responsable', 'account', 'owner', 'manager', 'project manager', 'pm']),
+    F('co_owner', 'Segundo responsable', 'person', ['segundo responsable', 'responsable 2', 'co responsable', 'corresponsable', 'co owner', 'second owner', 'owner 2']),
   ],
   time: [
     F('date', 'Fecha', 'date', ['fecha', 'dia', 'date', 'spent date', 'start text', 'start', 'fecha de inicio'], { required: true }),
@@ -389,9 +390,9 @@ export function findProject(clientText, projectText, { clients, projects }) {
 export const TEMPLATES = {
   clients: [['Nombre', 'Razón social', 'CUIT', 'Condición fiscal', 'Moneda', 'Estado', 'Rubro', 'Sitio web', 'Cliente desde', 'Contacto', 'Email', 'Teléfono', 'Notas'],
     ['Panadería Las Tres Marías', 'Las Tres Marías SRL', '30-71234567-1', 'Responsable inscripto', 'ARS', 'Activo', 'Gastronomía', 'https://lastresmarias.com.ar', '01/03/2025', 'Marta Gómez', 'marta@lastresmarias.com.ar', '+54 9 11 5555-1234', 'Viene de referido']],
-  projects: [['Cliente', 'Proyecto', 'Tipo', 'Moneda', 'Fee o precio', 'Tarifa por hora', 'Horas', 'Inicio', 'Fin', 'Responsable'],
-    ['Panadería Las Tres Marías', 'Redes sociales', 'Mensual', 'ARS', '450.000', '', '20', '01/03/2025', '', 'sofia@agencia.com'],
-    ['Panadería Las Tres Marías', 'Rediseño de marca', 'Puntual', 'ARS', '1.200.000', '', '60', '15/04/2025', '30/06/2025', '']],
+  projects: [['Cliente', 'Proyecto', 'Tipo', 'Moneda', 'Fee o precio', 'Tarifa por hora', 'Horas', 'Inicio', 'Fin', 'Responsable', 'Segundo responsable'],
+    ['Panadería Las Tres Marías', 'Redes sociales', 'Mensual', 'ARS', '450.000', '', '20', '01/03/2025', '', 'sofia@agencia.com', 'tomas@agencia.com'],
+    ['Panadería Las Tres Marías', 'Rediseño de marca', 'Puntual', 'ARS', '1.200.000', '', '60', '15/04/2025', '30/06/2025', '', '']],
   time: [['Fecha', 'Persona', 'Cliente', 'Proyecto', 'Tarea', 'Horas', 'Nota', 'Facturable'],
     ['03/11/2026', 'sofia@agencia.com', 'Panadería Las Tres Marías', 'Redes sociales', 'Calendario de noviembre', '1:30', 'Armado de grilla', 'Sí']],
   invoices: [['Número', 'Cliente', 'Fecha de emisión', 'Vencimiento', 'Moneda', 'Neto', 'IVA %', 'Total', 'Cobrado', 'Fecha de cobro', 'Tipo de comprobante', 'Número fiscal', 'Concepto'],
@@ -523,7 +524,7 @@ export function buildRows(kind, headers, rows, map, ctx, opts = {}) {
       const clientCur = ref?.client?.currency || (ref?.client_key ? newClients.get(ref.client_key)?.currency : null);
       data = { ...(ref ? { client_id: ref.client_id, client_key: ref.client_key } : {}), name: pName, kind: k, status: status2, currency: currency || clientCur || base,
         fee_cents: fee.cents ?? 0, pricing, hourly_rate_cents: pricing === 'fixed' ? null : rate.cents, hours_budget_minutes: hoursMin ?? null,
-        start_on: start || ctx.today, end_on: end, owner_id: person(raw, 'owner', errors) };
+        start_on: start || ctx.today, end_on: end, ...normalizeOwners(person(raw, 'owner', errors), person(raw, 'co_owner', errors)) };
       if (!start) warnings.push('sin fecha de inicio: se toma hoy');
       label = (cName ? cName + ' · ' : '') + pName;
     }

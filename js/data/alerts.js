@@ -53,7 +53,7 @@ export function computeAlerts(data, who, { today, config = {} } = {}) {
   const push = a => out.push({ created_at: today, ...a });
   const period = A.periodOf(today), prev = A.addMonths(period, -1);
   const entries = data.time_entry || [], fees = data.project_fee || [];
-  const projectAudience = p => p.owner_id === me || has('proyectos:manage');
+  const projectAudience = p => A.isProjectOwner(p, me) || has('proyectos:manage');   // cualquiera de los dos responsables
   const cname = p => clientsById.get(p.client_id)?.name || '';
   const hoursOn = moduleOn(data.settings, 'time');
   const deliverables = data.project_deliverable || [], dlogs = data.deliverable_log || [];

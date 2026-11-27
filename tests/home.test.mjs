@@ -29,7 +29,7 @@ test('forma exacta de agency_metrics', () => {
   for (const k of ['margin_pct', 'utilization_pct', 'billable_pct', 'churn_pct']) assert.ok(isPct(m[k]), `${k}`);
   assert.deepEqual(keys(m.mrr_series[0]), ['mrr_cents', 'period']);
   assert.deepEqual(keys(m.clients[0]), ['client_id', 'cost_cents', 'margin_cents', 'margin_pct', 'margin_to_date_cents', 'margin_to_date_pct', 'revenue_to_date_cents', 'minutes', 'name', 'revenue_cents'].sort());
-  assert.deepEqual(keys(m.retainers[0]), ['available', 'burn_pct', 'client_id', 'client_name', 'currency', 'elapsed_pct', 'fee_cents', 'included', 'name', 'owner_id',
+  assert.deepEqual(keys(m.retainers[0]), ['available', 'burn_pct', 'client_id', 'client_name', 'co_owner_id', 'currency', 'elapsed_pct', 'fee_cents', 'included', 'name', 'owner_id',
     'pace', 'period', 'project_id', 'rollover_in', 'used'].sort());
   assert.deepEqual(keys(m.team[0]), ['billable', 'billable_pct', 'capacity', 'logged', 'member_id', 'name', 'utilization_pct']);
   assert.doesNotThrow(() => JSON.parse(JSON.stringify(m)), 'serializable como el jsonb de la base');

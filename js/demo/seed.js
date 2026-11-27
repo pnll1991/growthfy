@@ -122,11 +122,11 @@ export function buildSeed(today) {
   const P = (id, client_id, name, kind, extra) => ({
     ...base, id, client_id, name, kind, status: 'active', currency: 'ARS', fee_cents: 0, pricing: 'fixed', hourly_rate_cents: null, hours_budget_minutes: null,
     rollover: 'none', rollover_cap_minutes: null, adjust_index: 'none', adjust_every_months: null, adjust_pct: null, next_adjust_on: null,
-    start_on: today, end_on: null, owner_id: 'm2', archived_at: null, created_at: null, ...extra,
+    start_on: today, end_on: null, owner_id: 'm2', co_owner_id: null, archived_at: null, created_at: null, ...extra,
   });
   const projects = [
     P('p0', 'c0', 'Gestión interna', 'one_off', { start_on: day(mo(-10), 1), owner_id: 'm1' }),
-    P('p1', 'c1', 'Social + Ads', 'retainer', { fee_cents: ARS(900000), hours_budget_minutes: H(32), start_on: day(mo(-9), 1), owner_id: 'm5',
+    P('p1', 'c1', 'Social + Ads', 'retainer', { fee_cents: ARS(900000), hours_budget_minutes: H(32), start_on: day(mo(-9), 1), owner_id: 'm5', co_owner_id: 'm3',   // dos responsables
       adjust_index: 'ipc', adjust_every_months: 4, next_adjust_on: day(mo(2), 1) }),
     P('p2', 'c2', 'Performance Google + Meta', 'retainer', { fee_cents: ARS(1400000), hours_budget_minutes: H(45), start_on: day(mo(-8), 1),
       adjust_index: 'ipc', adjust_every_months: 3, next_adjust_on: A.addDays(today, 9), rollover: 'capped', rollover_cap_minutes: H(4) }),
@@ -135,7 +135,7 @@ export function buildSeed(today) {
       rollover: 'next_month', owner_id: 'm3' }),
     P('p5', 'c4', 'Social + contenido', 'retainer', { fee_cents: ARS(1100000), hours_budget_minutes: H(36), start_on: day(mo(-6), 1),
       adjust_index: 'ipc', adjust_every_months: 3, next_adjust_on: day(mo(3), 1), end_on: A.addDays(today, 110) }),   // el ajuste de este mes ya está aplicado (ver project_fee)
-    P('p6', 'c5', 'Sitio web nuevo', 'one_off', { currency: 'USD', fee_cents: USD(2400), hours_budget_minutes: H(60), start_on: day(mo(-2), 6), end_on: A.addDays(today, 18), owner_id: 'm7' }),
+    P('p6', 'c5', 'Sitio web nuevo', 'one_off', { currency: 'USD', fee_cents: USD(2400), hours_budget_minutes: H(60), start_on: day(mo(-2), 6), end_on: A.addDays(today, 18), owner_id: 'm7', co_owner_id: 'm4' }),
     P('p7', 'c6', 'Ads + email marketing', 'retainer', { currency: 'USD', fee_cents: USD(1200), hours_budget_minutes: H(24), start_on: day(mo(-9), 1),
       end_on: A.addDays(today, 21), adjust_index: 'usd', adjust_every_months: 3, next_adjust_on: ago(4), owner_id: 'm1' }),   // ajuste vencido de verdad: nunca se aplicó
     P('p8', 'c7', 'Paid acquisition B2B', 'retainer', { currency: 'USD', fee_cents: USD(2500), hours_budget_minutes: H(60), start_on: cur, owner_id: 'm1',
