@@ -67,6 +67,16 @@
 /* ---- panel */
 .pj-drawer header { display: grid; gap: var(--space-10); }
 .pj-dtitle { margin: 0; font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -0.015em; line-height: 1.3; overflow-wrap: anywhere; }
+/* título editable en el lugar: se ve que se puede editar (cursor, lápiz siempre visible, más fuerte al pasar o con foco), también en celular */
+.pj-title-btn { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--space-6); max-width: 100%; cursor: text; border-radius: var(--radius-sm, 0.375rem); overflow-wrap: anywhere;
+  text-decoration: underline dashed transparent; text-underline-offset: 0.25em; text-decoration-thickness: 1px; transition: text-decoration-color 0.15s; }
+.pj-title-btn:hover, .pj-title-btn:focus-visible { text-decoration-color: var(--muted-foreground); }
+.pj-title-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.pj-title-btn > span { min-width: 0; }
+.pj-title-pen { flex: none; width: 1rem; height: 1rem; color: var(--muted-foreground); opacity: 0.6; }
+.pj-title-btn:hover .pj-title-pen, .pj-title-btn:focus-visible .pj-title-pen { opacity: 1; color: var(--foreground); }
+.pj-title-edit { flex: 1 1 100%; display: grid; gap: var(--space-4); }
+.pj-title-input { font-size: var(--fs-2xl); font-weight: 600; height: auto; padding-block: var(--space-4); }
 .pj-tabs { margin-top: var(--space-2); }
 .pj-tabs button { white-space: nowrap; }
 .pj-box { padding: var(--space-14) var(--space-16); border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--card); }

@@ -46,9 +46,10 @@ UPDATE public.project SET status = 'active' WHERE id = t.id('p1');
 SELECT t.fails($$UPDATE public.project SET end_on = '2026-01-01' WHERE id = '$$ || t.id('p1') || $$'$$, 'fecha de fin', 'las reglas de la base valen igual');
 
 -- ================================================================= lo que no
-SELECT t.fails($$UPDATE public.project SET fee_cents = 1 WHERE id = '$$ || t.id('p1') || $$'$$, 'Solo podés cambiar el nombre, los responsables, las fechas y el estado', 'fee');
-SELECT t.fails($$UPDATE public.project SET name = 'Otro', fee_cents = 1 WHERE id = '$$ || t.id('p1') || $$'$$, 'Solo podés cambiar', 'fee junto con el nombre: nada');
-SELECT t.fails($$UPDATE public.project SET currency = 'USD' WHERE id = '$$ || t.id('p1') || $$'$$, 'Solo podés cambiar', 'moneda');
+-- fee y moneda: los frena antes b_project_money_edit (20261222000200_fee_inline: pide proyectos:fees); si no, y_project_edit_scope
+SELECT t.fails($$UPDATE public.project SET fee_cents = 1 WHERE id = '$$ || t.id('p1') || $$'$$, 'No tenés permiso para ver ni corregir fees|Solo podés cambiar', 'fee');
+SELECT t.fails($$UPDATE public.project SET name = 'Otro', fee_cents = 1 WHERE id = '$$ || t.id('p1') || $$'$$, 'No tenés permiso|Solo podés cambiar', 'fee junto con el nombre: nada');
+SELECT t.fails($$UPDATE public.project SET currency = 'USD' WHERE id = '$$ || t.id('p1') || $$'$$, 'No tenés permiso para cambiar la moneda|Solo podés cambiar', 'moneda');
 SELECT t.fails($$UPDATE public.project SET hours_budget_minutes = 60 WHERE id = '$$ || t.id('p1') || $$'$$, 'Solo podés cambiar', 'horas incluidas');
 SELECT t.fails($$UPDATE public.project SET adjust_index = 'ipc', adjust_every_months = 3, next_adjust_on = '2027-01-01' WHERE id = '$$ || t.id('p1') || $$'$$, 'Solo podés cambiar', 'ajuste');
 SELECT t.fails($$UPDATE public.project SET archived_at = now() WHERE id = '$$ || t.id('p1') || $$'$$, 'Solo podés cambiar', 'archivar');

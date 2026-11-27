@@ -4,6 +4,11 @@
   "buildCommand": "node build.mjs",
   "outputDirectory": "dist",
   "cleanUrls": false,
+  "git": {
+    "deploymentEnabled": {
+      "pr-assets/**": false
+    }
+  },
   "rewrites": [
     {
       "source": "/admin",
