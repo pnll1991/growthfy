@@ -252,9 +252,9 @@
               <div class="field" :data-invalid="invalid('tax_condition')"><label class="label" for="cl-f-tax_condition">Condición fiscal</label>
                 <select class="select" id="cl-f-tax_condition" x-model="draft.tax_condition" :aria-invalid="invalid('tax_condition')">
                   <template x-for="t in TAX" :key="t"><option :value="t" x-text="lbl('taxCondition', t)" :selected="t === draft.tax_condition"></option></template></select></div>
-              <div class="field" :data-invalid="invalid('cuit')"><label class="label" for="cl-f-cuit">CUIT <span class="muted" x-show="!['EXTERIOR', 'CF'].includes(draft.tax_condition)">(obligatorio)</span><span class="muted" x-show="['EXTERIOR', 'CF'].includes(draft.tax_condition)">(opcional)</span></label>
+              <div class="field" :data-invalid="invalid('cuit')"><label class="label" for="cl-f-cuit">CUIT o CUIL <span class="muted">(opcional)</span></label>
                 <input class="input tnum" id="cl-f-cuit" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="11 dígitos" x-model="draft.cuit" @blur="fmtCuitField()" :aria-invalid="invalid('cuit')" aria-describedby="cl-f-cuit-hint cl-f-cuit-err">
-                <span class="muted xs" id="cl-f-cuit-hint" x-text="['EXTERIOR', 'CF'].includes(draft.tax_condition) ? 'No hace falta para clientes del exterior ni consumidor final.' : '11 dígitos; se valida el dígito verificador.'"></span>
+                <span class="muted xs" id="cl-f-cuit-hint" >Si lo cargás: 11 dígitos, se valida el dígito verificador. Hace falta para emitirle Factura A.</span>
                 <p class="field-error" id="cl-f-cuit-err" x-show="errMap.cuit" x-text="errMap.cuit" role="alert"></p></div>
             </div>
             <div class="grid2">

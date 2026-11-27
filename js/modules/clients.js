@@ -22,8 +22,6 @@ export const COUNTRIES = { AR: 'Argentina', UY: 'Uruguay', CL: 'Chile', PY: 'Par
   EC: 'Ecuador', MX: 'México', US: 'Estados Unidos', ES: 'España', GB: 'Reino Unido', DE: 'Alemania', CA: 'Canadá' };
 
 // ---------------------------------------------------------------- funciones puras (tests/clients.test.mjs)
-/** El CUIT es obligatorio salvo para consumidor final y clientes del exterior. */
-export const cuitRequired = tax => !['EXTERIOR', 'CF'].includes(tax);
 /** Cliente del exterior: condición de IVA «Cliente del exterior» o un país que no es Argentina. Es a quien se le emite la Factura E (docs/ARCA.md). */
 export const isForeign = c => c?.tax_condition === 'EXTERIOR' || (!!c?.country && String(c.country).toUpperCase() !== 'AR');
 /**
@@ -78,8 +76,7 @@ export function clientErrors(c) {
   else if (c.name.length > 120) err('name', 'El nombre puede tener hasta 120 caracteres.');
   if (c.legal_name && c.legal_name.length > 200) err('legal_name', 'La razón social puede tener hasta 200 caracteres.');
   if (!TAX.includes(c.tax_condition)) err('tax_condition', 'Elegí la condición fiscal.');
-  if (!c.cuit && cuitRequired(c.tax_condition)) err('cuit', 'Falta el CUIT: es obligatorio salvo para consumidor final y clientes del exterior.');
-  else if (c.cuit && !A.validCuit(c.cuit)) err('cuit', 'El CUIT no es válido: revisá los 11 dígitos (el último es el verificador).');
+  if (c.cuit && !A.validCuit(c.cuit)) err('cuit', 'El CUIT no es válido: revisá los 11 dígitos (el último es el verificador).');
   if (!/^[A-Z]{2}$/.test(c.country || '')) err('country', 'Elegí el país.');
   if (!/^[A-Z]{3}$/.test(c.currency || '')) err('currency', 'Elegí la moneda en que se le factura.');
   if (!STATUSES.includes(c.status)) err('status', 'Elegí el estado del cliente.');
