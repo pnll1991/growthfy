@@ -31,7 +31,7 @@ export function buildRetainers(data, month, { today, config = {} } = {}) {
     .filter(p => p.kind === 'retainer' && p.status === 'active' && !p.archived_at && !clients.get(p.client_id)?.is_internal && !clients.get(p.client_id)?.archived_at && A.retainerRunsIn(p, month))
     .map(p => {
       const r = A.retainerPeriod(p, month, entries, { today, fees, warnPct, critPct });
-      return { project_id: p.id, client_id: p.client_id, name: p.name, client_name: clients.get(p.client_id)?.name || '', owner_id: p.owner_id ?? null,
+      return { project_id: p.id, client_id: p.client_id, name: p.name, client_name: clients.get(p.client_id)?.name || '', owner_id: p.owner_id ?? null, co_owner_id: p.co_owner_id ?? null,
         period: month, fee_cents: r.fee_cents, currency: p.currency, included: r.included, rollover_in: r.rollover_in, available: r.available, used: r.used,
         burn_pct: r1(r.burn_pct), elapsed_pct: r1(r.elapsed_pct), pace: r.pace };
     })
@@ -224,9 +224,9 @@ const realApi = {
    * desde el mes anterior (para el rollover) + A.usageToEntries + la misma buildRetainers que usa la demo.
    */
   async retainers(month, { meId, all }) {
-    let q = db.from('project').select('id, name, kind, status, client_id, owner_id, currency, hours_budget_minutes, rollover, rollover_cap_minutes, start_on, end_on, archived_at, client:client_id(name, is_internal, archived_at)')
+    let q = db.from('project').select('id, name, kind, status, client_id, owner_id, co_owner_id, currency, hours_budget_minutes, rollover, rollover_cap_minutes, start_on, end_on, archived_at, client:client_id(name, is_internal, archived_at)')
       .eq('tenant_id', tid()).eq('kind', 'retainer').eq('status', 'active').is('archived_at', null);
-    if (!all) q = q.eq('owner_id', meId);
+    if (!all) q = q.or(`owner_id.eq.${meId},co_owner_id.eq.${meId}`);   // responsable principal o segundo
     const projects = (check(await q) || []).filter(p => !p.client?.is_internal && !p.client?.archived_at && A.retainerRunsIn(p, month));
     if (!projects.length) return [];
     const ids = projects.map(p => p.id);
@@ -292,7 +292,7 @@ const demoApi = {
   },
   async retainers(month, { meId, all }) {
     await delay(); requirePerm('proyectos:view', 'No tenés permiso para ver los proyectos.');
-    return clone(buildRetainers(demoDb, month, { today: demoToday(), config: demoDb.settings.alert_config }).filter(r => all || r.owner_id === meId));
+    return clone(buildRetainers(demoDb, month, { today: demoToday(), config: demoDb.settings.alert_config }).filter(r => all || A.isProjectOwner(r, meId)));
   },
   async myDay(meId, today) {
     await delay(160);
@@ -454,7 +454,7 @@ function homePage() {
     /** Lo que depende del mes elegido: finanzas y retainers. Un contador descarta respuestas viejas si se cambia de mes rápido. */
     async loadMonth(soft = false) {
       const g = ++this.gen, month = this.month, me = app().me?.id, all = this.seesAll;
-      const keepOwn = rows => (all ? rows : rows.filter(r => r.owner_id === me));
+      const keepOwn = rows => (all ? rows : rows.filter(r => A.isProjectOwner(r, me)));
       if (this.canFin) {
         Object.assign(this.fin, { loading: !soft || !this.fin.data, error: '' });
         if (this.canRet) Object.assign(this.ret, { loading: !soft || !this.ret.rows.length, error: '' });

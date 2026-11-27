@@ -66,6 +66,10 @@
 :is(.bo-box-head, .viz-head, .card > header, .add-row) > .btn[data-variant="ghost"]:not([data-size^="icon"]):last-child { margin-right: -0.5rem; }
 :is(.bo-box-head, .viz-head, .card > header, .add-row) > .btn[data-variant="ghost"]:not([data-size^="icon"]):first-child { margin-left: -0.5rem; }
 .page-head :is(.segmented, .btn[data-size="sm"], .select, .input:not([type="checkbox"], [type="radio"])) { height: var(--control-h); }
+/* El segmentado de la cabecera mide --control-h: sus botones ocupan el alto que queda adentro (sin alto propio) para que la píldora activa quede centrada.
+   [data-module] le gana a los altos fijos de cada módulo ([data-module="content"] .segmented button…) y al de táctil, que la sacaban por abajo. */
+[data-module] .page-head .segmented { align-items: stretch; }
+[data-module] .page-head .segmented button { height: auto; }
 .dialog > form > section, .dialog > div > section { overflow-y: auto; min-height: 0; flex: 1 1 auto; }
 .scroll-60 { max-height: 60vh; overflow-y: auto; }
 .sig-canvas { width: 100%; height: 140px; border: 1px dashed var(--border); border-radius: var(--radius); background: #fff; touch-action: none; cursor: crosshair; }

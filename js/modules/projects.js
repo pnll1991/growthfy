@@ -127,7 +127,7 @@ export function draftFrom(p) {
     fee: A.centsToInput(p.fee_cents || null), pricing: p.pricing || 'fixed', rate: A.centsToInput(p.hourly_rate_cents), hours: minutesToInput(p.hours_budget_minutes),
     rollover: p.rollover || 'none', rollover_cap: minutesToInput(p.rollover_cap_minutes), adjust_index: p.adjust_index || 'none',
     adjust_every_months: p.adjust_every_months == null ? '' : String(p.adjust_every_months), adjust_pct: p.adjust_pct == null ? '' : String(p.adjust_pct).replace('.', ','),
-    next_adjust_on: p.next_adjust_on || '', start_on: p.start_on || '', end_on: p.end_on || '', owner_id: p.owner_id || '',
+    next_adjust_on: p.next_adjust_on || '', start_on: p.start_on || '', end_on: p.end_on || '', owner_id: p.owner_id || '', co_owner_id: p.co_owner_id || '',
   };
 }
 
@@ -144,7 +144,7 @@ export function rowFromDraft(d, { internal = false, feeOptional = false } = {}) 
   const row = normalizeProject({
     client_id: d.client_id || null, name: d.name, kind: d.kind, status: d.status || 'active', currency: d.currency, fee_cents: fee.v ?? 0, pricing: d.kind === 'retainer' ? 'fixed' : d.pricing,
     hourly_rate_cents: rate.v, hours_budget_minutes: hours.v, rollover: d.rollover, rollover_cap_minutes: cap.v, adjust_index: d.adjust_index,
-    adjust_every_months: every, adjust_pct: pct, next_adjust_on: d.next_adjust_on || null, start_on: d.start_on || null, end_on: d.end_on || null, owner_id: d.owner_id || null,
+    adjust_every_months: every, adjust_pct: pct, next_adjust_on: d.next_adjust_on || null, start_on: d.start_on || null, end_on: d.end_on || null, ...A.normalizeOwners(d.owner_id || null, d.co_owner_id || null),
   });
   const error = validateProject(row, { internal, feeOptional });
   if (error) return { error, field: fieldOf(error) };
@@ -398,11 +398,11 @@ export const demoApi = {
     const c = table('client').get(row.client_id);
     if (!c) fail('El cliente no existe o no tenés acceso.', 'P0002');
     if (c.archived_at) fail('El cliente está archivado: restauralo antes de sumarle proyectos.');
-    if (row.owner_id && !table('member').get(row.owner_id)) fail('La persona responsable no existe.', 'P0002');
+    for (const id of A.projectOwnerIds(row)) if (!table('member').get(id)) fail('La persona responsable no existe.', 'P0002');
   },
   async create(row) {
     await delay(); requirePerm(MANAGE, 'No tenés permiso para crear proyectos.');
-    const r = normalizeProject({ status: 'active', archived_at: null, ...row }), err = validateProject(r, { internal: !!table('client').get(r.client_id)?.is_internal }); if (err) fail(err);
+    const r = normalizeProject({ status: 'active', archived_at: null, co_owner_id: null, ...row, ...A.normalizeOwners(row.owner_id, row.co_owner_id) }), err = validateProject(r, { internal: !!table('client').get(r.client_id)?.is_internal }); if (err) fail(err);
     this.checkRefs(r);
     const p = table('project').insert(r);
     if (p.kind === 'retainer') table('project_fee').insert({ project_id: p.id, effective_on: A.periodOf(p.start_on), fee_cents: p.fee_cents, reason: 'alta' });   // en la base lo hace un trigger
@@ -413,6 +413,7 @@ export const demoApi = {
     const cur = table('project').get(id); if (!cur) fail('El proyecto no existe o no tenés acceso.', 'P0002');
     if (patch.kind && patch.kind !== cur.kind) fail('No se puede cambiar el tipo de un proyecto que ya existe. Creá uno nuevo.');
     const r = normalizeProject({ ...cur, ...patch });
+    Object.assign(r, A.normalizeOwners(r.owner_id, r.co_owner_id));   // en la base: disparador a_project_owners
     const err = validateProject(r, { skipContract: isStatusPatch(patch), internal: !!table('client').get(r.client_id)?.is_internal, feeOptional: editFeeOptional(cur, patch) }); if (err) fail(err);
     this.checkRefs(r);
     // en la base: b_project_money_edit (moneda, fee o precio piden proyectos:fees; el fee de un mensual corrige el tramo vigente)
@@ -517,7 +518,7 @@ export const demoApi = {
   async setDone(id, period, done) {
     await delay(100);
     const d = table('project_deliverable').get(id); if (!d) fail('El entregable no existe o no tenés acceso.', 'P0002');
-    if (!(demoHas(MANAGE) || table('project').get(d.project_id)?.owner_id === demoMeId())) deny('No tenés permiso para marcar entregables de este proyecto.');
+    if (!(demoHas(MANAGE) || A.isProjectOwner(table('project').get(d.project_id), demoMeId()))) deny('No tenés permiso para marcar entregables de este proyecto.');
     if (!period) fail('Elegí el mes.');
     if (!(Number.isInteger(done) && done >= 0 && done <= 99999)) fail('La cantidad entregada tiene que ser un número entre 0 y 99.999.');
     const per = A.periodOf(period), row = table('deliverable_log').list(l => l.deliverable_id === id && l.period === per)[0];
@@ -619,7 +620,7 @@ function projectsPage() {
     },
     get cards() {
       const s = this.summaries;
-      return this.projects.map(p => ({ ...p, s: s[p.id], clientName: this.clientName(p.client_id), ownerName: this.memberName(p.owner_id), internal: this.isInternal(p) }));
+      return this.projects.map(p => ({ ...p, s: s[p.id], clientName: this.clientName(p.client_id), ownerNames: A.projectOwnerIds(p).map(id => this.memberName(id)).filter(Boolean), internal: this.isInternal(p) }));
     },
     /** Fuera de la lista: archivado, o de un cliente archivado (se ven con «Archivados»; vuelven al restaurar el cliente). */
     gone(p) { return !!p.archived_at || !!this.clients.find(c => c.id === p.client_id)?.archived_at; },
@@ -630,7 +631,7 @@ function projectsPage() {
     get filtered() {
       const q = this.q.trim().toLowerCase();
       return this.cards.filter(c => (this.showArchived ? this.gone(c) : this.matchSeg(c, this.seg))
-        && (!this.fClient || c.client_id === this.fClient) && (!this.fOwner || c.owner_id === this.fOwner)
+        && (!this.fClient || c.client_id === this.fClient) && (!this.fOwner || A.isProjectOwner(c, this.fOwner))
         && (!q || c.name.toLowerCase().includes(q) || c.clientName.toLowerCase().includes(q)));
     },
     sorted(list) {
@@ -642,7 +643,7 @@ function projectsPage() {
     get internalShown() { return this.sorted(this.filtered.filter(c => c.internal)); },
     get internalCount() { return this.cards.filter(c => c.internal && !this.gone(c)).length; },
     get filterClients() { return this.clients.filter(c => !c.is_internal && this.projects.some(p => p.client_id === c.id)); },
-    get filterOwners() { return this.members.filter(m => this.projects.some(p => p.owner_id === m.id)); },
+    get filterOwners() { return this.members.filter(m => this.projects.some(p => A.isProjectOwner(p, m.id))); },
     get hasFilters() { return !!(this.q || this.fClient || this.fOwner); },
     clearFilters() { this.q = ''; this.fClient = ''; this.fOwner = ''; },
     get emptyText() {
@@ -663,7 +664,7 @@ function projectsPage() {
     /** Entregables y horas marcan el mismo avance del período: se dice una sola vez, debajo de la barra de horas. */
     elapsedRepeats(c) { return !!(c.s.available || c.s.used) && (c.kind !== 'retainer' || !!c.s.runs) && this.elapsedText(c) === this.dlElapsed(c); },
     get dlItems() { return this.current?.s.dl?.items || []; },
-    get canMark() { const c = this.current; return !!c && !c.archived_at && (this.canManage || c.owner_id === app().me?.id); },
+    get canMark() { const c = this.current; return !!c && !c.archived_at && (this.canManage || A.isProjectOwner(c, app().me?.id)); },
     /** Lo entregado este mes de un entregable (en los puntuales el total suma todos los meses; se corrige el mes en curso). */
     monthDone(id) { return this.dlogs.find(l => l.deliverable_id === id && l.period === this.cur)?.done || 0; },
     async reloadDeliverables() { const dv = await api().deliverables(); this.deliverables = dv.deliverables; this.dlogs = dv.logs; },
@@ -758,11 +759,17 @@ function projectsPage() {
       return 'Consumo ' + this.pctText(Number.isFinite(m.burn_pct) ? m.burn_pct : 0, 0) + (m.remaining < 0 ? ' · pasado por ' + this.fmtHours(-m.remaining) + ' h' : ' · quedan ' + this.fmtHours(m.remaining) + ' h');
     },
     get suggestedNext() { const c = this.current; return c ? nextAdjustAfter(c, A.periodOf(c.next_adjust_on)) : ''; },
+    /** «Responsable» o «Responsables» (el principal primero), para la vista de solo lectura. */
+    ownersRow(c) { const n = c.ownerNames || []; return [n.length > 1 ? 'Responsables' : 'Responsable', n.length ? this.ownersText(n) : 'Sin asignar']; },
+    /** «Ana López» o «Ana López y Juan Pérez». */
+    ownersText(names) { return (names || []).join(' y '); },
+    /** Nombres de pila de los responsables, para la tarjeta: «Ana · Juan». */
+    ownersShort(c) { return (c.ownerNames || []).map(n => n.split(' ')[0]).join(' · '); },
     /** Datos del proyecto como lista (vista de solo lectura). */
     get docRows() {
       const c = this.current; if (!c) return [];
-      if (this.isInt) return [['Cliente', c.clientName], ['Estado', this.lbl('projectStatus', c.status)], ['Responsable', c.ownerName || 'Sin asignar'], ['Inicio', this.fmtLong(c.start_on)], ['Fin', c.end_on ? this.fmtLong(c.end_on) : 'Sin fecha']];
-      const r = [['Cliente', c.clientName], ['Tipo', this.lbl('projectKind', c.kind)], ['Estado', this.lbl('projectStatus', c.status)], ['Responsable', c.ownerName || 'Sin asignar'], ['Moneda', c.currency]];
+      if (this.isInt) return [['Cliente', c.clientName], ['Estado', this.lbl('projectStatus', c.status)], this.ownersRow(c), ['Inicio', this.fmtLong(c.start_on)], ['Fin', c.end_on ? this.fmtLong(c.end_on) : 'Sin fecha']];
+      const r = [['Cliente', c.clientName], ['Tipo', this.lbl('projectKind', c.kind)], ['Estado', this.lbl('projectStatus', c.status)], this.ownersRow(c), ['Moneda', c.currency]];
       const fees = this.canFees;
       if (c.kind === 'retainer') {
         if (fees) r.push(['Fee mensual', this.fmtCents(c.fee_cents, c.currency)]);
@@ -857,6 +864,10 @@ function projectsPage() {
         .sort((a, b) => (a.is_internal - b.is_internal) || a.name.localeCompare(b.name));
     },
     get ownerOptions() { return this.members.filter(m => m.active !== false || m.id === this.draft.owner_id); },
+    /** El segundo responsable: cualquiera menos el principal (y solo si hay principal). */
+    get coOwnerOptions() { return this.members.filter(m => m.id !== this.draft.owner_id && (m.active !== false || m.id === this.draft.co_owner_id)); },
+    /** Si se saca al principal, el segundo pasa a principal; si se elige como principal al segundo, el segundo queda vacío (como la base). */
+    pickOwner() { Object.assign(this.draft, A.normalizeOwners(this.draft.owner_id || this.draft.co_owner_id, this.draft.owner_id ? this.draft.co_owner_id : '')); this.draft.owner_id ||= ''; this.draft.co_owner_id ||= ''; },
     rolloverHelp(r) {
       const h = this.draft.hours ? A.parseDuration(this.draft.hours) : null, hh = h ? this.hoursText(h) : '20 h';
       return { none: `Si en un mes usan menos de ${hh}, lo que sobra no se acumula.`,

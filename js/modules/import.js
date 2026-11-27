@@ -110,7 +110,7 @@ function demoPlan(entity, r, ctx) {
     return () => {
       const p = table('project').insert({ client_id: r.client_id, name, kind: r.kind, status: r.status || 'active', currency: r.currency || base, fee_cents: r.fee_cents ?? 0, pricing,
         hourly_rate_cents: r.hourly_rate_cents ?? null, hours_budget_minutes: r.hours_budget_minutes ?? null, rollover: 'none', rollover_cap_minutes: null, adjust_index: 'none',
-        adjust_every_months: null, adjust_pct: null, next_adjust_on: null, start_on: start, end_on: r.end_on || null, owner_id: r.owner_id || null, archived_at: null });
+        adjust_every_months: null, adjust_pct: null, next_adjust_on: null, start_on: start, end_on: r.end_on || null, ...A.normalizeOwners(r.owner_id || null, r.co_owner_id || null), archived_at: null });
       if (p.kind === 'retainer') table('project_fee').insert({ project_id: p.id, effective_on: A.periodOf(p.start_on), fee_cents: p.fee_cents, reason: 'alta' });
       return { id: p.id };
     };

@@ -84,7 +84,7 @@
   <div class="grid-cards" x-show="shown.length">
     <template x-for="c in shown" :key="c.id">
       <button type="button" class="proj pj-card" :class="{ archived: gone(c), ended: !c.s.live }" @click="openProject(c.id)"
-        :aria-label="c.name + ', ' + c.clientName + (c.s.pace && c.s.live ? ', ' + paceText(c.s.pace) : '') + (c.ownerName ? ', responsable: ' + c.ownerName : '')">
+        :aria-label="c.name + ', ' + c.clientName + (c.s.pace && c.s.live ? ', ' + paceText(c.s.pace) : '') + (c.ownerNames.length ? (c.ownerNames.length > 1 ? ', responsables: ' : ', responsable: ') + ownersText(c.ownerNames) : '')">
         <div class="pj-top">
           <span class="client-mark" :style="'--h:' + hue(c.client_id)" x-text="markText(c.clientName)" aria-hidden="true"></span>
           <div class="pj-titles">
@@ -126,13 +126,13 @@
         </div>
         <span class="muted xs" x-show="hoursOn && !showDl(c) && !c.s.available && !c.s.used && (c.kind !== 'retainer' || c.s.runs)" x-text="hoursLine(c)"></span>
 
-        <div class="pj-foot" x-show="hints(c).length || c.owner_id">
+        <div class="pj-foot" x-show="hints(c).length || c.ownerNames.length">
           <div class="pj-hints">
             <template x-for="h in hints(c)" :key="h.text">
               <span class="pj-hint" :class="h.tone"><svg class="i xs"><use :href="'/ui/icons.svg#' + h.icon"/></svg><span x-text="h.text"></span></span>
             </template>
           </div>
-          <span class="pj-owner" x-show="c.owner_id" :title="'Responsable: ' + c.ownerName"><svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#user"/></svg><span x-text="(c.ownerName || '').split(' ')[0]"></span></span>
+          <span class="pj-owner" x-show="c.ownerNames.length" :title="(c.ownerNames.length > 1 ? 'Responsables: ' : 'Responsable: ') + ownersText(c.ownerNames)"><svg class="i xs" aria-hidden="true"><use :href="'/ui/icons.svg#' + (c.ownerNames.length > 1 ? 'users' : 'user')"/></svg><span x-text="ownersShort(c)"></span></span>
         </div>
       </button>
     </template>
@@ -294,10 +294,20 @@
               </div>
               <div class="field">
                 <label class="label" for="pj-owner">Responsable</label>
-                <select id="pj-owner" class="select" x-model="draft.owner_id">
+                <select id="pj-owner" class="select" x-model="draft.owner_id" @change="pickOwner()">
                   <option value="">Sin asignar</option>
                   <template x-for="m in ownerOptions" :key="m.id"><option :value="m.id" :selected="m.id === draft.owner_id" x-text="m.name"></option></template>
                 </select>
+              </div>
+            </div>
+            <div class="grid2" x-show="draft.owner_id">
+              <div class="field">
+                <label class="label" for="pj-co-owner">Segundo responsable <span class="muted">(opcional)</span></label>
+                <select id="pj-co-owner" class="select" x-model="draft.co_owner_id" aria-describedby="pj-co-owner-help">
+                  <option value="">Ninguno</option>
+                  <template x-for="m in coOwnerOptions" :key="m.id"><option :value="m.id" :selected="m.id === draft.co_owner_id" x-text="m.name"></option></template>
+                </select>
+                <span class="field-help" id="pj-co-owner-help">Recibe las mismas alertas y puede marcar entregables.</span>
               </div>
             </div>
 

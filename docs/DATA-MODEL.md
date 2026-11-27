@@ -120,7 +120,8 @@ Al crear un cliente se copian los ítems de la plantilla `tenant_settings.onboar
 | next_adjust_on | date null | próxima fecha de ajuste |
 | start_on | date | |
 | end_on | date null | retainer: fin del contrato (renovación); one_off: entrega |
-| owner_id | uuid null | → member |
+| owner_id | uuid null | → member: responsable **principal** |
+| co_owner_id | uuid null | → member: segundo responsable, opcional (ver «Responsables del proyecto») |
 | archived_at | timestamptz null | |
 
 ### project_fee — historial de fees de un retainer (ajustes)
@@ -304,7 +305,7 @@ Montos en centavos de `report_currency`; minutos enteros; porcentajes 0–100 (n
   "utilization_pct": 0, "billable_pct": 0, "churn_pct": 0,
   "mrr_series": [{ "period": "2025-12-01", "mrr_cents": 0 }],
   "clients": [{ "client_id": "…", "name": "…", "revenue_cents": 0, "cost_cents": 0, "margin_cents": 0, "margin_pct": 0, "minutes": 0 }],
-  "retainers": [{ "project_id": "…", "client_id": "…", "name": "…", "client_name": "…", "owner_id": "…", "period": "2026-11-01", "fee_cents": 0, "currency": "ARS",
+  "retainers": [{ "project_id": "…", "client_id": "…", "name": "…", "client_name": "…", "owner_id": "…", "co_owner_id": null, "period": "2026-11-01", "fee_cents": 0, "currency": "ARS",
                   "included": 0, "rollover_in": 0, "available": 0, "used": 0, "burn_pct": 0, "elapsed_pct": 0, "pace": "ok" }],
   "team": [{ "member_id": "…", "name": "…", "capacity": 0, "logged": 0, "billable": 0, "utilization_pct": 0, "billable_pct": 0 }]
 }
@@ -318,14 +319,14 @@ Montos en centavos de `report_currency`; minutos enteros; porcentajes 0–100 (n
 
 | clave | cuándo | severidad | a quién |
 |---|---|---|---|
-| `burn_warn:<project>:<period>` | consumo ≥ burn_warn_pct o ritmo `warn` | warning | dueño del proyecto + `proyectos:manage` |
+| `burn_warn:<project>:<period>` | consumo ≥ burn_warn_pct o ritmo `warn` | warning | responsables del proyecto (`owner_id` o `co_owner_id`) + `proyectos:manage` |
 | `burn_over:<project>:<period>` | consumo ≥ burn_crit_pct | critical | ídem |
 | `budget_over:<project>` | one_off: horas ≥ presupuesto | warning/critical | ídem |
 | `invoice_overdue:<invoice>` | `issued`, saldo > 0, `due_date + gracia < hoy` | warning (> 30 días: critical) | `facturacion:view` |
 | `period_unbilled:<project>:<period>` | retainer activo, mes anterior sin factura de fee | warning | `facturacion:manage` |
 | `timesheet_missing:<member>:<week>` | la persona cargó < 50 % de su capacidad en los últimos `timesheet_missing_days` días hábiles | info | la persona |
-| `contract_ending:<project>` | retainer con `end_on` en ≤ contract_notice_days | warning | dueño + `proyectos:manage` |
-| `fee_adjust_due:<project>:<next_adjust_on>` | `next_adjust_on` en ≤ adjust_notice_days o pasada | warning | dueño + `proyectos:manage` |
+| `contract_ending:<project>` | retainer con `end_on` en ≤ contract_notice_days | warning | responsables + `proyectos:manage` |
+| `fee_adjust_due:<project>:<next_adjust_on>` | `next_adjust_on` en ≤ adjust_notice_days o pasada | warning | responsables + `proyectos:manage` |
 | `task_overdue:<task>` | tarea no `done` con `end_date < hoy` | info | responsable |
 | `onboarding_stuck:<client>` | cliente `onboarding` hace > 14 días con ítems pendientes | warning | owner del cliente + `clientes:manage` |
 
@@ -678,6 +679,25 @@ con el campo bloqueado. Editar pide lo mismo que crear: `proyectos:manage` con `
 El nombre también se edita en el lugar, en el título del panel (clic o lápiz; Enter o salir del campo guarda, Esc cancela): el mismo UPDATE y los mismos
 permisos que «Nombre» en Datos (`proyectos:manage`, sin archivar), y los dos quedan sincronizados sin perder otros cambios sin guardar de Datos.
 
+## Responsables del proyecto
+Un proyecto tiene hasta **dos** responsables (migración 20261222000100_project_owners): `owner_id` es el **principal** (el de siempre: los proyectos
+existentes lo conservan, no se migró nada) y `co_owner_id` el segundo, opcional. Son dos columnas y no una tabla aparte porque la interfaz pide dos,
+se editan con el mismo UPDATE del proyecto y todo lo que leía `owner_id` sigue andando; para más de dos haría falta una tabla `project_owner`.
+- **Reglas en la base** (disparador `a_project_owners`, CHECK `project_co_owner_check`): sin principal, el segundo pasa a ser el principal; la misma
+  persona dos veces queda una sola. Si se borra la persona principal, el segundo pasa a principal. Las dos tienen que ser de la agencia (`a_same_tenant`).
+  La demo y el formulario hacen lo mismo (`A.normalizeOwners`).
+- **Quién los cambia**: lo mismo que editar el proyecto, `proyectos:manage` (RLS `module_update` de `project`). Ser responsable no da permiso de edición.
+- **Principal**: va primero en la tarjeta, la ficha y las respuestas del MCP, y es el que toman las funciones que necesitan una sola persona.
+- **Dónde cuenta cualquiera de los dos** (`A.isProjectOwner`): alertas de proyecto (consumo, tope, contrato, ajuste de fee) y de entregables atrasados,
+  marcar entregables (`set_deliverable_done`), el resumen semanal (sus proyectos), Inicio («mis» retainers: `agency_metrics` y la consulta de
+  `project` devuelven `co_owner_id`), el filtro **Responsable** de Proyectos (muestra el proyecto si coincide cualquiera) y la tarjeta
+  («Camila · Valentina», con los nombres completos en el título). Ver proyectos no depende de ser responsable (`proyectos:view`): no hay RLS «ve sus proyectos».
+- **Importar**: la columna «Segundo responsable» (también «Responsable 2», «Co-responsable») llena `co_owner_id`; `import_rows` lo guarda después
+  de crear cada proyecto, en la misma tanda (todo o nada, con el error en su fila).
+- **MCP**: `create_project` acepta `co_owner` además de `owner` (quien manda uno solo no cambia nada); `create_project` y `get_client_overview`
+  devuelven `owners`. No hay herramienta para editar un proyecto existente.
+- Pruebas: `supabase/tests/63_project_owners.test.sql`, `tests/projects.test.mjs` e `tests/import.test.mjs`.
+
 ## Corregir el fee
 Un **ajuste** es un aumento desde un mes (suma un tramo a `project_fee`). Una **corrección** arregla un monto que se cargó mal: `correct_project_fee`.
 - **Mensual**: cambia el `fee_cents` del tramo `p_fee_id` o, sin él, del vigente hoy (si el retainer no empezó, el primero), y recalcula
@@ -830,7 +850,7 @@ Todas usan fechas `AAAA-MM-DD`, meses `AAAA-MM`, dinero en **centavos** con su m
 | `list_alerts` | `limit?` | las alertas de `current_alerts` de la persona | — |
 | `get_my_day` | — | mis tareas abiertas que vencen en ≤ 7 días, mis horas de la semana contra mi capacidad, mis alertas | — |
 | `search_clients` | `q` (2–60), `limit?` | id, nombre, estado, salud, responsable | `clientes:view` |
-| `get_client_overview` | `client` (id o nombre) | estado, salud, fee mensual, proyectos con consumo, saldo por cobrar y vencido, piezas por aprobar, última actividad | `clientes:view` (y lo que corresponda a cada dato: el fee, `proyectos:fees`) |
+| `get_client_overview` | `client` (id o nombre) | estado, salud, fee mensual, proyectos con consumo y `owners` (responsables, el principal primero), saldo por cobrar y vencido, piezas por aprobar, última actividad | `clientes:view` (y lo que corresponda a cada dato: el fee, `proyectos:fees`) |
 | `list_content_calendar` | `from`, `to` (≤ 366 días), `client?`, `channel?`, `status?` (del calendario), `limit?` (1–100, 100) | piezas por fecha programada (ver «Lecturas para Growthfy Watch») | `contenidos:view` (sin él, solo las asignadas) |
 | `get_last_published` | `client?`, `channel?`, `limit?` | última publicación por cliente y red | `contenidos:view` (sin él, solo las asignadas) |
 | `list_tasks` | `assignee?` (nombre, email, id o `none`), `status?` (`open` por defecto, `pending`, `in_progress`, `review`, `done`, `all`), `due_before?`, `client?`, `limit?` (1–100, 100) | tareas de todo el equipo | `tareas:view` (sin él, solo las propias) |
@@ -843,7 +863,7 @@ Se ven en `tools/list` con `read_only: false`. Solo andan con un token **con esc
 |---|---|---|---|
 | `create_client` | `name`*, `legal_name?`, `cuit?`, `tax_condition?`, `country?`, `currency?`, `status?` (`onboarding`\|`active`\|`paused`), `industry?`, `website?`, `notes?`, `started_on?`, `owner?` | alta de cliente; mismo nombre → `conflict` | `clientes:manage` |
 | `update_client` | `client`* (id o nombre) + los campos a cambiar, `health?` | edita solo lo enviado (null limpia un opcional); no da de baja ni archiva | `clientes:manage` |
-| `create_project` | `client`*, `name`*, `kind`* (`retainer`\|`one_off`), `currency?`, `fee_cents?`, `pricing?`, `hourly_rate_cents?`, `hours_budget_minutes?`, `rollover?`, `rollover_cap_minutes?`, `start_on?`, `end_on?`, `owner?` | proyecto mensual o puntual (el retainer es siempre de precio fijo y crea su primer fee) | `proyectos:manage` |
+| `create_project` | `client`*, `name`*, `kind`* (`retainer`\|`one_off`), `currency?`, `fee_cents?`, `pricing?`, `hourly_rate_cents?`, `hours_budget_minutes?`, `rollover?`, `rollover_cap_minutes?`, `start_on?`, `end_on?`, `owner?` (principal), `co_owner?` (segundo) | proyecto mensual o puntual (el retainer es siempre de precio fijo y crea su primer fee); devuelve `owners` | `proyectos:manage` |
 | `log_hours` | `project`* (id o nombre), `minutes`* (1–1440), `date?`, `billable?`, `note?`, `member?` | carga horas (de otra persona solo con `horas:manage_all`; no futuras) | `horas:own` |
 | `create_invoice` | `client`*, `lines`* (1–30: `description`*, `quantity?`, `unit_cents`*), `currency?`, `tax_pct?`, `due_date?`, `notes?` | **borrador** con tipo de comprobante e IVA según la condición fiscal | `facturacion:manage` |
 | `create_retainer_invoice` | `project`*, `month`* (`AAAA-MM`), `include_expenses?` | **borrador** del fee de ese mes (usa `invoice_from_period`) | `facturacion:manage` |
@@ -897,7 +917,7 @@ en curso hasta hoy. Nunca a invitaciones pendientes (`auth_user_id` null), perso
 
 El resumen sale de **`current_alerts()` corrida como cada persona** (mismas reglas, textos y audiencia que la campana; sin las pospuestas), filtrada a
 `invoice_overdue`, `period_unbilled`, `burn_over`, `burn_warn`, `budget_over`, `contract_ending`, más los clientes con `health = 'risk'` (no perdidos ni archivados).
-Sin `finanzas:view`, solo quedan los ítems de clientes o proyectos donde la persona es `owner_id`. Un resumen vacío no se manda.
+Sin `finanzas:view`, solo quedan los ítems de clientes donde la persona es `owner_id` y de proyectos donde es responsable (`owner_id` o `co_owner_id`). Un resumen vacío no se manda.
 
 ## Tablas
 ### notify_settings — configuración por agencia (PK = `tenant_id`; sin fila = valores por defecto)
@@ -1006,7 +1026,7 @@ Solo se registran filas de la agencia creadas en la misma transacción (`created
 | función | permiso | qué hace |
 |---|---|---|
 | `import_begin(p_kind text, p_file_name text default null) → uuid` | el de escritura del tipo: `clientes:manage` · `proyectos:manage` · `horas:manage_all` o `horas:own` · `facturacion:manage` | abre un lote a nombre de quien llama |
-| `import_rows(p_batch uuid, p_entity text, p_rows jsonb) → { ids }` | dueño del lote (abierto) + RLS de cada tabla | crea hasta 500 filas, **todas o ninguna**. `p_entity` ∈ `client` (cualquier lote; con `contact` opcional), `project` (lotes de proyectos u horas), `time_entry` (horas), `invoice` (facturas). Cada fila trae `_line` (fila de la planilla): los errores salen como «Fila 12: …» |
+| `import_rows(p_batch uuid, p_entity text, p_rows jsonb) → { ids }` | dueño del lote (abierto) + RLS de cada tabla | crea hasta 500 filas, **todas o ninguna**. `p_entity` ∈ `client` (cualquier lote; con `contact` opcional), `project` (lotes de proyectos u horas), `time_entry` (horas), `invoice` (facturas). Cada fila trae `_line` (fila de la planilla): los errores salen como «Fila 12: …». Un proyecto puede traer `owner_id` y `co_owner_id` (columnas «Responsable» y «Segundo responsable») |
 | `undo_import(p_batch uuid) → { deleted }` | quien hizo el lote o gestiona el tipo, + RLS para borrar | borra solo lo que creó el lote, todo o nada |
 
 Las tres son `SECURITY INVOKER`: importar **no saltea permisos ni disparadores** (las horas toman los snapshots de tarifas, los retainers su primer `project_fee`,
@@ -1129,7 +1149,7 @@ Mensual (`kind = 'retainer'`): `quantity` es **por mes**. Puntual: `quantity` es
 
 ### deliverable_log — lo entregado por entregable y mes
 `id`, `tenant_id`, `deliverable_id` (cascade), `period` (día 1 del mes), `done` (1–99999), `updated_by`, `updated_at`, `created_at`. Única por (`deliverable_id`, `period`).
-Se lee con `proyectos:view` y **solo se escribe con la RPC** `set_deliverable_done(p_deliverable_id, p_period, p_done)` → entero guardado (0 borra la fila). La puede llamar quien tiene `proyectos:manage` o la persona responsable del proyecto (`project.owner_id`).
+Se lee con `proyectos:view` y **solo se escribe con la RPC** `set_deliverable_done(p_deliverable_id, p_period, p_done)` → entero guardado (0 borra la fila). La puede llamar quien tiene `proyectos:manage` o cualquiera de las personas responsables del proyecto (`project.owner_id` o `co_owner_id`).
 
 ### Avance (`A.deliverableProgress` = `private.deliverable_progress(project, period, today)`)
 - Mensual: lo entregado **en** `period` contra lo pactado. Puntual: lo entregado **hasta** `period` contra el total.
@@ -1138,7 +1158,7 @@ Se lee con `proyectos:view` y **solo se escribe con la RPC** `set_deliverable_do
 - `pace`: null sin entregables · `done` (pct ≥ 100) · `behind` (pct < elapsed_pct − 25) · `ok`.
 
 ### Alertas
-- `deliverables_behind` (warning, categoría `deliverables`): proyecto activo, no interno, con entregables, `pace = 'behind'` y `elapsed_pct ≥ 50`; mensuales que corren este mes y puntuales con fecha de fin. La reciben la persona responsable y quien tiene `proyectos:manage`. `event_key`: `deliverables_behind:<project_id>:<período>` (mensual) o `…:total` (puntual). Va después de todas las demás de su severidad.
+- `deliverables_behind` (warning, categoría `deliverables`): proyecto activo, no interno, con entregables, `pace = 'behind'` y `elapsed_pct ≥ 50`; mensuales que corren este mes y puntuales con fecha de fin. La reciben las personas responsables (`owner_id` y `co_owner_id`) y quien tiene `proyectos:manage`. `event_key`: `deliverables_behind:<project_id>:<período>` (mensual) o `…:total` (puntual). Va después de todas las demás de su severidad.
 - Con Horas apagado no se calculan `burn_warn`, `burn_over`, `budget_over`, `timesheet_missing`, `timesheet_review` ni `timesheet_rejected` (`alerts.HOURS_RULES`). En la base, `public.current_alerts()` envuelve a la versión anterior (`private.current_alerts_hours()`) y la filtra.
 
 ### En el asistente con IA (migración 20261129000100)

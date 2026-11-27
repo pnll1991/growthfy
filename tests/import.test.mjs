@@ -145,6 +145,21 @@ const ctx = { clients, projects, members, meId: 'm1', canAllTime: true, base: 'A
   invoices: [{ external_number: 'A-0001-00000001' }], canCreateClients: true, canCreateProjects: true };
 const build = (kind, csv, opts = {}, c = ctx) => { const t = I.readTable(csv); return I.buildRows(kind, t.headers, t.rows, I.autoMap(t.headers, kind, opts.preset), c, opts); };
 
+test('proyectos: dos responsables (Responsable y Segundo responsable); con uno solo, como antes', () => {
+  const r = build('projects', [
+    'Cliente;Proyecto;Tipo;Fee o precio;Responsable;Segundo responsable',
+    'Panadería López;Ads;Puntual;100.000;sofia@impulso.com;tomas@impulso.com',
+    'Panadería López;Mail;Puntual;100.000;Sofía;',
+    'Panadería López;Web;Puntual;100.000;;tomas@impulso.com',
+    'Panadería López;Blog;Puntual;100.000;Sofía;sofia@impulso.com',
+    'Panadería López;Video;Puntual;100.000;Sofía;Juan',
+  ].join('\n'));
+  assert.deepEqual(r.rows.slice(0, 4).map(x => [x.data.owner_id, x.data.co_owner_id]), [['m1', 'm2'], ['m1', null], ['m2', null], ['m1', null]],
+    'sin principal el segundo pasa a principal; la misma persona dos veces, una (como la base)');
+  assert.match(r.rows[4].errors.join(' '), /no encontramos a «Juan»/);
+  assert.deepEqual(I.autoMap(['Responsable', 'Responsable 2'], 'projects'), { owner: 0, co_owner: 1 });
+});
+
 test('horas: errores en español con la fila, proyectos por «Cliente · Proyecto», personas, propias', () => {
   const r = build('time', [
     'Fecha;Persona;Proyecto;Horas;Nota',
@@ -214,7 +229,7 @@ test('proyectos: mensual con fee, puntual por hora, cliente nuevo y existentes s
     'Panadería López;Sin fee;Mensual;;;;',
   ].join('\n'), { createClients: true });
   assert.deepEqual(r.rows[0].data, { client_id: 'c1', client_key: undefined, name: 'SEO', kind: 'retainer', status: 'active', currency: 'ARS', fee_cents: 30000000, pricing: 'fixed',
-    hourly_rate_cents: null, hours_budget_minutes: 1200, start_on: '2026-10-01', end_on: null, owner_id: null });
+    hourly_rate_cents: null, hours_budget_minutes: 1200, start_on: '2026-10-01', end_on: null, owner_id: null, co_owner_id: null });
   assert.deepEqual([r.rows[1].data.pricing, r.rows[1].data.hourly_rate_cents, r.rows[1].data.currency, r.rows[1].data.client_key, r.rows[1].data.start_on], ['hourly', 3000, 'USD', 'cliente nuevo', '2026-11-05']);
   assert.equal(r.rows[2].status, 'skip');
   assert.match(r.rows[3].errors[0], /necesita el fee mensual/);
