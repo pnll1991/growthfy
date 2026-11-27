@@ -291,7 +291,8 @@
 /* ---- Pulido (auditoría UX, tanda 4) */
 /* El selector de vista siempre a la derecha, aunque pase a una segunda fila */
 .cc-modes { margin-left: auto; }
-.cc-modes button, [data-module="content"] .segmented button { height: 2rem; }
+/* 32 px fuera de la cabecera; el de la cabecera (.cc-modes) toma el alto de adentro (components.css) */
+[data-module="content"] .segmented button { height: 2rem; }
 .cc-board .column-head .cc-lane-sub + .btn { margin-left: 0; }
 
 /* Casilla sin marcar: transparente (Basecoat la pinta de negro) */
