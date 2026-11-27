@@ -226,7 +226,7 @@ function capacityPage() {
     async load(silent = false) {
       this.loaded = true; if (!silent) this.loading = true; this.loadError = '';
       try {
-        Object.assign(this, await api().refs(app().tenant.id));
+        Object.assign(this, await api().refs(app().tenant.id)); this.projects = A.withClientArchive(this.projects, this.clients);
         await this.loadPlan();
       } catch (e) { this.loadError = 'No se pudo cargar la capacidad: ' + this.msg(e); }
       this.loading = false;

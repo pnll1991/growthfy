@@ -324,7 +324,7 @@ function contentPage() {
       try {
         const d = await api().load(app().tenant.id);
         if (gen !== this.gen) return;
-        Object.assign(this, d); this.error = '';
+        Object.assign(this, d); this.projects = A.withClientArchive(this.projects, this.clients); this.error = '';
         this.updateCount();
       } catch (e) {
         if (gen !== this.gen) return;
@@ -366,10 +366,11 @@ function contentPage() {
       return true;
     },
     get filtered() {
-      const f = this.filters, q = f.q.trim().toLowerCase();
+      // Las piezas de un cliente archivado no se muestran, salvo que se lo elija en el filtro de clientes.
+      const f = this.filters, q = f.q.trim().toLowerCase(), arch = A.archivedClientIds(this.clients);
       return this.items.filter(ci =>
         (!q || [ci.title, ci.copy, this.clientName(ci.client_id), this.channelLabel(ci.channel), this.userName(ci.assigned_to)].join(' ').toLowerCase().includes(q))
-        && (!f.clients.length || f.clients.includes(ci.client_id))
+        && (f.clients.length ? f.clients.includes(ci.client_id) : !arch.has(ci.client_id))
         && (!f.channels.length || f.channels.includes(ci.channel))
         && (!f.formats.length || f.formats.includes(ci.format))
         && (!f.statuses.length || f.statuses.includes(ci.status))
@@ -390,7 +391,7 @@ function contentPage() {
     },
     get clientOptions() {
       return this.clients.filter(c => !c.is_internal && (!c.archived_at || this.items.some(i => i.client_id === c.id)))
-        .map(c => ({ id: c.id, name: c.name, count: this.items.filter(i => i.client_id === c.id).length }));
+        .map(c => ({ id: c.id, name: c.name + (c.archived_at ? ' (archivado)' : ''), count: this.items.filter(i => i.client_id === c.id).length }));
     },
     get assigneeOptions() {
       return [...this.members.filter(m => m.active || this.items.some(i => i.assigned_to === m.id)).map(m => ({ id: m.id, name: m.name, count: this.items.filter(i => i.assigned_to === m.id).length })),

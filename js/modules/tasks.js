@@ -388,7 +388,7 @@ function tasksPage() {
       try {
         const d = await api().board(app().tenant.id, this.me.id);
         if (gen !== this.gen) return;   // respuesta vieja (cambió la persona o hubo otra carga)
-        Object.assign(this, { tasks: d.tasks, members: d.members, projects: d.projects, clients: d.clients });
+        Object.assign(this, { tasks: d.tasks, members: d.members, projects: A.withClientArchive(d.projects, d.clients), clients: d.clients });
         api().commentCounts(app().tenant.id).then(c => { if (gen === this.gen) this.counts = c; }).catch(() => {});
         this.loadAiRuns(gen);
         Alpine.store('counts').tasks = this.myOpenCount || null;
@@ -434,8 +434,9 @@ function tasksPage() {
         .sort((a, b) => this.isInternal(a.client_id) - this.isInternal(b.client_id) || a.label.localeCompare(b.label));
     },
     get stats() {
-      const open = this.tasks.filter(t => t.status !== 'done'), late = open.filter(t => this.isOverdue(t));
-      const oldest = late.reduce((m, t) => Math.min(m, dayNum(t.end_date)), Infinity), oos = this.tasks.filter(t => t.out_of_scope);
+      const arch = A.archivedClientIds(this.clients), live = arch.size ? this.tasks.filter(t => !arch.has(this.clientOf(t))) : this.tasks;   // sin los clientes archivados
+      const open = live.filter(t => t.status !== 'done'), late = open.filter(t => this.isOverdue(t));
+      const oldest = late.reduce((m, t) => Math.min(m, dayNum(t.end_date)), Infinity), oos = live.filter(t => t.out_of_scope);
       return { open: open.length, unassigned: open.filter(t => !t.assigned_to).length, review: open.filter(t => t.status === 'review').length,
         overdue: late.length, oldestLate: late.length ? dayNum(app().today) - oldest : 0, oos: oos.length, oosOpen: oos.filter(t => t.status !== 'done').length };
     },
@@ -444,10 +445,11 @@ function tasksPage() {
       return !!(f.q || f.clients.length || f.projects.length || f.assignees.length || f.priorities.length || f.statuses.length || f.oos || f.mine || f.quick);
     },
     get filtered() {
-      const f = this.filters, q = f.q.trim().toLowerCase();
+      // Las tareas de un cliente archivado no se muestran, salvo que se lo elija en el filtro de clientes.
+      const f = this.filters, q = f.q.trim().toLowerCase(), arch = A.archivedClientIds(this.clients);
       return this.tasks.filter(t =>
         (!q || [t.title, t.description, this.projectName(t.project_id), this.clientName(this.clientOf(t)), this.userName(t.assigned_to)].join(' ').toLowerCase().includes(q))
-        && (!f.clients.length || f.clients.includes(this.clientOf(t) || ''))
+        && (f.clients.length ? f.clients.includes(this.clientOf(t) || '') : !arch.has(this.clientOf(t)))
         && (!f.projects.length || f.projects.includes(t.project_id || ''))
         && (!f.assignees.length || f.assignees.includes(t.assigned_to || ''))
         && (!f.priorities.length || f.priorities.includes(t.priority))
@@ -473,7 +475,7 @@ function tasksPage() {
     get clientOptions() {
       // El cliente interno no figura en el filtro de clientes (docs/MODULES.md); sus proyectos siguen en el de proyectos.
       return this.clients.filter(c => !c.is_internal && (!c.archived_at || this.tasks.some(t => this.clientOf(t) === c.id)))
-        .map(c => ({ id: c.id, name: c.name, count: this.openOf(t => this.clientOf(t) === c.id) }));
+        .map(c => ({ id: c.id, name: c.name + (c.archived_at ? ' (archivado)' : ''), count: this.openOf(t => this.clientOf(t) === c.id) }));
     },
     get projectOptions() {
       const f = this.filters.clients;

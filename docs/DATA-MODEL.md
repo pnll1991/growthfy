@@ -83,7 +83,7 @@ Si algo cambia, se cambia primero acá.
 | notes | text null | |
 | started_on | date null | |
 | churned_on | date null | obligatorio si status = churned |
-| archived_at | timestamptz null | |
+| archived_at | timestamptz null | archivar / restaurar: solo dueño o dirección (ver «Archivar y eliminar clientes») |
 | is_internal | bool | default false. Un cliente «interno» por agencia (la agencia misma) para cargar horas no facturables: comercial, administración, capacitación. **No** aparece en listados de clientes por defecto ni cuenta para MRR, ingresos, churn ni rentabilidad; sus horas sí cuentan para la utilización. `create_agency` lo crea junto con su proyecto «Gestión interna». |
 
 ### contact
@@ -606,6 +606,34 @@ Nueva acción de `portal_act`: `strategy_approve { name }` (solo si `status = in
 ---
 
 # Correcciones de la auditoría UX (tanda 1, noviembre 2026)
+
+## Archivar y eliminar clientes (migración 20261220000100)
+
+Para sacar duplicados y clientes de prueba. **Archivar es la opción por defecto; borrar, solo cuando no hay historia económica.**
+
+- **Quién:** solo dueño o dirección = `clientes:manage` **y** `agencia:manage` (`CLIENT_ADMIN` en `js/modules/clients.js`). Lo valida la base:
+  `private.client_guard` rechaza el cambio de `archived_at` sin `agencia:manage` («Solo la dirección de la agencia puede archivar o restaurar
+  clientes.», `42501`) y las dos RPC de borrado piden los dos permisos. El account manager sigue creando y editando clientes.
+- **Archivar / restaurar** (`client.archived_at`, un `UPDATE` común): no borra nada. El cliente sale de la lista de Clientes (filtro
+  «Archivados» para verlo y restaurarlo), de los selectores de cliente de todos los módulos y de las métricas. Sus **proyectos** se tratan
+  como archivados mientras el cliente lo esté (`agency.withClientArchive`: no se guarda en el proyecto; en Proyectos aparecen bajo
+  «Archivados», y no se les cargan horas, tareas, gastos ni planificación nuevas). Sus **tareas y contenidos** no se muestran en los
+  tableros, listas ni KPIs de Tareas y Contenidos, salvo que se elija ese cliente en el filtro de clientes (figura como «(archivado)»).
+  Las facturas y los reportes históricos no cambian. El link del portal de un cliente archivado deja de responder (ya era así).
+- **Eliminar** = `delete_client(p_id, p_confirm_name) → jsonb`, todo o nada. Un `DELETE` directo sobre `client` desde la API falla siempre (`42501`).
+  - Pide escribir el nombre del cliente (`p_confirm_name`, sin distinguir mayúsculas ni espacios de más; si no coincide, `22023`).
+  - **No se puede** si el cliente tiene facturas (en cualquier estado, también borradores o anuladas, o una línea de factura sobre uno de sus
+    proyectos), horas cargadas en sus proyectos o gastos (`23503`: «No se puede eliminar a «X»: tiene 2 facturas, 5 cargas de horas. Archivalo…»).
+    Es la historia económica de la agencia: no se borra; el cliente se archiva. El cliente interno nunca se borra.
+  - **Se borra con el cliente:** contactos, accesos, onboarding, actividad, estrategia (y su historial), KPIs, links compartidos, contenidos
+    (con sus comentarios), tareas (con sus comentarios) y sus proyectos (con fees, entregables, planificación y tareas del proyecto).
+  - **Queda, sin cliente** (`client_id = NULL`): oportunidades, propuestas y cuentas externas de Conexiones.
+- **`client_delete_preview(p_id) → jsonb`** (mismos permisos): lo que la interfaz muestra antes de confirmar, y lo que devuelve `delete_client`
+  (con `deleted: true`). La demo arma lo mismo con `deleteImpact` (`js/modules/clients.js`):
+  `{ client: { id, name, archived }, can_delete, blockers: { invoices, time_entries, expenses }, deletes: { projects, tasks, content_items,
+  contacts, accesses, onboarding_items, activities, kpi_snapshots, share_links, strategy }, unlinks: { deals, proposals } }`.
+- **Importador:** «Deshacer» una importación sigue borrando los clientes que creó ese lote (`undo_import`, con la RLS de quien llama).
+- **MCP:** no tiene herramientas para archivar ni borrar clientes (`update_client` no toca `archived_at`), así que no hay forma de saltear estas reglas por ahí.
 
 ## Mes en curso (`agency_metrics`, `agency_reports`, Inicio)
 - `agency_metrics(p_month)` agrega: `in_progress bool` (el mes pedido es el actual), `elapsed_pct` (0–100), `revenue_to_date_cents`, `margin_to_date_cents`, `margin_to_date_pct`.

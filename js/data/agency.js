@@ -343,6 +343,17 @@ export function capacityGrid(members, allocations, weeks) {
 
 /** Probabilidad por defecto de cada etapa del pipeline. */
 export const STAGE_PROBABILITY = { lead: 10, qualified: 25, proposal: 50, negotiation: 75, won: 100, lost: 0 };
+/**
+ * Un cliente archivado se lleva a sus proyectos: salen de selectores, tableros y cargas igual que un proyecto archivado. Es solo para
+ * mostrar (no se guarda): el proyecto recibe el archived_at del cliente y `client_archived: true`. Al restaurar el cliente, vuelven.
+ */
+export function withClientArchive(projects, clients) {
+  const arch = new Map((clients || []).filter(c => c.archived_at).map(c => [c.id, c.archived_at]));
+  if (!arch.size || !projects) return projects;
+  return projects.map(p => (!p.archived_at && arch.has(p.client_id) ? { ...p, archived_at: arch.get(p.client_id), client_archived: true } : p));
+}
+/** Ids de los clientes archivados. */
+export const archivedClientIds = clients => new Set((clients || []).filter(c => c.archived_at).map(c => c.id));
 export const isOpenDeal = d => !d.archived_at && d.stage !== 'won' && d.stage !== 'lost';
 /**
  * Resumen del pipeline en `currency` (convierte con rates). Solo deals del rango [from, to] para ganados/perdidos.

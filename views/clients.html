@@ -648,9 +648,9 @@
     </section>
 
     <footer>
-      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="mode === 'view' && canManage && (tab === 'resumen' || current?.archived_at)" @click="askArchive()" :disabled="busy">
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="mode === 'view' && canAdmin" @click="askArchive()" :disabled="busy">
         <svg class="i"><use href="/ui/icons.svg#inbox"/></svg><span x-text="current?.archived_at ? 'Restaurar' : 'Archivar'"></span></button>
-      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="mode === 'view' && canManage && (tab === 'resumen' || current?.archived_at)" @click="askDelete()" :disabled="busy">
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="mode === 'view' && canAdmin" @click="askDelete()" :disabled="busy">
         <svg class="i"><use href="/ui/icons.svg#trash"/></svg><span>Eliminar</span></button>
       <div class="form-summary" role="alert" x-show="error"><span x-text="error"></span><button type="button" @click="seeError()" x-show="errField">Ver</button></div>
       <span class="form-summary muted" x-show="!error && !readOnly && formSummary" x-text="formSummary"></span>
@@ -662,6 +662,35 @@
         <kbd class="kbd ml-xs hide-sm" x-text="isMac ? '⌘↵' : 'Ctrl↵'"></kbd></button>
     </footer>
   </article>
+</dialog>
+
+<!-- Eliminar un cliente: o se explica por qué no se puede (y se ofrece archivar), o se muestra qué se borra y se pide escribir el nombre -->
+<dialog class="alert-dialog" x-ref="delDialog" aria-labelledby="cl-del-title" aria-describedby="cl-del-desc" @close="del.typed = ''; del.error = ''">
+  <div x-show="del.impact">
+    <header>
+      <h2 id="cl-del-title" x-text="del.impact?.can_delete ? '¿Eliminar a ' + del.impact?.client.name + ' para siempre?' : 'No se puede eliminar a ' + del.impact?.client.name"></h2>
+      <div id="cl-del-desc" class="stack-sm">
+        <template x-if="del.impact && !del.impact.can_delete"><div class="stack-sm">
+          <p x-text="'Tiene ' + delText.blockers.join(', ') + '. Ese historial es parte de las cuentas de la agencia y no se borra.'"></p>
+          <p x-show="!del.impact.client.archived">Archivalo: deja de aparecer en las listas, los selectores y los tableros, y lo podés restaurar cuando quieras.</p>
+          <p x-show="del.impact.client.archived">Ya está archivado: no aparece en las listas, los selectores ni los tableros.</p>
+        </div></template>
+        <template x-if="del.impact?.can_delete"><div class="stack-sm">
+          <p>No se puede deshacer. No tiene facturas, horas ni gastos cargados.</p>
+          <p x-show="delText.deletes.length"><strong>Se borra con el cliente:</strong> <span x-text="delText.deletes.join(', ') + '.'"></span></p>
+          <p x-show="delText.unlinks.length"><strong>Queda, sin cliente:</strong> <span x-text="delText.unlinks.join(', ') + '.'"></span></p>
+          <div class="field"><label class="label" for="cl-del-name" x-text="'Para confirmar, escribí «' + del.impact.client.name + '»'"></label>
+            <input class="input" id="cl-del-name" autocomplete="off" spellcheck="false" x-model="del.typed" @keydown.enter.prevent="doDelete()"></div>
+          <p class="field-error" role="alert" x-show="del.error" x-text="del.error"></p>
+        </div></template>
+      </div>
+    </header>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="closeDelete()" x-text="del.impact?.can_delete || del.impact?.client.archived ? 'Cancelar' : 'Ahora no'"></button>
+      <button type="button" class="btn" x-show="del.impact && !del.impact.can_delete && !del.impact.client.archived" @click="archiveInstead()" :disabled="busy">Archivar</button>
+      <button type="button" class="btn" data-variant="destructive" x-show="del.impact?.can_delete" @click="doDelete()" :disabled="busy || !delReady" x-text="busy ? 'Eliminando…' : 'Eliminar para siempre'"></button>
+    </footer>
+  </div>
 </dialog>
 
 <!-- Confirmación de acciones que borran -->

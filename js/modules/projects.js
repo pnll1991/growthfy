@@ -476,7 +476,7 @@ function projectsPage() {
         const [d, dv] = await Promise.all([api().list(this.today), api().deliverables()]);
         Object.assign(this, { projects: d.projects, clients: d.clients, members: d.members, fees: d.fees, entries: d.entries, deliverables: dv.deliverables, dlogs: dv.logs });
         if (!quiet && !this.projects.some(p => p.kind === 'retainer' && this.isLive(p) && !this.isInternal(p))) this.seg = 'all';
-        Alpine.store('counts').projects = this.projects.filter(p => p.status === 'active' && !p.archived_at && !this.isInternal(p)).length || null;
+        Alpine.store('counts').projects = this.projects.filter(p => p.status === 'active' && !this.gone(p) && !this.isInternal(p)).length || null;
       } catch (e) { this.loadError = this.msg(e); app().toast('error', 'No se pudieron cargar los proyectos', this.msg(e)); }
       this.loading = false;
     },
@@ -503,13 +503,15 @@ function projectsPage() {
       const s = this.summaries;
       return this.projects.map(p => ({ ...p, s: s[p.id], clientName: this.clientName(p.client_id), ownerName: this.memberName(p.owner_id), internal: this.isInternal(p) }));
     },
-    segOf(c) { return c.archived_at ? 'archived' : ['done', 'cancelled'].includes(c.status) ? 'ended' : c.kind; },
-    matchSeg(c, seg) { return seg === 'all' ? !c.archived_at : this.segOf(c) === seg; },
+    /** Fuera de la lista: archivado, o de un cliente archivado (se ven con «Archivados»; vuelven al restaurar el cliente). */
+    gone(p) { return !!p.archived_at || !!this.clients.find(c => c.id === p.client_id)?.archived_at; },
+    segOf(c) { return this.gone(c) ? 'archived' : ['done', 'cancelled'].includes(c.status) ? 'ended' : c.kind; },
+    matchSeg(c, seg) { return seg === 'all' ? !this.gone(c) : this.segOf(c) === seg; },
     segCount(seg) { return this.cards.filter(c => !c.internal && this.matchSeg(c, seg)).length; },
-    get archivedCount() { return this.cards.filter(c => c.archived_at).length; },
+    get archivedCount() { return this.cards.filter(c => this.gone(c)).length; },
     get filtered() {
       const q = this.q.trim().toLowerCase();
-      return this.cards.filter(c => (this.showArchived ? !!c.archived_at : this.matchSeg(c, this.seg))
+      return this.cards.filter(c => (this.showArchived ? this.gone(c) : this.matchSeg(c, this.seg))
         && (!this.fClient || c.client_id === this.fClient) && (!this.fOwner || c.owner_id === this.fOwner)
         && (!q || c.name.toLowerCase().includes(q) || c.clientName.toLowerCase().includes(q)));
     },
@@ -520,7 +522,7 @@ function projectsPage() {
     },
     get shown() { return this.sorted(this.filtered.filter(c => !c.internal)); },
     get internalShown() { return this.sorted(this.filtered.filter(c => c.internal)); },
-    get internalCount() { return this.cards.filter(c => c.internal && !c.archived_at).length; },
+    get internalCount() { return this.cards.filter(c => c.internal && !this.gone(c)).length; },
     get filterClients() { return this.clients.filter(c => !c.is_internal && this.projects.some(p => p.client_id === c.id)); },
     get filterOwners() { return this.members.filter(m => this.projects.some(p => p.owner_id === m.id)); },
     get hasFilters() { return !!(this.q || this.fClient || this.fOwner); },
@@ -952,7 +954,7 @@ function projectsPage() {
     },
     search(q) {
       if (!q || !app().has(VIEW)) return [];
-      return this.cards.filter(c => !c.archived_at && (c.name.toLowerCase().includes(q) || c.clientName.toLowerCase().includes(q))).slice(0, 7)
+      return this.cards.filter(c => !this.gone(c) && (c.name.toLowerCase().includes(q) || c.clientName.toLowerCase().includes(q))).slice(0, 7)
         .map(c => ({ label: c.name, sub: c.clientName + ' · ' + this.lbl('projectKind', c.kind), icon: c.kind === 'retainer' ? 'repeat' : 'briefcase', run: () => this.openProject(c.id) }));
     },
     commands() { return this.canManage ? [{ label: 'Crear proyecto', icon: 'plus', run: () => this.openCreate() }] : []; },
