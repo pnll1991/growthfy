@@ -6,6 +6,7 @@ import { table, requirePerm, delay, fail, demoToday, demoMeId, demoSettings, now
 import { shareUrl, newToken } from '../data/share.js';
 import * as A from '../data/agency.js';
 import { applyConversion } from '../demo/convert.js';
+import { proposalDeleteImpact, proposalDeleteText, proposalBlockedText, proposalConfirmText, canDeleteProposal, confirmsName, NO_PROPOSAL_ADMIN, MIGRATION as DELETE_MIGRATION } from '../data/delete.js';
 
 const VIEW = 'crm:view', MANAGE = 'crm:manage';
 const NO_PERM = 'No tenés permiso para gestionar propuestas.';
@@ -203,7 +204,9 @@ const realApi = {
     if (f.items.length) check(await db.from('proposal_item').insert(f.items.map(it => ({ ...pickCols(it, ITEM_COLS), tenant_id: t, proposal_id: id }))));
     return id;
   },
-  async remove(id) { check(await db.from('proposal').delete().eq('tenant_id', tid()).eq('id', id).eq('status', 'draft').select('id').single()); },
+  // Borrar va solo por la RPC (20261223000100_deal_proposal_delete): un borrador con crm:manage, lo demás dueño o dirección; una aceptada no.
+  async deletePreview(id) { return check(await db.rpc('proposal_delete_preview', { p_id: id })); },
+  async remove(id, confirm) { return check(await db.rpc('delete_proposal', { p_id: id, p_confirm: confirm || null })); },
   async send(id) { return check(await db.rpc('send_proposal', { p_proposal_id: id })); },
   async accept(id, name, email) { return check(await db.rpc('accept_proposal', { p_proposal_id: id, p_name: name, p_email: email || null })); },
   async reject(id, { reason, code, action }) { check(await db.rpc('reject_proposal', { p_proposal_id: id, p_reason: reason, p_reason_code: code, p_deal_action: action })); },
@@ -241,13 +244,22 @@ const demoApi = {
     for (const it of f.items) table('proposal_item').insert({ ...pickCols(it, ITEM_COLS), proposal_id: p.id });
     return p.id;
   },
-  async remove(id) {
-    await delay(); requirePerm(MANAGE, NO_PERM);
-    const p = table('proposal').get(id); if (!p) NOT_FOUND();
-    if (p.status !== 'draft') fail('Solo se pueden eliminar borradores.');
-    const rows = table('proposal_item').rows();
-    for (let i = rows.length - 1; i >= 0; i--) if (rows[i].proposal_id === id) rows.splice(i, 1);
+  _deletable(id) {
+    requirePerm(MANAGE, 'No tenés permiso para eliminar propuestas.');
+    const p = table('proposal').get(id); if (!p) fail('La propuesta no existe o no tenés acceso.', 'P0002');
+    if (p.status !== 'draft') requirePerm('agencia:manage', NO_PROPOSAL_ADMIN);
+    return proposalDeleteImpact(p, { proposal: table('proposal').list(), proposal_item: table('proposal_item').list(), share_link: table('share_link').list() });
+  },
+  async deletePreview(id) { await delay(120); return this._deletable(id); },
+  async remove(id, confirm) {
+    await delay(); const imp = this._deletable(id), p = table('proposal').get(id);
+    if (!imp.can_delete) fail(proposalBlockedText(imp), '23503');
+    if (imp.confirm_required && !confirmsName(confirm, p.title)) fail(proposalConfirmText(p.title), '22023');
+    const drop = (t, pred) => table(t).list(pred).forEach(x => table(t).remove(x.id));
+    drop('proposal_item', i => i.proposal_id === id); drop('share_link', l => l.proposal_id === id);
+    table('proposal').list(x => x.duplicated_from === id).forEach(x => table('proposal').update(x.id, { duplicated_from: null }));
     table('proposal').remove(id);
+    return { ...imp, deleted: true };
   },
   _newLink(p, label) {
     return table('share_link').insert({ kind: 'proposal', client_id: null, proposal_id: p.id, token: newToken(), label: label || `Propuesta #${p.number}`,
@@ -344,6 +356,7 @@ function proposalsPage() {
     proposals: [], items: [], deals: [], clients: [], members: [], links: [],
     seg: 'active', q: '', trySend: false,
     form: null, snap: '', formError: '', tried: false, preview: { intro: false, terms: false },
+    del: { impact: null, typed: '', error: '' },
     REJECT_CODES, acceptF: null, acceptSnap: '', rejectF: null, result: null, ask: { title: '', desc: '', ok: '', run: null, destructive: false, option: '', checked: false },
     print: null,
 
@@ -695,13 +708,27 @@ function proposalsPage() {
       } catch (e) { this.fail('No se pudo duplicar la propuesta', e); }
       this.busy = false;
     },
-    askDelete() {
-      this.confirm('¿Eliminar el borrador?', 'Se borra con sus ítems. No se puede deshacer.', 'Eliminar', async () => {
-        this.busy = true;
-        try { await api().remove(this.form.id); emitChange('proposal', 'proposals'); this.$refs.drawer.close(); this.form = null; await this.load(); app().toast('success', 'Borrador eliminado'); }
-        catch (e) { this.fail('No se pudo eliminar el borrador', e); }
-        this.busy = false;
-      }, true);
+    /** Eliminar: un borrador con crm:manage; una enviada, vista, rechazada o vencida, dueño o dirección. Una aceptada explica por qué no. */
+    get canDelete() { return canDeleteProposal(this.current, p => app().has(p)); },
+    async askDelete() {
+      const p = this.current; if (!p || this.busy || !this.canDelete) return;
+      this.busy = true;
+      try { this.del = { impact: await api().deletePreview(p.id), typed: '', error: '' }; this.$refs.delDialog.showModal(); }
+      catch (e) { this.formError = this.missingFeature(e, DELETE_MIGRATION) || this.explain(e); app().toast('error', 'No se pudo eliminar la propuesta', this.formError); }
+      this.busy = false;
+    },
+    get delText() { return proposalDeleteText(this.del.impact); },
+    get delReady() { const i = this.del.impact; return !!i?.can_delete && (!i.confirm_required || confirmsName(this.del.typed, i.proposal.title)); },
+    closeDelete() { this.$refs.delDialog.close(); },
+    async doDelete() {
+      const p = this.current; if (!p || this.busy || !this.delReady) return; this.busy = true; this.del.error = '';
+      try {
+        await api().remove(p.id, this.del.typed);
+        this.closeDelete(); this.$refs.drawer.close(); this.form = null;
+        emitChange('proposal', 'proposals'); emitChange('share_link', 'proposals'); await this.load();
+        app().toast('success', (p.status === 'draft' ? 'Borrador eliminado' : 'Propuesta eliminada'), this.numText(p) + ' · ' + p.title);
+      } catch (e) { this.del.error = this.missingFeature(e, DELETE_MIGRATION) || this.explain(e); }
+      this.busy = false;
     },
     async goClient(id) { if (await app().go('clients')) instanceOf('clients')?.openClient(id); },
     async goProject(id) { if (await app().go('projects')) instanceOf('projects')?.openProject(id); },

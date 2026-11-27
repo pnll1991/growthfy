@@ -458,6 +458,8 @@
         <div class="row gap-sm grow wrap">
           <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="dmode === 'view' && canManage" @click="toggleArchive()" :disabled="busy">
             <svg class="i"><use href="/ui/icons.svg#inbox"/></svg><span x-text="current?.archived_at ? 'Restaurar' : 'Archivar'"></span></button>
+          <button type="button" class="btn" data-variant="ghost" data-size="sm" x-show="dmode === 'view' && canAdmin" @click="askDelete()" :disabled="busy">
+            <svg class="i"><use href="/ui/icons.svg#trash"/></svg><span>Eliminar</span></button>
           <span class="grow"></span>
           <div class="form-summary" role="alert" x-show="!readOnly && summary"><span x-text="summary"></span><button type="button" x-show="Object.keys(errors).length" @click="showErrors()">Ver</button></div>
           <span class="form-summary muted" x-show="!readOnly && dmode === 'view' && !dirty && !summary">Sin cambios</span>
@@ -472,6 +474,37 @@
       </template>
     </footer>
   </article>
+</dialog>
+
+<!-- ===== Eliminar: o se explica por qué no se puede (y se ofrece archivar), o se muestra qué se borra y, si se lleva algo más, se pide el nombre ===== -->
+<dialog class="alert-dialog" x-ref="delDlg" aria-labelledby="crm-del-title" aria-describedby="crm-del-desc" @close="del.typed = ''; del.error = ''">
+  <div x-show="del.impact">
+    <header>
+      <h2 id="crm-del-title" x-text="del.impact?.can_delete ? '¿Eliminar «' + del.impact?.deal.title + '» para siempre?' : 'No se puede eliminar «' + del.impact?.deal.title + '»'"></h2>
+      <div id="crm-del-desc" class="stack-sm">
+        <template x-if="del.impact && !del.impact.can_delete"><div class="stack-sm">
+          <p>Ya se ganó: se convirtió en cliente o en proyectos y cuenta en las ventas de Reportes. Ese historial no se borra.</p>
+          <p x-show="!del.impact.deal.archived">Archivala: sale del pipeline y la podés restaurar cuando quieras.</p>
+          <p x-show="del.impact.deal.archived">Ya está archivada: no aparece en el pipeline.</p>
+        </div></template>
+        <template x-if="del.impact?.can_delete"><div class="stack-sm">
+          <p>No se puede deshacer.</p>
+          <p x-show="delText.deletes.length"><strong>Se borra con ella:</strong> <span x-text="delText.deletes.join(', ') + '.'"></span>
+            <span x-show="del.impact.deletes.share_links" x-text="(del.impact.deletes.share_links === 1 ? 'El link' : 'Los links') + ' que tiene el cliente deja' + (del.impact.deletes.share_links === 1 ? '' : 'n') + ' de funcionar.'"></span></p>
+          <p x-show="delText.unlinks.length"><strong>Queda, sin oportunidad:</strong> <span x-text="delText.unlinks.join(', ') + '.'"></span></p>
+          <p x-show="!delText.deletes.length">No tiene actividad ni propuestas: se borra solo la oportunidad.</p>
+          <div class="field" x-show="del.impact.confirm_required"><label class="label" for="crm-del-name" x-text="'Para confirmar, escribí «' + del.impact.deal.title + '»'"></label>
+            <input class="input" id="crm-del-name" autocomplete="off" spellcheck="false" x-model="del.typed" @keydown.enter.prevent="doDelete()"></div>
+          <p class="field-error" role="alert" x-show="del.error" x-text="del.error"></p>
+        </div></template>
+      </div>
+    </header>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" @click="closeDelete()" x-text="del.impact?.can_delete || del.impact?.deal.archived ? 'Cancelar' : 'Ahora no'"></button>
+      <button type="button" class="btn" x-show="del.impact && !del.impact.can_delete && !del.impact.deal.archived" @click="archiveInstead()" :disabled="busy">Archivar</button>
+      <button type="button" class="btn" data-variant="destructive" x-show="del.impact?.can_delete" @click="doDelete()" :disabled="busy || !delReady" x-text="busy ? 'Eliminando…' : 'Eliminar para siempre'"></button>
+    </footer>
+  </div>
 </dialog>
 
 <!-- ===== Perdida: el motivo es obligatorio ===== -->

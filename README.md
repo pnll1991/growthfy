@@ -27,8 +27,8 @@ Es SaaS multi-agencia: cada agencia es un tenant, aislado por RLS en Supabase. U
 | **Gastos** | Freelancers, herramientas y pauta, con la marca *pass-through* (no cuenta como costo ni ingreso) y re-facturación |
 | **Equipo** | Personas, invitaciones, costo y tarifa por hora, capacidad, roles con matriz de permisos y excepciones por persona |
 | **Configuración** | Datos de la agencia, monedas (base y de reporte), tipos de cambio, umbrales de alertas, plantilla de onboarding y módulos activos |
-| **Oportunidades** (Fase 2) | Pipeline comercial con arrastre entre etapas, valor ponderado, motivos de pérdida, actividad y paso a cliente al ganar |
-| **Propuestas** (Fase 2) | Servicios mensuales y puntuales, envío por link, vista del cliente, aceptación que crea solo el cliente y sus proyectos, versión para imprimir |
+| **Oportunidades** (Fase 2) | Pipeline comercial con arrastre entre etapas, valor ponderado, motivos de pérdida, actividad y paso a cliente al ganar. Archivar, y eliminar (dueño o dirección; una ganada se archiva) |
+| **Propuestas** (Fase 2) | Servicios mensuales y puntuales, envío por link, vista del cliente, aceptación que crea solo el cliente y sus proyectos, versión para imprimir. Eliminar: borradores con «Gestionar oportunidades», enviadas solo dueño o dirección, aceptadas no |
 | **Contenidos** (Fase 2) | Calendario, semana, tablero y lista por cliente; flujo de revisión y aprobación del cliente por link, comentarios |
 | **Capacidad** (Fase 2) | Horas planificadas por persona y semana contra su capacidad, por proyecto, planificado vs real, sobreasignación |
 | **Reportes** (Fase 2) | Movimientos de MRR, rentabilidad y LTV por cliente, realización del equipo, comercial, y KPIs de performance cargados a mano |

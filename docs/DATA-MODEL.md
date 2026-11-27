@@ -646,6 +646,41 @@ Para sacar duplicados y clientes de prueba. **Archivar es la opción por defecto
 - **Importador:** «Deshacer» una importación sigue borrando los clientes que creó ese lote (`undo_import`, con la RLS de quien llama).
 - **MCP:** no tiene herramientas para archivar ni borrar clientes (`update_client` no toca `archived_at`), así que no hay forma de saltear estas reglas por ahí.
 
+## Eliminar oportunidades y propuestas (migración 20261223000100)
+
+Antes una oportunidad solo se podía archivar (aunque la RLS dejaba un `DELETE` directo con `crm:manage`) y una propuesta se borraba con un
+`DELETE` directo solo si era borrador. Ahora las dos se eliminan desde su ficha, con el mismo patrón que los clientes: vista previa con
+conteos, confirmación y reglas en la base. **Archivar sigue siendo la opción para lo que ya generó negocio.**
+
+- **Quién:**
+  - Oportunidades: dueño o dirección = `crm:manage` **y** `agencia:manage` (`CRM_ADMIN` en `js/data/delete.js`), archivadas o no. El account
+    manager sigue creando, editando, moviendo y archivando.
+  - Propuestas: un **borrador** lo elimina quien tiene `crm:manage` (como hasta ahora); una enviada, vista, rechazada o vencida, solo dueño o
+    dirección («Solo la dirección de la agencia puede eliminar una propuesta que ya se envió…», `42501`).
+- **Un `DELETE` directo** sobre `deal` o `proposal` desde la API falla siempre (`42501`): disparador `a_deal_guard_delete` y `private.proposal_biud`.
+  Las funciones `SECURITY DEFINER` (las RPC de borrado, `remove_sample_data`) y `service_role` pasan.
+- **Qué no se borra (decisión):**
+  - Una oportunidad **ganada** (`stage = 'won'`): se convirtió en cliente o en proyectos y cuenta en las ventas de Reportes. La confirmación
+    lo explica y ofrece **Archivar** (`23503`: «No se puede eliminar «X»: ya se ganó… Archivala…»). Para borrarla igual, primero hay que reabrirla.
+  - Una propuesta **aceptada** (`status = 'accepted'` o `converted_at`): de ahí salieron el cliente y sus proyectos; queda como constancia de
+    lo que el cliente aceptó. Las propuestas no tienen archivo: la confirmación explica por qué y sugiere cerrar o archivar los proyectos.
+  - Si una oportunidad que no está ganada tiene una propuesta aceptada (se reabrió), se puede borrar: la aceptada **queda, sin oportunidad**
+    (`deal_id = NULL`, conserva su cliente). Lo mismo la actividad que también es de un cliente: queda en su historial.
+- **Se borra con la oportunidad:** su actividad sin cliente y sus propuestas no aceptadas, con ítems y links compartidos (el link que tiene el
+  cliente deja de funcionar). **Con la propuesta:** sus ítems y links. Las versiones que salieron de ella quedan como propuestas sueltas
+  (`duplicated_from = NULL`). No hay archivos adjuntos: ni oportunidades ni propuestas guardan archivos en Storage.
+- **Confirmación:** si se borra algo más que la fila y sus ítems (actividad, propuestas, links), hay que escribir el título (`p_confirm`, sin
+  distinguir mayúsculas ni espacios de más; si no coincide, `22023`). Si no, alcanza con confirmar.
+- **RPC** (DEFINER, todo o nada; devuelven la vista previa con `deleted: true`):
+  - `deal_delete_preview(p_id)` / `delete_deal(p_id, p_confirm = null)`: `{ deal: { id, title, stage, archived }, can_delete, blockers: { won },
+    deletes: { activities, proposals, proposal_items, share_links }, unlinks: { client_activities, accepted_proposals }, confirm_required }`.
+  - `proposal_delete_preview(p_id)` / `delete_proposal(p_id, p_confirm = null)`: `{ proposal: { id, number, title, status, deal_id }, can_delete,
+    blockers: { accepted }, deletes: { items, share_links }, unlinks: { versions }, needs_admin, confirm_required }`.
+  - La demo arma lo mismo con `dealDeleteImpact` / `proposalDeleteImpact` (`js/data/delete.js`).
+- **MCP:** no tiene herramientas para borrar ni archivar oportunidades o propuestas (solo `create_deal`), y no se agrega ninguna.
+  `get_pipeline_summary` y `get_client_overview` agregan sobre lo que existe, así que lo borrado simplemente deja de contar (lo verifica
+  `65_deal_proposal_delete`).
+
 ## Mes en curso (`agency_metrics`, `agency_reports`, Inicio)
 - `agency_metrics(p_month)` agrega: `in_progress bool` (el mes pedido es el actual), `elapsed_pct` (0–100), `revenue_to_date_cents`, `margin_to_date_cents`, `margin_to_date_pct`.
   Definición (`agency.profitabilityToDate`): en el mes en curso, el ingreso de los proyectos de **precio fijo** (retainers y puntuales `fixed`) se prorratea por `elapsed_pct`; lo que se cobra por hora (`hourly`/`capped`) ya es real y no se prorratea. `margin_to_date = revenue_to_date − cost`.
