@@ -21,6 +21,8 @@ function vercelConfig() {
     buildCommand: 'node build.mjs',
     outputDirectory: 'dist',
     cleanUrls: false,
+    // las ramas pr-assets/* solo guardan capturas de las PR: Vercel no las despliega (el resto sigue igual)
+    git: { deploymentEnabled: { 'pr-assets/**': false } },
     rewrites: [{ source: '/admin', destination: '/admin.html' }],
     headers: [
       { source: '/(.*)', headers: hdrs },
