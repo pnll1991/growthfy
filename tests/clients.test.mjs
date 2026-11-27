@@ -23,10 +23,12 @@ test('normalizeClient: CUIT sin guiones, fecha de inicio al activar y baja solo 
   assert.equal(norm({ ...base, legal_name: '   ' }).legal_name, null);
 });
 
-test('validateClient: nombre, CUIT obligatorio y válido, web https, baja con fecha', () => {
+test('validateClient: nombre, CUIT opcional pero válido si se carga, web https, baja con fecha', () => {
   assert.equal(C.validateClient(norm(base)), null);
   assert.equal(C.validateClient(norm({ ...base, name: 'A' })).field, 'name');
-  assert.equal(C.validateClient(norm({ ...base, cuit: '' })).field, 'cuit');
+  assert.equal(C.validateClient(norm({ ...base, cuit: '' })), null);
+  for (const tax of ['RI', 'MONO', 'EXENTO', 'CF', 'EXTERIOR']) assert.equal(C.validateClient(norm({ ...base, cuit: '', tax_condition: tax, country: tax === 'EXTERIOR' ? 'UY' : 'AR' })), null, tax);
+  assert.equal(norm({ ...base, cuit: '' }).cuit, null);
   assert.equal(C.validateClient(norm({ ...base, cuit: '30712345675' })).field, 'cuit');
   assert.equal(C.validateClient(norm({ ...base, cuit: '', tax_condition: 'EXTERIOR', country: 'UY' })), null);
   assert.equal(C.validateClient(norm({ ...base, cuit: '', tax_condition: 'CF' })), null);
@@ -137,7 +139,6 @@ test('búsqueda y filtros', () => {
   assert.ok(!C.matchClient(c, 'panadería'));
   assert.equal(C.statusGroup('onboarding'), 'active');
   assert.equal(C.statusGroup('paused'), 'paused');
-  assert.equal(C.cuitRequired('CF'), false);
   assert.equal(C.safeHttps('http://x.com'), '');
 });
 

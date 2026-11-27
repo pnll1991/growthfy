@@ -70,7 +70,7 @@ Si algo cambia, se cambia primero acá.
 |---|---|---|
 | name | text | nombre comercial |
 | legal_name | text null | razón social |
-| cuit | text null | 11 dígitos sin guiones, validado con dígito verificador |
+| cuit | text null | opcional para cualquier condición fiscal (el formulario no lo exige); si se carga, 11 dígitos sin guiones, validado con dígito verificador. Solo la Factura A lo necesita al emitir |
 | tax_condition | text | `RI`, `MONO`, `EXENTO`, `CF`, `EXTERIOR` |
 | country | char(2) | default `AR` |
 | address | text null | domicilio (1–300). Se imprime en las facturas y ARCA lo exige en la Factura E. Migración 20261206000100 |

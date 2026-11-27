@@ -19,7 +19,7 @@ Es SaaS multi-agencia: cada agencia es un tenant, aislado por RLS en Supabase. U
 | Módulo | Qué hace |
 |---|---|
 | **Inicio** | MRR, ingresos, margen, cobranzas, utilización y churn; consumo de cada retainer en el mes; «Mi día» con tareas, horas y alertas |
-| **Clientes** | Ficha con datos fiscales (CUIT validado, domicilio e identificación tributaria de clientes del exterior), contactos, registro de accesos a cuentas (sin contraseñas), onboarding, historial, proyectos, rentabilidad y facturación |
+| **Clientes** | Ficha con datos fiscales (CUIT opcional, validado si se carga, domicilio e identificación tributaria de clientes del exterior), contactos, registro de accesos a cuentas (sin contraseñas), onboarding, historial, proyectos, rentabilidad y facturación |
 | **Proyectos** | Mensuales (retainers: fee, horas incluidas, rollover, ajuste por IPC/dólar) y puntuales (precio fijo, por hora o con tope). Consumo con ritmo del mes, historial de meses y de ajustes. Entregables pactados por proyecto (por mes o en total) con lo entregado y su ritmo; con el módulo Horas apagado el proyecto se mide solo por fee y entregables |
 | **Tareas** | Tablero, lista y Gantt, con marca de «fuera de alcance» para medir el sobreservicio; comentarios con @menciones y «¿Cuánto te llevó?» al terminar |
 | **Horas** (opcional) | Cronómetro, carga rápida («1:30»), planilla semanal, lista con exportación a CSV y utilización del equipo; enviar y aprobar semanas, cierre automático, eventos del calendario (iCal) y «Proponer mi semana» |

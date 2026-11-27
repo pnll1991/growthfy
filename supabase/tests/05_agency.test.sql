@@ -38,6 +38,9 @@ INSERT INTO public.client (id, name, cuit, tax_condition, status) VALUES (t.set_
 SELECT t.eq('CUIT normalizado sin guiones', t.val($$SELECT name || '/' || cuit FROM public.client WHERE id = '$$ || t.id('cn') || $$'$$), 'Nuevo Cliente/30712345671');
 SELECT t.eq('onboarding de fábrica (8 pasos, en orden)', t.val($$SELECT count(*) || '/' || min(title) FILTER (WHERE position = 0) || '/' || min(title) FILTER (WHERE position = 7) FROM public.onboarding_item WHERE client_id = '$$ || t.id('cn') || $$'$$),
     '8/Kickoff con el cliente/Primer reporte agendado');
+INSERT INTO public.client (name, cuit, tax_condition) VALUES ('Sin CUIT', '', 'RI');
+SELECT t.eq('el CUIT es opcional (también para un responsable inscripto): vacío se guarda como NULL', t.val($$SELECT (cuit IS NULL)::text FROM public.client WHERE name = 'Sin CUIT'$$), 'true');
+DELETE FROM public.client WHERE name = 'Sin CUIT';
 SELECT t.fails($$INSERT INTO public.client (name, cuit) VALUES ('Mal CUIT', '30712345675')$$, 'El CUIT no es válido', 'CUIT con dígito verificador inválido');
 SELECT t.fails($$UPDATE public.client SET status = 'churned' WHERE id = '$$ || t.id('cn') || $$'$$, 'indicá la fecha de baja', 'churned exige churned_on');
 UPDATE public.client SET status = 'churned', churned_on = '2026-11-10' WHERE id = t.id('cn');
