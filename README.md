@@ -81,4 +81,5 @@ PAGE='/portal.html?demo' node tests/browser-check.mjs '#t=demo-portal-4-k7Qx2pLm
 
 `node build.mjs` arma `dist/`, con `config.js` y `_headers`, para Vercel, Cloudflare Pages o Netlify. `node build.mjs --demo` publica solo la demo.
 `vercel.json` ya trae el comando de build y las cabeceras; se regenera con `node build.mjs --write-vercel`.
+Vercel no despliega las ramas `pr-assets/*` (solo guardan capturas de las PR): `git.deploymentEnabled` en `vercel.json`.
 Antes de producción: aplicar las migraciones (ver [supabase/README.md](supabase/README.md)), configurar Auth (URLs de redirección y SMTP) y desplegar la Edge Function `invite-member`.
