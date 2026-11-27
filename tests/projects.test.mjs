@@ -268,6 +268,7 @@ test('currencyNote: las facturas hechas quedan en la moneda anterior', () => {
   assert.equal(P.currencyNote({ invoices: 0 }, 'ARS'), 'Rige para todo el proyecto: todavía no tiene facturas.');
   assert.equal(P.currencyNote({ invoices: 1 }, 'ARS'), 'Rige para lo que viene: la factura ya hecha queda en ARS.');
   assert.equal(P.currencyNote({ invoices: 4 }, 'USD'), 'Rige para lo que viene: las 4 facturas ya hechas quedan en USD.');
+  assert.equal(P.currencyNote(null, 'ARS'), 'Rige para lo que viene: las facturas ya hechas quedan en ARS.', 'sin la vista previa (o sin la migración)');
 });
 
 test('demo: guardar Datos con otro fee corrige el tramo vigente; la moneda cambia; pide proyectos:fees', async () => {

@@ -269,7 +269,8 @@ export function feeEditNote(r) {
 }
 /** Una línea para la moneda: si hay facturas hechas, quedan en la moneda anterior y el cambio rige para lo que viene. `r`: vista previa de correctFee. */
 export function currencyNote(r, oldCur) {
-  const n = Number(r?.invoices) || 0;
+  if (r?.invoices == null) return `Rige para lo que viene: las facturas ya hechas quedan en ${oldCur}.`;   // sin la migración 20261222000200
+  const n = Number(r.invoices) || 0;
   if (!n) return 'Rige para todo el proyecto: todavía no tiene facturas.';
   return `Rige para lo que viene: ${n === 1 ? 'la factura ya hecha queda' : `las ${n} facturas ya hechas quedan`} en ${oldCur}.`;
 }
@@ -876,7 +877,7 @@ function projectsPage() {
     get feeChanged() { const o = this.original ? JSON.parse(this.original) : {}; return this.mode !== 'create' && (o.fee !== this.draft.fee || o.rate !== this.draft.rate); },
     get currencyChanged() { return this.mode !== 'create' && !!this.current && this.draft.currency !== this.current.currency; },
     get feeHint() { return this.feeChanged && this.det.scope ? feeEditNote(this.det.scope) : ''; },
-    get currencyHint() { return this.currencyChanged && this.det.scope ? currencyNote(this.det.scope, this.current.currency) : ''; },
+    get currencyHint() { return this.currencyChanged ? currencyNote(this.det.scope, this.current.currency) : ''; },
     fieldErr(f) { return this.errField === f; },
 
     async save() {
@@ -895,7 +896,11 @@ function projectsPage() {
           const patch = moneyPatch(row, c0), scope = this.det.scope;
           if (!this.canMoney) { delete patch.currency; delete patch.fee_cents; delete patch.hourly_rate_cents; }
           delete patch.kind; delete patch.status;
-          const p = await api().update(this.draft.id, patch);
+          // sin la migración 20261222000200 (la vista previa no trae `invoices`), el fee de un mensual va por correct_project_fee, no por el UPDATE
+          const viaRpc = c0.kind === 'retainer' && 'fee_cents' in patch && !('invoices' in (scope || {}));
+          const fee = patch.fee_cents; if (viaRpc) delete patch.fee_cents;
+          let p = await api().update(this.draft.id, patch);
+          if (viaRpc) { await api().correctFee(c0.id, fee); p = { ...p, fee_cents: fee }; patch.fee_cents = fee; }
           const k = 'hourly_rate_cents' in patch ? 'hourly_rate_cents' : 'fee_cents' in patch ? 'fee_cents' : null, lines = [];
           if (k) lines.push(this.fmtCents(c0[k], c0.currency) + ' → ' + this.fmtCents(patch[k], p.currency) + (c0.kind === 'retainer' ? ', sin crear un ajuste.' : '.'));
           else if ('currency' in patch) lines.push('Moneda: ' + c0.currency + ' → ' + p.currency + '.');
