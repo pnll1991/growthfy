@@ -49,7 +49,7 @@ SELECT t.as_m('a2');
 SELECT t.fails('SELECT * FROM private.billed_period', 'permission denied', 'authenticated no lee private.billed_period');
 SELECT t.fails('UPDATE private.invoice_counter SET last_number = 0', 'permission denied', 'authenticated no toca el contador de facturas');
 SELECT t.fails($$SELECT private.next_invoice_number('$$ || t.id('B') || $$')$$, 'No tenés permiso para emitir', 'next_invoice_number exige su agencia y facturacion:manage');
-SELECT t.eq('el catálogo de permisos se lee', t.cnt('SELECT 1 FROM public.rbac_permission'), 26);
+SELECT t.eq('el catálogo de permisos se lee', t.cnt('SELECT 1 FROM public.rbac_permission'), 28);
 
 -- ---------------------------------------------------------------- consola de desarrollo
 SELECT t.as_postgres();

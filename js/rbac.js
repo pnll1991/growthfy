@@ -4,7 +4,12 @@
 //  * Un rol es un conjunto de permisos (`role.perms`). Cada persona puede tener excepciones: `grants` agrega y `denies` quita. Gana deny.
 //  * Comodines: `módulo:*` y `*`.
 //  * Permisos implícitos (IMPLIED): `horas:view_all` incluye `horas:own` (quien ve las horas de todos también carga las suyas) y
-//    `proyectos:manage` incluye `proyectos:fees` (quien edita fees los ve), salvo que se le deniegue el implícito o el que lo da.
+//    `proyectos:manage` incluye `proyectos:fees` (quien edita fees los ve) y `proyectos:edit` (editar sin montos), salvo que se le deniegue
+//    el implícito o el que lo da.
+//  * `clientes:portal` ve, copia y comparte el link del portal del cliente (lo crea si no hay); revocarlo o rotarlo sigue con `clientes:manage`,
+//    que lo incluye.
+//  * `proyectos:edit` edita lo no económico del proyecto (nombre, responsables, fechas, estado) y marca entregables; el fee, la moneda, las horas
+//    y los ajustes siguen con `proyectos:manage` (lo cierra en la base el disparador y_project_edit_scope).
 //  * Sin `proyectos:fees` no se ve ningún monto de los proyectos (fee, precio, tarifa por hora, ajustes de fee): ni en pantalla ni en la base
 //    (project.fee_cents y hourly_rate_cents no se leen directo; los da public.project_money) ni por el MCP.
 
@@ -14,8 +19,10 @@ export const CATALOG = [
   { code: 'crm:manage', module: 'crm', label: 'Gestionar oportunidades, crear y enviar propuestas' },
   { code: 'clientes:view', module: 'clientes', label: 'Ver clientes, contactos y accesos' },
   { code: 'clientes:manage', module: 'clientes', label: 'Crear y editar clientes, contactos, accesos y onboarding' },
+  { code: 'clientes:portal', module: 'clientes', label: 'Ver, copiar y compartir el link del portal del cliente (y crearlo si no hay)' },
   { code: 'reportes:view', module: 'reportes', label: 'Ver Reportes: KPIs de marketing de los clientes (inversión, leads, ROAS)' },
   { code: 'proyectos:view', module: 'proyectos', label: 'Ver proyectos y retainers' },
+  { code: 'proyectos:edit', module: 'proyectos', label: 'Editar proyectos sin montos: nombre, responsables, fechas, estado y entregables del mes' },
   { code: 'proyectos:manage', module: 'proyectos', label: 'Crear y editar proyectos, fees y ajustes' },
   { code: 'proyectos:fees', module: 'proyectos', label: 'Ver fees, precios y ajustes de los proyectos' },
   { code: 'tareas:view', module: 'tareas', label: 'Ver todas las tareas' },
@@ -61,7 +68,7 @@ export const validPattern = p => p === '*' || ORDER.has(p) || (typeof p === 'str
 
 const covers = (patterns, code) => patterns.some(p => matches(p, code));
 /** Permiso implícito → el permiso que lo da (private.effective_perms replica la misma lista). */
-export const IMPLIED = { 'horas:own': 'horas:view_all', 'proyectos:fees': 'proyectos:manage' };
+export const IMPLIED = { 'clientes:portal': 'clientes:manage', 'horas:own': 'horas:view_all', 'proyectos:edit': 'proyectos:manage', 'proyectos:fees': 'proyectos:manage' };
 /** Permisos efectivos (concretos, en el orden del catálogo): rol + grants − denies; deny gana. Igual que private_rbac.effective_perms. */
 export function effective({ role = [], grants = [], denies = [] } = {}) {
   const g = [...role, ...grants];
@@ -77,9 +84,10 @@ export const PRESETS = {
   SPECIALIST: ['Especialista', ['clientes:view', 'reportes:view', 'proyectos:view', 'proyectos:fees', 'tareas:view', 'contenidos:*', 'horas:own', 'equipo:view']],
   FINANCE: ['Administración y finanzas', ['crm:view', 'clientes:view', 'reportes:view', 'proyectos:view', 'proyectos:fees', 'horas:view_all', 'gastos:*', 'facturacion:*', 'finanzas:view', 'equipo:view']],
   VIEWER: ['Solo lectura', ['crm:view', 'clientes:view', 'reportes:view', 'proyectos:view', 'proyectos:fees', 'tareas:view', 'contenidos:view', 'equipo:view']],
-  // Sin nada económico: ni fees ni precios, finanzas, facturación, gastos, comercial ni tarifas. Sí clientes, proyectos (para ver), tareas,
-  // contenidos y estrategia, sus horas, las IA del equipo y las conexiones (MCP y herramientas). Sin Reportes (KPIs de marketing con inversión).
-  OPS: ['Operaciones y contenido', ['clientes:view', 'proyectos:view', 'tareas:*', 'contenidos:*', 'horas:own', 'equipo:view', 'ia:manage', 'conexiones:manage']],
+  // Sin nada económico: ni fees ni precios, finanzas, facturación, gastos, comercial ni tarifas. Sí clientes (ver y compartir el portal), proyectos (ver y editar sin montos:
+  // datos, responsables, fechas, estado y entregables del mes), tareas, contenidos y estrategia, sus horas, las IA del equipo y las conexiones
+  // (MCP y herramientas). Sin Reportes (KPIs de marketing con inversión).
+  OPS: ['Operaciones y contenido', ['clientes:view', 'clientes:portal', 'proyectos:view', 'proyectos:edit', 'tareas:*', 'contenidos:*', 'horas:own', 'equipo:view', 'ia:manage', 'conexiones:manage']],
 };
 /** Quien administra las conexiones (Conexiones: MCP y herramientas). */
 export const CONNECTIONS_PERMS = ['conexiones:manage', 'agencia:manage'];

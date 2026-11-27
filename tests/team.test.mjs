@@ -50,7 +50,7 @@ test('equipo: validación de datos y permisos', () => {
 
 test('equipo: apagar un permiso que venía por un comodín lo reemplaza por la lista', () => {
   assert.deepEqual(togglePerm(['clientes:view'], 'clientes:manage'), ['clientes:view', 'clientes:manage']);
-  assert.deepEqual(togglePerm(['clientes:*', 'equipo:view'], 'clientes:manage'), ['clientes:view', 'equipo:view']);
+  assert.deepEqual(togglePerm(['clientes:*', 'equipo:view'], 'clientes:manage'), ['clientes:view', 'clientes:portal', 'equipo:view']);
   const all = togglePerm(['*'], 'agencia:manage');
   assert.equal(all.length, CODES.length - 1); assert.ok(!all.includes('agencia:manage') && !all.includes('*'));
 });

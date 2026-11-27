@@ -9,6 +9,8 @@
 //  * Ajustes: RPC apply_fee_adjustment. El primer project_fee de un retainer lo crea un trigger de la base (acá no se inserta).
 //  * Montos (20261218000100_no_money): project.fee_cents y hourly_rate_cents no se leen directo (se piden las columnas de PROJECT_COLS); con
 //    proyectos:fees llegan por la RPC project_money y se suman a cada proyecto. Sin él, ni fee, ni precio, ni tarifa, ni ajustes (quedan en null).
+//  * Editar sin montos (20261223000300_project_edit): con proyectos:edit y sin proyectos:manage el panel edita solo EDIT_FIELDS (nombre,
+//    responsables, fechas y estado) y marca entregables; fee, moneda, horas y ajustes quedan en solo lectura (la base lo cierra igual).
 import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT, tid, shortcutBlocked, tabFromKey } from '../core.js';
 import { table, requirePerm, delay, clone, fail, deny, demoHas, demoMeId, demoToday } from '../demo/db.js';
 import * as A from '../data/agency.js';
@@ -16,7 +18,7 @@ import { adjustApplied } from '../data/alerts.js';
 
 export { adjustApplied };
 
-const VIEW = 'proyectos:view', MANAGE = 'proyectos:manage', FEES = 'proyectos:fees';
+const VIEW = 'proyectos:view', EDIT = 'proyectos:edit', MANAGE = 'proyectos:manage', FEES = 'proyectos:fees';
 const { PROJECT_COLS, withMoney, stripMoney } = A;
 const KINDS = ['retainer', 'one_off'], STATUSES = ['active', 'paused', 'done', 'cancelled'], PRICINGS = ['fixed', 'hourly', 'capped'];
 const ROLLOVERS = ['none', 'next_month', 'capped'], ADJUSTS = ['none', 'ipc', 'usd', 'fixed_pct'];
@@ -154,6 +156,20 @@ const FIELD_HINTS = [[/cliente/, 'client_id'], [/nombre/, 'name'], [/moneda/, 'c
   [/tarifa/, 'rate'], [/tope de horas que pasan/, 'rollover_cap'], [/horas incluidas|tope de horas|horas tienen/, 'hours'], [/cada cuántos/, 'adjust_every_months'],
   [/próximo ajuste/, 'next_adjust_on'], [/porcentaje/, 'adjust_pct']];
 const fieldOf = msg => FIELD_HINTS.find(([re]) => re.test(msg))?.[1] || '';
+
+/** Lo que se cambia con proyectos:edit sin proyectos:manage: las mismas columnas que private.project_edit_columns() en la base. */
+export const EDIT_FIELDS = ['name', 'owner_id', 'co_owner_id', 'status', 'start_on', 'end_on'];
+/** ¿El patch toca solo EDIT_FIELDS? (lo que puede guardar quien edita sin montos). */
+export const isEditPatch = patch => Object.keys(patch || {}).length > 0 && Object.keys(patch).every(k => EDIT_FIELDS.includes(k));
+/** Borrador → patch de quien edita sin montos: nombre, responsables y fechas (el estado va por su diálogo). Mismas reglas que validateProject
+ *  para esos campos; `status` es el estado actual (terminado o cancelado piden fecha de fin). Devuelve { row } o { error, field }. */
+export function editRowFromDraft(d, { status = d.status } = {}) {
+  const row = { name: String(d.name ?? '').trim(), start_on: d.start_on || null, end_on: d.end_on || null, ...A.normalizeOwners(d.owner_id || null, d.co_owner_id || null) };
+  const error = row.name.length < NAME_MIN ? `El nombre necesita al menos ${NAME_MIN} caracteres.` : row.name.length > NAME_MAX ? `El nombre puede tener hasta ${NAME_MAX} caracteres.`
+    : !row.start_on ? 'Elegí la fecha de inicio.' : row.end_on && row.end_on < row.start_on ? 'La fecha de fin no puede ser anterior al inicio.'
+    : ['done', 'cancelled'].includes(status) && !row.end_on ? 'Para terminar o cancelar el proyecto indicá la fecha de fin.' : '';
+  return error ? { error, field: fieldOf(error) } : { row };
+}
 
 /** Agrupa time_entry por proyecto (para no recorrer todas las horas por cada tarjeta). */
 export function byProject(entries) { const m = {}; for (const e of entries) (m[e.project_id] ||= []).push(e); return m; }
@@ -409,7 +425,11 @@ export const demoApi = {
     return p;
   },
   async update(id, patch, msg = 'No tenés permiso para editar proyectos.') {
-    await delay(); requirePerm(MANAGE, msg);
+    await delay();
+    if (!demoHas(MANAGE)) {   // proyectos:edit: solo lo no económico (en la base: RLS module_update + disparador y_project_edit_scope)
+      requirePerm(EDIT, msg);
+      if (!isEditPatch(patch)) deny('Solo podés cambiar el nombre, los responsables, las fechas y el estado del proyecto. El fee, la moneda, las horas y los ajustes los cambia quien administra proyectos.');
+    }
     const cur = table('project').get(id); if (!cur) fail('El proyecto no existe o no tenés acceso.', 'P0002');
     if (patch.kind && patch.kind !== cur.kind) fail('No se puede cambiar el tipo de un proyecto que ya existe. Creá uno nuevo.');
     const r = normalizeProject({ ...cur, ...patch });
@@ -518,7 +538,7 @@ export const demoApi = {
   async setDone(id, period, done) {
     await delay(100);
     const d = table('project_deliverable').get(id); if (!d) fail('El entregable no existe o no tenés acceso.', 'P0002');
-    if (!(demoHas(MANAGE) || A.isProjectOwner(table('project').get(d.project_id), demoMeId()))) deny('No tenés permiso para marcar entregables de este proyecto.');
+    if (!(demoHas(MANAGE) || demoHas(EDIT) || A.isProjectOwner(table('project').get(d.project_id), demoMeId()))) deny('No tenés permiso para marcar entregables de este proyecto.');
     if (!period) fail('Elegí el mes.');
     if (!(Number.isInteger(done) && done >= 0 && done <= 99999)) fail('La cantidad entregada tiene que ser un número entre 0 y 99.999.');
     const per = A.periodOf(period), row = table('deliverable_log').list(l => l.deliverable_id === id && l.period === per)[0];
@@ -575,6 +595,10 @@ function projectsPage() {
     },
     /** Crear y editar pide ver los fees (proyectos:manage los incluye, salvo que se le nieguen): sin ellos el panel es de solo lectura. */
     get canManage() { return app().has(MANAGE) && app().has(FEES); },
+    /** Edita lo no económico (nombre, responsables, fechas, estado) y marca entregables: proyectos:edit (proyectos:manage lo incluye). */
+    get canEdit() { return app().has(EDIT) || app().has(MANAGE); },
+    /** Edita sin montos: el formulario muestra solo EDIT_FIELDS y lo demás (fee, moneda, horas, ajustes) queda en solo lectura. */
+    get limited() { return this.canEdit && !this.canManage; },
     /** Ve fees, precios, tarifas por hora y ajustes (proyectos:fees). Sin él, ningún monto del proyecto. */
     get canFees() { return app().has(FEES); },
     get canFinance() { return app().has('finanzas:view'); },
@@ -664,7 +688,7 @@ function projectsPage() {
     /** Entregables y horas marcan el mismo avance del período: se dice una sola vez, debajo de la barra de horas. */
     elapsedRepeats(c) { return !!(c.s.available || c.s.used) && (c.kind !== 'retainer' || !!c.s.runs) && this.elapsedText(c) === this.dlElapsed(c); },
     get dlItems() { return this.current?.s.dl?.items || []; },
-    get canMark() { const c = this.current; return !!c && !c.archived_at && (this.canManage || A.isProjectOwner(c, app().me?.id)); },
+    get canMark() { const c = this.current; return !!c && !c.archived_at && (this.canEdit || A.isProjectOwner(c, app().me?.id)); },
     /** Lo entregado este mes de un entregable (en los puntuales el total suma todos los meses; se corrige el mes en curso). */
     monthDone(id) { return this.dlogs.find(l => l.deliverable_id === id && l.period === this.cur)?.done || 0; },
     async reloadDeliverables() { const dv = await api().deliverables(); this.deliverables = dv.deliverables; this.dlogs = dv.logs; },
@@ -811,7 +835,14 @@ function projectsPage() {
     get dirty() { return JSON.stringify(this.draft) !== this.original; },
     /** Proyecto del cliente interno (horas no facturables de la agencia): sin precio, fee, rollover, ajustes ni rentabilidad. */
     get isInt() { return !!this.client(this.draft.client_id)?.is_internal; },
-    get readOnly() { return !this.canManage || !!this.current?.archived_at; },
+    get readOnly() { return !this.canEdit || !!this.current?.archived_at; },
+    /** Candado del título: «Solo lectura» (no edita nada) o «Montos en solo lectura» (edita sin montos). '' si edita todo. */
+    get lockText() { return this.mode === 'create' ? '' : !this.canEdit ? 'Solo lectura' : this.limited ? (this.canFees ? 'Montos: solo lectura' : 'Edición sin montos') : ''; },
+    get lockHint() {
+      return this.limited ? 'Podés cambiar el nombre, los responsables, las fechas y el estado, y marcar lo entregado. ' + (this.canFees ? 'El fee, la moneda, las horas y los ajustes' : 'La moneda, las horas y lo económico') + ' los cambia quien administra proyectos.' : '';
+    },
+    /** Datos que quien edita sin montos ve pero no cambia (los de docRows que no son EDIT_FIELDS ni el cliente, que ya está arriba). */
+    get lockedRows() { const skip = ['Cliente', 'Estado', 'Responsable', 'Responsables', 'Inicio', 'Fin', 'Fin del contrato', 'Entrega']; return this.docRows.filter(([l]) => !skip.includes(l)); },
     get tabs() {
       const c = this.current; if (!c) return [];
       const horas = this.hoursOn ? [['horas', 'Horas']] : [];
@@ -893,6 +924,7 @@ function projectsPage() {
 
     async save() {
       if (this.busy || (this.readOnly && this.mode !== 'create')) return;   // busy: un segundo clic o Ctrl+Enter mantenido no duplica el alta
+      if (this.limited && this.mode !== 'create') return this.saveLimited();
       const c0 = this.current, money = this.mode !== 'create' && c0 ? moneyPatch(rowFromDraft(this.draft, { internal: this.isInt, feeOptional: true }).row || {}, c0) : {};
       const { row, error, field } = rowFromDraft(this.draft, { internal: this.isInt, feeOptional: this.mode !== 'create' && editFeeOptional(c0, money) });
       if (error) return this.showError(error, field);
@@ -920,6 +952,18 @@ function projectsPage() {
           emitChange('project' + ('fee_cents' in patch ? '_fee' : ''), 'projects', { id: p.id }); await this.load(true); this.setDraft(draftFrom(this.projects.find(x => x.id === p.id) || p)); this.loadDetail();
         }
       } catch (e) { this.showError(this.missingFeature(e, 'projects') || this.msg(e), '', true); }
+      this.busy = false;
+    },
+    /** Guardar con proyectos:edit: solo nombre, responsables y fechas (el estado va por su diálogo). */
+    async saveLimited() {
+      const { row, error, field } = editRowFromDraft(this.draft, { status: this.current?.status });
+      if (error) return this.showError(error, field);
+      this.busy = true; this.formError = ''; this.errField = '';
+      try {
+        const p = await api().update(this.draft.id, row);
+        app().toast('success', 'Cambios guardados', p.name);
+        emitChange('project', 'projects', { id: p.id }); await this.load(true); this.setDraft(draftFrom(p)); this.loadDetail();
+      } catch (e) { this.showError(this.missingFeature(e, '20261223000300_project_edit.sql') || this.msg(e), '', true); }
       this.busy = false;
     },
     /** Error en el campo + resumen en el pie + foco en el primero. `toast`: también aviso (fallas de guardado que no son de un campo). */
@@ -970,7 +1014,7 @@ function projectsPage() {
 
     // ---- estado y archivo
     askStatus(to) {
-      const c = this.current; if (!c || !this.canManage) return;
+      const c = this.current; if (!c || !this.canEdit) return;
       if (to === 'active' || to === 'paused') return this.setStatus(to);
       // Mensuales: se elige el último mes del servicio (fin = último día de ese mes), porque el mes de la fecha de fin cuenta completo en
       // MRR e ingreso. Por defecto el mes anterior al actual (lo habitual al cerrar un retainer que ya no se presta), nunca antes del inicio.
@@ -1083,6 +1127,10 @@ function projectsPage() {
     },
     async goTime() { const c = this.current; if (!c) return; if (await app().go('time')) this.$nextTick(() => instanceOf('time')?.openLog?.({ project_id: c.id })); },
     async goTasks() { const c = this.current; if (!c) return; if (await app().go('tasks')) this.$nextTick(() => instanceOf('tasks')?.filterBy?.({ project_id: c.id })); },
+    /** Crear tareas del proyecto (tareas:manage) y abrir una de la lista: en Tareas, como desde Contenidos. */
+    get canTasks() { return app().has('tareas:manage') && app().isEnabled('tasks'); },
+    async newTask() { const c = this.current; if (!c || !this.canTasks) return; if (await app().go('tasks')) setTimeout(() => instanceOf('tasks')?.openCreate({ project_id: c.id }), 50); },
+    async openTask(id) { if (await app().go('tasks')) setTimeout(() => instanceOf('tasks')?.openTask(id), 50); },
     get canBill() { return app().has('facturacion:manage'); },
     /** El estado de facturación de cada mes (Facturado / Sin facturar) es de quien ve la facturación. */
     get canSeeBilling() { return app().has('facturacion:view'); },

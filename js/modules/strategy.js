@@ -230,7 +230,7 @@ export const demoApi = {
   },
   async createPortalLink(_, cid, label) {
     await delay(150);
-    if (!demoHas('clientes:manage')) deny('No tenés permiso para crear el link del portal.');
+    if (!demoHas('clientes:manage') && !demoHas('clientes:portal')) deny('No tenés permiso para crear el link del portal.');
     const l = table('share_link').insert({ kind: 'portal', client_id: cid, proposal_id: null, token: newToken(), label, expires_at: null, revoked_at: null, last_viewed_at: null, view_count: 0, created_by: demoMeId() });
     saveDemoLinks(table('share_link').rows()); return l;
   },
@@ -597,7 +597,7 @@ function strategyPage() {
       const cid = this.cid; let has = true;
       try { has = await api().portalLink(app().tenant.id, cid); } catch (_) { /* si no se puede saber, se envía como antes */ }
       if (has) return this.applyStatus('in_review');
-      const name = this.clientName(cid), can = app().has('clientes:manage');
+      const name = this.clientName(cid), can = app().hasAny('clientes:portal', 'clientes:manage');   // clientes:portal crea el link si no hay (20261223000300)
       this.confirm(name + ' todavía no tiene portal', 'Sin un link de portal, el cliente no puede ver la estrategia ni aprobarla.' + (can ? ' Podés crear el link y enviarla ahora.' : ' Pedile a quien administra los clientes que cree el link (Clientes → Resumen → Portal del cliente).'),
         can ? 'Crear link y enviar' : 'Enviar igual', async () => {
           if (can) { try { await api().createPortalLink(app().tenant.id, cid, 'Portal de ' + name); emitChange('share_link', 'strategy'); }

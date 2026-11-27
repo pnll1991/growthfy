@@ -193,7 +193,7 @@
           <p class="xs" id="pj-title-help" :class="title.error ? 'field-error' : 'muted'" :role="title.error ? 'alert' : null"
             x-text="title.error || (title.busy ? 'Guardando…' : 'Enter guarda · Esc cancela')"></p>
         </div>
-        <span class="badge" data-variant="outline" x-show="mode !== 'create' && !canManage"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span>
+        <span class="badge" data-variant="outline" x-show="lockText" :title="lockHint || null"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg><span x-text="lockText"></span></span>
       </div>
       <template x-if="current">
         <div class="stack-xs">
@@ -260,6 +260,7 @@
           <template x-for="[label, value] in docRows" :key="label"><div><dt x-text="label"></dt><dd x-text="value"></dd></div></template>
         </dl>
         <p class="muted xs" x-show="mode !== 'create' && readOnly && canManage && current?.archived_at">Está archivado: restauralo para editarlo.</p>
+        <p class="muted xs" x-show="mode !== 'create' && readOnly && limited && current?.archived_at">Está archivado: quien administra proyectos puede restaurarlo.</p>
 
         <form class="stack-lg" x-show="draft.kind && (mode === 'create' || !readOnly)" @submit.prevent="save()" novalidate>
           <fieldset class="fieldset-reset stack-md">
@@ -285,7 +286,7 @@
             </div>
 
             <div class="grid2">
-              <div class="field" x-show="!isInt">
+              <div class="field" x-show="!isInt && !(limited && mode !== 'create')">
                 <label class="label" for="pj-currency">Moneda</label>
                 <select id="pj-currency" class="select" x-model="draft.currency" :disabled="!canMoney" :aria-invalid="fieldErr('currency') ? 'true' : null" aria-describedby="pj-currency-err">
                   <template x-for="cu in CURRENCIES" :key="cu"><option :value="cu" :selected="cu === draft.currency" x-text="cu"></option></template>
@@ -312,7 +313,7 @@
             </div>
 
             <!-- Retainer -->
-            <template x-if="draft.kind === 'retainer' && !isInt">
+            <template x-if="draft.kind === 'retainer' && !isInt && !(limited && mode !== 'create')">
               <div class="stack-md">
                 <div class="grid2">
                   <div class="field">
@@ -364,7 +365,7 @@
             </template>
 
             <!-- Puntual -->
-            <template x-if="draft.kind === 'one_off' && !isInt">
+            <template x-if="draft.kind === 'one_off' && !isInt && !(limited && mode !== 'create')">
               <div class="stack-md">
                 <div class="field" x-show="hoursOn || draft.pricing !== 'fixed'">
                   <span class="label" id="pj-pricing-label">Cómo se cobra</span>
@@ -406,11 +407,18 @@
               <div class="field">
                 <label class="label" for="pj-end" x-text="isMonthly(draft) ? 'Fin del contrato (opcional)' : 'Entrega (opcional)'"></label>
                 <input id="pj-end" class="input" type="date" x-model="draft.end_on" :min="draft.start_on" :aria-invalid="fieldErr('end_on') ? 'true' : null" aria-describedby="pj-end-err"><p class="field-error" id="pj-end-err" x-show="fieldErr('end_on')" x-text="formError" role="alert"></p>
-                <span class="muted xs" x-show="isMonthly(draft) && !fieldErr('end_on')">El mes de esta fecha cuenta completo en el MRR y el ingreso.</span>
+                <span class="muted xs" x-show="isMonthly(draft) && !fieldErr('end_on') && canFees">El mes de esta fecha cuenta completo en el MRR y el ingreso.</span>
               </div>
             </div>
           </fieldset>
 
+          <!-- Edición sin montos (proyectos:edit): lo económico y el contrato se ven pero no se cambian -->
+          <div class="stack-xs" x-show="limited && mode !== 'create' && !isInt && lockedRows.length">
+            <div class="row xs muted gap-xs"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg><span x-text="canFees ? 'Fee, moneda, horas y ajustes: los cambia quien administra proyectos.' : 'Moneda, horas y lo económico: los cambia quien administra proyectos.'"></span></div>
+            <dl class="pj-doc">
+              <template x-for="[label, value] in lockedRows" :key="label"><div><dt x-text="label"></dt><dd x-text="value"></dd></div></template>
+            </dl>
+          </div>
         </form>
         <div class="stack-sm" x-show="canFees && det.corrections.length && current?.kind !== 'retainer'">
           <strong class="small">Correcciones</strong>
@@ -422,7 +430,7 @@
         </div>
 
         <!-- Estado del proyecto -->
-        <div class="pj-box stack-sm" x-show="current && canManage && !current?.archived_at && !isInt">
+        <div class="pj-box stack-sm" x-show="current && canEdit && !current?.archived_at && !isInt">
           <div class="row small"><strong class="grow">Estado</strong><span class="badge" data-variant="outline" x-text="lbl('projectStatus', current?.status)"></span></div>
           <div class="row gap-wrap">
             <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="current?.status === 'active'" @click="askStatus('paused')" :disabled="st.busy">
@@ -434,7 +442,7 @@
             <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="['active', 'paused'].includes(current?.status)" @click="askStatus('cancelled')">
               <svg class="i"><use href="/ui/icons.svg#x"/></svg>Cancelar proyecto</button>
           </div>
-          <span class="muted xs" x-text="isMonthly(current) ? 'En pausa no suma al MRR ni genera ingreso. Al terminar o cancelar se fija la fecha de fin del contrato.' : 'Al terminar o cancelar se fija la fecha de fin.'"></span>
+          <span class="muted xs" x-text="isMonthly(current) ? (canFees ? 'En pausa no suma al MRR ni genera ingreso. ' : '') + 'Al terminar o cancelar se fija la fecha de fin del contrato.' : 'Al terminar o cancelar se fija la fecha de fin.'"></span>
         </div>
         <div class="meta" x-show="current">
           <span x-show="current?.created_at" x-text="'Se creó ' + relTime(current?.created_at)"></span>
@@ -616,6 +624,7 @@
       <div role="tabpanel" id="pj-panel-tareas" aria-labelledby="pj-tab-tareas" x-show="tab === 'tareas'" class="stack-md">
         <div class="row">
           <strong class="small grow" x-text="det.tasks == null ? 'Tareas' : plural(det.tasks.length, 'tarea abierta', 'tareas abiertas')"></strong>
+          <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canTasks && !current?.archived_at" @click="newTask()"><svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Nueva tarea</button>
           <button type="button" class="btn" data-variant="outline" data-size="sm" @click="goTasks()">Ver en Tareas <svg class="i sm"><use href="/ui/icons.svg#arrow-right"/></svg></button>
         </div>
         <template x-if="det.loading"><div class="skeleton h6"></div></template>
@@ -623,7 +632,7 @@
           <template x-for="t in (det.tasks || []).slice(0, 8)" :key="t.id">
             <div class="mini-row">
               <svg class="i" :class="'st-' + t.status"><use :href="'/ui/icons.svg#st-' + t.status"/></svg>
-              <span class="grow" x-text="t.title"></span>
+              <button type="button" class="link-btn grow" @click="openTask(t.id)" :aria-label="'Abrir la tarea ' + t.title" x-text="t.title"></button>
               <span class="due" :class="{ late: t.end_date && t.end_date < today }" x-show="t.end_date" x-text="fmtShort(t.end_date)"></span>
             </div>
           </template>
