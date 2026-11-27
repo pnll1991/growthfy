@@ -20,7 +20,7 @@ const VIEW = 'proyectos:view', MANAGE = 'proyectos:manage', FEES = 'proyectos:fe
 const { PROJECT_COLS, withMoney, stripMoney } = A;
 const KINDS = ['retainer', 'one_off'], STATUSES = ['active', 'paused', 'done', 'cancelled'], PRICINGS = ['fixed', 'hourly', 'capped'];
 const ROLLOVERS = ['none', 'next_month', 'capped'], ADJUSTS = ['none', 'ipc', 'usd', 'fixed_pct'];
-const NAME_MIN = 2, NAME_MAX = 120;
+const NAME_MIN = 2, NAME_MAX = 160;   // 160: el máximo de la base (project_name_len) y del MCP; con menos, un proyecto creado por el MCP no se podía editar
 const pad = n => String(n).padStart(2, '0');
 
 // ================================================================ funciones puras (tests/projects.test.mjs)
@@ -46,8 +46,10 @@ export function nextAdjustAfter(p, effectiveOn) {
 /** Minutos → texto para un input de horas: 1200 → «20», 1230 → «20:30». */
 export const minutesToInput = min => (min == null || min === '' ? '' : (Number(min) % 60 ? A.fmtDuration(min) : String(Number(min) / 60)));
 
-/** Reglas del proyecto (las mismas que la base). Recibe la fila con centavos y minutos. Devuelve '' o el texto del error. */
-export function validateProject(r, { skipContract = false, internal = false } = {}) {
+/** Reglas del proyecto (las mismas que la base). Recibe la fila con centavos y minutos. Devuelve '' o el texto del error.
+ *  `feeOptional`: al editar no se exige fee ni precio si el proyecto ya no lo tenía o si el fee no se toca (el de un mensual cambia con
+ *  Ajustes de fee). La base acepta 0 y el MCP (create_project) crea proyectos sin fee: sin esto, esos proyectos no se podían editar. */
+export function validateProject(r, { skipContract = false, internal = false, feeOptional = false } = {}) {
   const name = String(r.name ?? '').trim();
   if (!r.client_id) return 'Elegí el cliente.';
   if (name.length < NAME_MIN) return `El nombre necesita al menos ${NAME_MIN} caracteres.`;
@@ -63,7 +65,7 @@ export function validateProject(r, { skipContract = false, internal = false } = 
   if (fee < 0 || rate < 0) return 'Los montos no pueden ser negativos.';
   if (r.kind === 'retainer') {
     if (r.pricing !== 'fixed') return 'Un proyecto mensual siempre tiene fee fijo.';
-    if (fee <= 0) return 'Escribí el fee mensual.';
+    if (fee <= 0 && !feeOptional) return 'Escribí el fee mensual.';
     if (skipContract) return '';   // cambiar el estado (pausar, terminar, archivar) no revalida rollover ni ajuste: docs/DATA-MODEL.md → «Pausar un proyecto»
     if (!ROLLOVERS.includes(r.rollover)) return 'Elegí qué pasa con las horas que no se usan.';
     if (r.rollover !== 'none' && !hours) return 'Para pasar horas al mes siguiente, indicá las horas incluidas por mes.';
@@ -77,7 +79,7 @@ export function validateProject(r, { skipContract = false, internal = false } = 
   } else {
     if (!PRICINGS.includes(r.pricing)) return 'Elegí cómo se cobra el proyecto.';
     if (internal) return '';   // horas internas: no se cobra, no lleva precio ni tarifa
-    if (r.pricing === 'fixed' && fee <= 0) return 'Escribí el precio total del proyecto.';
+    if (r.pricing === 'fixed' && fee <= 0 && !feeOptional) return 'Escribí el precio total del proyecto.';
     if (r.pricing !== 'fixed' && rate <= 0) return 'Escribí la tarifa por hora.';
     if (r.pricing === 'capped' && !hours) return 'Indicá el tope de horas.';
   }
@@ -95,6 +97,9 @@ export function validateDeliverable(r) {
 /** Ritmo de los entregables (A.deliverableProgress.pace) → texto y tono de las barras (`pace-ok` / `pace-warn`). */
 export const DELIVERY_TEXT = { done: 'Completo', ok: 'Al día', behind: 'Atrasado' };
 export const deliveryTone = pace => (pace === 'behind' ? 'warn' : 'ok');
+
+/** Al editar, ¿se puede guardar sin fee? Sí si el patch no toca el fee o si el proyecto ya estaba sin fee (lo dejó así el MCP); no si se lo sacan. */
+export const editFeeOptional = (cur, patch) => !('fee_cents' in (patch || {})) || !(Number(cur?.fee_cents) > 0);
 
 /** ¿El patch solo cambia el estado o el archivo del proyecto? (entonces no se revalidan rollover ni ajuste). */
 export const isStatusPatch = patch => Object.keys(patch || {}).length > 0 && Object.keys(patch).every(k => ['status', 'end_on', 'archived_at'].includes(k));
@@ -127,7 +132,7 @@ export function draftFrom(p) {
 }
 
 /** Borrador → fila. Devuelve { row } o { error, field } con un mensaje para mostrar. */
-export function rowFromDraft(d, { internal = false } = {}) {
+export function rowFromDraft(d, { internal = false, feeOptional = false } = {}) {
   const money = (v, field, what) => { if (String(v ?? '').trim() === '') return { v: null }; const c = A.toCents(v); return c == null || c < 0 ? { error: `Revisá ${what}: escribí un número, por ejemplo 1.400.000.`, field } : { v: c }; };
   const dur = (v, field, what) => { if (String(v ?? '').trim() === '') return { v: null }; const m = A.parseDuration(v); return m == null ? { error: `Revisá ${what}: escribí horas como «20» o «20:30».`, field } : { v: m }; };
   const fee = money(d.fee, 'fee', d.kind === 'retainer' ? 'el fee' : 'el precio'), rate = money(d.rate, 'rate', 'la tarifa por hora');
@@ -141,7 +146,7 @@ export function rowFromDraft(d, { internal = false } = {}) {
     hourly_rate_cents: rate.v, hours_budget_minutes: hours.v, rollover: d.rollover, rollover_cap_minutes: cap.v, adjust_index: d.adjust_index,
     adjust_every_months: every, adjust_pct: pct, next_adjust_on: d.next_adjust_on || null, start_on: d.start_on || null, end_on: d.end_on || null, owner_id: d.owner_id || null,
   });
-  const error = validateProject(row, { internal });
+  const error = validateProject(row, { internal, feeOptional });
   if (error) return { error, field: fieldOf(error) };
   return { row };
 }
@@ -349,7 +354,8 @@ const demoApi = {
     await delay(); requirePerm(MANAGE, msg);
     const cur = table('project').get(id); if (!cur) fail('El proyecto no existe o no tenés acceso.', 'P0002');
     if (patch.kind && patch.kind !== cur.kind) fail('No se puede cambiar el tipo de un proyecto que ya existe. Creá uno nuevo.');
-    const r = normalizeProject({ ...cur, ...patch }), err = validateProject(r, { skipContract: isStatusPatch(patch), internal: !!table('client').get(r.client_id)?.is_internal }); if (err) fail(err);
+    const r = normalizeProject({ ...cur, ...patch });
+    const err = validateProject(r, { skipContract: isStatusPatch(patch), internal: !!table('client').get(r.client_id)?.is_internal, feeOptional: editFeeOptional(cur, patch) }); if (err) fail(err);
     this.checkRefs(r);
     return table('project').update(id, r);
   },
@@ -758,7 +764,7 @@ function projectsPage() {
 
     async save() {
       if (this.busy || (this.readOnly && this.mode !== 'create')) return;   // busy: un segundo clic o Ctrl+Enter mantenido no duplica el alta
-      const { row, error, field } = rowFromDraft(this.draft, { internal: this.isInt });
+      const { row, error, field } = rowFromDraft(this.draft, { internal: this.isInt, feeOptional: this.mode !== 'create' && (this.feeLocked || !(Number(this.current?.fee_cents) > 0)) });
       if (error) return this.showError(error, field);
       this.busy = true; this.formError = ''; this.errField = '';
       try {

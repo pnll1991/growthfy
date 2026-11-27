@@ -658,6 +658,14 @@ Se **eliminan** `open_cents`, `weighted_cents` y `won_cents`. Pasan a: `open_mon
 ## Pausar un proyecto
 Cambiar el `status` de un proyecto (`active` ↔ `paused`, `done`, `cancelled`) **no** valida los campos de ajuste ni de rollover: esas reglas solo se aplican al crear o al editar esos campos. Un retainer con ajuste (`adjust_index` ≠ `none`) y sin frecuencia es válido al guardarse solo si se completa `adjust_every_months`; si falta, el panel lo marca en el campo (no al cambiar de estado).
 
+## Editar un proyecto sin fee
+La base acepta `fee_cents = 0` y nombres de 1 a 160 caracteres, y el MCP (`create_project`, con `fee_cents` opcional) crea proyectos así. El panel de Proyectos
+pide fee o precio **solo al crear** (y al sacárselo a un proyecto que lo tenía): al editar un proyecto que ya estaba sin fee, o un mensual (su fee no se
+edita en Datos, va por **Ajustes de fee**, que acepta pasar de 0 a un fee), se guarda sin pedirlo (`validateProject(…, { feeOptional })` en
+`js/modules/projects.js`). El nombre llega a 160, como en la base. Antes, esos proyectos no se podían editar: el mensual pedía «Escribí el fee mensual»
+con el campo bloqueado. Editar pide lo mismo que crear: `proyectos:manage` con `proyectos:fees` (RLS `module_update` de `project`; pruebas en
+`supabase/tests/61_project_edit.test.sql`). El cliente y el tipo no se cambian en un proyecto que ya existe.
+
 ## Alerta `fee_adjust_due`
 Solo cuenta si **no** hay una fila de `project_fee` con `effective_on` ≥ el período de `next_adjust_on` (el ajuste de ese mes ya se aplicó). `apply_fee_adjustment` mueve `next_adjust_on` hacia adelante (`+ adjust_every_months`), así que en la práctica la condición es `next_adjust_on` vencido o por vencer.
 

@@ -268,7 +268,7 @@
 
             <div class="field">
               <label class="label" for="pj-name">Nombre</label>
-              <input id="pj-name" class="input" x-ref="nameInput" maxlength="120" autocomplete="off" x-model="draft.name" :aria-invalid="fieldErr('name') ? 'true' : null" aria-describedby="pj-name-err"
+              <input id="pj-name" class="input" x-ref="nameInput" maxlength="160" autocomplete="off" x-model="draft.name" :aria-invalid="fieldErr('name') ? 'true' : null" aria-describedby="pj-name-err"
                 :placeholder="isMonthly(draft) ? 'Ej.: Social + Ads' : 'Ej.: Landing de verano'"><p class="field-error" id="pj-name-err" x-show="fieldErr('name')" x-text="formError" role="alert"></p>
             </div>
 
