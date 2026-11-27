@@ -450,10 +450,21 @@ export function profitabilityToDate(projects, period, currency, ctx = {}) {
   return { ...base, in_progress, elapsed_pct: share * 100, revenue_to_date, margin_to_date, margin_to_date_pct: revenue_to_date ? (margin_to_date / revenue_to_date) * 100 : null };
 }
 
+// ---------------------------------------------------------------- responsables de un proyecto (20261222000100_project_owners)
+/** Hasta dos por proyecto: owner_id es el principal y co_owner_id el segundo (opcional). Ids sin vacíos ni repetidos, el principal primero. */
+export const projectOwnerIds = p => [p?.owner_id, p?.co_owner_id].filter((id, i, a) => id && a.indexOf(id) === i);
+/** ¿Esa persona es responsable (principal o segunda) del proyecto? */
+export const isProjectOwner = (p, memberId) => !!memberId && projectOwnerIds(p).includes(memberId);
+/** Lo mismo que hace la base (disparador a_project_owners): sin principal el segundo pasa a principal; la misma persona dos veces queda una. */
+export function normalizeOwners(owner_id, co_owner_id) {
+  const [o = null, co = null] = [owner_id, co_owner_id].filter((id, i, a) => id && a.indexOf(id) === i);
+  return { owner_id: o, co_owner_id: co };
+}
+
 // ---------------------------------------------------------------- montos de los proyectos (20261218000100_no_money)
 /** Columnas de project que se pueden leer (todas menos los montos: fee_cents y hourly_rate_cents, ver project_money). */
 export const PROJECT_COLS = 'id, tenant_id, client_id, name, kind, status, currency, pricing, hours_budget_minutes, rollover, rollover_cap_minutes, adjust_index, '
-  + 'adjust_every_months, adjust_pct, next_adjust_on, start_on, end_on, owner_id, archived_at, created_at';
+  + 'adjust_every_months, adjust_pct, next_adjust_on, start_on, end_on, owner_id, co_owner_id, archived_at, created_at';
 /** Suma los montos (filas de project_money) a los proyectos; sin ellos, fee_cents y hourly_rate_cents quedan en null. */
 export function withMoney(projects, money = null) {
   const by = new Map((money || []).map(m => [m.id, m]));

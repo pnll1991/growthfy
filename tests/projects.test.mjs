@@ -247,3 +247,60 @@ test('demo: corregir el fee no crea un ajuste, no toca facturas, queda registrad
   await fails(() => api.correctFee(one.id, 1), /No tenés permiso para corregir fees/);
   setDemoPersona('m1');
 });
+
+// ---------------------------------------------------------------- dos responsables (20261222000100_project_owners)
+test('responsables: principal y segundo, sin vacíos ni repetidos; normalizeOwners hace lo mismo que la base', () => {
+  assert.deepEqual(A.projectOwnerIds(retainer()), ['m2'], 'uno solo, como antes');
+  assert.deepEqual(A.projectOwnerIds(retainer({ co_owner_id: 'm3' })), ['m2', 'm3'], 'el principal primero');
+  assert.deepEqual(A.projectOwnerIds(retainer({ owner_id: null, co_owner_id: 'm3' })), ['m3']);
+  assert.deepEqual(A.projectOwnerIds(retainer({ co_owner_id: 'm2' })), ['m2']);
+  assert.deepEqual(A.projectOwnerIds(null), []);
+  assert.equal(A.isProjectOwner(retainer({ co_owner_id: 'm3' }), 'm3'), true, 'el segundo también es responsable');
+  assert.equal(A.isProjectOwner(retainer({ co_owner_id: 'm3' }), 'm2'), true);
+  assert.equal(A.isProjectOwner(retainer({ co_owner_id: 'm3' }), 'm4'), false);
+  assert.equal(A.isProjectOwner(retainer({ owner_id: null }), null), false, 'sin persona no hay responsable');
+  assert.deepEqual(A.normalizeOwners('m2', 'm3'), { owner_id: 'm2', co_owner_id: 'm3' });
+  assert.deepEqual(A.normalizeOwners(null, 'm3'), { owner_id: 'm3', co_owner_id: null }, 'sin principal, el segundo pasa a principal');
+  assert.deepEqual(A.normalizeOwners('m2', 'm2'), { owner_id: 'm2', co_owner_id: null }, 'la misma persona dos veces queda una');
+  assert.deepEqual(A.normalizeOwners('', ''), { owner_id: null, co_owner_id: null });
+});
+
+test('formulario: el segundo responsable va y vuelve; un proyecto viejo (sin co_owner_id) queda con uno', () => {
+  assert.equal(P.draftFrom(retainer()).co_owner_id, '', 'sin segundo');
+  const d = P.draftFrom(retainer({ co_owner_id: 'm3' }));
+  assert.deepEqual([d.owner_id, d.co_owner_id], ['m2', 'm3']);
+  assert.deepEqual([P.rowFromDraft(d).row.owner_id, P.rowFromDraft(d).row.co_owner_id], ['m2', 'm3']);
+  assert.deepEqual([P.rowFromDraft({ ...d, owner_id: '' }).row.owner_id, P.rowFromDraft({ ...d, owner_id: '' }).row.co_owner_id], ['m3', null]);
+  assert.equal(P.rowFromDraft({ ...d, co_owner_id: '' }).row.co_owner_id, null, 'sacar al segundo');
+});
+
+test('demo: dos responsables al crear y editar; el segundo marca entregables y recibe las alertas', async () => {
+  const api = P.demoApi;
+  setDemoPersona('m1');
+  const c = table('client').list(x => !x.is_internal && !x.archived_at)[0];
+  const p = await api.create({ client_id: c.id, name: 'Dos responsables', kind: 'one_off', currency: 'ARS', fee_cents: 100000, pricing: 'fixed', start_on: '2026-11-01', end_on: '2026-11-20',
+    owner_id: 'm2', co_owner_id: 'm7' });
+  assert.deepEqual([p.owner_id, p.co_owner_id], ['m2', 'm7']);
+  await api.update(p.id, { owner_id: null });
+  assert.deepEqual([table('project').get(p.id).owner_id, table('project').get(p.id).co_owner_id], ['m7', null], 'sin principal, el segundo pasa a principal');
+  await api.update(p.id, { co_owner_id: 'm7' });
+  assert.equal(table('project').get(p.id).co_owner_id, null, 'la misma persona dos veces queda una');
+  await api.update(p.id, { co_owner_id: 'm4' });
+  await fails(() => api.update(p.id, { co_owner_id: 'nadie' }), /responsable no existe/);
+  setDemoPersona('m4');   // especialista: sin proyectos:manage
+  await fails(() => api.update(p.id, { co_owner_id: 'm3' }), /permiso/);
+
+  const d = table('project_deliverable').insert({ project_id: p.id, name: 'Piezas', quantity: 10, position: 0 });
+  assert.equal(await api.setDone(d.id, '2026-11-01', 2), 2, 'el segundo responsable marca entregables');
+  setDemoPersona('m9');
+  await fails(() => api.setDone(d.id, '2026-11-01', 3), /No tenés permiso para marcar entregables/);
+  setDemoPersona('m1');
+
+  const { computeAlerts } = await import('../js/data/alerts.js');
+  const ret = retainer({ id: 'pz', end_on: '2026-11-30', owner_id: 'm2', co_owner_id: 'm3' });
+  const data = { clients: [{ id: 'c1', name: 'Cliente' }], projects: [ret], settings: { enabled_modules: null } };
+  const rules = who => computeAlerts(data, { id: who, permissions: ['proyectos:view'] }, { today: '2026-11-12' }).filter(a => a.entity_id === 'pz').map(a => a.rule);
+  assert.deepEqual(rules('m3'), ['contract_ending'], 'el segundo responsable recibe la alerta');
+  assert.deepEqual(rules('m2'), ['contract_ending']);
+  assert.deepEqual(rules('m4'), [], 'quien no es responsable, no');
+});
