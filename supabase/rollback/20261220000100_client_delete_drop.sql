@@ -1,4 +1,4 @@
--- Vuelta atrás de 20261219000100_client_delete.sql: archivar y borrar clientes vuelve a pedir solo clientes:manage, con DELETE directo
+-- Vuelta atrás de 20261220000100_client_delete.sql: archivar y borrar clientes vuelve a pedir solo clientes:manage, con DELETE directo
 -- (lo frena la FK si hay proyectos, facturas o gastos); se quitan delete_client y client_delete_preview. Se puede repetir.
 BEGIN;
 DO $rb$ BEGIN

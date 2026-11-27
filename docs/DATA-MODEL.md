@@ -607,7 +607,7 @@ Nueva acción de `portal_act`: `strategy_approve { name }` (solo si `status = in
 
 # Correcciones de la auditoría UX (tanda 1, noviembre 2026)
 
-## Archivar y eliminar clientes (migración 20261219000100)
+## Archivar y eliminar clientes (migración 20261220000100)
 
 Para sacar duplicados y clientes de prueba. **Archivar es la opción por defecto; borrar, solo cuando no hay historia económica.**
 

@@ -193,7 +193,7 @@ test('projectDelivery: avance de entregables del proyecto (sin el módulo Horas)
   assert.equal(o.done, 3); assert.equal(o.planned, 4); assert.equal(o.pct, 75); assert.equal(o.label, 'Al día');
 });
 
-// ---------------------------------------------------------------- archivar y eliminar (20261219000100_client_delete)
+// ---------------------------------------------------------------- archivar y eliminar (20261220000100_client_delete)
 const { table, setDemoPersona } = await import('../js/demo/db.js');
 const fails = async (fn, re) => assert.rejects(fn, e => { assert.match(e.message, re); return true; });
 

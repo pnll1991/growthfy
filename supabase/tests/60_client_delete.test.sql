@@ -1,4 +1,4 @@
--- Archivar y eliminar clientes (20261219000100_client_delete): archivar / restaurar y borrar piden dueño o dirección (clientes:manage +
+-- Archivar y eliminar clientes (20261220000100_client_delete): archivar / restaurar y borrar piden dueño o dirección (clientes:manage +
 -- agencia:manage) en la base; el borrado va solo por delete_client, con el nombre escrito y sin facturas, horas ni gastos. Hoy = 2026-11-12.
 BEGIN;
 \ir _setup.sql

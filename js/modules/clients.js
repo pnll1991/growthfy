@@ -14,7 +14,7 @@ import { EXPORT_COUNTRIES } from '../data/arca.js';
 
 const MANAGE = 'clientes:manage';
 const NO_EDIT = 'No tenés permiso para editar clientes.';
-/** Archivar, restaurar y eliminar clientes: solo dueño o dirección (los dos permisos). La base lo valida igual (20261219000100_client_delete). */
+/** Archivar, restaurar y eliminar clientes: solo dueño o dirección (los dos permisos). La base lo valida igual (20261220000100_client_delete). */
 export const CLIENT_ADMIN = ['clientes:manage', 'agencia:manage'];
 const NO_ARCHIVE = 'Solo la dirección de la agencia puede archivar o restaurar clientes.';
 const NO_DELETE = 'Solo la dirección de la agencia puede eliminar clientes.';

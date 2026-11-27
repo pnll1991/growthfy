@@ -11,7 +11,7 @@
 --   * public.client_delete_preview(p_id): los mismos conteos, para mostrarlos antes de confirmar.
 --   * Un DELETE directo sobre client desde la API falla siempre (42501). undo_import sigue pudiendo borrar los clientes que creó.
 --   * El MCP no cambia: no tiene herramientas para archivar ni borrar clientes (update_client no toca archived_at).
--- Vuelta atrás: rollback/20261219000100_client_delete_drop.sql.
+-- Vuelta atrás: rollback/20261220000100_client_delete_drop.sql.
 
 BEGIN;
 
