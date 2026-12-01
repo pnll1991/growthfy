@@ -804,6 +804,10 @@
                     <h3 class="ci-viewer-title" x-text="activePack.title"></h3>
                   </div>
                   <div class="ci-send-bar" x-show="canManage">
+                    <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="imgBatchBusy || !!imgBusyKey" @click="generateAllPackImages(activePack)">
+                      <svg class="i xs"><use href="/ui/icons.svg#sparkles"/></svg>
+                      <span x-text="imgBatchBusy ? 'Generando imágenes…' : 'Generar todas las imágenes'"></span>
+                    </button>
                     <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="activePack.kind === 'ad_pack'" @click="openPublishModal({ client_id: activePack.client_id, title: activePack.title, channel: 'ads', format: 'ad', tab: 'campaign' })">
                       <svg class="i xs"><use href="/ui/icons.svg#megaphone"/></svg>Crear campaña Meta Ads
                     </button>
@@ -818,8 +822,11 @@
                 <div class="ci-vis-grid">
                   <template x-for="(item, idx) in (activePack.items || [])" :key="idx">
                     <article class="ci-vis-card">
-                      <!-- Vista previa visual de la lámina / anuncio -->
-                      <div class="ci-vis-canvas" :style="'background:' + (item.bg_hex || '#18181B') + ';color:' + inkOn(item.bg_hex || '#18181B')">
+                      <!-- Imagen IA generada (si existe) o vista previa visual de la lámina / anuncio -->
+                      <div class="ci-vis-img" x-show="item.image_url">
+                        <img :src="item.image_url" :alt="item.headline || item.hook || activePack.title" loading="lazy">
+                      </div>
+                      <div class="ci-vis-canvas" x-show="!item.image_url" :style="'background:' + (item.bg_hex || '#18181B') + ';color:' + inkOn(item.bg_hex || '#18181B')">
                         <div class="ci-vis-top">
                           <span class="ci-vis-pill" :style="'background:' + (item.accent_hex || '#15803D') + ';color:' + inkOn(item.accent_hex || '#15803D')"
                             x-text="activePack.kind === 'carousel_visual' ? ('Lámina ' + (idx + 1)) : (item.stage || 'tofu').toUpperCase()"></span>
@@ -849,9 +856,16 @@
                           </div>
                         </template>
                         <label class="ci-field"><span class="ci-k">Prompt / dirección visual</span><textarea class="textarea" rows="2" x-model="item.visual_prompt" :disabled="!canManage"></textarea></label>
-                        <div class="row" x-show="canManage && activePack.kind === 'ad_pack'">
+                        <div class="row gap-xs wrap" x-show="canManage">
+                          <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="imgBatchBusy || !!imgBusyKey" @click="generateItemImage(activePack, idx)">
+                            <svg class="i xs"><use href="/ui/icons.svg#image"/></svg>
+                            <span x-text="imgBusyKey === (activePack.id + ':' + idx) ? 'Generando…' : (item.image_url ? 'Regenerar imagen' : 'Generar imagen IA')"></span>
+                          </button>
+                          <a class="btn" data-variant="ghost" data-size="xs" x-show="item.image_url" :href="item.image_url" :download="'pieza-' + (idx + 1)" target="_blank" rel="noopener noreferrer">
+                            <svg class="i xs"><use href="/ui/icons.svg#download"/></svg>Descargar
+                          </a>
                           <span class="grow"></span>
-                          <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="sendBusy" @click="sendPackToCalendar(idx)">
+                          <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="activePack.kind === 'ad_pack'" :disabled="sendBusy" @click="sendPackToCalendar(idx)">
                             <svg class="i xs"><use href="/ui/icons.svg#calendar"/></svg>Mandar este anuncio
                           </button>
                         </div>
@@ -1062,6 +1076,10 @@
                   <h3 class="ci-viewer-title" x-text="activeClonePack.title"></h3>
                 </div>
                 <div class="ci-send-bar" x-show="canManage">
+                  <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="imgBatchBusy || !!imgBusyKey" @click="generateAllPackImages(activeClonePack)">
+                    <svg class="i xs"><use href="/ui/icons.svg#sparkles"/></svg>
+                    <span x-text="imgBatchBusy ? 'Generando imágenes…' : 'Generar todas las imágenes'"></span>
+                  </button>
                   <button type="button" class="btn" data-variant="outline" data-size="xs" @click="openPublishModal({ client_id: activeClonePack.client_id, title: activeClonePack.title, channel: 'ads', format: 'ad', tab: 'campaign' })">
                     <svg class="i xs"><use href="/ui/icons.svg#megaphone"/></svg>Crear campaña Meta Ads
                   </button>
@@ -1073,7 +1091,10 @@
               <div class="ci-vis-grid">
                 <template x-for="(item, idx) in (activeClonePack.items || [])" :key="idx">
                   <article class="ci-vis-card">
-                    <div class="ci-vis-canvas" :style="'background:' + (item.bg_hex || '#18181B') + ';color:' + inkOn(item.bg_hex || '#18181B')">
+                    <div class="ci-vis-img" x-show="item.image_url">
+                      <img :src="item.image_url" :alt="item.headline || item.hook || activeClonePack.title" loading="lazy">
+                    </div>
+                    <div class="ci-vis-canvas" x-show="!item.image_url" :style="'background:' + (item.bg_hex || '#18181B') + ';color:' + inkOn(item.bg_hex || '#18181B')">
                       <div class="ci-vis-top">
                         <span class="ci-vis-pill" :style="'background:' + (item.accent_hex || '#15803D') + ';color:' + inkOn(item.accent_hex || '#15803D')" x-text="(item.stage || 'tofu').toUpperCase()"></span>
                         <span class="xs" x-text="item.format_hint"></span>
@@ -1086,7 +1107,14 @@
                       <label class="ci-field"><span class="ci-k">Gancho</span><input class="input sm" x-model="item.hook" :disabled="!canManage"></label>
                       <label class="ci-field"><span class="ci-k">Texto principal</span><textarea class="textarea" rows="2" x-model="item.primary_text" :disabled="!canManage"></textarea></label>
                       <label class="ci-field"><span class="ci-k">Prompt visual</span><textarea class="textarea" rows="2" x-model="item.visual_prompt" :disabled="!canManage"></textarea></label>
-                      <div class="row" x-show="canManage">
+                      <div class="row gap-xs wrap" x-show="canManage">
+                        <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="imgBatchBusy || !!imgBusyKey" @click="generateItemImage(activeClonePack, idx)">
+                          <svg class="i xs"><use href="/ui/icons.svg#image"/></svg>
+                          <span x-text="imgBusyKey === (activeClonePack.id + ':' + idx) ? 'Generando…' : (item.image_url ? 'Regenerar imagen' : 'Generar imagen IA')"></span>
+                        </button>
+                        <a class="btn" data-variant="ghost" data-size="xs" x-show="item.image_url" :href="item.image_url" :download="'clon-' + (idx + 1)" target="_blank" rel="noopener noreferrer">
+                          <svg class="i xs"><use href="/ui/icons.svg#download"/></svg>Descargar
+                        </a>
                         <span class="grow"></span>
                         <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="sendBusy" @click="sendCloneToCalendar(idx)">
                           <svg class="i xs"><use href="/ui/icons.svg#calendar"/></svg>Mandar este anuncio

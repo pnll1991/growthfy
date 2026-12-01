@@ -477,6 +477,7 @@ export function packItemToContentItem(pack, itemIndex = 0, { client_id, publish_
       `Lámina ${i + 1}: ${txt(sl.headline)}${txt(sl.body) ? '\n' + txt(sl.body) : ''}${txt(sl.visual_prompt) ? `\n[Prompt visual: ${txt(sl.visual_prompt)}]` : ''}`
     ).join('\n\n');
     const modeNote = pack.break_brand_aesthetic ? '[Estilo: Romper estética institucional · UGC / Alto contraste]' : '[Estilo: Identidad de marca]';
+    const firstHttps = pack.items.map(s => txt(s.image_url)).find(u => /^https:\/\//i.test(u)) || null;
     return {
       client_id: cid,
       title: txt(pack.title).slice(0, 200),
@@ -485,6 +486,7 @@ export function packItemToContentItem(pack, itemIndex = 0, { client_id, publish_
       publish_on: publish_on || null,
       status: st,
       copy: `${modeNote} · Formato ${pack.aspect_ratio || '4:5'}\n\n${slidesTxt}`.slice(0, 10000),
+      ...(firstHttps ? { asset_url: firstHttps } : {}),
     };
   }
   const ad = pack.items[itemIndex];
@@ -499,6 +501,7 @@ export function packItemToContentItem(pack, itemIndex = 0, { client_id, publish_
     txt(ad.cta) ? `CTA: ${txt(ad.cta)}` : '',
     txt(ad.visual_prompt) ? `Prompt visual:\n${txt(ad.visual_prompt)}` : '',
   ].filter(Boolean).join('\n\n').slice(0, 10000);
+  const httpsImg = /^https:\/\//i.test(txt(ad.image_url)) ? txt(ad.image_url) : null;
   return {
     client_id: cid,
     title: `[${stageTag}] ${txt(ad.headline) || txt(pack.title)}`.slice(0, 200),
@@ -507,7 +510,57 @@ export function packItemToContentItem(pack, itemIndex = 0, { client_id, publish_
     publish_on: publish_on || null,
     status: st,
     copy,
+    ...(httpsImg ? { asset_url: httpsImg } : {}),
   };
+}
+
+function escSvg(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function wrapLines(text, maxChars, maxLines) {
+  const words = txt(text).split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    if (!cur) cur = w;
+    else if ((cur + ' ' + w).length <= maxChars) cur += ' ' + w;
+    else { lines.push(cur); cur = w; if (lines.length >= maxLines) break; }
+  }
+  if (cur && lines.length < maxLines) lines.push(cur);
+  return lines;
+}
+
+/** Genera una imagen SVG descargable (data URL) para previsualización en modo ?demo. */
+export function renderVisualCardDataUrl({ headline = '', subtext = '', badge = 'IA', cta = '', brand = '', bgHex = '#18181B', accentHex = '#15803D', aspectRatio = '4:5' } = {}) {
+  const dims = { '1:1': [1080, 1080], '4:5': [1080, 1350], '9:16': [1080, 1920], '16:9': [1920, 1080] }[aspectRatio] || [1080, 1350];
+  const [w, h] = dims;
+  const bg = /^#[0-9a-f]{6}$/i.test(bgHex) ? bgHex : '#18181B';
+  const acc = /^#[0-9a-f]{6}$/i.test(accentHex) ? accentHex : '#15803D';
+  const r = parseInt(bg.slice(1, 3), 16), g = parseInt(bg.slice(3, 5), 16), b = parseInt(bg.slice(5, 7), 16);
+  const ink = (0.299 * r + 0.587 * g + 0.114 * b) > 155 ? '#111111' : '#FAFAFA';
+  const ra = parseInt(acc.slice(1, 3), 16), ga = parseInt(acc.slice(3, 5), 16), ba = parseInt(acc.slice(5, 7), 16);
+  const accInk = (0.299 * ra + 0.587 * ga + 0.114 * ba) > 155 ? '#111111' : '#FFFFFF';
+  const headLines = wrapLines(headline || 'Pieza creativa', w > 1200 ? 30 : 20, 4);
+  const subLines = wrapLines(subtext, w > 1200 ? 52 : 34, 3);
+  const pad = Math.round(w * 0.08);
+  const headY = Math.round(h * 0.34);
+  const subY = headY + headLines.length * 76 + 36;
+  const headSvg = headLines.map((l, i) => `<text x="${pad}" y="${headY + i * 76}" fill="${ink}" font-family="system-ui,-apple-system,sans-serif" font-size="64" font-weight="800">${escSvg(l)}</text>`).join('');
+  const subSvg = subLines.map((l, i) => `<text x="${pad}" y="${subY + i * 44}" fill="${ink}" fill-opacity="0.86" font-family="system-ui,-apple-system,sans-serif" font-size="34" font-weight="500">${escSvg(l)}</text>`).join('');
+  const ctaSvg = cta
+    ? `<rect x="${pad}" y="${h - pad - 88}" width="${Math.min(w - pad * 2, Math.max(280, cta.length * 22 + 80))}" height="82" rx="41" fill="${acc}"/><text x="${pad + 40}" y="${h - pad - 36}" fill="${accInk}" font-family="system-ui,-apple-system,sans-serif" font-size="32" font-weight="700">${escSvg(cta)}</text>`
+    : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bg}"/><stop offset="100%" stop-color="${acc}" stop-opacity="0.28"/></linearGradient></defs>
+    <rect width="${w}" height="${h}" fill="${bg}"/><rect width="${w}" height="${h}" fill="url(#g)"/>
+    <circle cx="${w - pad}" cy="${Math.round(h * 0.22)}" r="${Math.round(w * 0.26)}" fill="${acc}" fill-opacity="0.16"/>
+    <rect x="${pad}" y="${pad}" width="${Math.min(420, Math.max(150, badge.length * 18 + 56))}" height="56" rx="28" fill="${acc}"/>
+    <text x="${pad + 28}" y="${pad + 38}" fill="${accInk}" font-family="system-ui,-apple-system,sans-serif" font-size="24" font-weight="800">${escSvg(badge)}</text>
+    ${brand ? `<text x="${w - pad}" y="${pad + 38}" text-anchor="end" fill="${ink}" fill-opacity="0.72" font-family="system-ui,-apple-system,sans-serif" font-size="26" font-weight="700">${escSvg(brand)}</text>` : ''}
+    ${headSvg}${subSvg}${ctaSvg}
+  </svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 }
 
 /** Paleta visual: usa los colores de marca o paleta disruptiva de alto contraste si break_brand_aesthetic = true. */

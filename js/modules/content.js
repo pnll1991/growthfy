@@ -18,7 +18,7 @@ import {
   AD_INDUSTRIES, AD_INDUSTRY_LABEL, AD_SOURCE_LABEL,
   PUBLISH_TARGETS, PUBLISH_TARGET_LABEL, META_CAMPAIGN_OBJECTIVES, META_OBJECTIVE_LABEL, META_AD_CTAS,
   ideaError, packError, adReferenceError, metaAdLibraryUrl, publishSocialError, metaCampaignError,
-  formatOutputToContentItem, packItemToContentItem,
+  formatOutputToContentItem, packItemToContentItem, renderVisualCardDataUrl,
   simulateHeadlines, simulateRepurpose, simulateCarouselVisual, simulateAdPack,
   simulateAdAnalysis, simulateAdClone, simulateMetaPublish,
 } from '../data/creative.js';
@@ -222,6 +222,11 @@ const realApi = {
     const action = payload.kind === 'carousel_visual' ? 'generate_carousel_visual' : 'generate_ad_pack';
     const { data, error } = await db.functions.invoke('creative-studio', { body: { action, ...payload } });
     if (error) throw new Error(await functionError(error, 'No se pudo generar el pack visual.'));
+    return data;
+  },
+  async generateVisualImage(_, payload) {
+    const { data, error } = await db.functions.invoke('creative-studio', { body: { action: 'generate_visual_image', ...payload } });
+    if (error) throw new Error(await functionError(error, 'No se pudo generar la imagen con IA.'));
     return data;
   },
   async updatePack(tid, id, patch) {
@@ -451,6 +456,31 @@ export const demoApi = {
     });
     return { pack, provider: 'demo', model: 'demo-sim' };
   },
+  async generateVisualImage(_, payload) {
+    await delay(360);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    const pack = table('creative_pack').get(payload.pack_id);
+    if (!pack) fail('No se encontró ese pack visual.', 'P0002');
+    const idx = Number(payload.item_index);
+    const items = Array.isArray(pack.items) ? pack.items.map(x => ({ ...x })) : [];
+    if (!Number.isInteger(idx) || idx < 0 || idx >= items.length) fail('Pieza fuera de rango.', '22023');
+    const it = items[idx];
+    const cl = table('client').get(pack.client_id);
+    const image_url = renderVisualCardDataUrl({
+      headline: it.headline || it.hook || pack.title,
+      subtext: pack.kind === 'carousel_visual' ? (it.body || '') : (it.primary_text || ''),
+      badge: pack.kind === 'carousel_visual' ? `Lámina ${idx + 1}` : String(it.stage || 'tofu').toUpperCase(),
+      cta: it.cta || '',
+      brand: cl?.name || '',
+      bgHex: it.bg_hex || '#18181B',
+      accentHex: it.accent_hex || '#15803D',
+      aspectRatio: pack.aspect_ratio || '4:5',
+    });
+    items[idx] = { ...it, image_url };
+    const updated = table('creative_pack').update(pack.id, { items, updated_at: nowIso() });
+    table('creative_job').insert({ member_id: demoMeId(), client_id: pack.client_id, kind: 'generate_visual_image', status: 'done', provider: 'demo', model: 'demo-svg', tokens_in: 320, tokens_out: 1, error: null });
+    return { pack: updated, item_index: idx, image_url, storage_path: null, provider: 'demo', model: 'demo-svg' };
+  },
   async updatePack(_, id, patch) {
     await delay(140);
     if (!demoHas(MANAGE)) deny(NO_EDIT);
@@ -599,7 +629,7 @@ function contentPage() {
     activeIdeaId: null, activeFmt: 'carousel', selectedFmts: ['carousel', 'image_post', 'video_script'],
     sendDate: '', sendStatus: 'idea', sendBusy: false, ideaSaveBusy: false,
     visForm: { kind: 'ad_pack', title: '', brief: '', product_id: '', audience_id: '', funnel_stage: 'all', aspect_ratio: '4:5', slide_count: 5, break_brand_aesthetic: false, asset_ids: [], busy: false, error: '' },
-    activePackId: null, packSaveBusy: false,
+    activePackId: null, packSaveBusy: false, imgBusyKey: '', imgBatchBusy: false,
     // Fase 3: Clonador de Anuncios + Biblioteca por rubro
     adRefs: [], refFilter: { industry: '', q: '' }, selectedRefId: null, activeClonePackId: null,
     cloneForm: {
@@ -1296,6 +1326,53 @@ function contentPage() {
         app().toast('success', 'Cambios guardados', 'El pack visual quedó actualizado.');
       } catch (e) { app().toast('error', 'No se pudo guardar', this.msg(e)); }
       this.packSaveBusy = false;
+    },
+    async generateItemImage(pack, idx) {
+      if (!pack || !this.canManage || this.imgBusyKey || this.imgBatchBusy) return;
+      const item = (pack.items || [])[idx];
+      if (!item) return;
+      this.imgBusyKey = `${pack.id}:${idx}`;
+      try {
+        const res = await api().generateVisualImage(app().tenant.id, {
+          client_id: pack.client_id, pack_id: pack.id, item_index: idx, prompt: item.visual_prompt || '',
+        });
+        if (res.pack) {
+          const i = this.packs.findIndex(x => x.id === res.pack.id);
+          if (i >= 0) this.packs[i] = res.pack;
+        }
+        emitChange('creative_pack', 'content');
+        app().toast('success', 'Imagen IA generada', 'Ya podés verla, descargarla o mandarla al calendario.');
+      } catch (e) { app().toast('error', 'No se pudo generar la imagen', this.msg(e)); }
+      this.imgBusyKey = '';
+    },
+    async generateAllPackImages(pack) {
+      if (!pack || !this.canManage || this.imgBusyKey || this.imgBatchBusy) return;
+      const total = (pack.items || []).length;
+      if (!total) return;
+      this.imgBatchBusy = true;
+      let ok = 0;
+      try {
+        for (let idx = 0; idx < total; idx++) {
+          const cur = this.packs.find(x => x.id === pack.id) || pack;
+          const item = (cur.items || [])[idx];
+          if (!item) continue;
+          this.imgBusyKey = `${pack.id}:${idx}`;
+          const res = await api().generateVisualImage(app().tenant.id, {
+            client_id: cur.client_id, pack_id: cur.id, item_index: idx, prompt: item.visual_prompt || '',
+          });
+          if (res.pack) {
+            const i = this.packs.findIndex(x => x.id === res.pack.id);
+            if (i >= 0) this.packs[i] = res.pack;
+          }
+          ok++;
+        }
+        emitChange('creative_pack', 'content');
+        app().toast('success', `${this.plural(ok, 'imagen generada', 'imágenes generadas')}`, 'Listas para descargar o mandar al calendario.');
+      } catch (e) {
+        app().toast('error', ok ? `Se generaron ${ok} de ${total} imágenes` : 'No se pudieron generar las imágenes', this.msg(e));
+      }
+      this.imgBusyKey = '';
+      this.imgBatchBusy = false;
     },
     async sendPackToCalendar(itemIndex = null) {
       const pack = this.activePack;

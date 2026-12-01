@@ -1792,7 +1792,9 @@ RLS: lectura con `clientes:view` o `contenidos:view`; escritura con `clientes:ma
 | break_brand_aesthetic | bool | default false — si es true rompe la estética institucional (estilo UGC / nativo / alto contraste) |
 | aspect_ratio | text | `1:1`, `4:5`, `9:16`, `16:9` (default `4:5`) |
 | asset_ids | jsonb | array de UUIDs de `creative_asset` usados como referencia visual |
-| items | jsonb | láminas del carrusel (`{ index, headline, body, visual_prompt, style_note, bg_hex, accent_hex, image_url }`) o anuncios por etapa (`{ stage, hook, primary_text, headline, cta, visual_prompt, format_hint, bg_hex, accent_hex, image_url }`) |
+| items | jsonb | láminas del carrusel (`{ index, headline, body, visual_prompt, style_note, bg_hex, accent_hex, image_url, storage_path }`) o anuncios por etapa (`{ stage, hook, primary_text, headline, cta, visual_prompt, format_hint, bg_hex, accent_hex, image_url, storage_path }`) |
+
+Migración `20261224000500`: extiende `creative_job.kind` con `'generate_visual_image'` para registrar la generación de imágenes IA reales (`gemini-3.1-flash-image` / `gpt-image-1`), subidas al bucket privado `creative-assets` y enlazadas en `creative_pack.items[i].image_url` y `storage_path`.
 | created_by | uuid null | → member (`ON DELETE SET NULL`) |
 | updated_at | timestamptz | |
 
