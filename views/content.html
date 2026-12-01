@@ -11,6 +11,7 @@
         <button type="button" :aria-pressed="mode === 'week'" @click="setMode('week')"><svg class="i sm"><use href="/ui/icons.svg#layout"/></svg>Semana</button>
         <button type="button" :aria-pressed="mode === 'board'" @click="setMode('board')"><svg class="i sm"><use href="/ui/icons.svg#board"/></svg>Tablero</button>
         <button type="button" :aria-pressed="mode === 'list'" @click="setMode('list')"><svg class="i sm"><use href="/ui/icons.svg#list"/></svg>Lista</button>
+        <button type="button" :aria-pressed="mode === 'ideas'" @click="setMode('ideas')"><svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>Ideas IA</button>
       </div>
       <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage" @click="openShare()">
         <svg class="i"><use href="/ui/icons.svg#share"/></svg>Link de aprobación</button>
@@ -25,7 +26,7 @@
   </div>
 
   <!-- Métricas (también filtran) -->
-  <div class="stats">
+  <div class="stats" x-show="mode !== 'ideas'">
     <button type="button" class="stat" :aria-pressed="filters.quick === 'waiting'" @click="toggleQuick('waiting')">
       <span class="stat-label"><span class="cs-dot cs-client_review"></span>Esperando al cliente</span>
       <span class="stat-value" x-text="loading && !items.length ? '…' : stats.waiting"></span>
@@ -49,7 +50,7 @@
   </div>
 
   <!-- Filtros -->
-  <div class="toolbar">
+  <div class="toolbar" x-show="mode !== 'ideas'">
     <label class="search-field">
       <span class="sr-only">Buscar contenidos</span>
       <svg class="i"><use href="/ui/icons.svg#search"/></svg>
@@ -337,6 +338,332 @@
       <span class="small" x-text="activeFilters ? 'Probá con otros criterios.' : (canManage ? 'Planificá la primera pieza con «Nuevo contenido».' : 'Cuando se planifiquen piezas, aparecen acá.')"></span>
       <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="activeFilters" @click="clearFilters()">Limpiar filtros</button>
     </div>
+  </div>
+
+  <!-- ===== Ideas IA (Estudio Creativo Fase 1) ===== -->
+  <div class="ci-studio stack-lg" x-show="mode === 'ideas' && !(loading && !items.length)">
+    <!-- Selector de cliente y contexto de marca -->
+    <div class="ci-bar">
+      <label class="ci-client-pick">
+        <span class="ci-k">Cliente</span>
+        <select class="select sm" x-model="ideaCid" aria-label="Cliente para Ideas IA">
+          <template x-for="c in ideaClients" :key="c.id">
+            <option :value="c.id" x-text="c.name" :selected="c.id === ideaCid"></option>
+          </template>
+        </select>
+      </label>
+      <div class="row gap-sm wrap xs muted" x-show="ideaCid">
+        <span x-text="plural(ideaProducts.length, 'producto', 'productos')"></span>
+        <span>·</span>
+        <span x-text="plural(approvedAudiences.length, 'público aprobado', 'públicos aprobados')"></span>
+        <span>·</span>
+        <button type="button" class="link-btn link-u xs" @click="openClientStrategy(ideaCid)">Abrir estrategia de marca</button>
+      </div>
+    </div>
+
+    <div class="empty-state" x-show="!ideaClients.length">
+      <span class="ic"><svg class="i"><use href="/ui/icons.svg#sparkles"/></svg></span>
+      <strong>Todavía no hay clientes activos</strong>
+      <span class="small">Cuando cargues clientes en la agencia, vas a poder generar ideas y formatos acá.</span>
+    </div>
+
+    <template x-if="ideaCid">
+      <div class="stack-lg">
+        <!-- 1. Proponer 25 titulares -->
+        <section class="card ci-panel" x-show="canManage" aria-labelledby="ci-hl-h">
+          <header class="ci-panel-head">
+            <div>
+              <h2 class="ci-h2" id="ci-hl-h"><svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>Proponer 25 titulares</h2>
+              <p class="muted xs">Generá ángulos concretos a partir de la estrategia, los productos y los públicos aprobados del cliente.</p>
+            </div>
+          </header>
+          <div class="ci-hl-form">
+            <label class="ci-field">
+              <span class="ci-k">Alcance</span>
+              <select class="select sm" x-model="hl.product_id" aria-label="Alcance de los titulares">
+                <option value="">Toda la marca</option>
+                <template x-for="p in ideaProducts" :key="p.id"><option :value="p.id" x-text="'Producto: ' + p.name"></option></template>
+              </select>
+            </label>
+            <label class="ci-field grow">
+              <span class="ci-k">Tema u objetivo</span>
+              <input class="input sm" maxlength="200" placeholder="Ej. Promos de fin de semana, objeciones de precio, lanzamiento…" x-model="hl.topic" @keydown.enter.prevent="runHeadlines()">
+            </label>
+            <button type="button" class="btn ci-hl-btn" data-variant="outline" data-size="sm" :disabled="hl.busy" @click="runHeadlines()" x-text="hl.busy ? 'Proponiendo…' : 'Proponer 25 titulares'"></button>
+          </div>
+          <div class="alert" data-variant="destructive" role="alert" x-show="hl.error">
+            <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <section><p x-text="hl.error"></p></section>
+          </div>
+          <div class="ci-hl-grid" x-show="hl.list.length">
+            <template x-for="(h, hi) in hl.list" :key="h.id || hi">
+              <article class="ci-hl-card">
+                <div class="row gap-xs wrap">
+                  <span class="badge xs" data-variant="secondary" x-text="ANGLE_LABEL[h.angle] || h.angle"></span>
+                  <span class="badge xs" data-variant="outline" x-text="FORMAT_BY_KEY[h.recommended_format]?.short || h.recommended_format"></span>
+                </div>
+                <strong class="ci-hl-title" x-text="h.title"></strong>
+                <p class="xs muted ci-hl-brief" x-show="h.brief" x-text="h.brief"></p>
+                <button type="button" class="btn ci-hl-use" data-variant="outline" data-size="xs" @click="useHeadline(h)">Usar titular</button>
+              </article>
+            </template>
+          </div>
+        </section>
+
+        <!-- 2. Nueva idea -> 7 formatos -->
+        <section class="card ci-panel" id="cc-idea-gen" x-show="canManage" aria-labelledby="ci-gen-h">
+          <header class="ci-panel-head">
+            <div>
+              <h2 class="ci-h2" id="ci-gen-h"><svg class="i sm"><use href="/ui/icons.svg#layout"/></svg>Nueva idea → 7 formatos</h2>
+              <p class="muted xs">Una idea, noticia o producto se transforma en Hilo X, Carrusel, Post imagen, Post texto, Guion video, Artículo y Newsletter.</p>
+            </div>
+            <div class="segmented" role="group" aria-label="Origen de la idea">
+              <button type="button" :aria-pressed="genForm.source_kind === 'free' || genForm.source_kind === 'headline'" @click="genForm.source_kind = 'free'">Idea libre</button>
+              <button type="button" :aria-pressed="genForm.source_kind === 'url'" @click="genForm.source_kind = 'url'">Link de noticia</button>
+              <button type="button" :aria-pressed="genForm.source_kind === 'product'" @click="genForm.source_kind = 'product'">Desde producto</button>
+            </div>
+          </header>
+
+          <div class="ci-gen-grid">
+            <label class="ci-field ci-span2" x-show="genForm.source_kind === 'url'">
+              <span class="ci-k">URL de la noticia o artículo (https://) *</span>
+              <input class="input sm" type="url" inputmode="url" placeholder="https://…" x-model.trim="genForm.source_url">
+            </label>
+            <label class="ci-field ci-span2">
+              <span class="ci-k">Título o idea principal *</span>
+              <input class="input sm" maxlength="240" placeholder="Ej. 5 señales de que tu desayuno de domingo necesita medialunas artesanales" x-model="genForm.title">
+            </label>
+            <label class="ci-field">
+              <span class="ci-k">Producto (opcional)</span>
+              <select class="select sm" x-model="genForm.product_id" aria-label="Producto relacionado">
+                <option value="">Toda la marca</option>
+                <template x-for="p in ideaProducts" :key="p.id"><option :value="p.id" x-text="p.name"></option></template>
+              </select>
+            </label>
+            <label class="ci-field">
+              <span class="ci-k">Público objetivo</span>
+              <select class="select sm" x-model="genForm.audience_id" aria-label="Público objetivo">
+                <option value="">General de la estrategia</option>
+                <template x-for="a in approvedAudiences" :key="a.id"><option :value="a.id" x-text="a.name"></option></template>
+              </select>
+            </label>
+            <label class="ci-field">
+              <span class="ci-k">Ángulo creativo</span>
+              <select class="select sm" x-model="genForm.angle" aria-label="Ángulo creativo">
+                <template x-for="an in IDEA_ANGLES" :key="an.key"><option :value="an.key" x-text="an.label"></option></template>
+              </select>
+            </label>
+            <label class="ci-field">
+              <span class="ci-k">Contexto / bajada (opcional)</span>
+              <input class="input sm" maxlength="4000" placeholder="Puntos clave, promo vigente o llamado a la acción…" x-model="genForm.brief">
+            </label>
+          </div>
+
+          <div class="alert" data-variant="destructive" role="alert" x-show="genForm.error">
+            <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <section><p x-text="genForm.error"></p></section>
+          </div>
+
+          <div class="row gap-sm">
+            <span class="muted xs" x-show="genForm.source_kind === 'headline'">Cargado desde un titular sugerido.</span>
+            <span class="grow"></span>
+            <button type="button" class="btn" data-size="sm" :disabled="genForm.busy" @click="runGenerate()">
+              <svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>
+              <span x-text="genForm.busy ? 'Generando 7 formatos…' : 'Generar 7 formatos'"></span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 3. Banco de ideas + Visor de 7 formatos -->
+        <div class="ci-workspace" x-show="ideas.length">
+          <aside class="ci-list" aria-label="Ideas generadas">
+            <div class="ci-k">Ideas del cliente (<span class="tnum" x-text="ideas.length"></span>)</div>
+            <template x-for="it in ideas" :key="it.id">
+              <div class="ci-idea-row" :class="{ on: activeIdea?.id === it.id }">
+                <button type="button" class="ci-idea-btn" @click="selectIdea(it.id)">
+                  <strong x-text="it.title"></strong>
+                  <span class="xs muted" x-text="(ANGLE_LABEL[it.angle] || it.angle) + ' · ' + (SOURCE_LABEL[it.source_kind] || it.source_kind)"></span>
+                </button>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage" @click="removeIdea(it)" :aria-label="'Eliminar idea ' + it.title">
+                  <svg class="i xs"><use href="/ui/icons.svg#trash"/></svg>
+                </button>
+              </div>
+            </template>
+          </aside>
+
+          <section class="card ci-viewer" x-show="activeIdea" aria-label="Visor de formatos">
+            <header class="ci-viewer-head">
+              <div class="grow">
+                <div class="row gap-xs wrap">
+                  <span class="badge xs" data-variant="secondary" x-text="ANGLE_LABEL[activeIdea?.angle] || activeIdea?.angle"></span>
+                  <span class="badge xs" data-variant="outline" x-text="SOURCE_LABEL[activeIdea?.source_kind] || activeIdea?.source_kind"></span>
+                </div>
+                <h3 class="ci-viewer-title" x-text="activeIdea?.title"></h3>
+              </div>
+              <div class="ci-send-bar" x-show="canManage">
+                <label class="ci-send-opt">
+                  <span class="sr-only">Fecha prevista</span>
+                  <input class="input sm" type="date" x-model="sendDate" aria-label="Fecha prevista para el calendario">
+                </label>
+                <select class="select sm" x-model="sendStatus" aria-label="Estado inicial">
+                  <option value="idea">Como Idea</option>
+                  <option value="in_progress">En producción</option>
+                </select>
+                <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="sendBusy || !selectedFmts.length" @click="sendSelectedToCalendar()">
+                  <svg class="i sm"><use href="/ui/icons.svg#calendar-check"/></svg>
+                  <span x-text="'Mandar seleccionados (' + selectedFmts.length + ')'"></span>
+                </button>
+              </div>
+            </header>
+
+            <!-- Pestañas de los 7 formatos -->
+            <div class="ci-fmts" role="tablist" aria-label="Formatos generados">
+              <template x-for="fm in OUTPUT_FORMATS" :key="fm.key">
+                <div class="ci-fmt-item" :class="{ on: activeFmt === fm.key }">
+                  <input type="checkbox" x-show="canManage" :checked="selectedFmts.includes(fm.key)" @change="toggleFmtSelection(fm.key)" :aria-label="'Seleccionar ' + fm.label + ' para lote'">
+                  <button type="button" role="tab" :aria-selected="activeFmt === fm.key" @click="activeFmt = fm.key">
+                    <span class="cc-ch" :data-ch="fm.channel" x-text="CHANNEL_SHORT[fm.channel]" aria-hidden="true"></span>
+                    <span x-text="fm.short"></span>
+                  </button>
+                </div>
+              </template>
+            </div>
+
+            <!-- Contenido del formato activo -->
+            <template x-if="activeIdea && activeOutput">
+            <div class="ci-fmt-body">
+              <div class="row gap-sm wrap">
+                <div class="grow">
+                  <strong class="small" x-text="FORMAT_BY_KEY[activeFmt]?.label"></strong>
+                  <span class="muted xs" x-text="' · ' + (FORMAT_BY_KEY[activeFmt]?.description || '')"></span>
+                </div>
+                <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="canManage" :disabled="ideaSaveBusy" @click="saveActiveIdeaEdits()" x-text="ideaSaveBusy ? 'Guardando…' : 'Guardar edición'"></button>
+                <button type="button" class="btn" data-size="xs" x-show="canManage" :disabled="sendBusy" @click="sendFormatToCalendar(activeFmt)">
+                  <svg class="i xs"><use href="/ui/icons.svg#calendar"/></svg>Mandar al calendario
+                </button>
+              </div>
+
+              <!-- Título del formato -->
+              <label class="ci-field">
+                <span class="ci-k">Título de la pieza</span>
+                <input class="input sm" maxlength="200" x-model="activeIdea.outputs[activeFmt].title" :disabled="!canManage">
+              </label>
+
+              <!-- Newsletter: asunto + preview -->
+              <template x-if="activeFmt === 'newsletter' && activeIdea.outputs.newsletter">
+              <div class="ci-gen-grid">
+                <label class="ci-field">
+                  <span class="ci-k">Asunto del email</span>
+                  <input class="input sm" maxlength="120" x-model="activeIdea.outputs.newsletter.subject" :disabled="!canManage">
+                </label>
+                <label class="ci-field">
+                  <span class="ci-k">Texto de vista previa</span>
+                  <input class="input sm" maxlength="160" x-model="activeIdea.outputs.newsletter.preview_text" :disabled="!canManage">
+                </label>
+              </div>
+              </template>
+
+              <!-- Artículo SEO/GEO: meta + keywords -->
+              <template x-if="activeFmt === 'blog_article' && activeIdea.outputs.blog_article">
+              <div class="ci-gen-grid">
+                <label class="ci-field ci-span2">
+                  <span class="ci-k">Meta descripción</span>
+                  <input class="input sm" maxlength="200" x-model="activeIdea.outputs.blog_article.meta_description" :disabled="!canManage">
+                </label>
+                <div class="ci-span2 row gap-xs wrap" x-show="(activeIdea.outputs.blog_article.keywords || []).length">
+                  <template x-for="(kw, ki) in (activeIdea.outputs.blog_article.keywords || [])" :key="ki">
+                    <span class="badge xs" data-variant="secondary" x-text="kw"></span>
+                  </template>
+                </div>
+              </div>
+              </template>
+
+              <!-- Guion video: gancho + escenas -->
+              <template x-if="activeFmt === 'video_script' && activeIdea.outputs.video_script">
+              <div class="stack-sm">
+                <label class="ci-field">
+                  <span class="ci-k">Gancho (0–3 s)</span>
+                  <input class="input sm" x-model="activeIdea.outputs.video_script.hook" :disabled="!canManage">
+                </label>
+                <div class="ci-slides">
+                  <template x-for="(sc, si) in (activeIdea.outputs.video_script.scenes || [])" :key="si">
+                    <div class="ci-slide">
+                      <span class="badge xs" data-variant="outline" x-text="sc.beat || ('Escena ' + (si + 1))"></span>
+                      <label class="ci-field"><span class="ci-k">Hablado</span><textarea class="textarea" rows="2" x-model="sc.spoken" :disabled="!canManage"></textarea></label>
+                      <label class="ci-field"><span class="ci-k">Visual</span><input class="input sm" x-model="sc.visual" :disabled="!canManage"></label>
+                    </div>
+                  </template>
+                </div>
+              </div>
+              </template>
+
+              <!-- Hilo X: lista de tweets -->
+              <template x-if="activeFmt === 'x_thread' && activeIdea.outputs.x_thread">
+              <div class="stack-sm">
+                <span class="ci-k">Posteos del hilo</span>
+                <template x-for="(tw, ti) in (activeIdea.outputs.x_thread.tweets || [])" :key="ti">
+                  <div class="ci-slide">
+                    <div class="row xs muted"><strong x-text="'Tweet ' + (ti + 1)"></strong><span class="grow"></span><span class="tnum" x-text="(tw || '').length + ' / 280'"></span></div>
+                    <textarea class="textarea" rows="2" x-model="activeIdea.outputs.x_thread.tweets[ti]" :disabled="!canManage"></textarea>
+                  </div>
+                </template>
+              </div>
+              </template>
+
+              <!-- Copy principal -->
+              <label class="ci-field" x-show="activeFmt !== 'x_thread'">
+                <span class="ci-k" x-text="activeFmt === 'carousel' ? 'Caption del carrusel' : activeFmt === 'video_script' ? 'Caption del video' : 'Texto / Copy'"></span>
+                <textarea class="textarea cc-copy" rows="5" x-model="activeIdea.outputs[activeFmt].copy" :disabled="!canManage"></textarea>
+              </label>
+
+              <!-- Post imagen: nota visual -->
+              <template x-if="activeFmt === 'image_post' && activeIdea.outputs.image_post">
+              <label class="ci-field">
+                <span class="ci-k">Nota visual para diseño</span>
+                <input class="input sm" x-model="activeIdea.outputs.image_post.visual_note" :disabled="!canManage">
+              </label>
+              </template>
+
+              <!-- Carrusel: láminas editables -->
+              <template x-if="activeFmt === 'carousel' && activeIdea.outputs.carousel">
+              <div class="stack-sm">
+                <div class="row">
+                  <span class="ci-k">Láminas del carrusel (<span class="tnum" x-text="(activeIdea.outputs.carousel.slides || []).length"></span>)</span>
+                  <span class="grow"></span>
+                  <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="canManage" @click="addCarouselSlide()">
+                    <svg class="i xs"><use href="/ui/icons.svg#plus"/></svg>Agregar lámina
+                  </button>
+                </div>
+                <div class="ci-slides">
+                  <template x-for="(sl, si) in (activeIdea.outputs.carousel.slides || [])" :key="si">
+                    <div class="ci-slide">
+                      <div class="row">
+                        <strong class="xs" x-text="'Lámina ' + (si + 1)"></strong>
+                        <span class="grow"></span>
+                        <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage && (activeIdea.outputs.carousel.slides || []).length > 1" @click="removeCarouselSlide(si)" :aria-label="'Quitar lámina ' + (si + 1)">
+                          <svg class="i xs"><use href="/ui/icons.svg#trash"/></svg>
+                        </button>
+                      </div>
+                      <label class="ci-field"><span class="ci-k">Titular</span><input class="input sm" x-model="sl.headline" :disabled="!canManage"></label>
+                      <label class="ci-field"><span class="ci-k">Texto</span><textarea class="textarea" rows="2" x-model="sl.body" :disabled="!canManage"></textarea></label>
+                      <label class="ci-field"><span class="ci-k">Nota visual</span><input class="input sm" x-model="sl.visual_note" :disabled="!canManage"></label>
+                    </div>
+                  </template>
+                </div>
+              </div>
+              </template>
+            </div>
+            </template>
+          </section>
+        </div>
+
+        <div class="empty-state compact" x-show="!ideaLoading && !ideas.length">
+          <span class="ic"><svg class="i"><use href="/ui/icons.svg#sparkles"/></svg></span>
+          <strong>Todavía no hay ideas generadas para este cliente</strong>
+          <span class="small">Proponé 25 titulares o cargá una idea arriba para obtener los 7 formatos listos para el calendario.</span>
+        </div>
+      </div>
+    </template>
   </div>
 
   <p class="muted xs hide-md cc-hint kbd-hint" x-show="!loading && items.length">

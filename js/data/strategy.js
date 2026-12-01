@@ -13,7 +13,8 @@ export const SECTIONS = [
 ];
 export const emptyStrategy = client_id => ({
   client_id, status: 'draft', approved_at: null, approved_by_name: null, ...Object.fromEntries(STRATEGY_TEXT_FIELDS.map(k => [k, null])),
-  ...Object.fromEntries(STRATEGY_LIST_FIELDS.map(k => [k, []])), version: 0, updated_by: null, updated_at: null, share_in_portal: true,
+  ...Object.fromEntries(STRATEGY_LIST_FIELDS.map(k => [k, []])), source_url: null, locale_variant: 'es-AR',
+  version: 0, updated_by: null, updated_at: null, share_in_portal: true,
 });
 const has = v => (Array.isArray(v) ? v.length > 0 : !!String(v ?? '').trim());
 /** % de secciones con contenido (10 secciones). */
@@ -28,6 +29,8 @@ export const httpsUrl = v => { try { return new URL(v).protocol === 'https:'; } 
 /** Valida los campos de save_strategy. Devuelve '' o el mensaje (los mismos que la base). */
 export function strategyError(f) {
   for (const k of STRATEGY_TEXT_FIELDS) if (f[k] != null && String(f[k]).length > LIMITS.text) return `El texto de «${k}» es demasiado largo (máximo ${LIMITS.text} caracteres).`;
+  if (f.source_url && !httpsUrl(f.source_url)) return 'El link del sitio web tiene que empezar con https://';
+  if (f.locale_variant && !/^[a-z]{2}(-[A-Za-z0-9]{2,4})?$/.test(String(f.locale_variant).trim())) return 'La variante regional no es válida.';
   for (const k of STRATEGY_LIST_FIELDS) if (f[k] != null && (!Array.isArray(f[k]) || f[k].length > LIMITS[k])) return `Hay demasiados elementos en «${k}» (máximo ${LIMITS[k]}).`;
   for (const c of f.brand_colors || []) { if (!String(c.name || '').trim()) return 'Cada color necesita un nombre.'; if (!validHex(c.hex)) return `El color «${c.name}» tiene que ser un hex como #15803D.`; }
   for (const t of f.typography || []) { if (!String(t.name || '').trim()) return 'Cada tipografía necesita un nombre.'; if (t.url && !httpsUrl(t.url)) return `El link de «${t.name}» tiene que empezar con https://`; }

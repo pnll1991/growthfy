@@ -6,12 +6,16 @@
 //  * contenidos:view → ve el calendario.
 //  * contenidos:manage → crea, edita, mueve de fecha, cambia cualquier estado y comparte el link de aprobación.
 //  * Sin manage, la persona asignada puede pasar su pieza a «En producción» o «Revisión interna» (set_content_status).
-import { app, emitChange, cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, pick, shortcutBlocked } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, functionError, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, pick, shortcutBlocked } from '../core.js';
 import { table, delay, fail, deny, demoMeId, demoHas, nowIso, uid } from '../demo/db.js';
 import { shareUrl, newToken } from '../data/share.js';
 import * as A from '../data/agency.js';
 import { dragCard } from '../drag.js';
 import { brandGuide } from '../data/strategy.js';
+import {
+  IDEA_ANGLES, ANGLE_LABEL, SOURCE_KINDS, SOURCE_LABEL, OUTPUT_FORMATS, FORMAT_BY_KEY,
+  ideaError, formatOutputToContentItem, simulateHeadlines, simulateRepurpose,
+} from '../data/creative.js';
 import { cap } from '../data/text.js';
 
 const VIEW = 'contenidos:view', MANAGE = 'contenidos:manage';
@@ -20,8 +24,8 @@ export const STATUSES = Object.keys(LABELS.contentStatus);
 export const CHANNELS = Object.keys(LABELS.contentChannel);
 export const FORMATS = Object.keys(LABELS.contentFormat);
 const DONE = ['approved', 'scheduled', 'published'];
-const MODES = ['calendar', 'week', 'board', 'list'];
-const MODE_LABEL = { calendar: 'calendario', week: 'semana', board: 'tablero', list: 'lista' };
+const MODES = ['calendar', 'week', 'board', 'list', 'ideas'];
+const MODE_LABEL = { calendar: 'calendario', week: 'semana', board: 'tablero', list: 'lista', ideas: 'ideas IA' };
 
 /** Transiciones válidas de estado (las mismas que valida set_content_status). */
 export const TRANSITIONS = {
@@ -180,6 +184,31 @@ const realApi = {
   async revokeLink(_, id) { check(await db.rpc('revoke_share_link', { p_id: id })); },
   // Guía de marca: la estrategia del cliente (docs/DATA-MODEL.md → «Estrategia de cliente»)
   async strategy(tid, cid) { return check(await db.from('client_strategy').select('*').eq('tenant_id', tid).eq('client_id', cid).maybeSingle()); },
+  // Estudio Creativo IA: productos, públicos, ideas y generación 1 → 7 formatos
+  async creativeContext(tid, cid) {
+    const [products, audiences, ideas] = await Promise.all([
+      db.from('client_product').select('*').eq('tenant_id', tid).eq('client_id', cid).eq('active', true).order('name'),
+      db.from('client_audience').select('*').eq('tenant_id', tid).eq('client_id', cid).order('created_at'),
+      db.from('content_idea').select('*').eq('tenant_id', tid).eq('client_id', cid).order('created_at', { ascending: false }).limit(50),
+    ]).then(r => r.map(check));
+    return { products, audiences, ideas };
+  },
+  async suggestHeadlines(_, cid, { product_id, topic, count = 25 }) {
+    const { data, error } = await db.functions.invoke('creative-studio', { body: { action: 'suggest_headlines', client_id: cid, product_id: product_id || null, topic, count } });
+    if (error) throw new Error(await functionError(error, 'No se pudieron proponer titulares.'));
+    return data;
+  },
+  async generateRepurpose(_, payload) {
+    const { data, error } = await db.functions.invoke('creative-studio', { body: { action: 'generate_repurpose', ...payload } });
+    if (error) throw new Error(await functionError(error, 'No se pudo generar la idea en 7 formatos.'));
+    return data;
+  },
+  async updateIdea(tid, id, patch) {
+    return check(await db.from('content_idea').update(patch).eq('tenant_id', tid).eq('id', id).select().single());
+  },
+  async deleteIdea(tid, id) {
+    check(await db.from('content_idea').delete().eq('tenant_id', tid).eq('id', id).select('id').single());
+  },
 };
 
 const CI = () => table('content_item');
@@ -192,7 +221,7 @@ function demoCheck(next) {
   if (next.task_id && !table('task').get(next.task_id)) fail('La tarea no existe.', 'P0002');
 }
 const clean = v => { const o = { ...v }; for (const k of ['project_id', 'publish_on', 'publish_time', 'copy', 'asset_url', 'assigned_to', 'task_id', 'published_url']) if (k in o && !o[k]) o[k] = null; return o; };
-const demoApi = {
+export const demoApi = {
   async load() {
     await delay(300);
     if (!demoHas(VIEW)) deny('No tenés permiso para ver los contenidos.');
@@ -266,6 +295,68 @@ const demoApi = {
     table('share_link').update(id, { revoked_at: nowIso() });
   },
   async strategy(_, cid) { await delay(120); if (!demoHas(VIEW)) deny('No tenés permiso para ver la estrategia.'); return table('client_strategy').find(s => s.client_id === cid); },
+  // Estudio Creativo IA en modo demo (100 % funcional sin backend)
+  async creativeContext(_, cid) {
+    await delay(120);
+    if (!demoHas(VIEW)) deny('No tenés permiso para ver los contenidos.');
+    return {
+      products: table('client_product').list(p => p.client_id === cid && p.active !== false),
+      audiences: table('client_audience').list(a => a.client_id === cid),
+      ideas: table('content_idea').list(i => i.client_id === cid).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))),
+    };
+  },
+  async suggestHeadlines(_, cid, { product_id = null, topic = '', count = 25 } = {}) {
+    await delay(360);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    if (!String(topic || '').trim()) fail('Escribí un tema u objetivo para proponer titulares.', '22023');
+    const cl = table('client').get(cid); if (!cl) fail('El cliente no existe.', 'P0002');
+    const product = product_id ? table('client_product').get(product_id) : null;
+    const headlines = simulateHeadlines(cl, { topic, product, count });
+    table('creative_job').insert({ member_id: demoMeId(), client_id: cid, kind: 'suggest_headlines', status: 'done', provider: 'demo', model: 'demo-sim', tokens_in: 420, tokens_out: 960, error: null });
+    return { headlines, provider: 'demo', model: 'demo-sim' };
+  },
+  async generateRepurpose(_, payload) {
+    await delay(460);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    const err = ideaError(payload); if (err) fail(err, '22023');
+    const cl = table('client').get(payload.client_id); if (!cl) fail('El cliente no existe.', 'P0002');
+    const strategy = table('client_strategy').find(s => s.client_id === cl.id);
+    const product = payload.product_id ? table('client_product').get(payload.product_id) : null;
+    const audience = payload.audience_id ? table('client_audience').get(payload.audience_id) : null;
+    const outputs = simulateRepurpose(cl, strategy, {
+      title: String(payload.title).trim(),
+      brief: String(payload.brief || '').trim(),
+      angle: payload.angle || 'auto',
+      product,
+      audience,
+      source_url: payload.source_url || null,
+    });
+    const idea = table('content_idea').insert({
+      client_id: cl.id,
+      product_id: product?.id || null,
+      audience_id: audience?.id || null,
+      source_kind: payload.source_kind || 'free',
+      source_url: payload.source_url || null,
+      angle: payload.angle || 'auto',
+      title: String(payload.title).trim(),
+      brief: String(payload.brief || '').trim() || null,
+      outputs,
+      created_by: demoMeId(),
+      updated_at: nowIso(),
+    });
+    table('creative_job').insert({ member_id: demoMeId(), client_id: cl.id, kind: 'generate_repurpose', status: 'done', provider: 'demo', model: 'demo-sim', tokens_in: 980, tokens_out: 2150, error: null });
+    return { idea, provider: 'demo', model: 'demo-sim' };
+  },
+  async updateIdea(_, id, patch) {
+    await delay(140);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    return table('content_idea').update(id, { ...patch, updated_at: nowIso() });
+  },
+  async deleteIdea(_, id) {
+    await delay(120);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    table('content_idea').remove(id);
+  },
 };
 const api = () => (demo ? demoApi : realApi);
 
@@ -275,6 +366,7 @@ const api = () => (demo ? demoApi : realApi);
 function contentPage() {
   return {
     ...helpers, cfg, LABELS, STATUSES, CHANNELS, FORMATS, CHANNEL_SHORT,
+    IDEA_ANGLES, ANGLE_LABEL, SOURCE_KINDS, SOURCE_LABEL, OUTPUT_FORMATS, FORMAT_BY_KEY,
     loaded: false, loading: false, busy: false, gen: 0, error: '',
     mode: MODES.includes(store.get('gf:contentView')) ? store.get('gf:contentView') : 'calendar',
     items: [], clients: [], projects: [], members: [], tasks: [], links: [],
@@ -285,6 +377,12 @@ function contentPage() {
     ask: null, pick: null, share: { client_id: '', busy: false, error: '', copied: false }, revokeMode: 'revoke',
     dragId: null, dropKey: null, dragJustEnded: false,
     brand: null, brandFor: null, brandLoading: false, brandError: '', brandOpen: store.get('gf:brandOpen') !== '0', brandCopied: '',
+    // Estudio Creativo IA (modo 'ideas')
+    ideaCid: '', ideaProducts: [], ideaAudiences: [], ideas: [], ideaLoading: false, ideaGen: 0,
+    hl: { product_id: '', topic: '', busy: false, error: '', list: [] },
+    genForm: { source_kind: 'free', source_url: '', product_id: '', audience_id: '', angle: 'auto', title: '', brief: '', busy: false, error: '' },
+    activeIdeaId: null, activeFmt: 'carousel', selectedFmts: ['carousel', 'image_post', 'video_script'],
+    sendDate: '', sendStatus: 'idea', sendBusy: false, ideaSaveBusy: false,
 
     init() {
       const active = () => app().view === 'app' && app().page === 'content';
@@ -303,7 +401,12 @@ function contentPage() {
       window.addEventListener('gf:key', e => this.onKey(e.detail));
       window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'content' && this.loaded) this.refresh(true); });   // refresco automático del shell
       this.$watch('draft.client_id', cid => this.loadBrand(cid));
-      window.addEventListener('gf:data-changed', e => { if (e.detail?.table === 'client_strategy') this.brandFor = null; });
+      this.$watch('mode', m => { if (m === 'ideas') this.ensureIdeaClient(); });
+      this.$watch('ideaCid', cid => { if (cid) { this.hl.list = []; this.hl.error = ''; this.loadIdeas(cid); } });
+      window.addEventListener('gf:data-changed', e => {
+        if (e.detail?.table === 'client_strategy') this.brandFor = null;
+        if (['client_product', 'client_audience', 'content_idea'].includes(e.detail?.table) && this.mode === 'ideas' && this.ideaCid) this.loadIdeas(this.ideaCid);
+      });
       if (app().view === 'app') this.refreshCount();
       maybeLoad();
     },
@@ -326,6 +429,7 @@ function contentPage() {
         if (gen !== this.gen) return;
         Object.assign(this, d); this.projects = A.withClientArchive(this.projects, this.clients); this.error = '';
         this.updateCount();
+        if (this.mode === 'ideas') this.ensureIdeaClient();
       } catch (e) {
         if (gen !== this.gen) return;
         if (!quiet) { this.error = this.msg(e); app().toast('error', 'No se pudieron cargar los contenidos', this.msg(e)); }
@@ -740,6 +844,168 @@ function contentPage() {
       if (ok) setTimeout(() => { this.share.copied = false; }, 2000);
     },
 
+    // ---- Estudio Creativo IA (modo «Ideas IA»)
+    get ideaClients() { return this.clients.filter(c => !c.is_internal && !c.archived_at); },
+    get approvedAudiences() { return this.ideaAudiences.filter(a => a.approved !== false); },
+    get activeIdea() { return this.ideas.find(x => x.id === this.activeIdeaId) || this.ideas[0] || null; },
+    get activeOutput() { return this.activeIdea?.outputs?.[this.activeFmt] || null; },
+    ensureIdeaClient() {
+      const list = this.ideaClients;
+      if (!list.length) return;
+      const preferred = this.filters.clients[0];
+      if (preferred && list.some(c => c.id === preferred) && this.ideaCid !== preferred) {
+        this.ideaCid = preferred;
+        return;
+      }
+      if (!this.ideaCid || !list.some(c => c.id === this.ideaCid)) {
+        this.ideaCid = list[0].id;
+      } else if (!this.ideas.length && !this.ideaLoading) {
+        this.loadIdeas(this.ideaCid);
+      }
+    },
+    async loadIdeas(cid) {
+      if (!app().tenant || !cid) return;
+      const g = ++this.ideaGen;
+      this.ideaLoading = true;
+      try {
+        const res = await api().creativeContext(app().tenant.id, cid);
+        if (g !== this.ideaGen || cid !== this.ideaCid) return;
+        this.ideaProducts = res.products || [];
+        this.ideaAudiences = res.audiences || [];
+        this.ideas = res.ideas || [];
+        if (!this.ideas.some(i => i.id === this.activeIdeaId)) this.activeIdeaId = this.ideas[0]?.id || null;
+      } catch (_) {
+        if (g === this.ideaGen) { this.ideaProducts = []; this.ideaAudiences = []; this.ideas = []; }
+      }
+      if (g === this.ideaGen) this.ideaLoading = false;
+    },
+    selectIdea(id) { this.activeIdeaId = id; },
+    async runHeadlines() {
+      if (this.hl.busy || !this.ideaCid) return;
+      const topic = String(this.hl.topic || '').trim();
+      if (!topic) { this.hl.error = 'Escribí un tema u objetivo para proponer titulares.'; return; }
+      this.hl.busy = true; this.hl.error = '';
+      try {
+        const res = await api().suggestHeadlines(app().tenant.id, this.ideaCid, { product_id: this.hl.product_id || null, topic, count: 25 });
+        this.hl.list = res.headlines || [];
+        app().toast('success', `${this.hl.list.length} titulares propuestos`, 'Elegí cualquiera con «Usar titular» para armar los 7 formatos.');
+      } catch (e) { this.hl.error = this.msg(e); }
+      this.hl.busy = false;
+    },
+    useHeadline(h) {
+      this.genForm.source_kind = 'headline';
+      this.genForm.title = h.title || '';
+      this.genForm.brief = h.brief || '';
+      this.genForm.angle = h.angle || 'auto';
+      if (this.hl.product_id) this.genForm.product_id = this.hl.product_id;
+      this.genForm.error = '';
+      this.$nextTick(() => document.getElementById('cc-idea-gen')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    },
+    async runGenerate() {
+      if (this.genForm.busy || !this.ideaCid) return;
+      const payload = {
+        client_id: this.ideaCid,
+        source_kind: this.genForm.source_kind || 'free',
+        source_url: this.genForm.source_kind === 'url' ? String(this.genForm.source_url || '').trim() : null,
+        product_id: this.genForm.product_id || null,
+        audience_id: this.genForm.audience_id || null,
+        angle: this.genForm.angle || 'auto',
+        title: String(this.genForm.title || '').trim(),
+        brief: String(this.genForm.brief || '').trim() || null,
+      };
+      const err = ideaError(payload);
+      if (err) { this.genForm.error = err; return; }
+      this.genForm.busy = true; this.genForm.error = '';
+      try {
+        const res = await api().generateRepurpose(app().tenant.id, payload);
+        if (res.idea) {
+          this.ideas = [res.idea, ...this.ideas.filter(x => x.id !== res.idea.id)];
+          this.activeIdeaId = res.idea.id;
+          this.activeFmt = 'carousel';
+          this.genForm.title = ''; this.genForm.brief = ''; this.genForm.source_url = '';
+          emitChange('content_idea', 'content');
+          app().toast('success', '7 formatos generados', 'Revisá cada pestaña y mandá al calendario los que quieras publicar.');
+        }
+      } catch (e) { this.genForm.error = this.msg(e); }
+      this.genForm.busy = false;
+    },
+    addCarouselSlide() {
+      const car = this.activeIdea?.outputs?.carousel;
+      if (!car) return;
+      if (!Array.isArray(car.slides)) car.slides = [];
+      car.slides.push({ headline: '', body: '', visual_note: '' });
+    },
+    removeCarouselSlide(idx) {
+      const car = this.activeIdea?.outputs?.carousel;
+      if (!car?.slides || car.slides.length <= 1) return;
+      car.slides.splice(idx, 1);
+    },
+    async saveActiveIdeaEdits() {
+      const idea = this.activeIdea;
+      if (!idea || this.ideaSaveBusy || !this.canManage) return;
+      this.ideaSaveBusy = true;
+      try {
+        const saved = await api().updateIdea(app().tenant.id, idea.id, { outputs: idea.outputs });
+        const i = this.ideas.findIndex(x => x.id === saved.id);
+        if (i >= 0) this.ideas[i] = saved;
+        app().toast('success', 'Cambios guardados', 'La idea quedó actualizada.');
+      } catch (e) { app().toast('error', 'No se pudo guardar', this.msg(e)); }
+      this.ideaSaveBusy = false;
+    },
+    toggleFmtSelection(key) {
+      const i = this.selectedFmts.indexOf(key);
+      i < 0 ? this.selectedFmts.push(key) : this.selectedFmts.splice(i, 1);
+    },
+    async sendFormatToCalendar(fmtKey) {
+      const idea = this.activeIdea;
+      if (!idea || this.sendBusy || !this.canManage) return;
+      this.sendBusy = true;
+      try {
+        const payload = formatOutputToContentItem(idea, fmtKey, { client_id: idea.client_id, publish_on: this.sendDate || null, status: this.sendStatus });
+        const saved = await api().save(app().tenant.id, null, payload);
+        this.items = [...this.items, saved];
+        this.updateCount();
+        emitChange('content_item', 'content');
+        app().toast('success', 'Enviado al calendario', `«${saved.title}» quedó en ${this.statusLabel(saved.status)}.`);
+      } catch (e) { app().toast('error', 'No se pudo mandar al calendario', this.msg(e)); }
+      this.sendBusy = false;
+    },
+    async sendSelectedToCalendar() {
+      const idea = this.activeIdea;
+      if (!idea || this.sendBusy || !this.canManage || !this.selectedFmts.length) return;
+      this.sendBusy = true;
+      let created = 0;
+      try {
+        for (const key of this.selectedFmts) {
+          if (!idea.outputs?.[key]) continue;
+          const payload = formatOutputToContentItem(idea, key, { client_id: idea.client_id, publish_on: this.sendDate || null, status: this.sendStatus });
+          const saved = await api().save(app().tenant.id, null, payload);
+          this.items = [...this.items, saved];
+          created++;
+        }
+        if (created) {
+          this.updateCount();
+          emitChange('content_item', 'content');
+          app().toast('success', `${this.plural(created, 'pieza enviada', 'piezas enviadas')} al calendario`, 'Ya las ves en Calendario, Semana, Tablero y Lista.');
+        }
+      } catch (e) { app().toast('error', 'No se pudo completar el envío', this.msg(e)); }
+      this.sendBusy = false;
+    },
+    async removeIdea(idea) {
+      if (!idea || !this.canManage) return;
+      try {
+        await api().deleteIdea(app().tenant.id, idea.id);
+        this.ideas = this.ideas.filter(x => x.id !== idea.id);
+        if (this.activeIdeaId === idea.id) this.activeIdeaId = this.ideas[0]?.id || null;
+        emitChange('content_idea', 'content');
+        app().toast('success', 'Idea eliminada', idea.title);
+      } catch (e) { app().toast('error', 'No se pudo eliminar', this.msg(e)); }
+    },
+    async openClientStrategy(cid) {
+      if (!cid) return;
+      if (await app().go('strategy')) setTimeout(() => instanceOf('strategy')?.openStrategy(cid), 50);
+    },
+
     // ---- atajos y búsqueda global
     onKey(e) {
       if (app().page !== 'content') return;
@@ -765,7 +1031,7 @@ function contentPage() {
       return [
         this.canManage && { label: 'Nuevo contenido', icon: 'plus', key: 'C', run: () => this.openCreate() },
         this.canManage && { label: 'Link de aprobación de contenidos', icon: 'share', run: () => this.openShare() },
-        ...MODES.map(m => ({ label: 'Ver contenidos como ' + MODE_LABEL[m], icon: { calendar: 'calendar', week: 'layout', board: 'board', list: 'list' }[m], run: go(() => this.setMode(m)) })),
+        ...MODES.map(m => ({ label: 'Ver contenidos como ' + MODE_LABEL[m], icon: { calendar: 'calendar', week: 'layout', board: 'board', list: 'list', ideas: 'sparkles' }[m], run: go(() => this.setMode(m)) })),
         { label: 'Contenidos esperando al cliente', icon: 'calendar-check', run: go(() => { this.clearFilters(); this.filters.quick = 'waiting'; }) },
         { label: 'Contenidos con cambios pedidos', icon: 'message', run: go(() => { this.clearFilters(); this.filters.quick = 'changes'; }) },
       ].filter(Boolean);
