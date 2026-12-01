@@ -6,12 +6,22 @@
 //  * contenidos:view → ve el calendario.
 //  * contenidos:manage → crea, edita, mueve de fecha, cambia cualquier estado y comparte el link de aprobación.
 //  * Sin manage, la persona asignada puede pasar su pieza a «En producción» o «Revisión interna» (set_content_status).
-import { app, emitChange, cfg, demo, db, check, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, pick, shortcutBlocked } from '../core.js';
+import { app, emitChange, cfg, demo, db, check, functionError, store, dayNum, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, pick, shortcutBlocked } from '../core.js';
 import { table, delay, fail, deny, demoMeId, demoHas, nowIso, uid } from '../demo/db.js';
 import { shareUrl, newToken } from '../data/share.js';
 import * as A from '../data/agency.js';
 import { dragCard } from '../drag.js';
-import { brandGuide } from '../data/strategy.js';
+import { brandGuide, inkOn } from '../data/strategy.js';
+import {
+  IDEA_ANGLES, ANGLE_LABEL, SOURCE_KINDS, SOURCE_LABEL, OUTPUT_FORMATS, FORMAT_BY_KEY,
+  ASSET_KIND_LABEL, FUNNEL_STAGES, FUNNEL_LABEL, ASPECT_RATIOS,
+  AD_INDUSTRIES, AD_INDUSTRY_LABEL, AD_SOURCE_LABEL,
+  PUBLISH_TARGETS, PUBLISH_TARGET_LABEL, META_CAMPAIGN_OBJECTIVES, META_OBJECTIVE_LABEL, META_AD_CTAS,
+  ideaError, packError, adReferenceError, metaAdLibraryUrl, publishSocialError, metaCampaignError,
+  formatOutputToContentItem, packItemToContentItem,
+  simulateHeadlines, simulateRepurpose, simulateCarouselVisual, simulateAdPack,
+  simulateAdAnalysis, simulateAdClone, simulateMetaPublish,
+} from '../data/creative.js';
 import { cap } from '../data/text.js';
 
 const VIEW = 'contenidos:view', MANAGE = 'contenidos:manage';
@@ -20,8 +30,8 @@ export const STATUSES = Object.keys(LABELS.contentStatus);
 export const CHANNELS = Object.keys(LABELS.contentChannel);
 export const FORMATS = Object.keys(LABELS.contentFormat);
 const DONE = ['approved', 'scheduled', 'published'];
-const MODES = ['calendar', 'week', 'board', 'list'];
-const MODE_LABEL = { calendar: 'calendario', week: 'semana', board: 'tablero', list: 'lista' };
+const MODES = ['calendar', 'week', 'board', 'list', 'ideas'];
+const MODE_LABEL = { calendar: 'calendario', week: 'semana', board: 'tablero', list: 'lista', ideas: 'ideas IA' };
 
 /** Transiciones válidas de estado (las mismas que valida set_content_status). */
 export const TRANSITIONS = {
@@ -180,6 +190,86 @@ const realApi = {
   async revokeLink(_, id) { check(await db.rpc('revoke_share_link', { p_id: id })); },
   // Guía de marca: la estrategia del cliente (docs/DATA-MODEL.md → «Estrategia de cliente»)
   async strategy(tid, cid) { return check(await db.from('client_strategy').select('*').eq('tenant_id', tid).eq('client_id', cid).maybeSingle()); },
+  // Estudio Creativo IA: productos, públicos, ideas, activos, packs visuales y biblioteca de anuncios ganadores
+  async creativeContext(tid, cid) {
+    const [products, audiences, ideas, assets, packs, references] = await Promise.all([
+      db.from('client_product').select('*').eq('tenant_id', tid).eq('client_id', cid).eq('active', true).order('name'),
+      db.from('client_audience').select('*').eq('tenant_id', tid).eq('client_id', cid).order('created_at'),
+      db.from('content_idea').select('*').eq('tenant_id', tid).eq('client_id', cid).order('created_at', { ascending: false }).limit(50),
+      db.from('creative_asset').select('*').eq('tenant_id', tid).eq('client_id', cid).eq('active', true).order('created_at', { ascending: false }),
+      db.from('creative_pack').select('*').eq('tenant_id', tid).eq('client_id', cid).order('created_at', { ascending: false }).limit(40),
+      db.from('ad_reference').select('*').eq('tenant_id', tid).order('created_at', { ascending: false }).limit(80),
+    ]).then(r => r.map(x => (x.error && /does not exist|42P01/i.test(x.error.message) ? [] : check(x))));
+    return { products, audiences, ideas, assets, packs, references };
+  },
+  async suggestHeadlines(_, cid, { product_id, topic, count = 25 }) {
+    const { data, error } = await db.functions.invoke('creative-studio', { body: { action: 'suggest_headlines', client_id: cid, product_id: product_id || null, topic, count } });
+    if (error) throw new Error(await functionError(error, 'No se pudieron proponer titulares.'));
+    return data;
+  },
+  async generateRepurpose(_, payload) {
+    const { data, error } = await db.functions.invoke('creative-studio', { body: { action: 'generate_repurpose', ...payload } });
+    if (error) throw new Error(await functionError(error, 'No se pudo generar la idea en 7 formatos.'));
+    return data;
+  },
+  async updateIdea(tid, id, patch) {
+    return check(await db.from('content_idea').update(patch).eq('tenant_id', tid).eq('id', id).select().single());
+  },
+  async deleteIdea(tid, id) {
+    check(await db.from('content_idea').delete().eq('tenant_id', tid).eq('id', id).select('id').single());
+  },
+  async generateVisualPack(_, payload) {
+    const action = payload.kind === 'carousel_visual' ? 'generate_carousel_visual' : 'generate_ad_pack';
+    const { data, error } = await db.functions.invoke('creative-studio', { body: { action, ...payload } });
+    if (error) throw new Error(await functionError(error, 'No se pudo generar el pack visual.'));
+    return data;
+  },
+  async updatePack(tid, id, patch) {
+    return check(await db.from('creative_pack').update(patch).eq('tenant_id', tid).eq('id', id).select().single());
+  },
+  async deletePack(tid, id) {
+    check(await db.from('creative_pack').delete().eq('tenant_id', tid).eq('id', id).select('id').single());
+  },
+  // Fase 3: Clonador de Anuncios + Biblioteca por rubro
+  async saveAdReference(tid, id, values) {
+    const q = id ? db.from('ad_reference').update(values).eq('tenant_id', tid).eq('id', id)
+                 : db.from('ad_reference').insert({ ...values, tenant_id: tid, created_by: app().me?.id || null });
+    return check(await q.select().single());
+  },
+  async deleteAdReference(tid, id) {
+    check(await db.from('ad_reference').delete().eq('tenant_id', tid).eq('id', id).select('id').single());
+  },
+  async analyzeAd(_, payload) {
+    const { data, error } = await db.functions.invoke('creative-studio', { body: { action: 'analyze_ad', ...payload } });
+    if (error) throw new Error(await functionError(error, 'No se pudo analizar el anuncio.'));
+    return data;
+  },
+  async cloneAd(_, payload) {
+    const { data, error } = await db.functions.invoke('creative-studio', { body: { action: 'clone_ad', ...payload } });
+    if (error) throw new Error(await functionError(error, 'No se pudo clonar el anuncio.'));
+    return data;
+  },
+  // Fase 4: Publicación directa en redes y Meta Ads
+  async metaPublishContext(tid, cid) {
+    const safe = r => (r.error && /does not exist|42P01|42501/i.test(r.error.message) ? [] : check(r));
+    const [connections, accounts, jobs] = await Promise.all([
+      db.from('connection').select('id, name, provider, active').eq('tenant_id', tid).eq('provider', 'meta_ads').eq('active', true),
+      db.from('connection_account').select('id, connection_id, external_id, name, client_id').eq('tenant_id', tid),
+      db.from('publish_job').select('*').eq('tenant_id', tid).eq('client_id', cid).order('created_at', { ascending: false }).limit(20),
+    ]).then(r => r.map(safe));
+    const connIds = new Set(connections.map(c => c.id));
+    return { connections, accounts: accounts.filter(a => connIds.has(a.connection_id) && (!a.client_id || a.client_id === cid)), jobs };
+  },
+  async publishSocial(_, payload) {
+    const { data, error } = await db.functions.invoke('meta-publish', { body: { action: 'publish_social', ...payload } });
+    if (error) throw new Error(await functionError(error, 'No se pudo publicar en Meta.'));
+    return data;
+  },
+  async createMetaCampaign(_, payload) {
+    const { data, error } = await db.functions.invoke('meta-publish', { body: { action: 'create_campaign', ...payload } });
+    if (error) throw new Error(await functionError(error, 'No se pudo crear la campaña en Meta Ads.'));
+    return data;
+  },
 };
 
 const CI = () => table('content_item');
@@ -192,7 +282,7 @@ function demoCheck(next) {
   if (next.task_id && !table('task').get(next.task_id)) fail('La tarea no existe.', 'P0002');
 }
 const clean = v => { const o = { ...v }; for (const k of ['project_id', 'publish_on', 'publish_time', 'copy', 'asset_url', 'assigned_to', 'task_id', 'published_url']) if (k in o && !o[k]) o[k] = null; return o; };
-const demoApi = {
+export const demoApi = {
   async load() {
     await delay(300);
     if (!demoHas(VIEW)) deny('No tenés permiso para ver los contenidos.');
@@ -266,6 +356,219 @@ const demoApi = {
     table('share_link').update(id, { revoked_at: nowIso() });
   },
   async strategy(_, cid) { await delay(120); if (!demoHas(VIEW)) deny('No tenés permiso para ver la estrategia.'); return table('client_strategy').find(s => s.client_id === cid); },
+  // Estudio Creativo IA en modo demo (100 % funcional sin backend)
+  async creativeContext(_, cid) {
+    await delay(120);
+    if (!demoHas(VIEW)) deny('No tenés permiso para ver los contenidos.');
+    return {
+      products: table('client_product').list(p => p.client_id === cid && p.active !== false),
+      audiences: table('client_audience').list(a => a.client_id === cid),
+      ideas: table('content_idea').list(i => i.client_id === cid).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))),
+      assets: table('creative_asset').list(a => a.client_id === cid && a.active !== false),
+      packs: table('creative_pack').list(p => p.client_id === cid).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))),
+      references: table('ad_reference').list().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))),
+    };
+  },
+  async suggestHeadlines(_, cid, { product_id = null, topic = '', count = 25 } = {}) {
+    await delay(360);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    if (!String(topic || '').trim()) fail('Escribí un tema u objetivo para proponer titulares.', '22023');
+    const cl = table('client').get(cid); if (!cl) fail('El cliente no existe.', 'P0002');
+    const product = product_id ? table('client_product').get(product_id) : null;
+    const headlines = simulateHeadlines(cl, { topic, product, count });
+    table('creative_job').insert({ member_id: demoMeId(), client_id: cid, kind: 'suggest_headlines', status: 'done', provider: 'demo', model: 'demo-sim', tokens_in: 420, tokens_out: 960, error: null });
+    return { headlines, provider: 'demo', model: 'demo-sim' };
+  },
+  async generateRepurpose(_, payload) {
+    await delay(460);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    const err = ideaError(payload); if (err) fail(err, '22023');
+    const cl = table('client').get(payload.client_id); if (!cl) fail('El cliente no existe.', 'P0002');
+    const strategy = table('client_strategy').find(s => s.client_id === cl.id);
+    const product = payload.product_id ? table('client_product').get(payload.product_id) : null;
+    const audience = payload.audience_id ? table('client_audience').get(payload.audience_id) : null;
+    const outputs = simulateRepurpose(cl, strategy, {
+      title: String(payload.title).trim(),
+      brief: String(payload.brief || '').trim(),
+      angle: payload.angle || 'auto',
+      product,
+      audience,
+      source_url: payload.source_url || null,
+    });
+    const idea = table('content_idea').insert({
+      client_id: cl.id,
+      product_id: product?.id || null,
+      audience_id: audience?.id || null,
+      source_kind: payload.source_kind || 'free',
+      source_url: payload.source_url || null,
+      angle: payload.angle || 'auto',
+      title: String(payload.title).trim(),
+      brief: String(payload.brief || '').trim() || null,
+      outputs,
+      created_by: demoMeId(),
+      updated_at: nowIso(),
+    });
+    table('creative_job').insert({ member_id: demoMeId(), client_id: cl.id, kind: 'generate_repurpose', status: 'done', provider: 'demo', model: 'demo-sim', tokens_in: 980, tokens_out: 2150, error: null });
+    return { idea, provider: 'demo', model: 'demo-sim' };
+  },
+  async updateIdea(_, id, patch) {
+    await delay(140);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    return table('content_idea').update(id, { ...patch, updated_at: nowIso() });
+  },
+  async deleteIdea(_, id) {
+    await delay(120);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    table('content_idea').remove(id);
+  },
+  // Estudio Visual (Fase 2) en modo demo
+  async generateVisualPack(_, payload) {
+    await delay(420);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    const err = packError(payload); if (err) fail(err, '22023');
+    const cl = table('client').get(payload.client_id); if (!cl) fail('El cliente no existe.', 'P0002');
+    const strategy = table('client_strategy').find(s => s.client_id === cl.id);
+    const product = payload.product_id ? table('client_product').get(payload.product_id) : null;
+    const audience = payload.audience_id ? table('client_audience').get(payload.audience_id) : null;
+    const assetIds = Array.isArray(payload.asset_ids) ? payload.asset_ids : [];
+    const assets = assetIds.map(id => table('creative_asset').get(id)).filter(Boolean);
+    const items = payload.kind === 'carousel_visual'
+      ? simulateCarouselVisual(cl, strategy, { ...payload, product, audience, assets })
+      : simulateAdPack(cl, strategy, { ...payload, product, audience, assets });
+    const pack = table('creative_pack').insert({
+      client_id: cl.id, product_id: product?.id || null, audience_id: audience?.id || null, idea_id: payload.idea_id || null,
+      kind: payload.kind, title: String(payload.title).trim(),
+      funnel_stage: payload.kind === 'ad_pack' ? (payload.funnel_stage || 'all') : 'all',
+      break_brand_aesthetic: Boolean(payload.break_brand_aesthetic),
+      aspect_ratio: payload.aspect_ratio || '4:5',
+      asset_ids: assets.map(a => a.id),
+      items, created_by: demoMeId(), updated_at: nowIso(),
+    });
+    table('creative_job').insert({
+      member_id: demoMeId(), client_id: cl.id,
+      kind: payload.kind === 'carousel_visual' ? 'generate_carousel_visual' : 'generate_ad_pack',
+      status: 'done', provider: 'demo', model: 'demo-sim', tokens_in: 760, tokens_out: 1420, error: null,
+    });
+    return { pack, provider: 'demo', model: 'demo-sim' };
+  },
+  async updatePack(_, id, patch) {
+    await delay(140);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    return table('creative_pack').update(id, { ...patch, updated_at: nowIso() });
+  },
+  async deletePack(_, id) {
+    await delay(120);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    table('creative_pack').remove(id);
+  },
+  // Fase 3: Clonador de Anuncios + Biblioteca por rubro en modo demo
+  async saveAdReference(_, id, values) {
+    await delay(140);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    const err = adReferenceError(values); if (err) fail(err, '22023');
+    const row = {
+      client_id: values.client_id || null, industry: values.industry || 'otro', source: values.source || 'upload',
+      source_url: String(values.source_url || '').trim() || null, brand_name: String(values.brand_name).trim(),
+      title: String(values.title).trim(), format: values.format || 'image', funnel_stage: values.funnel_stage || 'tofu',
+      image_url: String(values.image_url || '').trim() || null, storage_path: String(values.storage_path || '').trim() || null,
+      ad_copy: String(values.ad_copy || '').trim() || null, analysis: values.analysis || {},
+      tags: Array.isArray(values.tags) ? values.tags : [], created_by: demoMeId(), updated_at: nowIso(),
+    };
+    return id ? table('ad_reference').update(id, row) : table('ad_reference').insert(row);
+  },
+  async deleteAdReference(_, id) {
+    await delay(120);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    table('ad_reference').remove(id);
+  },
+  async analyzeAd(_, payload) {
+    await delay(360);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    const hasImage = !!(payload.image_data_url || payload.image_url);
+    if (!hasImage && !String(payload.ad_copy || '').trim()) fail('Subí una imagen del anuncio o pegá su copy para analizarlo.', '22023');
+    const res = simulateAdAnalysis({ brand_name: payload.brand_name, industry: payload.industry, ad_copy: payload.ad_copy, hasImage });
+    table('creative_job').insert({ member_id: demoMeId(), client_id: payload.client_id || null, kind: 'analyze_ad', status: 'done', provider: 'demo', model: 'demo-vision', tokens_in: 610, tokens_out: 480, error: null });
+    return { ...res, provider: 'demo', model: 'demo-vision' };
+  },
+  async cloneAd(_, payload) {
+    await delay(460);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    const cl = table('client').get(payload.client_id); if (!cl) fail('El cliente no existe.', 'P0002');
+    const ref = payload.reference_id ? table('ad_reference').get(payload.reference_id) : null;
+    const strategy = table('client_strategy').find(s => s.client_id === cl.id);
+    const product = payload.product_id ? table('client_product').get(payload.product_id) : null;
+    const audience = payload.audience_id ? table('client_audience').get(payload.audience_id) : null;
+    const assets = (payload.asset_ids || []).map(id => table('creative_asset').get(id)).filter(Boolean);
+    const refObj = ref || {
+      title: payload.title || payload.brand_name || 'Anuncio subido',
+      brand_name: payload.brand_name || 'Referencia',
+      funnel_stage: payload.funnel_stage || 'tofu',
+      analysis: payload.analysis || simulateAdAnalysis({ brand_name: payload.brand_name, industry: payload.industry, ad_copy: payload.ad_copy }).analysis,
+    };
+    const items = simulateAdClone(cl, strategy, refObj, {
+      product, audience, assets, aspect_ratio: payload.aspect_ratio || '4:5', break_brand_aesthetic: Boolean(payload.break_brand_aesthetic),
+    });
+    const pack = table('creative_pack').insert({
+      client_id: cl.id, product_id: product?.id || null, audience_id: audience?.id || null, idea_id: null,
+      reference_id: ref?.id || null, kind: 'ad_clone',
+      title: String(payload.title || '').trim() || `Clon adaptado · ${refObj.title}`,
+      funnel_stage: refObj.funnel_stage || 'tofu',
+      break_brand_aesthetic: Boolean(payload.break_brand_aesthetic),
+      aspect_ratio: payload.aspect_ratio || '4:5',
+      asset_ids: assets.map(a => a.id),
+      items, created_by: demoMeId(), updated_at: nowIso(),
+    });
+    table('creative_job').insert({ member_id: demoMeId(), client_id: cl.id, kind: 'clone_ad', status: 'done', provider: 'demo', model: 'demo-vision', tokens_in: 940, tokens_out: 1580, error: null });
+    return { pack, provider: 'demo', model: 'demo-vision' };
+  },
+  // Fase 4: Publicación directa en redes y Meta Ads en modo demo
+  async metaPublishContext(_, cid) {
+    await delay(100);
+    if (!demoHas(VIEW)) deny('No tenés permiso para ver los contenidos.');
+    const connections = table('connection').list(c => c.provider === 'meta_ads' && c.active !== false);
+    const connIds = new Set(connections.map(c => c.id));
+    let accounts = table('connection_account').list(a => connIds.has(a.connection_id) && (!a.client_id || a.client_id === cid));
+    if (!accounts.length) {
+      accounts = [{ id: 'demo-act', connection_id: connections[0]?.id || null, external_id: 'act_9876543210', name: 'Cuenta Meta Ads Demo · 9876543210', client_id: cid }];
+    }
+    const jobs = table('publish_job').list(j => j.client_id === cid).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    return { connections, accounts, jobs };
+  },
+  async publishSocial(_, payload) {
+    await delay(360);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    const err = publishSocialError(payload); if (err) fail(err, '22023');
+    const sim = simulateMetaPublish('social', payload);
+    const job = table('publish_job').insert({
+      client_id: payload.client_id, content_item_id: payload.content_item_id || null, connection_id: payload.connection_id || null,
+      target: sim.target, status: sim.status, external_id: sim.external_id, external_url: sim.external_url,
+      payload: { caption: String(payload.caption || '').slice(0, 500), media_url: payload.media_url || null },
+      error: null, created_by: demoMeId(), published_at: sim.published_at, updated_at: nowIso(),
+    });
+    let updatedItem = null;
+    if (payload.content_item_id && CI().get(payload.content_item_id)) {
+      updatedItem = CI().update(payload.content_item_id, { status: 'published', published_url: sim.external_url, published_at: sim.published_at });
+    }
+    return { job, item: updatedItem };
+  },
+  async createMetaCampaign(_, payload) {
+    await delay(400);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    const err = metaCampaignError(payload); if (err) fail(err, '22023');
+    const sim = simulateMetaPublish('campaign', payload);
+    const job = table('publish_job').insert({
+      client_id: payload.client_id, content_item_id: payload.content_item_id || null, connection_id: payload.connection_id || null,
+      target: sim.target, status: sim.status, external_id: sim.external_id, external_url: sim.external_url,
+      payload: {
+        ad_account_id: payload.ad_account_id, campaign_name: String(payload.campaign_name).trim(),
+        objective: payload.objective, daily_budget_cents: Math.round(Number(payload.daily_budget_cents) || 0),
+        currency: payload.currency || 'USD', destination_url: payload.destination_url || null,
+        cta: payload.cta || 'LEARN_MORE', initial_status: payload.initial_status === 'ACTIVE' ? 'ACTIVE' : 'PAUSED',
+      },
+      error: null, created_by: demoMeId(), published_at: sim.published_at, updated_at: nowIso(),
+    });
+    return { job };
+  },
 };
 const api = () => (demo ? demoApi : realApi);
 
@@ -275,6 +578,9 @@ const api = () => (demo ? demoApi : realApi);
 function contentPage() {
   return {
     ...helpers, cfg, LABELS, STATUSES, CHANNELS, FORMATS, CHANNEL_SHORT,
+    IDEA_ANGLES, ANGLE_LABEL, SOURCE_KINDS, SOURCE_LABEL, OUTPUT_FORMATS, FORMAT_BY_KEY,
+    ASSET_KIND_LABEL, FUNNEL_STAGES, FUNNEL_LABEL, ASPECT_RATIOS, AD_INDUSTRIES, AD_INDUSTRY_LABEL, AD_SOURCE_LABEL,
+    PUBLISH_TARGETS, PUBLISH_TARGET_LABEL, META_CAMPAIGN_OBJECTIVES, META_OBJECTIVE_LABEL, META_AD_CTAS, inkOn,
     loaded: false, loading: false, busy: false, gen: 0, error: '',
     mode: MODES.includes(store.get('gf:contentView')) ? store.get('gf:contentView') : 'calendar',
     items: [], clients: [], projects: [], members: [], tasks: [], links: [],
@@ -285,6 +591,29 @@ function contentPage() {
     ask: null, pick: null, share: { client_id: '', busy: false, error: '', copied: false }, revokeMode: 'revoke',
     dragId: null, dropKey: null, dragJustEnded: false,
     brand: null, brandFor: null, brandLoading: false, brandError: '', brandOpen: store.get('gf:brandOpen') !== '0', brandCopied: '',
+    // Estudio Creativo IA (modo 'ideas': texto 1→7 + Estudio Visual Fase 2)
+    ideaTab: 'text',
+    ideaCid: '', ideaProducts: [], ideaAudiences: [], ideas: [], ideaAssets: [], packs: [], ideaLoading: false, ideaGen: 0,
+    hl: { product_id: '', topic: '', busy: false, error: '', list: [] },
+    genForm: { source_kind: 'free', source_url: '', product_id: '', audience_id: '', angle: 'auto', title: '', brief: '', busy: false, error: '' },
+    activeIdeaId: null, activeFmt: 'carousel', selectedFmts: ['carousel', 'image_post', 'video_script'],
+    sendDate: '', sendStatus: 'idea', sendBusy: false, ideaSaveBusy: false,
+    visForm: { kind: 'ad_pack', title: '', brief: '', product_id: '', audience_id: '', funnel_stage: 'all', aspect_ratio: '4:5', slide_count: 5, break_brand_aesthetic: false, asset_ids: [], busy: false, error: '' },
+    activePackId: null, packSaveBusy: false,
+    // Fase 3: Clonador de Anuncios + Biblioteca por rubro
+    adRefs: [], refFilter: { industry: '', q: '' }, selectedRefId: null, activeClonePackId: null,
+    cloneForm: {
+      brand_name: '', title: '', industry: 'gastronomia', funnel_stage: 'tofu', source_url: '', image_url: '', image_data_url: '',
+      ad_copy: '', analysis: null, product_id: '', audience_id: '', aspect_ratio: '4:5', break_brand_aesthetic: true, asset_ids: [],
+      analyzing: false, savingRef: false, cloning: false, error: '',
+    },
+    // Fase 4: Publicación directa en redes y Meta Ads
+    pub: {
+      tab: 'social', client_id: '', content_item_id: null, item_status: '', connection_id: '', target: 'instagram_post',
+      caption: '', media_url: '', page_id: '', ig_user_id: '', ad_account_id: '', campaign_name: '', objective: 'OUTCOME_LEADS',
+      daily_budget: '15', currency: 'USD', destination_url: '', cta: 'LEARN_MORE', initial_status: 'PAUSED',
+      busy: false, loading: false, error: '', connections: [], accounts: [], jobs: [],
+    },
 
     init() {
       const active = () => app().view === 'app' && app().page === 'content';
@@ -292,7 +621,7 @@ function contentPage() {
       this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
       window.addEventListener('gf:context', () => {
         this.loaded = false; this.items = []; this.links = []; this.gen++;
-        for (const r of ['drawer', 'ask', 'pick', 'share', 'revoke']) if (this.$refs[r]?.open) this.$refs[r].close();
+        for (const r of ['drawer', 'ask', 'pick', 'share', 'revoke', 'publishModal']) if (this.$refs[r]?.open) this.$refs[r].close();
         Alpine.store('counts').content = null; this.refreshCount(); maybeLoad();
       });
       window.addEventListener('gf:data-changed', e => {
@@ -303,7 +632,12 @@ function contentPage() {
       window.addEventListener('gf:key', e => this.onKey(e.detail));
       window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'content' && this.loaded) this.refresh(true); });   // refresco automático del shell
       this.$watch('draft.client_id', cid => this.loadBrand(cid));
-      window.addEventListener('gf:data-changed', e => { if (e.detail?.table === 'client_strategy') this.brandFor = null; });
+      this.$watch('mode', m => { if (m === 'ideas') this.ensureIdeaClient(); });
+      this.$watch('ideaCid', cid => { if (cid) { this.hl.list = []; this.hl.error = ''; this.loadIdeas(cid); } });
+      window.addEventListener('gf:data-changed', e => {
+        if (e.detail?.table === 'client_strategy') this.brandFor = null;
+        if (['client_product', 'client_audience', 'content_idea', 'creative_asset', 'creative_pack', 'ad_reference'].includes(e.detail?.table) && this.mode === 'ideas' && this.ideaCid) this.loadIdeas(this.ideaCid);
+      });
       if (app().view === 'app') this.refreshCount();
       maybeLoad();
     },
@@ -326,6 +660,7 @@ function contentPage() {
         if (gen !== this.gen) return;
         Object.assign(this, d); this.projects = A.withClientArchive(this.projects, this.clients); this.error = '';
         this.updateCount();
+        if (this.mode === 'ideas') this.ensureIdeaClient();
       } catch (e) {
         if (gen !== this.gen) return;
         if (!quiet) { this.error = this.msg(e); app().toast('error', 'No se pudieron cargar los contenidos', this.msg(e)); }
@@ -740,6 +1075,494 @@ function contentPage() {
       if (ok) setTimeout(() => { this.share.copied = false; }, 2000);
     },
 
+    // ---- Estudio Creativo IA (modo «Ideas IA»)
+    get ideaClients() { return this.clients.filter(c => !c.is_internal && !c.archived_at); },
+    get approvedAudiences() { return this.ideaAudiences.filter(a => a.approved !== false); },
+    get activeIdea() { return this.ideas.find(x => x.id === this.activeIdeaId) || this.ideas[0] || null; },
+    get activeOutput() { return this.activeIdea?.outputs?.[this.activeFmt] || null; },
+    ensureIdeaClient() {
+      const list = this.ideaClients;
+      if (!list.length) return;
+      const preferred = this.filters.clients[0];
+      if (preferred && list.some(c => c.id === preferred) && this.ideaCid !== preferred) {
+        this.ideaCid = preferred;
+        return;
+      }
+      if (!this.ideaCid || !list.some(c => c.id === this.ideaCid)) {
+        this.ideaCid = list[0].id;
+      } else if (!this.ideas.length && !this.ideaLoading) {
+        this.loadIdeas(this.ideaCid);
+      }
+    },
+    async loadIdeas(cid) {
+      if (!app().tenant || !cid) return;
+      const g = ++this.ideaGen;
+      this.ideaLoading = true;
+      try {
+        const res = await api().creativeContext(app().tenant.id, cid);
+        if (g !== this.ideaGen || cid !== this.ideaCid) return;
+        this.ideaProducts = res.products || [];
+        this.ideaAudiences = res.audiences || [];
+        this.ideas = res.ideas || [];
+        this.ideaAssets = res.assets || [];
+        this.packs = res.packs || [];
+        this.adRefs = res.references || [];
+        if (!this.ideas.some(i => i.id === this.activeIdeaId)) this.activeIdeaId = this.ideas[0]?.id || null;
+        if (!this.packs.some(p => p.id === this.activePackId)) this.activePackId = this.packs[0]?.id || null;
+        const clones = this.packs.filter(p => p.kind === 'ad_clone');
+        if (!clones.some(p => p.id === this.activeClonePackId)) this.activeClonePackId = clones[0]?.id || null;
+        this.visForm.asset_ids = this.visForm.asset_ids.filter(id => this.ideaAssets.some(a => a.id === id));
+        this.cloneForm.asset_ids = this.cloneForm.asset_ids.filter(id => this.ideaAssets.some(a => a.id === id));
+      } catch (_) {
+        if (g === this.ideaGen) { this.ideaProducts = []; this.ideaAudiences = []; this.ideas = []; this.ideaAssets = []; this.packs = []; this.adRefs = []; }
+      }
+      if (g === this.ideaGen) this.ideaLoading = false;
+    },
+    selectIdea(id) { this.activeIdeaId = id; },
+    async runHeadlines() {
+      if (this.hl.busy || !this.ideaCid) return;
+      const topic = String(this.hl.topic || '').trim();
+      if (!topic) { this.hl.error = 'Escribí un tema u objetivo para proponer titulares.'; return; }
+      this.hl.busy = true; this.hl.error = '';
+      try {
+        const res = await api().suggestHeadlines(app().tenant.id, this.ideaCid, { product_id: this.hl.product_id || null, topic, count: 25 });
+        this.hl.list = res.headlines || [];
+        app().toast('success', `${this.hl.list.length} titulares propuestos`, 'Elegí cualquiera con «Usar titular» para armar los 7 formatos.');
+      } catch (e) { this.hl.error = this.msg(e); }
+      this.hl.busy = false;
+    },
+    useHeadline(h) {
+      this.genForm.source_kind = 'headline';
+      this.genForm.title = h.title || '';
+      this.genForm.brief = h.brief || '';
+      this.genForm.angle = h.angle || 'auto';
+      if (this.hl.product_id) this.genForm.product_id = this.hl.product_id;
+      this.genForm.error = '';
+      this.$nextTick(() => document.getElementById('cc-idea-gen')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    },
+    async runGenerate() {
+      if (this.genForm.busy || !this.ideaCid) return;
+      const payload = {
+        client_id: this.ideaCid,
+        source_kind: this.genForm.source_kind || 'free',
+        source_url: this.genForm.source_kind === 'url' ? String(this.genForm.source_url || '').trim() : null,
+        product_id: this.genForm.product_id || null,
+        audience_id: this.genForm.audience_id || null,
+        angle: this.genForm.angle || 'auto',
+        title: String(this.genForm.title || '').trim(),
+        brief: String(this.genForm.brief || '').trim() || null,
+      };
+      const err = ideaError(payload);
+      if (err) { this.genForm.error = err; return; }
+      this.genForm.busy = true; this.genForm.error = '';
+      try {
+        const res = await api().generateRepurpose(app().tenant.id, payload);
+        if (res.idea) {
+          this.ideas = [res.idea, ...this.ideas.filter(x => x.id !== res.idea.id)];
+          this.activeIdeaId = res.idea.id;
+          this.activeFmt = 'carousel';
+          this.genForm.title = ''; this.genForm.brief = ''; this.genForm.source_url = '';
+          emitChange('content_idea', 'content');
+          app().toast('success', '7 formatos generados', 'Revisá cada pestaña y mandá al calendario los que quieras publicar.');
+        }
+      } catch (e) { this.genForm.error = this.msg(e); }
+      this.genForm.busy = false;
+    },
+    addCarouselSlide() {
+      const car = this.activeIdea?.outputs?.carousel;
+      if (!car) return;
+      if (!Array.isArray(car.slides)) car.slides = [];
+      car.slides.push({ headline: '', body: '', visual_note: '' });
+    },
+    removeCarouselSlide(idx) {
+      const car = this.activeIdea?.outputs?.carousel;
+      if (!car?.slides || car.slides.length <= 1) return;
+      car.slides.splice(idx, 1);
+    },
+    async saveActiveIdeaEdits() {
+      const idea = this.activeIdea;
+      if (!idea || this.ideaSaveBusy || !this.canManage) return;
+      this.ideaSaveBusy = true;
+      try {
+        const saved = await api().updateIdea(app().tenant.id, idea.id, { outputs: idea.outputs });
+        const i = this.ideas.findIndex(x => x.id === saved.id);
+        if (i >= 0) this.ideas[i] = saved;
+        app().toast('success', 'Cambios guardados', 'La idea quedó actualizada.');
+      } catch (e) { app().toast('error', 'No se pudo guardar', this.msg(e)); }
+      this.ideaSaveBusy = false;
+    },
+    toggleFmtSelection(key) {
+      const i = this.selectedFmts.indexOf(key);
+      i < 0 ? this.selectedFmts.push(key) : this.selectedFmts.splice(i, 1);
+    },
+    async sendFormatToCalendar(fmtKey) {
+      const idea = this.activeIdea;
+      if (!idea || this.sendBusy || !this.canManage) return;
+      this.sendBusy = true;
+      try {
+        const payload = formatOutputToContentItem(idea, fmtKey, { client_id: idea.client_id, publish_on: this.sendDate || null, status: this.sendStatus });
+        const saved = await api().save(app().tenant.id, null, payload);
+        this.items = [...this.items, saved];
+        this.updateCount();
+        emitChange('content_item', 'content');
+        app().toast('success', 'Enviado al calendario', `«${saved.title}» quedó en ${this.statusLabel(saved.status)}.`);
+      } catch (e) { app().toast('error', 'No se pudo mandar al calendario', this.msg(e)); }
+      this.sendBusy = false;
+    },
+    async sendSelectedToCalendar() {
+      const idea = this.activeIdea;
+      if (!idea || this.sendBusy || !this.canManage || !this.selectedFmts.length) return;
+      this.sendBusy = true;
+      let created = 0;
+      try {
+        for (const key of this.selectedFmts) {
+          if (!idea.outputs?.[key]) continue;
+          const payload = formatOutputToContentItem(idea, key, { client_id: idea.client_id, publish_on: this.sendDate || null, status: this.sendStatus });
+          const saved = await api().save(app().tenant.id, null, payload);
+          this.items = [...this.items, saved];
+          created++;
+        }
+        if (created) {
+          this.updateCount();
+          emitChange('content_item', 'content');
+          app().toast('success', `${this.plural(created, 'pieza enviada', 'piezas enviadas')} al calendario`, 'Ya las ves en Calendario, Semana, Tablero y Lista.');
+        }
+      } catch (e) { app().toast('error', 'No se pudo completar el envío', this.msg(e)); }
+      this.sendBusy = false;
+    },
+    async removeIdea(idea) {
+      if (!idea || !this.canManage) return;
+      try {
+        await api().deleteIdea(app().tenant.id, idea.id);
+        this.ideas = this.ideas.filter(x => x.id !== idea.id);
+        if (this.activeIdeaId === idea.id) this.activeIdeaId = this.ideas[0]?.id || null;
+        emitChange('content_idea', 'content');
+        app().toast('success', 'Idea eliminada', idea.title);
+      } catch (e) { app().toast('error', 'No se pudo eliminar', this.msg(e)); }
+    },
+    async openClientStrategy(cid) {
+      if (!cid) return;
+      if (await app().go('strategy')) setTimeout(() => instanceOf('strategy')?.openStrategy(cid), 50);
+    },
+    // ---- Estudio Visual (Fase 2: Carruseles visuales slide-by-slide + Packs de Ads TOFU/MOFU/BOFU)
+    get activePack() { return this.packs.find(p => p.id === this.activePackId) || this.packs[0] || null; },
+    selectPack(id) { this.activePackId = id; },
+    toggleAssetPick(id) {
+      const i = this.visForm.asset_ids.indexOf(id);
+      i < 0 ? this.visForm.asset_ids.push(id) : this.visForm.asset_ids.splice(i, 1);
+    },
+    async runVisualGenerate() {
+      if (this.visForm.busy || !this.ideaCid) return;
+      const defaultTitle = this.visForm.kind === 'ad_pack'
+        ? `Pack de Ads ${FUNNEL_LABEL[this.visForm.funnel_stage] || 'TOFU/MOFU/BOFU'} · ${this.clientName(this.ideaCid)}`
+        : '';
+      const payload = {
+        client_id: this.ideaCid,
+        kind: this.visForm.kind,
+        title: String(this.visForm.title || '').trim() || defaultTitle,
+        brief: String(this.visForm.brief || '').trim() || null,
+        product_id: this.visForm.product_id || null,
+        audience_id: this.visForm.audience_id || null,
+        funnel_stage: this.visForm.kind === 'ad_pack' ? this.visForm.funnel_stage : 'all',
+        aspect_ratio: this.visForm.aspect_ratio || '4:5',
+        slide_count: Number(this.visForm.slide_count) || 5,
+        break_brand_aesthetic: Boolean(this.visForm.break_brand_aesthetic),
+        asset_ids: [...this.visForm.asset_ids],
+      };
+      const err = packError(payload);
+      if (err) { this.visForm.error = err; return; }
+      this.visForm.busy = true; this.visForm.error = '';
+      try {
+        const res = await api().generateVisualPack(app().tenant.id, payload);
+        if (res.pack) {
+          this.packs = [res.pack, ...this.packs.filter(x => x.id !== res.pack.id)];
+          this.activePackId = res.pack.id;
+          this.visForm.title = ''; this.visForm.brief = '';
+          emitChange('creative_pack', 'content');
+          app().toast('success', res.pack.kind === 'carousel_visual' ? 'Carrusel visual generado' : 'Pack de Ads generado',
+            `${res.pack.items.length} piezas listas para revisar y mandar al calendario.`);
+        }
+      } catch (e) { this.visForm.error = this.msg(e); }
+      this.visForm.busy = false;
+    },
+    async saveActivePackEdits() {
+      const pack = this.activePack;
+      if (!pack || this.packSaveBusy || !this.canManage) return;
+      this.packSaveBusy = true;
+      try {
+        const saved = await api().updatePack(app().tenant.id, pack.id, { items: pack.items, break_brand_aesthetic: pack.break_brand_aesthetic });
+        const i = this.packs.findIndex(x => x.id === saved.id);
+        if (i >= 0) this.packs[i] = saved;
+        app().toast('success', 'Cambios guardados', 'El pack visual quedó actualizado.');
+      } catch (e) { app().toast('error', 'No se pudo guardar', this.msg(e)); }
+      this.packSaveBusy = false;
+    },
+    async sendPackToCalendar(itemIndex = null) {
+      const pack = this.activePack;
+      if (!pack || this.sendBusy || !this.canManage) return;
+      this.sendBusy = true;
+      let created = 0;
+      try {
+        if (pack.kind === 'carousel_visual' || itemIndex !== null) {
+          const payload = packItemToContentItem(pack, itemIndex ?? 0, { client_id: pack.client_id, publish_on: this.sendDate || null, status: this.sendStatus });
+          const saved = await api().save(app().tenant.id, null, payload);
+          this.items = [...this.items, saved];
+          created = 1;
+        } else {
+          for (let i = 0; i < (pack.items || []).length; i++) {
+            const payload = packItemToContentItem(pack, i, { client_id: pack.client_id, publish_on: this.sendDate || null, status: this.sendStatus });
+            const saved = await api().save(app().tenant.id, null, payload);
+            this.items = [...this.items, saved];
+            created++;
+          }
+        }
+        if (created) {
+          this.updateCount();
+          emitChange('content_item', 'content');
+          app().toast('success', `${this.plural(created, 'pieza enviada', 'piezas enviadas')} al calendario`, 'Ya figuran en Calendario, Semana, Tablero y Lista.');
+        }
+      } catch (e) { app().toast('error', 'No se pudo mandar al calendario', this.msg(e)); }
+      this.sendBusy = false;
+    },
+    async removePack(pack) {
+      if (!pack || !this.canManage) return;
+      try {
+        await api().deletePack(app().tenant.id, pack.id);
+        this.packs = this.packs.filter(x => x.id !== pack.id);
+        if (this.activePackId === pack.id) this.activePackId = this.packs[0]?.id || null;
+        emitChange('creative_pack', 'content');
+        app().toast('success', 'Pack eliminado', pack.title);
+      } catch (e) { app().toast('error', 'No se pudo eliminar', this.msg(e)); }
+    },
+    // ---- Fase 3: Clonador de Anuncios + Biblioteca por rubro
+    get filteredAdRefs() {
+      const q = String(this.refFilter.q || '').trim().toLowerCase();
+      return this.adRefs.filter(r =>
+        (!this.refFilter.industry || r.industry === this.refFilter.industry)
+        && (!q || [r.title, r.brand_name, r.ad_copy, ...(r.tags || [])].join(' ').toLowerCase().includes(q)));
+    },
+    get clonedPacks() { return this.packs.filter(p => p.kind === 'ad_clone'); },
+    get activeClonePack() { return this.clonedPacks.find(p => p.id === this.activeClonePackId) || this.clonedPacks[0] || null; },
+    get metaLibraryLink() {
+      const q = this.refFilter.q || (this.refFilter.industry ? AD_INDUSTRY_LABEL[this.refFilter.industry] : this.clientName(this.ideaCid));
+      return metaAdLibraryUrl(q, 'AR');
+    },
+    toggleCloneAsset(id) {
+      const i = this.cloneForm.asset_ids.indexOf(id);
+      i < 0 ? this.cloneForm.asset_ids.push(id) : this.cloneForm.asset_ids.splice(i, 1);
+    },
+    async uploadCloneImage(ev) {
+      const file = ev.target?.files?.[0];
+      if (!file) return;
+      if (file.size > 10 * 1024 * 1024) { this.cloneForm.error = 'La imagen supera los 10 MB.'; return; }
+      this.cloneForm.error = '';
+      try {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const fr = new FileReader();
+          fr.onload = () => resolve(String(fr.result || ''));
+          fr.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+          fr.readAsDataURL(file);
+        });
+        this.cloneForm.image_data_url = dataUrl;
+        if (!this.cloneForm.title) this.cloneForm.title = file.name.replace(/\.[^.]+$/, '').slice(0, 120);
+      } catch (e) { this.cloneForm.error = this.msg(e); }
+    },
+    async runAnalyzeAd() {
+      if (this.cloneForm.analyzing || !this.ideaCid) return;
+      if (!this.cloneForm.image_data_url && !this.cloneForm.image_url && !String(this.cloneForm.ad_copy || '').trim()) {
+        this.cloneForm.error = 'Subí una captura del anuncio o pegá el copy original para analizarlo.'; return;
+      }
+      this.cloneForm.analyzing = true; this.cloneForm.error = '';
+      try {
+        const res = await api().analyzeAd(app().tenant.id, {
+          client_id: this.ideaCid,
+          image_data_url: this.cloneForm.image_data_url || null,
+          image_url: this.cloneForm.image_url || null,
+          ad_copy: this.cloneForm.ad_copy || null,
+          brand_name: this.cloneForm.brand_name || null,
+          industry: this.cloneForm.industry,
+        });
+        this.cloneForm.analysis = res.analysis || null;
+        if (res.suggested_stage) this.cloneForm.funnel_stage = res.suggested_stage;
+        app().toast('success', 'Análisis Vision listo', 'Podés guardarlo en la biblioteca o clonarlo en 3 variantes para este cliente.');
+      } catch (e) { this.cloneForm.error = this.msg(e); }
+      this.cloneForm.analyzing = false;
+    },
+    async saveCurrentAsReference() {
+      if (this.cloneForm.savingRef || !this.canManage) return;
+      const payload = {
+        client_id: null,
+        industry: this.cloneForm.industry || 'otro',
+        source: this.cloneForm.source_url ? 'meta_library' : 'upload',
+        source_url: this.cloneForm.source_url || null,
+        brand_name: String(this.cloneForm.brand_name || '').trim() || 'Referencia',
+        title: String(this.cloneForm.title || '').trim() || 'Anuncio ganador',
+        format: 'image',
+        funnel_stage: this.cloneForm.funnel_stage || 'tofu',
+        image_url: this.cloneForm.image_url || this.cloneForm.image_data_url || null,
+        ad_copy: this.cloneForm.ad_copy || null,
+        analysis: this.cloneForm.analysis || {},
+        tags: [this.cloneForm.industry, this.cloneForm.funnel_stage].filter(Boolean),
+      };
+      const err = adReferenceError(payload);
+      if (err) { this.cloneForm.error = err; return; }
+      this.cloneForm.savingRef = true; this.cloneForm.error = '';
+      try {
+        const saved = await api().saveAdReference(app().tenant.id, null, payload);
+        this.adRefs = [saved, ...this.adRefs];
+        this.selectedRefId = saved.id;
+        emitChange('ad_reference', 'content');
+        app().toast('success', 'Guardado en biblioteca', `«${saved.title}» quedó disponible para todo el equipo.`);
+      } catch (e) { this.cloneForm.error = this.msg(e); }
+      this.cloneForm.savingRef = false;
+    },
+    pickReferenceToClone(r) {
+      this.selectedRefId = r.id;
+      this.cloneForm.brand_name = r.brand_name || '';
+      this.cloneForm.title = r.title || '';
+      this.cloneForm.industry = r.industry || 'otro';
+      this.cloneForm.funnel_stage = r.funnel_stage || 'tofu';
+      this.cloneForm.source_url = r.source_url || '';
+      this.cloneForm.image_url = r.image_url || '';
+      this.cloneForm.image_data_url = '';
+      this.cloneForm.ad_copy = r.ad_copy || '';
+      this.cloneForm.analysis = r.analysis || null;
+      this.cloneForm.error = '';
+      this.$nextTick(() => document.getElementById('cc-cloner-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    },
+    async removeAdReference(r) {
+      if (!r || !this.canManage) return;
+      try {
+        await api().deleteAdReference(app().tenant.id, r.id);
+        this.adRefs = this.adRefs.filter(x => x.id !== r.id);
+        if (this.selectedRefId === r.id) this.selectedRefId = null;
+        emitChange('ad_reference', 'content');
+        app().toast('success', 'Referencia eliminada', r.title);
+      } catch (e) { app().toast('error', 'No se pudo eliminar', this.msg(e)); }
+    },
+    async runCloneAd() {
+      if (this.cloneForm.cloning || !this.ideaCid) return;
+      if (!this.selectedRefId && !this.cloneForm.image_data_url && !this.cloneForm.image_url && !String(this.cloneForm.ad_copy || '').trim()) {
+        this.cloneForm.error = 'Elegí un anuncio de la biblioteca o subí uno arriba para clonar.'; return;
+      }
+      this.cloneForm.cloning = true; this.cloneForm.error = '';
+      try {
+        const res = await api().cloneAd(app().tenant.id, {
+          client_id: this.ideaCid,
+          reference_id: this.selectedRefId || null,
+          brand_name: this.cloneForm.brand_name || null,
+          title: this.cloneForm.title ? `Clon · ${this.cloneForm.title}` : null,
+          industry: this.cloneForm.industry,
+          funnel_stage: this.cloneForm.funnel_stage,
+          image_data_url: this.cloneForm.image_data_url || null,
+          image_url: this.cloneForm.image_url || null,
+          ad_copy: this.cloneForm.ad_copy || null,
+          analysis: this.cloneForm.analysis || null,
+          product_id: this.cloneForm.product_id || null,
+          audience_id: this.cloneForm.audience_id || null,
+          aspect_ratio: this.cloneForm.aspect_ratio || '4:5',
+          break_brand_aesthetic: Boolean(this.cloneForm.break_brand_aesthetic),
+          asset_ids: [...this.cloneForm.asset_ids],
+        });
+        if (res.pack) {
+          this.packs = [res.pack, ...this.packs.filter(x => x.id !== res.pack.id)];
+          this.activeClonePackId = res.pack.id;
+          emitChange('creative_pack', 'content');
+          app().toast('success', 'Anuncio clonado en 3 variantes', 'Revisá las piezas adaptadas y mandalas directo al calendario.');
+        }
+      } catch (e) { this.cloneForm.error = this.msg(e); }
+      this.cloneForm.cloning = false;
+    },
+    async sendCloneToCalendar(itemIndex = null) {
+      const pack = this.activeClonePack;
+      if (!pack || this.sendBusy || !this.canManage) return;
+      const prev = this.activePackId;
+      this.activePackId = pack.id;
+      await this.sendPackToCalendar(itemIndex);
+      this.activePackId = prev;
+    },
+    // ---- Fase 4: Publicación directa en redes y Meta Ads
+    async openPublishModal({ client_id, content_item_id = null, item_status = '', title = '', copy = '', channel = 'instagram', format = 'post', asset_url = '', tab = null } = {}) {
+      if (!this.canManage) return;
+      const cid = client_id || this.draft?.client_id || this.ideaCid;
+      if (!cid) return;
+      const target = channel === 'facebook' ? 'facebook_post' : format === 'reel' ? 'instagram_reel' : format === 'carousel' ? 'instagram_carousel' : 'instagram_post';
+      const defaultTab = tab || (channel === 'ads' || format === 'ad' ? 'campaign' : 'social');
+      this.pub = {
+        tab: defaultTab, client_id: cid, content_item_id, item_status, connection_id: '', target,
+        caption: copy || title || '', media_url: asset_url || '', page_id: '', ig_user_id: '',
+        ad_account_id: '', campaign_name: title || `Campaña · ${this.clientName(cid)}`, objective: 'OUTCOME_LEADS',
+        daily_budget: '15', currency: 'USD', destination_url: '', cta: 'LEARN_MORE', initial_status: 'PAUSED',
+        busy: false, loading: true, error: '', connections: [], accounts: [], jobs: [],
+      };
+      this.$refs.publishModal?.showModal();
+      try {
+        const res = await api().metaPublishContext(app().tenant.id, cid);
+        this.pub.connections = res.connections || [];
+        this.pub.accounts = res.accounts || [];
+        this.pub.jobs = res.jobs || [];
+        this.pub.connection_id = this.pub.connections[0]?.id || '';
+        this.pub.ad_account_id = this.pub.accounts[0]?.external_id || '';
+      } catch (e) { this.pub.error = this.msg(e); }
+      this.pub.loading = false;
+    },
+    async runPublishSocial() {
+      if (this.pub.busy || !this.pub.client_id) return;
+      const payload = {
+        client_id: this.pub.client_id,
+        content_item_id: this.pub.content_item_id || null,
+        connection_id: this.pub.connection_id || null,
+        target: this.pub.target,
+        caption: String(this.pub.caption || '').trim(),
+        media_url: String(this.pub.media_url || '').trim() || null,
+        page_id: String(this.pub.page_id || '').trim() || null,
+        ig_user_id: String(this.pub.ig_user_id || '').trim() || null,
+      };
+      const err = publishSocialError(payload);
+      if (err) { this.pub.error = err; return; }
+      this.pub.busy = true; this.pub.error = '';
+      try {
+        const res = await api().publishSocial(app().tenant.id, payload);
+        if (res.job) this.pub.jobs = [res.job, ...this.pub.jobs];
+        if (res.item) {
+          const i = this.items.findIndex(x => x.id === res.item.id);
+          if (i >= 0) this.items[i] = res.item;
+          if (this.draft?.id === res.item.id) { this.draft.status = res.item.status; this.draft.published_url = res.item.published_url || ''; this.original = { ...this.draft }; }
+          this.updateCount();
+          emitChange('content_item', 'content');
+        }
+        app().toast('success', 'Publicado en Meta', `${PUBLISH_TARGET_LABEL[payload.target] || 'Publicación'} enviada correctamente.`);
+      } catch (e) { this.pub.error = this.msg(e); }
+      this.pub.busy = false;
+    },
+    async runCreateMetaCampaign() {
+      if (this.pub.busy || !this.pub.client_id) return;
+      const cents = Math.round((Number(String(this.pub.daily_budget || '').replace(',', '.')) || 0) * 100);
+      const payload = {
+        client_id: this.pub.client_id,
+        content_item_id: this.pub.content_item_id || null,
+        connection_id: this.pub.connection_id || null,
+        ad_account_id: this.pub.ad_account_id,
+        campaign_name: String(this.pub.campaign_name || '').trim(),
+        objective: this.pub.objective,
+        daily_budget_cents: cents,
+        currency: this.pub.currency || 'USD',
+        destination_url: String(this.pub.destination_url || '').trim() || null,
+        cta: this.pub.cta || 'LEARN_MORE',
+        initial_status: this.pub.initial_status === 'ACTIVE' ? 'ACTIVE' : 'PAUSED',
+      };
+      const err = metaCampaignError(payload);
+      if (err) { this.pub.error = err; return; }
+      this.pub.busy = true; this.pub.error = '';
+      try {
+        const res = await api().createMetaCampaign(app().tenant.id, payload);
+        if (res.job) this.pub.jobs = [res.job, ...this.pub.jobs];
+        app().toast('success', 'Campaña creada en Meta Ads',
+          payload.initial_status === 'PAUSED' ? 'Quedó pausada en Ads Manager para revisión final.' : 'Quedó activa en Meta Ads Manager.');
+      } catch (e) { this.pub.error = this.msg(e); }
+      this.pub.busy = false;
+    },
+
     // ---- atajos y búsqueda global
     onKey(e) {
       if (app().page !== 'content') return;
@@ -765,7 +1588,7 @@ function contentPage() {
       return [
         this.canManage && { label: 'Nuevo contenido', icon: 'plus', key: 'C', run: () => this.openCreate() },
         this.canManage && { label: 'Link de aprobación de contenidos', icon: 'share', run: () => this.openShare() },
-        ...MODES.map(m => ({ label: 'Ver contenidos como ' + MODE_LABEL[m], icon: { calendar: 'calendar', week: 'layout', board: 'board', list: 'list' }[m], run: go(() => this.setMode(m)) })),
+        ...MODES.map(m => ({ label: 'Ver contenidos como ' + MODE_LABEL[m], icon: { calendar: 'calendar', week: 'layout', board: 'board', list: 'list', ideas: 'sparkles' }[m], run: go(() => this.setMode(m)) })),
         { label: 'Contenidos esperando al cliente', icon: 'calendar-check', run: go(() => { this.clearFilters(); this.filters.quick = 'waiting'; }) },
         { label: 'Contenidos con cambios pedidos', icon: 'message', run: go(() => { this.clearFilters(); this.filters.quick = 'changes'; }) },
       ].filter(Boolean);

@@ -11,6 +11,7 @@
         <button type="button" :aria-pressed="mode === 'week'" @click="setMode('week')"><svg class="i sm"><use href="/ui/icons.svg#layout"/></svg>Semana</button>
         <button type="button" :aria-pressed="mode === 'board'" @click="setMode('board')"><svg class="i sm"><use href="/ui/icons.svg#board"/></svg>Tablero</button>
         <button type="button" :aria-pressed="mode === 'list'" @click="setMode('list')"><svg class="i sm"><use href="/ui/icons.svg#list"/></svg>Lista</button>
+        <button type="button" :aria-pressed="mode === 'ideas'" @click="setMode('ideas')"><svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>Ideas IA</button>
       </div>
       <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage" @click="openShare()">
         <svg class="i"><use href="/ui/icons.svg#share"/></svg>Link de aprobación</button>
@@ -25,7 +26,7 @@
   </div>
 
   <!-- Métricas (también filtran) -->
-  <div class="stats">
+  <div class="stats" x-show="mode !== 'ideas'">
     <button type="button" class="stat" :aria-pressed="filters.quick === 'waiting'" @click="toggleQuick('waiting')">
       <span class="stat-label"><span class="cs-dot cs-client_review"></span>Esperando al cliente</span>
       <span class="stat-value" x-text="loading && !items.length ? '…' : stats.waiting"></span>
@@ -49,7 +50,7 @@
   </div>
 
   <!-- Filtros -->
-  <div class="toolbar">
+  <div class="toolbar" x-show="mode !== 'ideas'">
     <label class="search-field">
       <span class="sr-only">Buscar contenidos</span>
       <svg class="i"><use href="/ui/icons.svg#search"/></svg>
@@ -339,6 +340,769 @@
     </div>
   </div>
 
+  <!-- ===== Ideas IA (Estudio Creativo Fase 1) ===== -->
+  <div class="ci-studio stack-lg" x-show="mode === 'ideas' && !(loading && !items.length)">
+    <!-- Selector de cliente y contexto de marca -->
+    <div class="ci-bar">
+      <label class="ci-client-pick">
+        <span class="ci-k">Cliente</span>
+        <select class="select sm" x-model="ideaCid" aria-label="Cliente para Ideas IA">
+          <template x-for="c in ideaClients" :key="c.id">
+            <option :value="c.id" x-text="c.name" :selected="c.id === ideaCid"></option>
+          </template>
+        </select>
+      </label>
+      <div class="row gap-sm wrap xs muted" x-show="ideaCid">
+        <span x-text="plural(ideaProducts.length, 'producto', 'productos')"></span>
+        <span>·</span>
+        <span x-text="plural(approvedAudiences.length, 'público aprobado', 'públicos aprobados')"></span>
+        <span>·</span>
+        <span x-text="plural(ideaAssets.length, 'activo creativo', 'activos creativos')"></span>
+        <span>·</span>
+        <button type="button" class="link-btn link-u xs" @click="openClientStrategy(ideaCid)">Abrir estrategia de marca</button>
+      </div>
+    </div>
+
+    <div class="cl-tabs page-tabs" role="tablist" aria-label="Herramientas del Estudio Creativo" x-show="ideaCid">
+      <button type="button" role="tab" :aria-selected="ideaTab === 'text'" @click="ideaTab = 'text'">
+        Titulares e Ideas 1→7 <span class="tab-count" x-show="ideas.length" x-text="ideas.length"></span>
+      </button>
+      <button type="button" role="tab" :aria-selected="ideaTab === 'visual'" @click="ideaTab = 'visual'">
+        Estudio Visual (Carruseles y Ads) <span class="tab-count" x-show="packs.length" x-text="packs.length"></span>
+      </button>
+      <button type="button" role="tab" :aria-selected="ideaTab === 'cloner'" @click="ideaTab = 'cloner'">
+        Clonador de Ads <span class="tab-count" x-show="adRefs.length" x-text="adRefs.length"></span>
+      </button>
+    </div>
+
+    <div class="empty-state" x-show="!ideaClients.length">
+      <span class="ic"><svg class="i"><use href="/ui/icons.svg#sparkles"/></svg></span>
+      <strong>Todavía no hay clientes activos</strong>
+      <span class="small">Cuando cargues clientes en la agencia, vas a poder generar ideas y formatos acá.</span>
+    </div>
+
+    <template x-if="ideaCid">
+      <div class="stack-lg">
+        <div class="stack-lg" x-show="ideaTab === 'text'">
+        <!-- 1. Proponer 25 titulares -->
+        <section class="card ci-panel" x-show="canManage" aria-labelledby="ci-hl-h">
+          <header class="ci-panel-head">
+            <div>
+              <h2 class="ci-h2" id="ci-hl-h"><svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>Proponer 25 titulares</h2>
+              <p class="muted xs">Generá ángulos concretos a partir de la estrategia, los productos y los públicos aprobados del cliente.</p>
+            </div>
+          </header>
+          <div class="ci-hl-form">
+            <label class="ci-field">
+              <span class="ci-k">Alcance</span>
+              <select class="select sm" x-model="hl.product_id" aria-label="Alcance de los titulares">
+                <option value="">Toda la marca</option>
+                <template x-for="p in ideaProducts" :key="p.id"><option :value="p.id" x-text="'Producto: ' + p.name"></option></template>
+              </select>
+            </label>
+            <label class="ci-field grow">
+              <span class="ci-k">Tema u objetivo</span>
+              <input class="input sm" maxlength="200" placeholder="Ej. Promos de fin de semana, objeciones de precio, lanzamiento…" x-model="hl.topic" @keydown.enter.prevent="runHeadlines()">
+            </label>
+            <button type="button" class="btn ci-hl-btn" data-variant="outline" data-size="sm" :disabled="hl.busy" @click="runHeadlines()" x-text="hl.busy ? 'Proponiendo…' : 'Proponer 25 titulares'"></button>
+          </div>
+          <div class="alert" data-variant="destructive" role="alert" x-show="hl.error">
+            <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <section><p x-text="hl.error"></p></section>
+          </div>
+          <div class="ci-hl-grid" x-show="hl.list.length">
+            <template x-for="(h, hi) in hl.list" :key="h.id || hi">
+              <article class="ci-hl-card">
+                <div class="row gap-xs wrap">
+                  <span class="badge xs" data-variant="secondary" x-text="ANGLE_LABEL[h.angle] || h.angle"></span>
+                  <span class="badge xs" data-variant="outline" x-text="FORMAT_BY_KEY[h.recommended_format]?.short || h.recommended_format"></span>
+                </div>
+                <strong class="ci-hl-title" x-text="h.title"></strong>
+                <p class="xs muted ci-hl-brief" x-show="h.brief" x-text="h.brief"></p>
+                <button type="button" class="btn ci-hl-use" data-variant="outline" data-size="xs" @click="useHeadline(h)">Usar titular</button>
+              </article>
+            </template>
+          </div>
+        </section>
+
+        <!-- 2. Nueva idea -> 7 formatos -->
+        <section class="card ci-panel" id="cc-idea-gen" x-show="canManage" aria-labelledby="ci-gen-h">
+          <header class="ci-panel-head">
+            <div>
+              <h2 class="ci-h2" id="ci-gen-h"><svg class="i sm"><use href="/ui/icons.svg#layout"/></svg>Nueva idea → 7 formatos</h2>
+              <p class="muted xs">Una idea, noticia o producto se transforma en Hilo X, Carrusel, Post imagen, Post texto, Guion video, Artículo y Newsletter.</p>
+            </div>
+            <div class="segmented" role="group" aria-label="Origen de la idea">
+              <button type="button" :aria-pressed="genForm.source_kind === 'free' || genForm.source_kind === 'headline'" @click="genForm.source_kind = 'free'">Idea libre</button>
+              <button type="button" :aria-pressed="genForm.source_kind === 'url'" @click="genForm.source_kind = 'url'">Link de noticia</button>
+              <button type="button" :aria-pressed="genForm.source_kind === 'product'" @click="genForm.source_kind = 'product'">Desde producto</button>
+            </div>
+          </header>
+
+          <div class="ci-gen-grid">
+            <label class="ci-field ci-span2" x-show="genForm.source_kind === 'url'">
+              <span class="ci-k">URL de la noticia o artículo (https://) *</span>
+              <input class="input sm" type="url" inputmode="url" placeholder="https://…" x-model.trim="genForm.source_url">
+            </label>
+            <label class="ci-field ci-span2">
+              <span class="ci-k">Título o idea principal *</span>
+              <input class="input sm" maxlength="240" placeholder="Ej. 5 señales de que tu desayuno de domingo necesita medialunas artesanales" x-model="genForm.title">
+            </label>
+            <label class="ci-field">
+              <span class="ci-k">Producto (opcional)</span>
+              <select class="select sm" x-model="genForm.product_id" aria-label="Producto relacionado">
+                <option value="">Toda la marca</option>
+                <template x-for="p in ideaProducts" :key="p.id"><option :value="p.id" x-text="p.name"></option></template>
+              </select>
+            </label>
+            <label class="ci-field">
+              <span class="ci-k">Público objetivo</span>
+              <select class="select sm" x-model="genForm.audience_id" aria-label="Público objetivo">
+                <option value="">General de la estrategia</option>
+                <template x-for="a in approvedAudiences" :key="a.id"><option :value="a.id" x-text="a.name"></option></template>
+              </select>
+            </label>
+            <label class="ci-field">
+              <span class="ci-k">Ángulo creativo</span>
+              <select class="select sm" x-model="genForm.angle" aria-label="Ángulo creativo">
+                <template x-for="an in IDEA_ANGLES" :key="an.key"><option :value="an.key" x-text="an.label"></option></template>
+              </select>
+            </label>
+            <label class="ci-field">
+              <span class="ci-k">Contexto / bajada (opcional)</span>
+              <input class="input sm" maxlength="4000" placeholder="Puntos clave, promo vigente o llamado a la acción…" x-model="genForm.brief">
+            </label>
+          </div>
+
+          <div class="alert" data-variant="destructive" role="alert" x-show="genForm.error">
+            <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+            <section><p x-text="genForm.error"></p></section>
+          </div>
+
+          <div class="row gap-sm">
+            <span class="muted xs" x-show="genForm.source_kind === 'headline'">Cargado desde un titular sugerido.</span>
+            <span class="grow"></span>
+            <button type="button" class="btn" data-size="sm" :disabled="genForm.busy" @click="runGenerate()">
+              <svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>
+              <span x-text="genForm.busy ? 'Generando 7 formatos…' : 'Generar 7 formatos'"></span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 3. Banco de ideas + Visor de 7 formatos -->
+        <div class="ci-workspace" x-show="ideas.length">
+          <aside class="ci-list" aria-label="Ideas generadas">
+            <div class="ci-k">Ideas del cliente (<span class="tnum" x-text="ideas.length"></span>)</div>
+            <template x-for="it in ideas" :key="it.id">
+              <div class="ci-idea-row" :class="{ on: activeIdea?.id === it.id }">
+                <button type="button" class="ci-idea-btn" @click="selectIdea(it.id)">
+                  <strong x-text="it.title"></strong>
+                  <span class="xs muted" x-text="(ANGLE_LABEL[it.angle] || it.angle) + ' · ' + (SOURCE_LABEL[it.source_kind] || it.source_kind)"></span>
+                </button>
+                <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage" @click="removeIdea(it)" :aria-label="'Eliminar idea ' + it.title">
+                  <svg class="i xs"><use href="/ui/icons.svg#trash"/></svg>
+                </button>
+              </div>
+            </template>
+          </aside>
+
+          <section class="card ci-viewer" x-show="activeIdea" aria-label="Visor de formatos">
+            <header class="ci-viewer-head">
+              <div class="grow">
+                <div class="row gap-xs wrap">
+                  <span class="badge xs" data-variant="secondary" x-text="ANGLE_LABEL[activeIdea?.angle] || activeIdea?.angle"></span>
+                  <span class="badge xs" data-variant="outline" x-text="SOURCE_LABEL[activeIdea?.source_kind] || activeIdea?.source_kind"></span>
+                </div>
+                <h3 class="ci-viewer-title" x-text="activeIdea?.title"></h3>
+              </div>
+              <div class="ci-send-bar" x-show="canManage">
+                <label class="ci-send-opt">
+                  <span class="sr-only">Fecha prevista</span>
+                  <input class="input sm" type="date" x-model="sendDate" aria-label="Fecha prevista para el calendario">
+                </label>
+                <select class="select sm" x-model="sendStatus" aria-label="Estado inicial">
+                  <option value="idea">Como Idea</option>
+                  <option value="in_progress">En producción</option>
+                </select>
+                <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="sendBusy || !selectedFmts.length" @click="sendSelectedToCalendar()">
+                  <svg class="i sm"><use href="/ui/icons.svg#calendar-check"/></svg>
+                  <span x-text="'Mandar seleccionados (' + selectedFmts.length + ')'"></span>
+                </button>
+              </div>
+            </header>
+
+            <!-- Pestañas de los 7 formatos -->
+            <div class="ci-fmts" role="tablist" aria-label="Formatos generados">
+              <template x-for="fm in OUTPUT_FORMATS" :key="fm.key">
+                <div class="ci-fmt-item" :class="{ on: activeFmt === fm.key }">
+                  <input type="checkbox" x-show="canManage" :checked="selectedFmts.includes(fm.key)" @change="toggleFmtSelection(fm.key)" :aria-label="'Seleccionar ' + fm.label + ' para lote'">
+                  <button type="button" role="tab" :aria-selected="activeFmt === fm.key" @click="activeFmt = fm.key">
+                    <span class="cc-ch" :data-ch="fm.channel" x-text="CHANNEL_SHORT[fm.channel]" aria-hidden="true"></span>
+                    <span x-text="fm.short"></span>
+                  </button>
+                </div>
+              </template>
+            </div>
+
+            <!-- Contenido del formato activo -->
+            <template x-if="activeIdea && activeOutput">
+            <div class="ci-fmt-body">
+              <div class="row gap-sm wrap">
+                <div class="grow">
+                  <strong class="small" x-text="FORMAT_BY_KEY[activeFmt]?.label"></strong>
+                  <span class="muted xs" x-text="' · ' + (FORMAT_BY_KEY[activeFmt]?.description || '')"></span>
+                </div>
+                <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="canManage" :disabled="ideaSaveBusy" @click="saveActiveIdeaEdits()" x-text="ideaSaveBusy ? 'Guardando…' : 'Guardar edición'"></button>
+                <button type="button" class="btn" data-size="xs" x-show="canManage" :disabled="sendBusy" @click="sendFormatToCalendar(activeFmt)">
+                  <svg class="i xs"><use href="/ui/icons.svg#calendar"/></svg>Mandar al calendario
+                </button>
+              </div>
+
+              <!-- Título del formato -->
+              <label class="ci-field">
+                <span class="ci-k">Título de la pieza</span>
+                <input class="input sm" maxlength="200" x-model="activeIdea.outputs[activeFmt].title" :disabled="!canManage">
+              </label>
+
+              <!-- Newsletter: asunto + preview -->
+              <template x-if="activeFmt === 'newsletter' && activeIdea.outputs.newsletter">
+              <div class="ci-gen-grid">
+                <label class="ci-field">
+                  <span class="ci-k">Asunto del email</span>
+                  <input class="input sm" maxlength="120" x-model="activeIdea.outputs.newsletter.subject" :disabled="!canManage">
+                </label>
+                <label class="ci-field">
+                  <span class="ci-k">Texto de vista previa</span>
+                  <input class="input sm" maxlength="160" x-model="activeIdea.outputs.newsletter.preview_text" :disabled="!canManage">
+                </label>
+              </div>
+              </template>
+
+              <!-- Artículo SEO/GEO: meta + keywords -->
+              <template x-if="activeFmt === 'blog_article' && activeIdea.outputs.blog_article">
+              <div class="ci-gen-grid">
+                <label class="ci-field ci-span2">
+                  <span class="ci-k">Meta descripción</span>
+                  <input class="input sm" maxlength="200" x-model="activeIdea.outputs.blog_article.meta_description" :disabled="!canManage">
+                </label>
+                <div class="ci-span2 row gap-xs wrap" x-show="(activeIdea.outputs.blog_article.keywords || []).length">
+                  <template x-for="(kw, ki) in (activeIdea.outputs.blog_article.keywords || [])" :key="ki">
+                    <span class="badge xs" data-variant="secondary" x-text="kw"></span>
+                  </template>
+                </div>
+              </div>
+              </template>
+
+              <!-- Guion video: gancho + escenas -->
+              <template x-if="activeFmt === 'video_script' && activeIdea.outputs.video_script">
+              <div class="stack-sm">
+                <label class="ci-field">
+                  <span class="ci-k">Gancho (0–3 s)</span>
+                  <input class="input sm" x-model="activeIdea.outputs.video_script.hook" :disabled="!canManage">
+                </label>
+                <div class="ci-slides">
+                  <template x-for="(sc, si) in (activeIdea.outputs.video_script.scenes || [])" :key="si">
+                    <div class="ci-slide">
+                      <span class="badge xs" data-variant="outline" x-text="sc.beat || ('Escena ' + (si + 1))"></span>
+                      <label class="ci-field"><span class="ci-k">Hablado</span><textarea class="textarea" rows="2" x-model="sc.spoken" :disabled="!canManage"></textarea></label>
+                      <label class="ci-field"><span class="ci-k">Visual</span><input class="input sm" x-model="sc.visual" :disabled="!canManage"></label>
+                    </div>
+                  </template>
+                </div>
+              </div>
+              </template>
+
+              <!-- Hilo X: lista de tweets -->
+              <template x-if="activeFmt === 'x_thread' && activeIdea.outputs.x_thread">
+              <div class="stack-sm">
+                <span class="ci-k">Posteos del hilo</span>
+                <template x-for="(tw, ti) in (activeIdea.outputs.x_thread.tweets || [])" :key="ti">
+                  <div class="ci-slide">
+                    <div class="row xs muted"><strong x-text="'Tweet ' + (ti + 1)"></strong><span class="grow"></span><span class="tnum" x-text="(tw || '').length + ' / 280'"></span></div>
+                    <textarea class="textarea" rows="2" x-model="activeIdea.outputs.x_thread.tweets[ti]" :disabled="!canManage"></textarea>
+                  </div>
+                </template>
+              </div>
+              </template>
+
+              <!-- Copy principal -->
+              <label class="ci-field" x-show="activeFmt !== 'x_thread'">
+                <span class="ci-k" x-text="activeFmt === 'carousel' ? 'Caption del carrusel' : activeFmt === 'video_script' ? 'Caption del video' : 'Texto / Copy'"></span>
+                <textarea class="textarea cc-copy" rows="5" x-model="activeIdea.outputs[activeFmt].copy" :disabled="!canManage"></textarea>
+              </label>
+
+              <!-- Post imagen: nota visual -->
+              <template x-if="activeFmt === 'image_post' && activeIdea.outputs.image_post">
+              <label class="ci-field">
+                <span class="ci-k">Nota visual para diseño</span>
+                <input class="input sm" x-model="activeIdea.outputs.image_post.visual_note" :disabled="!canManage">
+              </label>
+              </template>
+
+              <!-- Carrusel: láminas editables -->
+              <template x-if="activeFmt === 'carousel' && activeIdea.outputs.carousel">
+              <div class="stack-sm">
+                <div class="row">
+                  <span class="ci-k">Láminas del carrusel (<span class="tnum" x-text="(activeIdea.outputs.carousel.slides || []).length"></span>)</span>
+                  <span class="grow"></span>
+                  <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="canManage" @click="addCarouselSlide()">
+                    <svg class="i xs"><use href="/ui/icons.svg#plus"/></svg>Agregar lámina
+                  </button>
+                </div>
+                <div class="ci-slides">
+                  <template x-for="(sl, si) in (activeIdea.outputs.carousel.slides || [])" :key="si">
+                    <div class="ci-slide">
+                      <div class="row">
+                        <strong class="xs" x-text="'Lámina ' + (si + 1)"></strong>
+                        <span class="grow"></span>
+                        <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage && (activeIdea.outputs.carousel.slides || []).length > 1" @click="removeCarouselSlide(si)" :aria-label="'Quitar lámina ' + (si + 1)">
+                          <svg class="i xs"><use href="/ui/icons.svg#trash"/></svg>
+                        </button>
+                      </div>
+                      <label class="ci-field"><span class="ci-k">Titular</span><input class="input sm" x-model="sl.headline" :disabled="!canManage"></label>
+                      <label class="ci-field"><span class="ci-k">Texto</span><textarea class="textarea" rows="2" x-model="sl.body" :disabled="!canManage"></textarea></label>
+                      <label class="ci-field"><span class="ci-k">Nota visual</span><input class="input sm" x-model="sl.visual_note" :disabled="!canManage"></label>
+                    </div>
+                  </template>
+                </div>
+              </div>
+              </template>
+            </div>
+            </template>
+          </section>
+        </div>
+
+        <div class="empty-state compact" x-show="!ideaLoading && !ideas.length">
+          <span class="ic"><svg class="i"><use href="/ui/icons.svg#sparkles"/></svg></span>
+          <strong>Todavía no hay ideas generadas para este cliente</strong>
+          <span class="small">Proponé 25 titulares o cargá una idea arriba para obtener los 7 formatos listos para el calendario.</span>
+        </div>
+        </div>
+
+        <!-- ===== Estudio Visual (Fase 2: Carruseles visuales + Packs de Ads TOFU/MOFU/BOFU) ===== -->
+        <div class="stack-lg" x-show="ideaTab === 'visual'">
+          <section class="card ci-panel" x-show="canManage" aria-labelledby="ci-vis-h">
+            <header class="ci-panel-head">
+              <div>
+                <h2 class="ci-h2" id="ci-vis-h"><svg class="i sm"><use href="/ui/icons.svg#image"/></svg>Estudio Visual IA</h2>
+                <p class="muted xs">Generá packs de anuncios TOFU / MOFU / BOFU o carruseles visuales lámina por lámina usando los activos del cliente.</p>
+              </div>
+              <div class="segmented" role="group" aria-label="Tipo de generación visual">
+                <button type="button" :aria-pressed="visForm.kind === 'ad_pack'" @click="visForm.kind = 'ad_pack'">Pack de Ads TOFU/MOFU/BOFU</button>
+                <button type="button" :aria-pressed="visForm.kind === 'carousel_visual'" @click="visForm.kind = 'carousel_visual'">Carrusel visual</button>
+              </div>
+            </header>
+
+            <div class="ci-gen-grid">
+              <label class="ci-field ci-span2">
+                <span class="ci-k" x-text="visForm.kind === 'carousel_visual' ? 'Título del carrusel visual *' : 'Nombre de campaña u objetivo (opcional)'"></span>
+                <input class="input sm" maxlength="240" :placeholder="visForm.kind === 'carousel_visual' ? 'Ej. 5 claves para elegir medialunas artesanales' : 'Ej. Campaña de pedidos por WhatsApp · Diciembre'" x-model="visForm.title">
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Producto</span>
+                <select class="select sm" x-model="visForm.product_id" aria-label="Producto para el pack visual">
+                  <option value="">Toda la marca</option>
+                  <template x-for="p in ideaProducts" :key="p.id"><option :value="p.id" x-text="p.name"></option></template>
+                </select>
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Público objetivo</span>
+                <select class="select sm" x-model="visForm.audience_id" aria-label="Público para el pack visual">
+                  <option value="">General de la estrategia</option>
+                  <template x-for="a in approvedAudiences" :key="a.id"><option :value="a.id" x-text="a.name"></option></template>
+                </select>
+              </label>
+              <label class="ci-field" x-show="visForm.kind === 'ad_pack'">
+                <span class="ci-k">Etapa del embudo</span>
+                <select class="select sm" x-model="visForm.funnel_stage" aria-label="Etapa del embudo">
+                  <template x-for="fs in FUNNEL_STAGES" :key="fs.key"><option :value="fs.key" x-text="fs.label"></option></template>
+                </select>
+              </label>
+              <label class="ci-field" x-show="visForm.kind === 'carousel_visual'">
+                <span class="ci-k">Cantidad de láminas</span>
+                <input class="input sm tnum" type="number" min="3" max="8" x-model.number="visForm.slide_count" aria-label="Cantidad de láminas">
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Relación de aspecto</span>
+                <select class="select sm" x-model="visForm.aspect_ratio" aria-label="Relación de aspecto">
+                  <template x-for="ar in ASPECT_RATIOS" :key="ar.key"><option :value="ar.key" x-text="ar.label"></option></template>
+                </select>
+              </label>
+              <label class="ci-field ci-span2">
+                <span class="ci-k">Indicaciones creativas (opcional)</span>
+                <input class="input sm" maxlength="1000" placeholder="Promo vigente, estética especial o mensaje obligatorio…" x-model="visForm.brief">
+              </label>
+            </div>
+
+            <!-- Toggle Romper estética institucional -->
+            <label class="ci-break-toggle" :class="{ on: visForm.break_brand_aesthetic }">
+              <input type="checkbox" role="switch" class="input" x-model="visForm.break_brand_aesthetic">
+              <span>
+                <strong>Romper estética institucional</strong>
+                <span class="muted xs">Sale de la paleta rígida de la marca para generar piezas estilo UGC / nota adhesiva / alto contraste pensadas para frenar el scroll en anuncios.</span>
+              </span>
+            </label>
+
+            <!-- Selector de activos creativos -->
+            <div class="stack-xs">
+              <div class="row gap-sm">
+                <span class="ci-k">Activos creativos de referencia (<span class="tnum" x-text="visForm.asset_ids.length"></span>)</span>
+                <span class="grow"></span>
+                <button type="button" class="link-btn link-u xs" @click="openClientStrategy(ideaCid)">Gestionar activos en Estrategia</button>
+              </div>
+              <div class="row gap-xs wrap" x-show="ideaAssets.length">
+                <template x-for="a in ideaAssets" :key="a.id">
+                  <button type="button" class="chip-btn xs" :class="{ on: visForm.asset_ids.includes(a.id) }" :aria-pressed="visForm.asset_ids.includes(a.id)" @click="toggleAssetPick(a.id)">
+                    <span class="muted" x-text="ASSET_KIND_LABEL[a.kind] || a.kind"></span>
+                    <span x-text="a.name"></span>
+                  </button>
+                </template>
+              </div>
+              <p class="muted xs" x-show="!ideaAssets.length">Este cliente todavía no tiene activos (personas, lugares, outfits, moodboards). Podés sumarlos en Estrategia → Activos creativos.</p>
+            </div>
+
+            <div class="alert" data-variant="destructive" role="alert" x-show="visForm.error">
+              <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+              <section><p x-text="visForm.error"></p></section>
+            </div>
+
+            <div class="row gap-sm">
+              <span class="grow"></span>
+              <button type="button" class="btn" data-size="sm" :disabled="visForm.busy" @click="runVisualGenerate()">
+                <svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>
+                <span x-text="visForm.busy ? 'Generando piezas visuales…' : visForm.kind === 'carousel_visual' ? 'Generar carrusel visual' : 'Generar pack de Ads'"></span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Banco de packs visuales + Visor -->
+          <div class="ci-workspace" x-show="packs.length">
+            <aside class="ci-list" aria-label="Packs visuales guardados">
+              <div class="ci-k">Packs visuales (<span class="tnum" x-text="packs.length"></span>)</div>
+              <template x-for="pk in packs" :key="pk.id">
+                <div class="ci-idea-row" :class="{ on: activePack?.id === pk.id }">
+                  <button type="button" class="ci-idea-btn" @click="selectPack(pk.id)">
+                    <strong x-text="pk.title"></strong>
+                    <span class="xs muted" x-text="(pk.kind === 'carousel_visual' ? 'Carrusel visual' : 'Pack Ads ' + (FUNNEL_LABEL[pk.funnel_stage] || 'Completo')) + ' · ' + pk.aspect_ratio + (pk.break_brand_aesthetic ? ' · Disruptivo' : '')"></span>
+                  </button>
+                  <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage" @click="removePack(pk)" :aria-label="'Eliminar pack ' + pk.title">
+                    <svg class="i xs"><use href="/ui/icons.svg#trash"/></svg>
+                  </button>
+                </div>
+              </template>
+            </aside>
+
+            <template x-if="activePack">
+              <section class="card ci-viewer" aria-label="Visor de pack visual">
+                <header class="ci-viewer-head">
+                  <div class="grow">
+                    <div class="row gap-xs wrap">
+                      <span class="badge xs" data-variant="secondary" x-text="activePack.kind === 'carousel_visual' ? 'Carrusel visual' : 'Pack de Ads'"></span>
+                      <span class="badge xs" data-variant="outline" x-text="activePack.aspect_ratio"></span>
+                      <span class="badge xs warn" data-variant="outline" x-show="activePack.break_brand_aesthetic">Rompe estética institucional</span>
+                    </div>
+                    <h3 class="ci-viewer-title" x-text="activePack.title"></h3>
+                  </div>
+                  <div class="ci-send-bar" x-show="canManage">
+                    <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="activePack.kind === 'ad_pack'" @click="openPublishModal({ client_id: activePack.client_id, title: activePack.title, channel: 'ads', format: 'ad', tab: 'campaign' })">
+                      <svg class="i xs"><use href="/ui/icons.svg#megaphone"/></svg>Crear campaña Meta Ads
+                    </button>
+                    <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="packSaveBusy" @click="saveActivePackEdits()" x-text="packSaveBusy ? 'Guardando…' : 'Guardar edición'"></button>
+                    <button type="button" class="btn" data-size="xs" :disabled="sendBusy" @click="sendPackToCalendar(null)">
+                      <svg class="i xs"><use href="/ui/icons.svg#calendar-check"/></svg>
+                      <span x-text="activePack.kind === 'carousel_visual' ? 'Mandar carrusel al calendario' : 'Mandar todo el pack (' + (activePack.items || []).length + ')'"></span>
+                    </button>
+                  </div>
+                </header>
+
+                <div class="ci-vis-grid">
+                  <template x-for="(item, idx) in (activePack.items || [])" :key="idx">
+                    <article class="ci-vis-card">
+                      <!-- Vista previa visual de la lámina / anuncio -->
+                      <div class="ci-vis-canvas" :style="'background:' + (item.bg_hex || '#18181B') + ';color:' + inkOn(item.bg_hex || '#18181B')">
+                        <div class="ci-vis-top">
+                          <span class="ci-vis-pill" :style="'background:' + (item.accent_hex || '#15803D') + ';color:' + inkOn(item.accent_hex || '#15803D')"
+                            x-text="activePack.kind === 'carousel_visual' ? ('Lámina ' + (idx + 1)) : (item.stage || 'tofu').toUpperCase()"></span>
+                          <span class="xs" x-text="item.format_hint || activePack.aspect_ratio"></span>
+                        </div>
+                        <strong class="ci-vis-head" x-text="item.headline || item.hook"></strong>
+                        <p class="xs ci-vis-sub" x-text="activePack.kind === 'carousel_visual' ? item.body : item.primary_text"></p>
+                        <span class="ci-vis-cta" x-show="item.cta" :style="'border-color:' + inkOn(item.bg_hex || '#18181B')" x-text="item.cta"></span>
+                      </div>
+
+                      <!-- Campos editables -->
+                      <div class="ci-vis-fields">
+                        <template x-if="activePack.kind === 'ad_pack'">
+                          <div class="stack-xs">
+                            <label class="ci-field"><span class="ci-k">Gancho</span><input class="input sm" x-model="item.hook" :disabled="!canManage"></label>
+                            <label class="ci-field"><span class="ci-k">Texto principal</span><textarea class="textarea" rows="2" x-model="item.primary_text" :disabled="!canManage"></textarea></label>
+                            <div class="ci-gen-grid">
+                              <label class="ci-field"><span class="ci-k">Titular</span><input class="input sm" x-model="item.headline" :disabled="!canManage"></label>
+                              <label class="ci-field"><span class="ci-k">CTA</span><input class="input sm" x-model="item.cta" :disabled="!canManage"></label>
+                            </div>
+                          </div>
+                        </template>
+                        <template x-if="activePack.kind === 'carousel_visual'">
+                          <div class="stack-xs">
+                            <label class="ci-field"><span class="ci-k">Titular</span><input class="input sm" x-model="item.headline" :disabled="!canManage"></label>
+                            <label class="ci-field"><span class="ci-k">Texto</span><textarea class="textarea" rows="2" x-model="item.body" :disabled="!canManage"></textarea></label>
+                          </div>
+                        </template>
+                        <label class="ci-field"><span class="ci-k">Prompt / dirección visual</span><textarea class="textarea" rows="2" x-model="item.visual_prompt" :disabled="!canManage"></textarea></label>
+                        <div class="row" x-show="canManage && activePack.kind === 'ad_pack'">
+                          <span class="grow"></span>
+                          <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="sendBusy" @click="sendPackToCalendar(idx)">
+                            <svg class="i xs"><use href="/ui/icons.svg#calendar"/></svg>Mandar este anuncio
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  </template>
+                </div>
+              </section>
+            </template>
+          </div>
+
+          <div class="empty-state compact" x-show="!ideaLoading && !packs.length">
+            <span class="ic"><svg class="i"><use href="/ui/icons.svg#image"/></svg></span>
+            <strong>Todavía no hay packs visuales para este cliente</strong>
+            <span class="small">Elegí activos arriba y generá un carrusel visual o un pack de anuncios TOFU / MOFU / BOFU.</span>
+          </div>
+        </div>
+
+        <!-- ===== Clonador de Anuncios + Biblioteca por rubro (Fase 3) ===== -->
+        <div class="stack-lg" x-show="ideaTab === 'cloner'">
+          <!-- 1. Biblioteca de anuncios ganadores por rubro -->
+          <section class="card ci-panel" aria-labelledby="ci-lib-h">
+            <header class="ci-panel-head">
+              <div>
+                <h2 class="ci-h2" id="ci-lib-h"><svg class="i sm"><use href="/ui/icons.svg#book"/></svg>Biblioteca de anuncios ganadores por rubro</h2>
+                <p class="muted xs">Elegí un anuncio ganador para clonar su estructura o buscá nuevas referencias en Meta Ad Library.</p>
+              </div>
+              <a class="btn" data-variant="outline" data-size="sm" :href="metaLibraryLink" target="_blank" rel="noopener noreferrer">
+                <svg class="i sm"><use href="/ui/icons.svg#external"/></svg>Abrir Meta Ad Library
+              </a>
+            </header>
+
+            <div class="ci-hl-form">
+              <label class="ci-field">
+                <span class="ci-k">Rubro</span>
+                <select class="select sm" x-model="refFilter.industry" aria-label="Filtrar biblioteca por rubro">
+                  <option value="">Todos los rubros</option>
+                  <template x-for="ind in AD_INDUSTRIES" :key="ind.key"><option :value="ind.key" x-text="ind.label"></option></template>
+                </select>
+              </label>
+              <label class="ci-field grow">
+                <span class="ci-k">Buscar referencia</span>
+                <input class="input sm" type="search" placeholder="Marca, gancho, UGC, comparativa…" x-model.debounce.120ms="refFilter.q">
+              </label>
+            </div>
+
+            <div class="ci-ref-grid" x-show="filteredAdRefs.length">
+              <template x-for="r in filteredAdRefs" :key="r.id">
+                <article class="ci-ref-card" :class="{ on: selectedRefId === r.id }">
+                  <div class="ci-ref-thumb" x-show="r.image_url">
+                    <img :src="r.image_url" :alt="r.title" loading="lazy">
+                  </div>
+                  <div class="row gap-xs wrap">
+                    <span class="badge xs" data-variant="secondary" x-text="AD_INDUSTRY_LABEL[r.industry] || r.industry"></span>
+                    <span class="badge xs" data-variant="outline" x-text="(r.funnel_stage || 'tofu').toUpperCase()"></span>
+                    <span class="grow"></span>
+                    <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage && r.source !== 'curated'" @click="removeAdReference(r)" :aria-label="'Eliminar referencia ' + r.title">
+                      <svg class="i xs"><use href="/ui/icons.svg#trash"/></svg>
+                    </button>
+                  </div>
+                  <strong class="ci-hl-title" x-text="r.title"></strong>
+                  <span class="xs muted" x-text="r.brand_name + ' · ' + (AD_SOURCE_LABEL[r.source] || r.source)"></span>
+                  <p class="xs ci-hl-brief" x-show="r.ad_copy" x-text="r.ad_copy"></p>
+                  <p class="xs muted ci-hl-brief" x-show="r.analysis?.why_it_works" x-text="'Por qué funciona: ' + r.analysis.why_it_works"></p>
+                  <div class="row gap-xs">
+                    <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="canManage" @click="pickReferenceToClone(r)">
+                      <svg class="i xs"><use href="/ui/icons.svg#copy"/></svg>Clonar para este cliente
+                    </button>
+                    <a class="btn" data-variant="ghost" data-size="icon-xs" x-show="r.source_url" :href="r.source_url" target="_blank" rel="noopener noreferrer" aria-label="Ver origen en Meta Ad Library">
+                      <svg class="i xs"><use href="/ui/icons.svg#external"/></svg>
+                    </a>
+                  </div>
+                </article>
+              </template>
+            </div>
+            <p class="muted small" x-show="!filteredAdRefs.length">No hay referencias para ese filtro. Probá otro rubro o subí un anuncio ganador abajo.</p>
+          </section>
+
+          <!-- 2. Analizador Vision + Clonador adaptado -->
+          <section class="card ci-panel" id="cc-cloner-form" x-show="canManage" aria-labelledby="ci-cloner-h">
+            <header class="ci-panel-head">
+              <div>
+                <h2 class="ci-h2" id="ci-cloner-h"><svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>Analizar y clonar anuncio ganador</h2>
+                <p class="muted xs">Subí una captura o usá la referencia elegida: Vision IA deconstruye por qué convierte y recrea 3 variantes 100 % adaptadas a <strong x-text="clientName(ideaCid)"></strong>.</p>
+              </div>
+              <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="selectedRefId" @click="selectedRefId = null; cloneForm.analysis = null">Limpiar referencia</button>
+            </header>
+
+            <div class="ci-gen-grid">
+              <label class="ci-field">
+                <span class="ci-k">Marca de referencia</span>
+                <input class="input sm" maxlength="120" placeholder="Ej. Competidor o marca referente" x-model="cloneForm.brand_name">
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Título de la referencia</span>
+                <input class="input sm" maxlength="200" placeholder="Ej. Split comparativo antes/después" x-model="cloneForm.title">
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Rubro</span>
+                <select class="select sm" x-model="cloneForm.industry" aria-label="Rubro del anuncio">
+                  <template x-for="ind in AD_INDUSTRIES" :key="ind.key"><option :value="ind.key" x-text="ind.label"></option></template>
+                </select>
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Link de Meta Ad Library (opcional)</span>
+                <input class="input sm" type="url" inputmode="url" placeholder="https://www.facebook.com/ads/library/…" x-model.trim="cloneForm.source_url">
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Subir captura del anuncio ganador</span>
+                <input class="input sm" type="file" accept="image/jpeg,image/png,image/webp" @change="uploadCloneImage($event)">
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">o pegar URL de imagen (https://)</span>
+                <input class="input sm" type="url" inputmode="url" placeholder="https://…" x-model.trim="cloneForm.image_url">
+              </label>
+              <label class="ci-field ci-span2">
+                <span class="ci-k">Copy original del anuncio ganador</span>
+                <textarea class="textarea" rows="3" maxlength="4000" placeholder="Pegá el texto o gancho del anuncio ganador que querés deconstruir…" x-model="cloneForm.ad_copy"></textarea>
+              </label>
+            </div>
+
+            <div class="row gap-sm wrap">
+              <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="cloneForm.analyzing" @click="runAnalyzeAd()">
+                <svg class="i sm"><use href="/ui/icons.svg#eye"/></svg>
+                <span x-text="cloneForm.analyzing ? 'Analizando con Vision…' : 'Analizar con Vision IA'"></span>
+              </button>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="cloneForm.savingRef" @click="saveCurrentAsReference()" x-text="cloneForm.savingRef ? 'Guardando…' : 'Guardar en biblioteca'"></button>
+            </div>
+
+            <!-- Resultado del análisis Vision -->
+            <template x-if="cloneForm.analysis">
+              <div class="ci-analysis">
+                <div class="ci-k">Análisis multimodal Vision</div>
+                <div class="ci-analysis-grid">
+                  <div><span class="muted xs">Tipo de gancho</span><p class="small" x-text="cloneForm.analysis.hook_type || '—'"></p></div>
+                  <div><span class="muted xs">Estructura visual</span><p class="small" x-text="cloneForm.analysis.visual_structure || '—'"></p></div>
+                  <div><span class="muted xs">Ángulo persuasivo</span><p class="small" x-text="cloneForm.analysis.persuasion_angle || '—'"></p></div>
+                  <div><span class="muted xs">Por qué funciona</span><p class="small" x-text="cloneForm.analysis.why_it_works || '—'"></p></div>
+                </div>
+              </div>
+            </template>
+
+            <!-- Adaptación a la marca del cliente -->
+            <div class="ci-gen-grid">
+              <label class="ci-field">
+                <span class="ci-k">Producto del cliente a promocionar</span>
+                <select class="select sm" x-model="cloneForm.product_id" aria-label="Producto para el clon">
+                  <option value="">Toda la marca</option>
+                  <template x-for="p in ideaProducts" :key="p.id"><option :value="p.id" x-text="p.name"></option></template>
+                </select>
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Público objetivo del cliente</span>
+                <select class="select sm" x-model="cloneForm.audience_id" aria-label="Público para el clon">
+                  <option value="">General de la estrategia</option>
+                  <template x-for="a in approvedAudiences" :key="a.id"><option :value="a.id" x-text="a.name"></option></template>
+                </select>
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Relación de aspecto</span>
+                <select class="select sm" x-model="cloneForm.aspect_ratio" aria-label="Relación de aspecto del clon">
+                  <template x-for="ar in ASPECT_RATIOS" :key="ar.key"><option :value="ar.key" x-text="ar.label"></option></template>
+                </select>
+              </label>
+              <div class="ci-field">
+                <span class="ci-k">Activos creativos a integrar</span>
+                <div class="row gap-xs wrap" x-show="ideaAssets.length">
+                  <template x-for="a in ideaAssets" :key="a.id">
+                    <button type="button" class="chip-btn xs" :class="{ on: cloneForm.asset_ids.includes(a.id) }" :aria-pressed="cloneForm.asset_ids.includes(a.id)" @click="toggleCloneAsset(a.id)" x-text="a.name"></button>
+                  </template>
+                </div>
+                <span class="muted xs" x-show="!ideaAssets.length">Sin activos cargados todavía.</span>
+              </div>
+            </div>
+
+            <label class="ci-break-toggle" :class="{ on: cloneForm.break_brand_aesthetic }">
+              <input type="checkbox" role="switch" class="input" x-model="cloneForm.break_brand_aesthetic">
+              <span>
+                <strong>Mantener estilo disruptivo / nativo del anuncio ganador</strong>
+                <span class="muted xs">Si lo desactivás, se adapta estrictamente a los colores y estética del manual de marca del cliente.</span>
+              </span>
+            </label>
+
+            <div class="alert" data-variant="destructive" role="alert" x-show="cloneForm.error">
+              <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+              <section><p x-text="cloneForm.error"></p></section>
+            </div>
+
+            <div class="row gap-sm">
+              <span class="grow"></span>
+              <button type="button" class="btn" data-size="sm" :disabled="cloneForm.cloning" @click="runCloneAd()">
+                <svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>
+                <span x-text="cloneForm.cloning ? 'Recrear 3 variantes…' : 'Clonar en 3 variantes adaptadas'"></span>
+              </button>
+            </div>
+          </section>
+
+          <!-- 3. Clones generados -->
+          <template x-if="activeClonePack">
+            <section class="card ci-viewer" aria-label="Variantes clonadas">
+              <header class="ci-viewer-head">
+                <div class="grow">
+                  <div class="row gap-xs wrap">
+                    <span class="badge xs" data-variant="secondary">Anuncio clonado</span>
+                    <span class="badge xs" data-variant="outline" x-text="activeClonePack.aspect_ratio"></span>
+                    <span class="badge xs warn" data-variant="outline" x-show="activeClonePack.break_brand_aesthetic">Disruptivo / UGC</span>
+                  </div>
+                  <h3 class="ci-viewer-title" x-text="activeClonePack.title"></h3>
+                </div>
+                <div class="ci-send-bar" x-show="canManage">
+                  <button type="button" class="btn" data-variant="outline" data-size="xs" @click="openPublishModal({ client_id: activeClonePack.client_id, title: activeClonePack.title, channel: 'ads', format: 'ad', tab: 'campaign' })">
+                    <svg class="i xs"><use href="/ui/icons.svg#megaphone"/></svg>Crear campaña Meta Ads
+                  </button>
+                  <button type="button" class="btn" data-size="xs" :disabled="sendBusy" @click="sendCloneToCalendar(null)">
+                    <svg class="i xs"><use href="/ui/icons.svg#calendar-check"/></svg>Mandar las 3 variantes al calendario
+                  </button>
+                </div>
+              </header>
+              <div class="ci-vis-grid">
+                <template x-for="(item, idx) in (activeClonePack.items || [])" :key="idx">
+                  <article class="ci-vis-card">
+                    <div class="ci-vis-canvas" :style="'background:' + (item.bg_hex || '#18181B') + ';color:' + inkOn(item.bg_hex || '#18181B')">
+                      <div class="ci-vis-top">
+                        <span class="ci-vis-pill" :style="'background:' + (item.accent_hex || '#15803D') + ';color:' + inkOn(item.accent_hex || '#15803D')" x-text="(item.stage || 'tofu').toUpperCase()"></span>
+                        <span class="xs" x-text="item.format_hint"></span>
+                      </div>
+                      <strong class="ci-vis-head" x-text="item.headline || item.hook"></strong>
+                      <p class="xs ci-vis-sub" x-text="item.primary_text"></p>
+                      <span class="ci-vis-cta" x-show="item.cta" :style="'border-color:' + inkOn(item.bg_hex || '#18181B')" x-text="item.cta"></span>
+                    </div>
+                    <div class="ci-vis-fields">
+                      <label class="ci-field"><span class="ci-k">Gancho</span><input class="input sm" x-model="item.hook" :disabled="!canManage"></label>
+                      <label class="ci-field"><span class="ci-k">Texto principal</span><textarea class="textarea" rows="2" x-model="item.primary_text" :disabled="!canManage"></textarea></label>
+                      <label class="ci-field"><span class="ci-k">Prompt visual</span><textarea class="textarea" rows="2" x-model="item.visual_prompt" :disabled="!canManage"></textarea></label>
+                      <div class="row" x-show="canManage">
+                        <span class="grow"></span>
+                        <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="sendBusy" @click="sendCloneToCalendar(idx)">
+                          <svg class="i xs"><use href="/ui/icons.svg#calendar"/></svg>Mandar este anuncio
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                </template>
+              </div>
+            </section>
+          </template>
+        </div>
+      </div>
+    </template>
+  </div>
+
   <p class="muted xs hide-md cc-hint kbd-hint" x-show="!loading && items.length">
     <kbd class="kbd">/</kbd> buscar · <span x-show="canManage"><kbd class="kbd">C</kbd> crear · </span><kbd class="kbd">V</kbd> cambiar de vista · <kbd class="kbd">T</kbd> hoy · <kbd class="kbd">←</kbd><kbd class="kbd">→</kbd> período</p>
 </section>
@@ -363,11 +1127,14 @@
       </div>
 
       <!-- Acciones de estado -->
-      <div class="cc-actions" x-show="draft.id && draftTargets.length">
+      <div class="cc-actions" x-show="draft.id && (draftTargets.length || canManage)">
         <template x-for="to in draftTargets" :key="to">
           <button type="button" class="btn" data-size="sm" :data-variant="actionVariant(to) || null" :disabled="busy" @click="drawerStatus(to)">
             <svg class="i"><use :href="'/ui/icons.svg#' + actionIcon(to)"/></svg><span x-text="actionLabel(to)"></span></button>
         </template>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage" @click="openPublishModal({ client_id: draft.client_id, content_item_id: draft.id, item_status: original.status, title: draft.title, copy: draft.copy, channel: draft.channel, format: draft.format, asset_url: draft.asset_url })">
+          <svg class="i"><use href="/ui/icons.svg#send"/></svg>Publicar / Meta Ads
+        </button>
       </div>
       <p class="muted xs" x-show="draft.id && readOnly && isAssignee && draftTargets.length">Sos responsable: podés pasarla a producción o a revisión interna.</p>
       <p class="muted xs" x-show="draft.id && readOnly && !draftTargets.length">Solo quien gestiona los contenidos puede editar esta pieza.</p>
@@ -665,4 +1432,137 @@
     <footer><button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
       <button type="button" class="btn" data-variant="destructive" @click="confirmDelete()" :disabled="busy">Eliminar</button></footer>
   </div>
+</dialog>
+
+<!-- ============ Publicar en redes / Crear campaña Meta Ads (Fase 4) ============ -->
+<dialog class="drawer cc-pub-drawer" data-side="right" x-ref="publishModal" aria-labelledby="cc-pub-title">
+  <article>
+    <header>
+      <div class="row">
+        <div class="grow">
+          <h2 id="cc-pub-title" class="title-md">Publicar en Meta</h2>
+          <p class="muted xs" x-text="clientName(pub.client_id)"></p>
+        </div>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="$el.closest('dialog').close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+    </header>
+    <section class="drawer-body stack-md">
+      <div class="cl-tabs" role="tablist" aria-label="Destino de publicación">
+        <button type="button" role="tab" :aria-selected="pub.tab === 'social'" @click="pub.tab = 'social'; pub.error = ''">Publicar en IG / Facebook</button>
+        <button type="button" role="tab" :aria-selected="pub.tab === 'campaign'" @click="pub.tab = 'campaign'; pub.error = ''">Crear campaña Meta Ads</button>
+      </div>
+
+      <div class="alert" data-variant="warning" x-show="pub.content_item_id && pub.item_status && !['approved', 'scheduled', 'published'].includes(pub.item_status)">
+        <svg class="i"><use href="/ui/icons.svg#info"/></svg>
+        <section><p>Esta pieza todavía no está aprobada por el cliente. Podés publicarla igual si ya tienen el visto bueno.</p></section>
+      </div>
+
+      <div class="alert" data-variant="destructive" role="alert" x-show="pub.error">
+        <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+        <section><p x-text="pub.error"></p></section>
+      </div>
+
+      <!-- Tab 1: Publicar en Instagram / Facebook -->
+      <div class="stack-sm" x-show="pub.tab === 'social'">
+        <label class="ci-field">
+          <span class="ci-k">Destino *</span>
+          <select class="select sm" x-model="pub.target" aria-label="Destino en redes">
+            <template x-for="t in PUBLISH_TARGETS" :key="t.key"><option :value="t.key" x-text="t.label"></option></template>
+          </select>
+        </label>
+        <label class="ci-field">
+          <span class="ci-k">Texto / Caption *</span>
+          <textarea class="textarea cc-copy" rows="5" maxlength="2200" x-model="pub.caption" placeholder="Escribí el copy final de la publicación…"></textarea>
+        </label>
+        <label class="ci-field">
+          <span class="ci-k" x-text="pub.target.startsWith('instagram_') ? 'URL de imagen o video (https://) *' : 'URL de imagen o link adjunto (opcional)'"></span>
+          <input class="input sm" type="url" inputmode="url" placeholder="https://…" x-model.trim="pub.media_url">
+        </label>
+        <div class="ci-gen-grid" x-show="!pub.loading">
+          <label class="ci-field" x-show="pub.target === 'facebook_post'">
+            <span class="ci-k">ID de página de Facebook</span>
+            <input class="input sm tnum" placeholder="Ej. 104829103847" x-model.trim="pub.page_id">
+          </label>
+          <label class="ci-field" x-show="pub.target.startsWith('instagram_')">
+            <span class="ci-k">ID de Instagram Business</span>
+            <input class="input sm tnum" placeholder="Ej. 17841400123456" x-model.trim="pub.ig_user_id">
+          </label>
+        </div>
+      </div>
+
+      <!-- Tab 2: Crear campaña Meta Ads -->
+      <div class="stack-sm" x-show="pub.tab === 'campaign'">
+        <label class="ci-field">
+          <span class="ci-k">Cuenta publicitaria *</span>
+          <select class="select sm" x-model="pub.ad_account_id" aria-label="Cuenta publicitaria de Meta">
+            <option value="">Elegí una cuenta</option>
+            <template x-for="ac in pub.accounts" :key="ac.external_id"><option :value="ac.external_id" x-text="ac.name"></option></template>
+          </select>
+        </label>
+        <label class="ci-field">
+          <span class="ci-k">Nombre de la campaña *</span>
+          <input class="input sm" maxlength="160" x-model="pub.campaign_name" placeholder="Ej. [TOFU] Promos fin de semana">
+        </label>
+        <div class="ci-gen-grid">
+          <label class="ci-field">
+            <span class="ci-k">Objetivo *</span>
+            <select class="select sm" x-model="pub.objective" aria-label="Objetivo de campaña">
+              <template x-for="ob in META_CAMPAIGN_OBJECTIVES" :key="ob.key"><option :value="ob.key" x-text="ob.label"></option></template>
+            </select>
+          </label>
+          <label class="ci-field">
+            <span class="ci-k">Llamado a la acción (CTA)</span>
+            <select class="select sm" x-model="pub.cta" aria-label="CTA del anuncio">
+              <template x-for="ct in META_AD_CTAS" :key="ct.key"><option :value="ct.key" x-text="ct.label"></option></template>
+            </select>
+          </label>
+          <label class="ci-field">
+            <span class="ci-k">Presupuesto diario *</span>
+            <input class="input sm tnum" type="number" min="1" step="1" inputmode="decimal" x-model="pub.daily_budget">
+          </label>
+          <label class="ci-field">
+            <span class="ci-k">Moneda</span>
+            <select class="select sm" x-model="pub.currency" aria-label="Moneda del presupuesto">
+              <option value="USD">USD</option>
+              <option value="ARS">ARS</option>
+              <option value="EUR">EUR</option>
+            </select>
+          </label>
+        </div>
+        <label class="ci-field">
+          <span class="ci-k">URL de destino (https://, opcional)</span>
+          <input class="input sm" type="url" inputmode="url" placeholder="https://…" x-model.trim="pub.destination_url">
+        </label>
+        <label class="ci-field">
+          <span class="ci-k">Estado inicial en Meta Ads</span>
+          <select class="select sm" x-model="pub.initial_status" aria-label="Estado inicial de la campaña">
+            <option value="PAUSED">Pausada (recomendado para revisar segmentación)</option>
+            <option value="ACTIVE">Activa inmediatamente</option>
+          </select>
+        </label>
+      </div>
+
+      <!-- Historial reciente de publicaciones del cliente -->
+      <div class="stack-xs" x-show="pub.jobs.length">
+        <span class="ci-k">Publicaciones y campañas recientes</span>
+        <template x-for="j in pub.jobs.slice(0, 5)" :key="j.id">
+          <div class="cc-pub-job">
+            <div class="row gap-xs wrap">
+              <strong class="xs" x-text="PUBLISH_TARGET_LABEL[j.target] || j.target"></strong>
+              <span class="badge xs" :class="j.status === 'published' ? 'ok' : j.status === 'error' ? 'danger' : 'warn'" data-variant="outline" x-text="j.status === 'published' ? 'Publicada' : j.status === 'paused' ? 'Pausada' : j.status === 'error' ? 'Error' : j.status"></span>
+              <span class="grow"></span>
+              <a class="xs link-u" x-show="j.external_url" :href="j.external_url" target="_blank" rel="noopener noreferrer">Abrir en Meta</a>
+            </div>
+            <span class="xs muted" x-text="j.payload?.campaign_name || j.payload?.caption || j.error || 'Enviada'"></span>
+          </div>
+        </template>
+      </div>
+    </section>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="$el.closest('dialog').close()">Cerrar</button>
+      <span class="grow"></span>
+      <button type="button" class="btn" data-size="sm" x-show="pub.tab === 'social'" :disabled="pub.busy" @click="runPublishSocial()" x-text="pub.busy ? 'Publicando…' : 'Publicar ahora'"></button>
+      <button type="button" class="btn" data-size="sm" x-show="pub.tab === 'campaign'" :disabled="pub.busy" @click="runCreateMetaCampaign()" x-text="pub.busy ? 'Creando campaña…' : 'Crear campaña en Meta Ads'"></button>
+    </footer>
+  </article>
 </dialog>

@@ -283,3 +283,33 @@ button.st-rev:focus-visible { outline: 2px solid var(--brand); outline-offset: 2
 .st-color-fields .row { align-items: flex-end; }
 .st-owner { display: inline-block; }
 .st-owner [role="menuitemradio"][aria-checked="true"] { font-weight: 600; }
+
+/* ---------- Estudio Creativo IA: variante regional, catálogo de productos y públicos ---------- */
+.st-locale-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-12); }
+.st-locale-field { min-width: 15rem; }
+.st-locale-src { overflow-wrap: anywhere; }
+.st-cr-form { display: grid; gap: var(--space-10); padding: var(--space-14); border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--background); }
+.st-cr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: var(--space-12); }
+.st-aud-list { display: grid; gap: var(--space-12); }
+.st-cr-card { display: grid; gap: var(--space-8); align-content: start; padding: var(--space-14); border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--background); }
+.st-cr-card.st-aud-off { opacity: 0.72; }
+.st-cr-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-8); flex-wrap: wrap; }
+.st-cr-title { font-size: var(--fs-md); font-weight: 600; line-height: 1.3; }
+.st-cr-desc { margin: 0; line-height: 1.45; }
+.st-cr-list { margin: 0; padding-left: var(--space-16); display: grid; gap: var(--space-4); font-size: var(--fs-sm); }
+.st-aud-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-12); padding-top: var(--space-8); border-top: 1px solid var(--border); }
+.st-aud-col-h { display: block; margin-bottom: var(--space-4); font-size: var(--eyebrow-size); font-weight: 600; text-transform: uppercase; letter-spacing: var(--eyebrow-track); color: var(--muted-foreground); }
+.st-ai-drawer { --drawer-w: 36rem; }
+.st-ai-go { align-self: flex-end; }
+.st-ai-block { display: grid; gap: var(--space-4); padding: var(--space-10) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); }
+.st-ai-block p { margin: 0; }
+.st-ai-chip { display: inline-flex; align-items: center; gap: var(--space-6); padding: var(--space-4) var(--space-8); border: 1px solid var(--border); border-radius: var(--radius-pill); font-size: var(--fs-xs); background: var(--card); }
+.st-ai-chip i { width: 0.75rem; height: 0.75rem; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 15%); }
+.st-ai-checks { display: grid; gap: var(--space-8); }
+.st-asset-thumb { border-radius: var(--radius-md); overflow: hidden; aspect-ratio: 16 / 10; background: var(--muted); border: 1px solid var(--border); }
+.st-asset-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.st-asset-name { display: block; margin-top: var(--space-4); }
+@media (max-width: 48rem) {
+  .st-aud-cols { grid-template-columns: minmax(0, 1fr); }
+  .st-cr-grid { grid-template-columns: minmax(0, 1fr); }
+}

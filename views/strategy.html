@@ -141,6 +141,8 @@
           </div>
         </div>
         <div class="st-ed-actions">
+          <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canEdit" @click="openAiResearch()">
+            <svg class="i"><use href="/ui/icons.svg#sparkles"/></svg>Investigar marca con IA</button>
           <template x-for="to in statusActions" :key="to">
             <button type="button" class="btn" data-size="sm" :data-variant="to === 'draft' || (to === 'approved' && statusActions.includes('in_review')) ? 'outline' : null" :disabled="busy" @click="requestStatus(to)">
               <svg class="i"><use :href="'/ui/icons.svg#' + actionIcon(to)"/></svg><span x-text="actionLabel(to)"></span></button>
@@ -194,6 +196,19 @@
                 <button type="button" class="link-btn xs muted st-prev" x-show="canEdit" :aria-pressed="!!preview[t.key]" @click="preview[t.key] = !preview[t.key]" x-text="preview[t.key] ? 'Editar' : 'Vista previa'"></button>
               </header>
               <p class="muted xs st-hint" :id="'st-hint-' + t.key" x-text="t.hint"></p>
+              <div class="st-locale-row" x-show="t.key === 'tone_of_voice'">
+                <label class="st-lab st-locale-field">
+                  <span>Variante regional</span>
+                  <select class="select sm" x-model="form.locale_variant" :disabled="!canEdit" aria-label="Variante regional de redacción">
+                    <template x-for="lv in LOCALE_VARIANTS" :key="lv.code">
+                      <option :value="lv.code" x-text="lv.label" :selected="lv.code === form.locale_variant"></option>
+                    </template>
+                  </select>
+                </label>
+                <span class="muted xs st-locale-src" x-show="form.source_url">
+                  Sitio investigado: <span class="mono" x-text="form.source_url"></span>
+                </span>
+              </div>
               <textarea class="textarea st-text" x-show="canEdit && !preview[t.key]" :rows="t.rows" :maxlength="LIMITS.text" x-model="form[t.key]" :placeholder="t.ph"
                 :aria-labelledby="'st-h-' + t.key" :aria-describedby="'st-hint-' + t.key" :aria-invalid="!!errs[t.key]"></textarea>
               <div class="st-md" x-show="!canEdit || preview[t.key]">
@@ -423,6 +438,208 @@
             <p class="st-err" role="alert" x-show="errs.notes"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span x-text="errs.notes"></span></p>
           </section>
 
+          <!-- 15. Catálogo de productos y servicios -->
+          <section class="st-sec" id="st-sec-products" data-sec="products" aria-labelledby="st-h-products">
+            <header class="st-sec-head">
+              <h2 class="st-h2" id="st-h-products"><span class="st-num">15</span>Catálogo de productos y servicios</h2>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canEdit && !prodForm" @click="openNewProduct()">
+                <svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Agregar producto</button>
+            </header>
+            <p class="muted xs st-hint">Ofertas principales del cliente. La IA usa esta ficha para investigar públicos y generar ideas de contenido.</p>
+
+            <template x-if="prodForm && canEdit">
+            <div class="st-cr-form">
+              <div class="st-grid2">
+                <label class="st-lab"><span>Nombre *</span><input class="input sm" maxlength="160" placeholder="Ej. Docena de medialunas de manteca" x-model="prodForm.name"></label>
+                <label class="st-lab"><span>Precio de referencia</span><input class="input sm" maxlength="80" placeholder="Ej. $8.400 / docena" x-model="prodForm.price_text"></label>
+              </div>
+              <label class="st-lab"><span>URL del producto (opcional)</span><input class="input sm" type="url" inputmode="url" maxlength="500" placeholder="https://…" x-model.trim="prodForm.url"></label>
+              <label class="st-lab"><span>Descripción breve</span><textarea class="textarea" rows="2" maxlength="2000" placeholder="Qué incluye, para quién es y cuál es su diferencial…" x-model="prodForm.summary"></textarea></label>
+              <label class="st-lab"><span>Beneficios clave (uno por línea)</span><textarea class="textarea" rows="3" placeholder="- Entrega en el día&#10;- Garantía de 30 días" x-model="prodForm.highlightsText"></textarea></label>
+              <p class="st-err" role="alert" x-show="prodErr"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span x-text="prodErr"></span></p>
+              <div class="row gap-sm">
+                <span class="grow"></span>
+                <button type="button" class="btn" data-variant="outline" data-size="sm" @click="prodForm = null; prodErr = ''">Cancelar</button>
+                <button type="button" class="btn" data-size="sm" :disabled="prodBusy" @click="saveProduct()" x-text="prodBusy ? 'Guardando…' : prodForm?.id ? 'Guardar producto' : 'Crear producto'"></button>
+              </div>
+            </div>
+            </template>
+
+            <div class="st-cr-grid" x-show="products.length">
+              <template x-for="p in products" :key="p.id">
+                <article class="st-cr-card">
+                  <div class="st-cr-top">
+                    <div class="st-min0 grow">
+                      <strong class="st-cr-title" x-text="p.name"></strong>
+                      <span class="badge sm" data-variant="secondary" x-show="p.price_text" x-text="p.price_text"></span>
+                    </div>
+                    <div class="row gap-xs" x-show="canEdit">
+                      <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="researchingProdId === p.id" @click="researchProductAudiences(p)">
+                        <svg class="i xs"><use href="/ui/icons.svg#sparkles"/></svg>
+                        <span x-text="researchingProdId === p.id ? 'Investigando…' : 'Investigar públicos'"></span>
+                      </button>
+                      <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" @click="editProduct(p)" :aria-label="'Editar ' + p.name"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
+                      <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" @click="removeProduct(p)" :aria-label="'Eliminar ' + p.name"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
+                    </div>
+                  </div>
+                  <p class="small muted st-cr-desc" x-show="p.summary" x-text="p.summary"></p>
+                  <ul class="st-cr-list" x-show="(p.highlights || []).length">
+                    <template x-for="(h, hi) in (p.highlights || [])" :key="hi"><li x-text="h"></li></template>
+                  </ul>
+                  <a class="xs link-u" x-show="httpsUrl(p.url)" :href="httpsUrl(p.url) ? p.url : null" target="_blank" rel="noopener noreferrer">Ver página del producto</a>
+                </article>
+              </template>
+            </div>
+            <p class="muted small" x-show="!products.length && !prodForm">Todavía no cargaste productos o servicios. Podés sumarlos a mano o detectarlos con «Investigar marca con IA».</p>
+          </section>
+
+          <!-- 16. Públicos detallados -->
+          <section class="st-sec" id="st-sec-audiences" data-sec="audiences" aria-labelledby="st-h-audiences">
+            <header class="st-sec-head">
+              <h2 class="st-h2" id="st-h-audiences"><span class="st-num">16</span>Públicos detallados</h2>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canEdit && !audForm" @click="openNewAudience()">
+                <svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Agregar público</button>
+            </header>
+            <p class="muted xs st-hint">Dolores, escenarios deseados y objeciones reales. Los públicos aprobados alimentan las ideas de Contenidos.</p>
+
+            <template x-if="audForm && canEdit">
+            <div class="st-cr-form">
+              <div class="st-grid2">
+                <label class="st-lab"><span>Nombre del público *</span><input class="input sm" maxlength="160" placeholder="Ej. Familias del barrio (fin de semana)" x-model="audForm.name"></label>
+                <label class="st-lab"><span>Alcance</span>
+                  <select class="select sm" x-model="audForm.product_id" aria-label="Producto vinculado">
+                    <option value="">Público general de la marca</option>
+                    <template x-for="p in products" :key="p.id"><option :value="p.id" x-text="'Producto: ' + p.name"></option></template>
+                  </select>
+                </label>
+              </div>
+              <label class="st-lab"><span>Descripción</span><textarea class="textarea" rows="2" maxlength="2000" placeholder="Quiénes son y en qué momento compran…" x-model="audForm.description"></textarea></label>
+              <div class="st-grid3">
+                <label class="st-lab"><span>Puntos de dolor (uno por línea)</span><textarea class="textarea" rows="3" placeholder="- Demoras en la entrega" x-model="audForm.painsText"></textarea></label>
+                <label class="st-lab"><span>Escenarios deseados (uno por línea)</span><textarea class="textarea" rows="3" placeholder="- Resolver el pedido en 2 minutos" x-model="audForm.desiresText"></textarea></label>
+                <label class="st-lab"><span>Objeciones (una por línea)</span><textarea class="textarea" rows="3" placeholder="- ¿Cumplen con el horario?" x-model="audForm.objectionsText"></textarea></label>
+              </div>
+              <p class="st-err" role="alert" x-show="audErr"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span x-text="audErr"></span></p>
+              <div class="row gap-sm">
+                <label class="row gap-xs small"><input type="checkbox" x-model="audForm.approved">Aprobado para usar en IA</label>
+                <span class="grow"></span>
+                <button type="button" class="btn" data-variant="outline" data-size="sm" @click="audForm = null; audErr = ''">Cancelar</button>
+                <button type="button" class="btn" data-size="sm" :disabled="audBusy" @click="saveAudience()" x-text="audBusy ? 'Guardando…' : audForm?.id ? 'Guardar público' : 'Crear público'"></button>
+              </div>
+            </div>
+            </template>
+
+            <div class="st-aud-list" x-show="audiences.length">
+              <template x-for="a in audiences" :key="a.id">
+                <article class="st-cr-card" :class="{ 'st-aud-off': !a.approved }">
+                  <div class="st-cr-top">
+                    <div class="row gap-xs wrap st-min0 grow">
+                      <strong class="st-cr-title" x-text="a.name"></strong>
+                      <span class="badge sm" data-variant="outline" x-text="a.product_id ? (productName(a.product_id) || 'Producto') : 'Marca'"></span>
+                      <span class="badge sm" :class="a.approved ? 'ok' : 'muted'" data-variant="outline" x-text="a.approved ? 'Aprobado' : 'En revisión'"></span>
+                    </div>
+                    <div class="row gap-xs" x-show="canEdit">
+                      <button type="button" class="btn" data-variant="outline" data-size="xs" @click="toggleAudienceApproved(a)" x-text="a.approved ? 'Pausar' : 'Aprobar'"></button>
+                      <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" @click="editAudience(a)" :aria-label="'Editar ' + a.name"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
+                      <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" @click="removeAudience(a)" :aria-label="'Eliminar ' + a.name"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
+                    </div>
+                  </div>
+                  <p class="small muted st-cr-desc" x-show="a.description" x-text="a.description"></p>
+                  <div class="st-aud-cols">
+                    <div>
+                      <span class="st-aud-col-h">Puntos de dolor</span>
+                      <ul class="st-cr-list"><template x-for="(x, xi) in (a.pain_points || [])" :key="xi"><li x-text="x"></li></template></ul>
+                      <span class="nil xs" x-show="!(a.pain_points || []).length">—</span>
+                    </div>
+                    <div>
+                      <span class="st-aud-col-h">Escenarios deseados</span>
+                      <ul class="st-cr-list"><template x-for="(x, xi) in (a.desired_outcomes || [])" :key="xi"><li x-text="x"></li></template></ul>
+                      <span class="nil xs" x-show="!(a.desired_outcomes || []).length">—</span>
+                    </div>
+                    <div>
+                      <span class="st-aud-col-h">Objeciones</span>
+                      <ul class="st-cr-list"><template x-for="(x, xi) in (a.objections || [])" :key="xi"><li x-text="x"></li></template></ul>
+                      <span class="nil xs" x-show="!(a.objections || []).length">—</span>
+                    </div>
+                  </div>
+                </article>
+              </template>
+            </div>
+            <p class="muted small" x-show="!audiences.length && !audForm">Todavía no hay públicos detallados. Crealos a mano o usá «Investigar públicos» en un producto.</p>
+          </section>
+
+          <!-- 17. Biblioteca de activos creativos (Estudio Visual · Fase 2) -->
+          <section class="st-sec" id="st-sec-creative_assets" data-sec="creative_assets" aria-labelledby="st-h-creative_assets">
+            <header class="st-sec-head">
+              <h2 class="st-h2" id="st-h-creative_assets"><span class="st-num">17</span>Activos creativos</h2>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canEdit && !assetForm" @click="openNewAsset()">
+                <svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Agregar activo</button>
+            </header>
+            <p class="muted xs st-hint">Personas/avatares, lugares, outfits y moodboards del cliente. Se eligen como referencia al generar carruseles visuales y packs de Ads.</p>
+
+            <div class="segmented seg-scroll" role="group" aria-label="Filtrar activos creativos" x-show="creativeAssets.length">
+              <button type="button" :aria-pressed="!assetFilter" @click="assetFilter = ''">Todos</button>
+              <template x-for="ak in ASSET_KINDS" :key="ak.key">
+                <button type="button" :aria-pressed="assetFilter === ak.key" @click="assetFilter = ak.key" x-text="ak.label"></button>
+              </template>
+            </div>
+
+            <template x-if="assetForm && canEdit">
+            <div class="st-cr-form">
+              <div class="st-grid2">
+                <label class="st-lab"><span>Nombre *</span><input class="input sm" maxlength="160" placeholder="Ej. Ana · Maestra panadera" x-model="assetForm.name"></label>
+                <label class="st-lab"><span>Tipo *</span>
+                  <select class="select sm" x-model="assetForm.kind" aria-label="Tipo de activo creativo">
+                    <template x-for="ak in ASSET_KINDS" :key="ak.key"><option :value="ak.key" x-text="ak.label" :selected="ak.key === assetForm.kind"></option></template>
+                  </select>
+                </label>
+              </div>
+              <label class="st-lab"><span>Descripción visual (encuadre, luz, detalles)</span><textarea class="textarea" rows="2" maxlength="2000" placeholder="Qué tiene que verse cuando la IA o el equipo use este activo…" x-model="assetForm.description"></textarea></label>
+              <div class="st-grid2">
+                <label class="st-lab"><span>Subir imagen (Storage · máx. 10 MB)</span>
+                  <input class="input sm" type="file" accept="image/jpeg,image/png,image/webp,image/svg+xml" :disabled="assetUploading" @change="uploadAssetFile($event)">
+                </label>
+                <label class="st-lab"><span>o pegar URL de imagen (https://)</span>
+                  <input class="input sm" type="url" inputmode="url" placeholder="https://…" x-model.trim="assetForm.image_url">
+                </label>
+              </div>
+              <label class="st-lab"><span>Etiquetas (separadas por coma)</span><input class="input sm" maxlength="240" placeholder="equipo, luz natural, cercano" x-model="assetForm.tagsText"></label>
+              <p class="st-err" role="alert" x-show="assetErr"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span x-text="assetErr"></span></p>
+              <div class="row gap-sm">
+                <span class="muted xs" x-show="assetUploading">Subiendo imagen…</span>
+                <span class="grow"></span>
+                <button type="button" class="btn" data-variant="outline" data-size="sm" @click="assetForm = null; assetErr = ''">Cancelar</button>
+                <button type="button" class="btn" data-size="sm" :disabled="assetBusy || assetUploading" @click="saveAsset()" x-text="assetBusy ? 'Guardando…' : assetForm?.id ? 'Guardar activo' : 'Crear activo'"></button>
+              </div>
+            </div>
+            </template>
+
+            <div class="st-cr-grid" x-show="filteredAssets.length">
+              <template x-for="a in filteredAssets" :key="a.id">
+                <article class="st-cr-card">
+                  <div class="st-asset-thumb" x-show="a.image_url">
+                    <img :src="a.image_url" :alt="a.name" loading="lazy">
+                  </div>
+                  <div class="st-cr-top">
+                    <div class="st-min0 grow">
+                      <span class="badge xs" data-variant="outline" x-text="ASSET_KIND_LABEL[a.kind] || a.kind"></span>
+                      <strong class="st-cr-title st-asset-name" x-text="a.name"></strong>
+                    </div>
+                    <div class="row gap-xs" x-show="canEdit">
+                      <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" @click="editAsset(a)" :aria-label="'Editar ' + a.name"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
+                      <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" @click="removeAsset(a)" :aria-label="'Eliminar ' + a.name"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
+                    </div>
+                  </div>
+                  <p class="small muted st-cr-desc" x-show="a.description" x-text="a.description"></p>
+                  <div class="row gap-xs wrap" x-show="(a.tags || []).length">
+                    <template x-for="(tg, ti) in (a.tags || [])" :key="ti"><span class="badge xs" data-variant="secondary" x-text="tg"></span></template>
+                  </div>
+                </article>
+              </template>
+            </div>
+            <p class="muted small" x-show="!filteredAssets.length && !assetForm">Todavía no hay activos creativos cargados para este filtro.</p>
+          </section>
+
           <!-- Barra de guardado -->
           <div class="savebar st-savebar" x-show="canEdit && (dirty || saveError)" :class="{ 'is-visible': dirty }">
             <div class="st-save-msg small" :title="saveError || null">
@@ -500,6 +717,75 @@
       <button type="button" class="btn" data-variant="outline" data-size="sm" @click="revView = null">Volver</button>
       <button type="button" class="btn" data-size="sm" x-show="canEdit" :disabled="busy || !revDiff(revView || {}).length" @click="restoreRev(revView)"
         :title="revDiff(revView || {}).length ? '' : 'Es igual a la actual'"><svg class="i"><use href="/ui/icons.svg#repeat"/></svg>Restaurar esta versión</button>
+    </footer>
+  </article>
+</dialog>
+
+<!-- ============ Investigar marca con IA ============ -->
+<dialog class="drawer st-ai-drawer" data-side="right" x-ref="aiResearch" aria-labelledby="st-ai-title">
+  <article>
+    <header>
+      <div class="row">
+        <div class="grow st-min0">
+          <h2 id="st-ai-title" class="title-md">Investigar marca con IA</h2>
+          <p class="muted xs" x-text="clientName(cid)"></p>
+        </div>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="$el.closest('dialog').close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+    </header>
+    <section class="drawer-body stack-md">
+      <p class="small muted">Pegá la web pública del cliente. La IA analiza el sitio y te muestra una vista previa para que elijas qué aplicar sin pisar tu trabajo a ciegas.</p>
+      <div class="row gap-sm">
+        <label class="st-lab grow"><span>Sitio web (https://)</span>
+          <input class="input sm" type="url" inputmode="url" placeholder="https://ejemplo.com" x-model.trim="aiModal.url" @keydown.enter.prevent="runAiResearch()">
+        </label>
+        <button type="button" class="btn st-ai-go" data-size="sm" :disabled="aiModal.busy" @click="runAiResearch()" x-text="aiModal.busy ? 'Investigando…' : 'Analizar web'"></button>
+      </div>
+      <div class="alert" data-variant="destructive" role="alert" x-show="aiModal.error">
+        <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+        <section><p x-text="aiModal.error"></p></section>
+      </div>
+      <template x-if="aiModal.preview">
+        <div class="stack-md st-ai-preview">
+          <div class="alert" data-variant="success">
+            <svg class="i"><use href="/ui/icons.svg#sparkles"/></svg>
+            <section><p>Vista previa lista. Elegí si querés completar solo los campos vacíos o reemplazar los textos detectados.</p></section>
+          </div>
+          <div class="st-ai-block" x-show="aiModal.preview.summary">
+            <span class="st-aud-col-h">Resumen del negocio</span>
+            <p class="small" x-text="aiModal.preview.summary"></p>
+          </div>
+          <div class="st-ai-block" x-show="aiModal.preview.tone_of_voice">
+            <span class="st-aud-col-h">Tono y variante regional</span>
+            <p class="small" x-text="aiModal.preview.tone_of_voice"></p>
+            <span class="badge sm" data-variant="outline" x-text="LOCALE_LABEL[aiModal.preview.locale_variant] || aiModal.preview.locale_variant"></span>
+          </div>
+          <div class="st-ai-block" x-show="(aiModal.preview.brand_colors || []).length">
+            <span class="st-aud-col-h">Colores detectados</span>
+            <div class="row gap-xs wrap">
+              <template x-for="c in aiModal.preview.brand_colors" :key="c.hex">
+                <span class="st-ai-chip"><i :style="'background:' + c.hex"></i><span x-text="c.name"></span><span class="mono muted" x-text="c.hex"></span></span>
+              </template>
+            </div>
+          </div>
+          <div class="st-ai-checks">
+            <label class="row gap-xs small" x-show="(aiModal.preview.products || []).length">
+              <input type="checkbox" x-model="aiModal.applyProducts">
+              <span x-text="'Sumar ' + plural(aiModal.preview.products.length, 'producto detectado', 'productos detectados') + ' al catálogo'"></span>
+            </label>
+            <label class="row gap-xs small" x-show="(aiModal.preview.audiences || []).length">
+              <input type="checkbox" x-model="aiModal.applyAudiences">
+              <span x-text="'Sumar ' + plural(aiModal.preview.audiences.length, 'público detectado', 'públicos detectados') + ' (con dolores y objeciones)'"></span>
+            </label>
+          </div>
+        </div>
+      </template>
+    </section>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="$el.closest('dialog').close()">Cancelar</button>
+      <span class="grow"></span>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="aiModal.preview" @click="applyAiResearch(false)">Completar solo vacíos</button>
+      <button type="button" class="btn" data-size="sm" x-show="aiModal.preview" @click="applyAiResearch(true)">Aplicar todo</button>
     </footer>
   </article>
 </dialog>

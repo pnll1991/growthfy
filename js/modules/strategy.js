@@ -6,7 +6,7 @@
 //  * ver con clientes:view o contenidos:view; editar con clientes:manage o contenidos:manage.
 //  * save_strategy guarda (y versiona: la versión anterior queda en strategy_revision); si estaba aprobada y cambia el contenido, vuelve a borrador.
 //  * set_strategy_status: borrador → enviada al cliente → aprobada (approved_by_name = quien la marca). restore_strategy vuelve a una versión.
-import { app, emitChange, demo, db, check, helpers, register, instanceOf, LABELS, registerPageGuard, shortcutBlocked } from '../core.js';
+import { app, emitChange, demo, db, check, functionError, helpers, register, instanceOf, LABELS, registerPageGuard, shortcutBlocked } from '../core.js';
 import { table, delay, fail, deny, demoHas, demoMeId, nowIso, clone } from '../demo/db.js';
 import { newToken } from '../data/share.js';
 import { docAgency, pageFooterCss, preloadImage } from '../data/proposals.js';
@@ -17,6 +17,11 @@ import {
   SECTIONS, EXTRA_SECTIONS, SECTION_FIELDS, STRATEGY_TEXT_FIELDS, STRATEGY_LIST_FIELDS, LIMITS, emptyStrategy, strategyCompleteness, missingSections,
   strategyError, validHex, httpsUrl, lines, changedSections, contrastRatio, inkOn, wcagLevel, brandGuide,
 } from '../data/strategy.js';
+import {
+  LOCALE_VARIANTS, LOCALE_LABEL, ASSET_KINDS, ASSET_KIND_LABEL,
+  productError, audienceError, assetError, isSafePublicUrl,
+  simulateBrandResearch, simulateProductAudiences,
+} from '../data/creative.js';
 import { esc } from '../data/text.js';
 
 export { brandGuide };
@@ -26,7 +31,7 @@ export const NO_EDIT = 'No tenés permiso para editar la estrategia.';
 export const NO_VIEW = 'No tenés permiso para ver la estrategia.';
 export const STATUS_LABEL = { none: 'Sin estrategia', draft: 'Borrador', in_review: 'Enviada al cliente', approved: 'Aprobada' };
 export const STATUSES = ['draft', 'in_review', 'approved'];
-const CONTENT_FIELDS = [...STRATEGY_TEXT_FIELDS, ...STRATEGY_LIST_FIELDS];
+const CONTENT_FIELDS = [...STRATEGY_TEXT_FIELDS, ...STRATEGY_LIST_FIELDS, 'source_url', 'locale_variant'];
 const CHANNELS = Object.keys(LABELS.contentChannel), FORMATS = Object.keys(LABELS.contentFormat);
 const ALL_SECTIONS = [...SECTIONS, ...EXTRA_SECTIONS];
 const isList = k => STRATEGY_LIST_FIELDS.includes(k);
@@ -91,6 +96,8 @@ export function cleanForm(form) {
   out.channels = rows('channels', ch => ({ channel: ch.channel || '', frequency_per_week: numOrNull(ch.frequency_per_week), formats: [...(ch.formats || [])], notes: txt(ch.notes) }),
     ch => !ch.channel && ch.frequency_per_week == null && !ch.formats.length && !ch.notes);
   out.competitors = rows('competitors', c => ({ name: txt(c.name), url: txt(c.url), notes: txt(c.notes) }), c => !c.name && !c.url && !c.notes);
+  out.source_url = txt(form.source_url) || null;
+  out.locale_variant = txt(form.locale_variant) || 'es-AR';
   out.share_in_portal = form.share_in_portal !== false;
   return out;
 }
@@ -98,7 +105,7 @@ let rk = 0;
 const rowKey = () => 'r' + (++rk);
 /** Fila de la base → formulario del editor (textos '' y una clave estable por fila para las listas). */
 export function toForm(s) {
-  const f = { share_in_portal: s?.share_in_portal !== false };
+  const f = { share_in_portal: s?.share_in_portal !== false, source_url: s?.source_url ?? '', locale_variant: s?.locale_variant || 'es-AR' };
   for (const k of STRATEGY_TEXT_FIELDS) f[k] = s?.[k] ?? '';
   for (const k of STRATEGY_LIST_FIELDS) f[k] = (Array.isArray(s?.[k]) ? s[k] : []).map(x => ({ ...clone(x), _k: rowKey() }));
   for (const ch of f.channels) { ch.formats = Array.isArray(ch.formats) ? ch.formats : []; ch.frequency_per_week = ch.frequency_per_week ?? ''; }
@@ -107,8 +114,8 @@ export function toForm(s) {
 }
 /** JSON con las claves ordenadas: para comparar contenido sin depender del orden de las claves (como jsonb). */
 export const canon = v => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x));
-/** Contenido versionable de una fila (textos + listas). */
-export const contentOf = row => Object.fromEntries(CONTENT_FIELDS.map(k => [k, row?.[k] ?? (isList(k) ? [] : null)]));
+/** Contenido versionable de una fila (textos + listas + variante regional). */
+export const contentOf = row => Object.fromEntries(CONTENT_FIELDS.map(k => [k, row?.[k] ?? (isList(k) ? [] : k === 'locale_variant' ? 'es-AR' : null)]));
 export const pillarSum = list => (list || []).reduce((a, p) => a + (Number(p.share_pct) || 0), 0);
 export const hexToRgb = hex => (validHex(hex) ? [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)) : null);
 /** Contraste de texto blanco y negro sobre el color. */
@@ -184,7 +191,7 @@ const realApi = {
   async list(tid) {
     const none = Promise.resolve({ data: [] });
     const [clients, strategies, members, projects, items] = await Promise.all([
-      db.from('client').select('id, name, status, owner_id, industry, archived_at, is_internal').eq('tenant_id', tid).eq('is_internal', false).order('name'),
+      db.from('client').select('id, name, status, owner_id, industry, website, archived_at, is_internal').eq('tenant_id', tid).eq('is_internal', false).order('name'),
       db.from('client_strategy').select('*').eq('tenant_id', tid),
       db.from(app().memberTable).select('id, name, active').eq('tenant_id', tid).eq('kind', 'human').order('name'),   // sin los agentes de IA
       app().has('proyectos:view') ? db.from('project').select('id, client_id, kind, status, archived_at').eq('tenant_id', tid).eq('kind', 'retainer') : none,
@@ -202,6 +209,47 @@ const realApi = {
   async save(_, cid, fields, note) { return check(await db.rpc('save_strategy', { p_client_id: cid, p_fields: fields, p_note: note || null })); },
   async setStatus(_, cid, status) { return check(await db.rpc('set_strategy_status', { p_client_id: cid, p_status: status })); },
   async restore(_, cid, version) { return check(await db.rpc('restore_strategy', { p_client_id: cid, p_version: version })); },
+  // Estudio Creativo IA: catálogo de productos, públicos estructurados e investigación IA
+  async products(tid, cid) { return check(await db.from('client_product').select('*').eq('tenant_id', tid).eq('client_id', cid).order('created_at')); },
+  async saveProduct(tid, id, values) {
+    const q = id ? db.from('client_product').update(values).eq('tenant_id', tid).eq('id', id)
+                 : db.from('client_product').insert({ ...values, tenant_id: tid });
+    return check(await q.select().single());
+  },
+  async deleteProduct(tid, id) { check(await db.from('client_product').delete().eq('tenant_id', tid).eq('id', id).select('id').single()); },
+  async audiences(tid, cid) { return check(await db.from('client_audience').select('*').eq('tenant_id', tid).eq('client_id', cid).order('created_at')); },
+  async saveAudience(tid, id, values) {
+    const q = id ? db.from('client_audience').update(values).eq('tenant_id', tid).eq('id', id)
+                 : db.from('client_audience').insert({ ...values, tenant_id: tid });
+    return check(await q.select().single());
+  },
+  async deleteAudience(tid, id) { check(await db.from('client_audience').delete().eq('tenant_id', tid).eq('id', id).select('id').single()); },
+  async researchBrand(_, cid, url) {
+    const { data, error } = await db.functions.invoke('creative-studio', { body: { action: 'research_brand', client_id: cid, url } });
+    if (error) throw new Error(await functionError(error, 'No se pudo investigar la marca.'));
+    return data;
+  },
+  async researchProduct(_, cid, productId) {
+    const { data, error } = await db.functions.invoke('creative-studio', { body: { action: 'research_product', client_id: cid, product_id: productId } });
+    if (error) throw new Error(await functionError(error, 'No se pudieron investigar públicos para el producto.'));
+    return data;
+  },
+  // Estudio Visual (Fase 2): biblioteca de activos creativos + Supabase Storage
+  async creativeAssets(tid, cid) { return check(await db.from('creative_asset').select('*').eq('tenant_id', tid).eq('client_id', cid).order('created_at', { ascending: false })); },
+  async saveCreativeAsset(tid, id, values) {
+    const q = id ? db.from('creative_asset').update(values).eq('tenant_id', tid).eq('id', id)
+                 : db.from('creative_asset').insert({ ...values, tenant_id: tid });
+    return check(await q.select().single());
+  },
+  async deleteCreativeAsset(tid, id) { check(await db.from('creative_asset').delete().eq('tenant_id', tid).eq('id', id).select('id').single()); },
+  async uploadAssetImage(tid, cid, file) {
+    const ext = (file.name.split('.').pop() || 'png').replace(/[^a-z0-9]/gi, '').slice(0, 6) || 'png';
+    const path = `${tid}/${cid}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { error } = await db.storage.from('creative-assets').upload(path, file, { contentType: file.type, upsert: false });
+    if (error) throw new Error(error.message);
+    const { data: signed } = await db.storage.from('creative-assets').createSignedUrl(path, 60 * 60 * 24 * 30);
+    return { storage_path: path, image_url: signed?.signedUrl || null };
+  },
 };
 
 const canViewDemo = () => VIEW.some(demoHas), canEditDemo = () => EDIT.some(demoHas);
@@ -217,7 +265,7 @@ export const demoApi = {
     await delay();
     if (!canViewDemo()) deny(NO_VIEW);
     return {
-      clients: table('client').list(c => !c.is_internal).map(({ id, name, status, owner_id, industry, archived_at, is_internal }) => ({ id, name, status, owner_id, industry, archived_at, is_internal })),
+      clients: table('client').list(c => !c.is_internal).map(({ id, name, status, owner_id, industry, website, archived_at, is_internal }) => ({ id, name, status, owner_id, industry, website, archived_at, is_internal })),
       strategies: ST().list(),
       members: table('member').list(m => m.kind !== 'ai').map(({ id, name, active }) => ({ id, name, active })),
       projects: demoHas('proyectos:view') ? table('project').list(p => p.kind === 'retainer').map(({ id, client_id, kind, status, archived_at }) => ({ id, client_id, kind, status, archived_at })) : [],
@@ -281,6 +329,106 @@ export const demoApi = {
     if (!r) { await delay(); fail('Esa versión no está en el historial.', 'P0002'); }
     return demoApi.save(_, cid, contentOf(r.snapshot), 'Restaurada la versión ' + version);
   },
+  // Estudio Creativo IA en modo demo (100 % funcional sin backend)
+  async products(_, cid) {
+    await delay(100);
+    if (!canViewDemo()) deny(NO_VIEW);
+    return table('client_product').list(p => p.client_id === cid);
+  },
+  async saveProduct(_, id, values) {
+    await delay(140);
+    if (!canEditDemo()) deny(NO_EDIT);
+    const err = productError(values); if (err) fail(err, '22023');
+    const row = {
+      client_id: values.client_id, name: txt(values.name), url: txt(values.url) || null,
+      summary: txt(values.summary) || null, price_text: txt(values.price_text) || null,
+      image_url: txt(values.image_url) || null, highlights: (values.highlights || []).map(txt).filter(Boolean),
+      active: values.active !== false, updated_at: nowIso(),
+    };
+    return id ? table('client_product').update(id, row) : table('client_product').insert(row);
+  },
+  async deleteProduct(_, id) {
+    await delay(120);
+    if (!canEditDemo()) deny(NO_EDIT);
+    table('client_product').remove(id);
+    for (const a of table('client_audience').rows()) if (a.product_id === id) a.product_id = null;
+  },
+  async audiences(_, cid) {
+    await delay(100);
+    if (!canViewDemo()) deny(NO_VIEW);
+    return table('client_audience').list(a => a.client_id === cid);
+  },
+  async saveAudience(_, id, values) {
+    await delay(140);
+    if (!canEditDemo()) deny(NO_EDIT);
+    const err = audienceError(values); if (err) fail(err, '22023');
+    const row = {
+      client_id: values.client_id, product_id: values.product_id || null, name: txt(values.name),
+      description: txt(values.description) || null,
+      pain_points: (values.pain_points || []).map(txt).filter(Boolean),
+      desired_outcomes: (values.desired_outcomes || []).map(txt).filter(Boolean),
+      objections: (values.objections || []).map(txt).filter(Boolean),
+      approved: values.approved !== false, updated_at: nowIso(),
+    };
+    return id ? table('client_audience').update(id, row) : table('client_audience').insert(row);
+  },
+  async deleteAudience(_, id) {
+    await delay(120);
+    if (!canEditDemo()) deny(NO_EDIT);
+    table('client_audience').remove(id);
+  },
+  async researchBrand(_, cid, url) {
+    await delay(420);
+    if (!canEditDemo()) deny(NO_EDIT);
+    if (!isSafePublicUrl(url)) fail('Pegá una URL pública válida con https://.', '22023');
+    const cl = table('client').get(cid); if (!cl) fail('El cliente no existe o no tenés acceso.', 'P0002');
+    const research = simulateBrandResearch(cl, url);
+    table('creative_job').insert({ member_id: demoMeId(), client_id: cid, kind: 'research_brand', status: 'done', provider: 'demo', model: 'demo-sim', tokens_in: 820, tokens_out: 1140, error: null });
+    return { research, source_url: url, provider: 'demo', model: 'demo-sim' };
+  },
+  async researchProduct(_, cid, productId) {
+    await delay(380);
+    if (!canEditDemo()) deny(NO_EDIT);
+    const cl = table('client').get(cid); if (!cl) fail('El cliente no existe o no tenés acceso.', 'P0002');
+    const pr = table('client_product').get(productId); if (!pr) fail('El producto no existe.', 'P0002');
+    const audiences = simulateProductAudiences(cl, pr);
+    table('creative_job').insert({ member_id: demoMeId(), client_id: cid, kind: 'research_product', status: 'done', provider: 'demo', model: 'demo-sim', tokens_in: 540, tokens_out: 780, error: null });
+    return { audiences, product_id: productId, provider: 'demo', model: 'demo-sim' };
+  },
+  // Estudio Visual (Fase 2) en modo demo
+  async creativeAssets(_, cid) {
+    await delay(100);
+    if (!canViewDemo()) deny(NO_VIEW);
+    return table('creative_asset').list(a => a.client_id === cid);
+  },
+  async saveCreativeAsset(_, id, values) {
+    await delay(140);
+    if (!canEditDemo()) deny(NO_EDIT);
+    const err = assetError(values); if (err) fail(err, '22023');
+    const row = {
+      client_id: values.client_id, kind: values.kind, name: txt(values.name),
+      description: txt(values.description) || null, storage_path: txt(values.storage_path) || null,
+      image_url: txt(values.image_url) || null, tags: (values.tags || []).map(txt).filter(Boolean),
+      active: values.active !== false, updated_at: nowIso(),
+    };
+    return id ? table('creative_asset').update(id, row) : table('creative_asset').insert(row);
+  },
+  async deleteCreativeAsset(_, id) {
+    await delay(120);
+    if (!canEditDemo()) deny(NO_EDIT);
+    table('creative_asset').remove(id);
+  },
+  async uploadAssetImage(_, cid, file) {
+    await delay(150);
+    if (!canEditDemo()) deny(NO_EDIT);
+    const dataUrl = await new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result || ''));
+      fr.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+      fr.readAsDataURL(file);
+    });
+    return { storage_path: `demo/${cid}/${file.name}`, image_url: dataUrl };
+  },
 };
 const api = () => (demo ? demoApi : realApi);
 
@@ -305,13 +453,19 @@ const EMPTY_FILTERS = () => ({ q: '', status: '', owner: '', content: false, chu
 // ---------------------------------------------------------------- componente
 function strategyPage() {
   return {
-    ...helpers, LABELS, SECTIONS, EXTRA_SECTIONS, TEXTS, CHANNELS, FORMATS, LIMITS, STATUS_LABEL,
+    ...helpers, LABELS, SECTIONS, EXTRA_SECTIONS, TEXTS, CHANNELS, FORMATS, LIMITS, STATUS_LABEL, LOCALE_VARIANTS, LOCALE_LABEL, ASSET_KINDS, ASSET_KIND_LABEL,
     loaded: false, loading: false, error: '', gen: 0, loadPromise: null,
     clients: [], strategies: [], members: [], projects: [], contentClients: [],
     f: EMPTY_FILTERS(),
     // editor
     cid: null, form: null, original: '', base: null, note: '', preview: {}, tried: false, saveError: '', busy: false, active: 'summary', after: null,
     copied: '', observer: null,
+    // Estudio Creativo IA: catálogo de productos, públicos estructurados, activos creativos e investigación IA
+    products: [], audiences: [], creativeAssets: [], creativeLoading: false, creativeGen: 0,
+    aiModal: { url: '', busy: false, error: '', preview: null, applyProducts: true, applyAudiences: true },
+    prodForm: null, prodErr: '', prodBusy: false, researchingProdId: null,
+    audForm: null, audErr: '', audBusy: false,
+    assetFilter: '', assetForm: null, assetErr: '', assetBusy: false, assetUploading: false,
     // historial
     revs: [], revsFor: null, revsLoading: false, revsError: '', revView: null,
     ask: { title: '', desc: '', ok: '', run: null, destructive: false },
@@ -322,7 +476,7 @@ function strategyPage() {
       this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
       window.addEventListener('gf:context', () => {
         this.loaded = false; this.gen++; this.revsFor = null;
-        for (const r of ['hist', 'ask']) if (this.$refs[r]?.open) this.$refs[r].close();
+        for (const r of ['hist', 'ask', 'aiResearch']) if (this.$refs[r]?.open) this.$refs[r].close();
         if (!app().hasAny(...VIEW)) { this.cid = null; this.form = null; return; }
         maybeLoad();
       });
@@ -330,6 +484,7 @@ function strategyPage() {
       window.addEventListener('gf:data-changed', e => {
         const tb = e.detail?.table; if (e.detail?.source === 'strategy' || !this.loaded) return;
         if (['client', 'client_strategy', 'project', 'content_item', 'member'].includes(tb)) { clearTimeout(t); t = setTimeout(() => this.load(true), 150); }
+        if (['client_product', 'client_audience', 'creative_asset'].includes(tb) && this.cid) this.loadCreative(this.cid);
       });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
       window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'strategy' && this.loaded) this.load(true); });   // refresco automático del shell
@@ -444,6 +599,8 @@ function strategyPage() {
       this.disconnect();
       this.cid = client_id; this.setBase(this.strategyOf(client_id)); this.note = ''; this.preview = {}; this.active = 'summary';
       this.revs = []; this.revsFor = null; this.revView = null;
+      this.prodForm = null; this.audForm = null; this.assetForm = null; this.products = []; this.audiences = []; this.creativeAssets = [];
+      this.loadCreative(client_id);
       history.replaceState(null, '', '#/estrategia/' + encodeURIComponent(client_id));
       app().crumbDetail = this.clientName(client_id) || '';   // el shell lo muestra en la ruta de migas si lo soporta
       window.scrollTo({ top: 0 });
@@ -475,7 +632,13 @@ function strategyPage() {
     get st() { return statusOf(this.base); },
     get index() {
       const f = this.fields, has = key => SECTION_FIELDS[key].some(k => (isList(k) ? (f[k] || []).length > 0 : !!f[k]));
-      return [...SECTIONS.map((s, i) => ({ ...s, n: i + 1, done: has(s.key), counts: true })), ...EXTRA_SECTIONS.map((s, i) => ({ ...s, n: SECTIONS.length + i + 1, done: has(s.key), counts: false }))];
+      return [
+        ...SECTIONS.map((s, i) => ({ ...s, n: i + 1, done: has(s.key), counts: true })),
+        ...EXTRA_SECTIONS.map((s, i) => ({ ...s, n: SECTIONS.length + i + 1, done: has(s.key), counts: false })),
+        { key: 'products', label: 'Catálogo de productos', n: ALL_SECTIONS.length + 1, done: this.products.length > 0, counts: false },
+        { key: 'audiences', label: 'Públicos detallados', n: ALL_SECTIONS.length + 2, done: this.audiences.length > 0, counts: false },
+        { key: 'creative_assets', label: 'Activos creativos', n: ALL_SECTIONS.length + 3, done: this.creativeAssets.length > 0, counts: false },
+      ];
     },
     secNum(key) { return ALL_SECTIONS.findIndex(s => s.key === key) + 1; },
     secLabel(key) { return ALL_SECTIONS.find(s => s.key === key)?.label || key; },
@@ -676,6 +839,277 @@ function strategyPage() {
       setTimeout(() => document.body.classList.remove('gf-printing-strat'), 0);
     },
     printHtml() { return docHtml(this.print?.s, { internal: false, skipEmpty: true, fmtNum: n => this.num(n, 1) }); },
+
+    // ---- Estudio Creativo IA: investigación de marca, productos y públicos detallados
+    async loadCreative(cid) {
+      if (!app().tenant || !cid) return;
+      const g = ++this.creativeGen;
+      this.creativeLoading = true;
+      try {
+        const [prods, auds, assets] = await Promise.all([
+          api().products(app().tenant.id, cid),
+          api().audiences(app().tenant.id, cid),
+          api().creativeAssets(app().tenant.id, cid).catch(() => []),
+        ]);
+        if (g !== this.creativeGen || cid !== this.cid) return;
+        this.products = prods || [];
+        this.audiences = auds || [];
+        this.creativeAssets = assets || [];
+      } catch (_) {
+        if (g === this.creativeGen) { this.products = []; this.audiences = []; this.creativeAssets = []; }
+      }
+      if (g === this.creativeGen) this.creativeLoading = false;
+    },
+    productName(pid) { return this.products.find(p => p.id === pid)?.name || ''; },
+    openAiResearch() {
+      if (!this.canEdit || !this.cid) return;
+      const defaultUrl = this.form?.source_url || (httpsUrl(this.client?.website) ? this.client.website : '') || '';
+      this.aiModal = { url: defaultUrl, busy: false, error: '', preview: null, applyProducts: true, applyAudiences: true };
+      this.$refs.aiResearch?.showModal();
+    },
+    async runAiResearch() {
+      if (this.aiModal.busy || !this.cid) return;
+      const url = txt(this.aiModal.url);
+      if (!isSafePublicUrl(url)) { this.aiModal.error = 'Pegá una URL pública válida que empiece con https://.'; return; }
+      this.aiModal.busy = true; this.aiModal.error = ''; this.aiModal.preview = null;
+      try {
+        const res = await api().researchBrand(app().tenant.id, this.cid, url);
+        this.aiModal.preview = { ...res.research, source_url: res.source_url || url };
+      } catch (e) {
+        this.aiModal.error = this.msg(e);
+      }
+      this.aiModal.busy = false;
+    },
+    async applyAiResearch(overwrite = false) {
+      const r = this.aiModal.preview;
+      if (!r || !this.form || !this.cid) return;
+      const setTxt = (k, v) => { if (v && (overwrite || !txt(this.form[k]))) this.form[k] = v; };
+      setTxt('summary', r.summary);
+      setTxt('value_proposition', r.value_proposition);
+      setTxt('tone_of_voice', r.tone_of_voice);
+      setTxt('visual_style', r.visual_style);
+      setTxt('dos', r.dos);
+      setTxt('donts', r.donts);
+      setTxt('hashtags', r.hashtags);
+      if (r.source_url) this.form.source_url = r.source_url;
+      if (r.locale_variant && LOCALE_LABEL[r.locale_variant]) this.form.locale_variant = r.locale_variant;
+      if (Array.isArray(r.brand_colors) && r.brand_colors.length && (overwrite || !this.form.brand_colors.length)) {
+        this.form.brand_colors = r.brand_colors.filter(c => validHex(c.hex)).slice(0, LIMITS.brand_colors)
+          .map(c => ({ name: c.name || 'Color', hex: c.hex.toUpperCase(), usage: c.usage || '', _k: rowKey() }));
+      }
+      if (Array.isArray(r.typography) && r.typography.length && (overwrite || !this.form.typography.length)) {
+        this.form.typography = r.typography.slice(0, LIMITS.typography)
+          .map(t => ({ name: t.name || '', usage: t.usage || '', url: httpsUrl(t.url) ? t.url : '', _k: rowKey() }));
+      }
+      if (Array.isArray(r.content_pillars) && r.content_pillars.length && (overwrite || !this.form.content_pillars.length)) {
+        this.form.content_pillars = r.content_pillars.slice(0, LIMITS.content_pillars)
+          .map(p => ({ name: p.name || '', description: p.description || '', share_pct: Number(p.share_pct) || 0, _k: rowKey() }));
+      }
+      let addedProds = 0, addedAuds = 0;
+      if (this.aiModal.applyProducts && Array.isArray(r.products)) {
+        const existing = new Set(this.products.map(p => p.name.toLowerCase()));
+        for (const p of r.products.slice(0, 6)) {
+          if (!txt(p.name) || existing.has(txt(p.name).toLowerCase())) continue;
+          try {
+            const saved = await api().saveProduct(app().tenant.id, null, {
+              client_id: this.cid, name: p.name, summary: p.summary || '', price_text: p.price_text || '',
+              highlights: Array.isArray(p.highlights) ? p.highlights : [], active: true,
+            });
+            this.products.push(saved); addedProds++;
+          } catch (_) { /* seguir con el resto */ }
+        }
+        if (addedProds) emitChange('client_product', 'strategy');
+      }
+      if (this.aiModal.applyAudiences && Array.isArray(r.audiences)) {
+        const existing = new Set(this.audiences.map(a => a.name.toLowerCase()));
+        for (const a of r.audiences.slice(0, 6)) {
+          if (!txt(a.name) || existing.has(txt(a.name).toLowerCase())) continue;
+          try {
+            const saved = await api().saveAudience(app().tenant.id, null, {
+              client_id: this.cid, product_id: null, name: a.name, description: a.description || '',
+              pain_points: Array.isArray(a.pain_points) ? a.pain_points : [],
+              desired_outcomes: Array.isArray(a.desired_outcomes) ? a.desired_outcomes : [],
+              objections: Array.isArray(a.objections) ? a.objections : [], approved: true,
+            });
+            this.audiences.push(saved); addedAuds++;
+          } catch (_) { /* seguir con el resto */ }
+        }
+        if (addedAuds) emitChange('client_audience', 'strategy');
+      }
+      this.$refs.aiResearch?.close();
+      const extras = [addedProds ? this.plural(addedProds, 'producto', 'productos') : '', addedAuds ? this.plural(addedAuds, 'público', 'públicos') : ''].filter(Boolean).join(' y ');
+      app().toast('success', 'Investigación aplicada', extras ? `Revisá los campos y guardá la estrategia. Se sumaron ${extras}.` : 'Revisá los campos y guardá la estrategia.');
+    },
+    openNewProduct() {
+      this.prodErr = '';
+      this.prodForm = { id: null, name: '', url: '', price_text: '', summary: '', highlightsText: '' };
+    },
+    editProduct(p) {
+      this.prodErr = '';
+      this.prodForm = { id: p.id, name: p.name || '', url: p.url || '', price_text: p.price_text || '', summary: p.summary || '', highlightsText: (p.highlights || []).join('\n') };
+    },
+    async saveProduct() {
+      if (this.prodBusy || !this.prodForm || !this.cid) return;
+      const payload = {
+        client_id: this.cid, name: txt(this.prodForm.name), url: txt(this.prodForm.url) || null,
+        price_text: txt(this.prodForm.price_text) || null, summary: txt(this.prodForm.summary) || null,
+        highlights: lines(this.prodForm.highlightsText), active: true,
+      };
+      const err = productError(payload);
+      if (err) { this.prodErr = err; return; }
+      this.prodBusy = true; this.prodErr = '';
+      try {
+        const saved = await api().saveProduct(app().tenant.id, this.prodForm.id, payload);
+        const i = this.products.findIndex(x => x.id === saved.id);
+        i < 0 ? this.products.push(saved) : (this.products[i] = saved);
+        this.prodForm = null;
+        emitChange('client_product', 'strategy');
+        app().toast('success', i < 0 ? 'Producto agregado' : 'Producto guardado', saved.name);
+      } catch (e) { this.prodErr = this.msg(e); }
+      this.prodBusy = false;
+    },
+    removeProduct(p) {
+      this.confirm('¿Eliminar producto?', `Se va a eliminar «${p.name}» del catálogo. Los públicos vinculados quedan como públicos de marca.`, 'Eliminar', async () => {
+        try {
+          await api().deleteProduct(app().tenant.id, p.id);
+          this.products = this.products.filter(x => x.id !== p.id);
+          this.audiences = this.audiences.map(a => (a.product_id === p.id ? { ...a, product_id: null } : a));
+          emitChange('client_product', 'strategy');
+          app().toast('success', 'Producto eliminado', p.name);
+        } catch (e) { app().toast('error', 'No se pudo eliminar', this.msg(e)); }
+      }, true);
+    },
+    async researchProductAudiences(p) {
+      if (this.researchingProdId || !this.cid) return;
+      this.researchingProdId = p.id;
+      try {
+        const res = await api().researchProduct(app().tenant.id, this.cid, p.id);
+        let added = 0;
+        for (const a of (res.audiences || []).slice(0, 5)) {
+          if (!txt(a.name)) continue;
+          const saved = await api().saveAudience(app().tenant.id, null, {
+            client_id: this.cid, product_id: p.id, name: a.name, description: a.description || '',
+            pain_points: Array.isArray(a.pain_points) ? a.pain_points : [],
+            desired_outcomes: Array.isArray(a.desired_outcomes) ? a.desired_outcomes : [],
+            objections: Array.isArray(a.objections) ? a.objections : [], approved: true,
+          });
+          this.audiences.push(saved); added++;
+        }
+        if (added) emitChange('client_audience', 'strategy');
+        app().toast('success', 'Públicos investigados', `Se sumaron ${this.plural(added, 'público', 'públicos')} para «${p.name}».`);
+        this.$nextTick(() => this.goSection('audiences'));
+      } catch (e) { app().toast('error', 'No se pudieron investigar públicos', this.msg(e)); }
+      this.researchingProdId = null;
+    },
+    openNewAudience() {
+      this.audErr = '';
+      this.audForm = { id: null, product_id: '', name: '', description: '', painsText: '', desiresText: '', objectionsText: '', approved: true };
+    },
+    editAudience(a) {
+      this.audErr = '';
+      this.audForm = {
+        id: a.id, product_id: a.product_id || '', name: a.name || '', description: a.description || '',
+        painsText: (a.pain_points || []).join('\n'), desiresText: (a.desired_outcomes || []).join('\n'),
+        objectionsText: (a.objections || []).join('\n'), approved: a.approved !== false,
+      };
+    },
+    async saveAudience() {
+      if (this.audBusy || !this.audForm || !this.cid) return;
+      const payload = {
+        client_id: this.cid, product_id: this.audForm.product_id || null, name: txt(this.audForm.name),
+        description: txt(this.audForm.description) || null,
+        pain_points: lines(this.audForm.painsText), desired_outcomes: lines(this.audForm.desiresText),
+        objections: lines(this.audForm.objectionsText), approved: this.audForm.approved !== false,
+      };
+      const err = audienceError(payload);
+      if (err) { this.audErr = err; return; }
+      this.audBusy = true; this.audErr = '';
+      try {
+        const saved = await api().saveAudience(app().tenant.id, this.audForm.id, payload);
+        const i = this.audiences.findIndex(x => x.id === saved.id);
+        i < 0 ? this.audiences.push(saved) : (this.audiences[i] = saved);
+        this.audForm = null;
+        emitChange('client_audience', 'strategy');
+        app().toast('success', i < 0 ? 'Público agregado' : 'Público guardado', saved.name);
+      } catch (e) { this.audErr = this.msg(e); }
+      this.audBusy = false;
+    },
+    async toggleAudienceApproved(a) {
+      if (!this.canEdit) return;
+      try {
+        const saved = await api().saveAudience(app().tenant.id, a.id, { ...a, approved: !a.approved });
+        const i = this.audiences.findIndex(x => x.id === a.id);
+        if (i >= 0) this.audiences[i] = saved;
+        emitChange('client_audience', 'strategy');
+      } catch (e) { app().toast('error', 'No se pudo actualizar', this.msg(e)); }
+    },
+    removeAudience(a) {
+      this.confirm('¿Eliminar público?', `Se va a eliminar «${a.name}» de los públicos detallados.`, 'Eliminar', async () => {
+        try {
+          await api().deleteAudience(app().tenant.id, a.id);
+          this.audiences = this.audiences.filter(x => x.id !== a.id);
+          emitChange('client_audience', 'strategy');
+          app().toast('success', 'Público eliminado', a.name);
+        } catch (e) { app().toast('error', 'No se pudo eliminar', this.msg(e)); }
+      }, true);
+    },
+    // ---- Biblioteca de activos creativos (Fase 2)
+    get filteredAssets() {
+      return this.assetFilter ? this.creativeAssets.filter(a => a.kind === this.assetFilter) : this.creativeAssets;
+    },
+    openNewAsset() {
+      this.assetErr = '';
+      this.assetForm = { id: null, kind: this.assetFilter || 'persona', name: '', description: '', image_url: '', storage_path: '', tagsText: '' };
+    },
+    editAsset(a) {
+      this.assetErr = '';
+      this.assetForm = { id: a.id, kind: a.kind || 'persona', name: a.name || '', description: a.description || '', image_url: a.image_url || '', storage_path: a.storage_path || '', tagsText: (a.tags || []).join(', ') };
+    },
+    async uploadAssetFile(ev) {
+      const file = ev.target?.files?.[0];
+      if (!file || !this.assetForm || !this.cid) return;
+      if (file.size > 10 * 1024 * 1024) { this.assetErr = 'La imagen supera los 10 MB.'; return; }
+      this.assetUploading = true; this.assetErr = '';
+      try {
+        const res = await api().uploadAssetImage(app().tenant.id, this.cid, file);
+        this.assetForm.storage_path = res.storage_path || '';
+        this.assetForm.image_url = res.image_url || '';
+      } catch (e) { this.assetErr = this.msg(e); }
+      this.assetUploading = false;
+    },
+    async saveAsset() {
+      if (this.assetBusy || !this.assetForm || !this.cid) return;
+      const payload = {
+        client_id: this.cid, kind: this.assetForm.kind, name: txt(this.assetForm.name),
+        description: txt(this.assetForm.description) || null,
+        image_url: txt(this.assetForm.image_url) || null,
+        storage_path: txt(this.assetForm.storage_path) || null,
+        tags: String(this.assetForm.tagsText || '').split(',').map(txt).filter(Boolean),
+        active: true,
+      };
+      const err = assetError(payload);
+      if (err) { this.assetErr = err; return; }
+      this.assetBusy = true; this.assetErr = '';
+      try {
+        const saved = await api().saveCreativeAsset(app().tenant.id, this.assetForm.id, payload);
+        const i = this.creativeAssets.findIndex(x => x.id === saved.id);
+        i < 0 ? this.creativeAssets.unshift(saved) : (this.creativeAssets[i] = saved);
+        this.assetForm = null;
+        emitChange('creative_asset', 'strategy');
+        app().toast('success', i < 0 ? 'Activo agregado' : 'Activo guardado', saved.name);
+      } catch (e) { this.assetErr = this.msg(e); }
+      this.assetBusy = false;
+    },
+    removeAsset(a) {
+      this.confirm('¿Eliminar activo creativo?', `Se va a quitar «${a.name}» de la biblioteca del cliente.`, 'Eliminar', async () => {
+        try {
+          await api().deleteCreativeAsset(app().tenant.id, a.id);
+          this.creativeAssets = this.creativeAssets.filter(x => x.id !== a.id);
+          emitChange('creative_asset', 'strategy');
+          app().toast('success', 'Activo eliminado', a.name);
+        } catch (e) { app().toast('error', 'No se pudo eliminar', this.msg(e)); }
+      }, true);
+    },
 
     // ---- confirmaciones
     confirm(title, desc, ok, run, destructive = false) { this.ask = { title, desc, ok, run, destructive }; this.$refs.ask.showModal(); },

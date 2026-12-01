@@ -1,0 +1,222 @@
+// Tests del Estudio Creativo IA (Fase 1): validaciones puras, protección anti-SSRF, conversión 1→7 formatos a content_item
+// y flujo completo en modo demo (investigar marca, productos, públicos, 25 titulares, repurposing y mandar al calendario).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+globalThis.window ??= globalThis;
+globalThis.location ??= { search: '?demo', hash: '', pathname: '/' };
+
+const CR = await import('../js/data/creative.js');
+const MA = await import('../js/data/meta-ads.js');
+const ST = await import('../js/modules/strategy.js');
+const CC = await import('../js/modules/content.js');
+const { CHANNELS, FORMATS } = await import('../js/data/strategy.js');
+const { setDemoPersona, table } = await import('../js/demo/db.js');
+
+test('isSafePublicUrl: permite https público y bloquea http, localhost, IPs privadas y credenciales', () => {
+  assert.equal(CR.isSafePublicUrl('https://panaderialopez.com.ar/productos'), true);
+  assert.equal(CR.isSafePublicUrl('https://sub.dominio.org:443/nota?a=1'), true);
+  assert.equal(CR.isSafePublicUrl('http://ejemplo.com'), false);
+  assert.equal(CR.isSafePublicUrl('https://localhost/admin'), false);
+  assert.equal(CR.isSafePublicUrl('https://foo.local/api'), false);
+  assert.equal(CR.isSafePublicUrl('https://127.0.0.1/'), false);
+  assert.equal(CR.isSafePublicUrl('https://10.0.0.5/'), false);
+  assert.equal(CR.isSafePublicUrl('https://169.254.169.254/latest/meta-data'), false);
+  assert.equal(CR.isSafePublicUrl('https://192.168.1.1/'), false);
+  assert.equal(CR.isSafePublicUrl('https://[::1]/'), false);
+  assert.equal(CR.isSafePublicUrl('https://user:pass@ejemplo.com'), false);
+  assert.equal(CR.isSafePublicUrl('https://ejemplo.com:8443/'), false);
+  assert.equal(CR.isSafePublicUrl('no-es-url'), false);
+});
+
+test('validaciones puras: productError, audienceError, ideaError', () => {
+  assert.equal(CR.productError({ name: '' }), 'Escribí el nombre del producto o servicio (hasta 160 caracteres).');
+  assert.equal(CR.productError({ name: 'Pack', url: 'http://inseguro.com' }), 'El link del producto tiene que ser una URL pública con https://.');
+  assert.equal(CR.productError({ name: 'Pack', url: 'https://ejemplo.com/pack', highlights: ['A', 'B'] }), '');
+
+  assert.equal(CR.audienceError({ name: '' }), 'Escribí el nombre del público (hasta 160 caracteres).');
+  assert.equal(CR.audienceError({ name: 'Familias', pain_points: Array(16).fill('x') }), 'Podés cargar hasta 15 dolores.');
+  assert.equal(CR.audienceError({ name: 'Familias', pain_points: ['Demoras'], desired_outcomes: ['Rapidez'], objections: ['Precio'] }), '');
+
+  assert.equal(CR.ideaError({ client_id: '', title: 'Hola' }), 'Elegí el cliente.');
+  assert.equal(CR.ideaError({ client_id: 'c1', source_kind: 'url', source_url: 'https://127.0.0.1/x', title: 'Nota' }), 'Pegá una URL pública válida con https:// para leer la noticia.');
+  assert.equal(CR.ideaError({ client_id: 'c1', source_kind: 'free', title: '' }), 'Escribí un título o idea (hasta 240 caracteres).');
+  assert.equal(CR.ideaError({ client_id: 'c1', source_kind: 'url', source_url: 'https://ejemplo.com/noticia', title: 'Tendencia 2026' }), '');
+});
+
+test('formatOutputToContentItem: los 7 formatos generan content_item válidos según enums de content.js', () => {
+  const client = table('client').get('c1');
+  const strategy = table('client_strategy').find(s => s.client_id === 'c1');
+  const outputs = CR.simulateRepurpose(client, strategy, { title: 'Desayuno artesanal en 5 minutos', angle: 'practical_guide' });
+  const idea = { id: 'test-idea', client_id: 'c1', title: 'Desayuno artesanal en 5 minutos', outputs };
+
+  assert.equal(CR.OUTPUT_FORMATS.length, 7);
+  for (const fm of CR.OUTPUT_FORMATS) {
+    const item = CR.formatOutputToContentItem(idea, fm.key, { client_id: 'c1', publish_on: '2026-12-10', status: 'idea' });
+    assert.ok(CHANNELS.includes(item.channel), `Canal inválido en ${fm.key}: ${item.channel}`);
+    assert.ok(FORMATS.includes(item.format), `Formato inválido en ${fm.key}: ${item.format}`);
+    assert.equal(CC.validateItem(item), '', `Validación fallida en ${fm.key}`);
+    assert.ok(item.title.length > 0 && item.title.length <= 200);
+    assert.ok(item.copy && item.copy.length > 10 && item.copy.length <= 10000);
+  }
+  assert.ok(CR.summarizeAudience({ name: 'Familias', pain_points: ['a', 'b'], desired_outcomes: ['c'], objections: ['d'] }).includes('Familias'));
+  const ctx = CR.buildBrandContext(strategy, { id: 'p1', name: 'Medialunas', summary: 'Ricas', highlights: ['Manteca'] }, null);
+  assert.equal(ctx.locale, 'es-AR');
+  assert.equal(ctx.product.name, 'Medialunas');
+});
+
+test('flujo completo en modo demo: research_brand, research_product, 25 titulares, repurposing 1→7 y mandar al calendario', async () => {
+  setDemoPersona('m1'); // dueña: permisos completos
+  // 1. Investigar marca con IA
+  const brandRes = await ST.demoApi.researchBrand(null, 'c1', 'https://panaderialopez.com.ar');
+  assert.equal(brandRes.source_url, 'https://panaderialopez.com.ar');
+  assert.ok(brandRes.research.summary && brandRes.research.brand_colors.length >= 2);
+  assert.ok(brandRes.research.products.length >= 1 && brandRes.research.audiences.length >= 1);
+
+  // 2. Guardar producto e investigar públicos específicos
+  const prod = await ST.demoApi.saveProduct(null, null, { client_id: 'c1', name: 'Pan dulce artesanal', price_text: '$19.500', summary: 'Receta familiar con frutos secos.', highlights: ['Sin conservantes'] });
+  assert.ok(prod.id);
+  const prodAuds = await ST.demoApi.researchProduct(null, 'c1', prod.id);
+  assert.ok(prodAuds.audiences.length >= 3);
+  const savedAud = await ST.demoApi.saveAudience(null, null, { client_id: 'c1', product_id: prod.id, ...prodAuds.audiences[0], approved: true });
+  assert.equal(savedAud.product_id, prod.id);
+
+  // 3. Sugerir 25 titulares en Contenidos
+  const hlRes = await CC.demoApi.suggestHeadlines(null, 'c1', { product_id: prod.id, topic: 'Pan dulce de fin de año', count: 25 });
+  assert.equal(hlRes.headlines.length, 25);
+
+  // 4. Generar idea → 7 formatos usando el primer titular
+  const first = hlRes.headlines[0];
+  const genRes = await CC.demoApi.generateRepurpose(null, {
+    client_id: 'c1', product_id: prod.id, audience_id: savedAud.id,
+    source_kind: 'headline', title: first.title, brief: first.brief, angle: first.angle,
+  });
+  assert.ok(genRes.idea.id);
+  assert.equal(Object.keys(genRes.idea.outputs).length, 7);
+
+  // 5. Mandar 2 formatos al calendario de Contenidos y verificar que se crearon content_item reales
+  const beforeCount = table('content_item').list(i => i.client_id === 'c1').length;
+  for (const key of ['carousel', 'newsletter']) {
+    const payload = CR.formatOutputToContentItem(genRes.idea, key, { client_id: 'c1', publish_on: '2026-12-18', status: 'idea' });
+    const created = await CC.demoApi.save(null, null, payload);
+    assert.ok(created.id);
+  }
+  const afterCount = table('content_item').list(i => i.client_id === 'c1').length;
+  assert.equal(afterCount, beforeCount + 2);
+});
+
+test('Fase 2 Estudio Visual: validaciones, activos creativos, carrusel visual, pack Ads TOFU/MOFU/BOFU y envío al calendario', async () => {
+  assert.equal(CR.assetError({ kind: 'otro', name: 'X' }), 'Elegí el tipo de activo creativo.');
+  assert.equal(CR.assetError({ kind: 'persona', name: '' }), 'Escribí el nombre del activo (hasta 160 caracteres).');
+  assert.equal(CR.assetError({ kind: 'persona', name: 'Ana', image_url: 'http://mal.com/a.png' }), 'El link de la imagen tiene que empezar con https://.');
+  assert.equal(CR.assetError({ kind: 'moodboard', name: 'Cálido', image_url: 'https://cdn.ejemplo.com/m.jpg', tags: ['luz'] }), '');
+
+  assert.equal(CR.packError({ client_id: 'c1', kind: 'invalido', title: 'X' }), 'Tipo de pack visual inválido.');
+  assert.equal(CR.packError({ client_id: 'c1', kind: 'ad_pack', title: 'Campaña Q4', funnel_stage: 'all', aspect_ratio: '4:5' }), '');
+
+  setDemoPersona('m1');
+  // 1. Crear activo creativo en Estrategia
+  const asset = await ST.demoApi.saveCreativeAsset(null, null, {
+    client_id: 'c1', kind: 'outfit', name: 'Delantal lino crudo', description: 'Look artesanal real.', tags: ['local', 'lino'],
+  });
+  assert.ok(asset.id);
+
+  // 2. Generar Carrusel visual slide-by-slide usando el activo
+  const carRes = await CC.demoApi.generateVisualPack(null, {
+    client_id: 'c1', kind: 'carousel_visual', title: '5 pasos de nuestro amasado',
+    aspect_ratio: '4:5', slide_count: 5, break_brand_aesthetic: false, asset_ids: [asset.id],
+  });
+  assert.equal(carRes.pack.items.length, 5);
+  const carItem = CR.packItemToContentItem(carRes.pack, 0, { client_id: 'c1', publish_on: '2026-12-20', status: 'idea' });
+  assert.equal(carItem.channel, 'instagram');
+  assert.equal(carItem.format, 'carousel');
+  assert.equal(CC.validateItem(carItem), '');
+
+  // 3. Generar Pack de Ads TOFU/MOFU/BOFU con toggle «Romper estética institucional»
+  const adRes = await CC.demoApi.generateVisualPack(null, {
+    client_id: 'c1', kind: 'ad_pack', title: 'Ads WhatsApp Diciembre',
+    funnel_stage: 'all', aspect_ratio: '9:16', break_brand_aesthetic: true, asset_ids: [asset.id],
+  });
+  assert.equal(adRes.pack.break_brand_aesthetic, true);
+  assert.equal(adRes.pack.items.length, 6);
+  assert.deepEqual([...new Set(adRes.pack.items.map(x => x.stage))], ['tofu', 'mofu', 'bofu']);
+
+  // 4. Mandar un anuncio del pack al calendario y validar content_item real
+  const before = table('content_item').list(i => i.client_id === 'c1').length;
+  const adItem = CR.packItemToContentItem(adRes.pack, 0, { client_id: 'c1', publish_on: '2026-12-21', status: 'in_progress' });
+  assert.equal(adItem.channel, 'ads');
+  assert.equal(adItem.format, 'ad');
+  assert.equal(CC.validateItem(adItem), '');
+  const savedAd = await CC.demoApi.save(null, null, adItem);
+  assert.ok(savedAd.id);
+  assert.equal(table('content_item').list(i => i.client_id === 'c1').length, before + 1);
+});
+
+test('Fase 3 Clonador de Ads + Biblioteca por rubro: validaciones, Meta Ad Library URL, análisis Vision y clonado', async () => {
+  assert.equal(CR.adReferenceError({ brand_name: '', title: 'X', industry: 'fitness' }), 'Escribí la marca de referencia (hasta 120 caracteres).');
+  assert.equal(CR.adReferenceError({ brand_name: 'Ref', title: 'Split', industry: 'inexistente' }), 'Elegí el rubro del anuncio.');
+  assert.equal(CR.adReferenceError({ brand_name: 'Ref', title: 'Split', industry: 'fitness', source_url: 'http://bad.com' }), 'El link de origen tiene que empezar con https://.');
+  assert.equal(CR.adReferenceError({ brand_name: 'Ref', title: 'Split', industry: 'fitness', source_url: 'https://www.facebook.com/ads/library/?q=fit' }), '');
+
+  const libUrl = CR.metaAdLibraryUrl('panaderia artesanal', 'AR');
+  assert.ok(libUrl.startsWith('https://www.facebook.com/ads/library/?') && libUrl.includes('country=AR') && libUrl.includes('panaderia'));
+
+  setDemoPersona('m1');
+  // 1. Analizar anuncio con Vision simulada
+  const ana = await CC.demoApi.analyzeAd(null, { client_id: 'c1', brand_name: 'Rival Bakery', industry: 'gastronomia', ad_copy: '¿Te quedaste sin medialunas el domingo? Reservá con 10% OFF.' });
+  assert.ok(ana.analysis.hook_type && ana.analysis.why_it_works);
+  assert.equal(ana.suggested_stage, 'bofu');
+
+  // 2. Guardar en biblioteca por rubro
+  const ref = await CC.demoApi.saveAdReference(null, null, {
+    brand_name: 'Rival Bakery', title: 'Promo domingo 10% OFF', industry: 'gastronomia',
+    funnel_stage: ana.suggested_stage, ad_copy: 'Reservá con 10% OFF.', analysis: ana.analysis,
+  });
+  assert.ok(ref.id);
+
+  // 3. Clonar en 3 variantes adaptadas al cliente c1 y mandar al calendario
+  const cloned = await CC.demoApi.cloneAd(null, {
+    client_id: 'c1', reference_id: ref.id, product_id: 'cp1', audience_id: 'aud1',
+    aspect_ratio: '4:5', break_brand_aesthetic: true,
+  });
+  assert.equal(cloned.pack.kind, 'ad_clone');
+  assert.equal(cloned.pack.reference_id, ref.id);
+  assert.equal(cloned.pack.items.length, 3);
+
+  const item = CR.packItemToContentItem(cloned.pack, 0, { client_id: 'c1', publish_on: '2026-12-22', status: 'idea' });
+  assert.equal(item.channel, 'ads');
+  assert.equal(item.format, 'ad');
+  assert.equal(CC.validateItem(item), '');
+});
+
+test('Fase 4 Publicación directa y Meta Ads: scopes escritura, validaciones y flujo demo', async () => {
+  // Scopes de escritura opcionales (sin romper el default ads_read)
+  assert.deepEqual(MA.META_SCOPES, ['ads_read']);
+  assert.ok(MA.META_PUBLISH_SCOPES.includes('ads_management') && MA.META_PUBLISH_SCOPES.includes('instagram_content_publish') && MA.META_PUBLISH_SCOPES.includes('pages_manage_posts'));
+  const uWrite = new URL(MA.metaAuthUrl({ appId: '123', redirectUri: 'https://x.supabase.co/functions/v1/connections-hook', state: 's'.repeat(43), write: true }));
+  assert.ok(uWrite.searchParams.get('scope').includes('instagram_content_publish'));
+
+  // Validaciones puras
+  assert.equal(CR.publishSocialError({ client_id: 'c1', target: 'instagram_post', caption: 'Hola', media_url: '' }), 'Instagram requiere una URL pública https:// de la imagen o video.');
+  assert.equal(CR.publishSocialError({ client_id: 'c1', target: 'facebook_post', caption: 'Hola', media_url: '' }), '');
+  assert.equal(CR.metaCampaignError({ client_id: 'c1', ad_account_id: 'mal', campaign_name: 'X', objective: 'OUTCOME_LEADS', daily_budget_cents: 1500 }), 'Elegí una cuenta publicitaria de Meta válida (act_…).');
+  assert.equal(CR.metaCampaignError({ client_id: 'c1', ad_account_id: 'act_12345', campaign_name: 'Promo', objective: 'OUTCOME_LEADS', daily_budget_cents: 1500 }), '');
+
+  // Flujo demo: publicar pieza en Facebook y crear campaña pausada en Meta Ads
+  setDemoPersona('m1');
+  const anyItem = table('content_item').find(i => i.client_id === 'c1');
+  const pubRes = await CC.demoApi.publishSocial(null, {
+    client_id: 'c1', content_item_id: anyItem.id, target: 'facebook_post', caption: 'Medialunas recién salidas del horno.',
+  });
+  assert.equal(pubRes.job.status, 'published');
+  assert.ok(pubRes.job.external_url.startsWith('https://www.facebook.com/'));
+  assert.equal(pubRes.item.status, 'published');
+
+  const campRes = await CC.demoApi.createMetaCampaign(null, {
+    client_id: 'c1', ad_account_id: 'act_9876543210', campaign_name: 'Campaña WhatsApp Fin de Semana',
+    objective: 'OUTCOME_LEADS', daily_budget_cents: 2500, currency: 'USD', cta: 'SEND_WHATSAPP_MESSAGE', initial_status: 'PAUSED',
+  });
+  assert.equal(campRes.job.target, 'meta_ad_campaign');
+  assert.equal(campRes.job.status, 'paused');
+  assert.ok(campRes.job.external_url.startsWith('https://adsmanager.facebook.com/'));
+});
