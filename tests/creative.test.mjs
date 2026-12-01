@@ -7,6 +7,7 @@ globalThis.window ??= globalThis;
 globalThis.location ??= { search: '?demo', hash: '', pathname: '/' };
 
 const CR = await import('../js/data/creative.js');
+const MA = await import('../js/data/meta-ads.js');
 const ST = await import('../js/modules/strategy.js');
 const CC = await import('../js/modules/content.js');
 const { CHANNELS, FORMATS } = await import('../js/data/strategy.js');
@@ -186,4 +187,36 @@ test('Fase 3 Clonador de Ads + Biblioteca por rubro: validaciones, Meta Ad Libra
   assert.equal(item.channel, 'ads');
   assert.equal(item.format, 'ad');
   assert.equal(CC.validateItem(item), '');
+});
+
+test('Fase 4 Publicación directa y Meta Ads: scopes escritura, validaciones y flujo demo', async () => {
+  // Scopes de escritura opcionales (sin romper el default ads_read)
+  assert.deepEqual(MA.META_SCOPES, ['ads_read']);
+  assert.ok(MA.META_PUBLISH_SCOPES.includes('ads_management') && MA.META_PUBLISH_SCOPES.includes('instagram_content_publish') && MA.META_PUBLISH_SCOPES.includes('pages_manage_posts'));
+  const uWrite = new URL(MA.metaAuthUrl({ appId: '123', redirectUri: 'https://x.supabase.co/functions/v1/connections-hook', state: 's'.repeat(43), write: true }));
+  assert.ok(uWrite.searchParams.get('scope').includes('instagram_content_publish'));
+
+  // Validaciones puras
+  assert.equal(CR.publishSocialError({ client_id: 'c1', target: 'instagram_post', caption: 'Hola', media_url: '' }), 'Instagram requiere una URL pública https:// de la imagen o video.');
+  assert.equal(CR.publishSocialError({ client_id: 'c1', target: 'facebook_post', caption: 'Hola', media_url: '' }), '');
+  assert.equal(CR.metaCampaignError({ client_id: 'c1', ad_account_id: 'mal', campaign_name: 'X', objective: 'OUTCOME_LEADS', daily_budget_cents: 1500 }), 'Elegí una cuenta publicitaria de Meta válida (act_…).');
+  assert.equal(CR.metaCampaignError({ client_id: 'c1', ad_account_id: 'act_12345', campaign_name: 'Promo', objective: 'OUTCOME_LEADS', daily_budget_cents: 1500 }), '');
+
+  // Flujo demo: publicar pieza en Facebook y crear campaña pausada en Meta Ads
+  setDemoPersona('m1');
+  const anyItem = table('content_item').find(i => i.client_id === 'c1');
+  const pubRes = await CC.demoApi.publishSocial(null, {
+    client_id: 'c1', content_item_id: anyItem.id, target: 'facebook_post', caption: 'Medialunas recién salidas del horno.',
+  });
+  assert.equal(pubRes.job.status, 'published');
+  assert.ok(pubRes.job.external_url.startsWith('https://www.facebook.com/'));
+  assert.equal(pubRes.item.status, 'published');
+
+  const campRes = await CC.demoApi.createMetaCampaign(null, {
+    client_id: 'c1', ad_account_id: 'act_9876543210', campaign_name: 'Campaña WhatsApp Fin de Semana',
+    objective: 'OUTCOME_LEADS', daily_budget_cents: 2500, currency: 'USD', cta: 'SEND_WHATSAPP_MESSAGE', initial_status: 'PAUSED',
+  });
+  assert.equal(campRes.job.target, 'meta_ad_campaign');
+  assert.equal(campRes.job.status, 'paused');
+  assert.ok(campRes.job.external_url.startsWith('https://adsmanager.facebook.com/'));
 });

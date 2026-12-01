@@ -804,6 +804,9 @@
                     <h3 class="ci-viewer-title" x-text="activePack.title"></h3>
                   </div>
                   <div class="ci-send-bar" x-show="canManage">
+                    <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="activePack.kind === 'ad_pack'" @click="openPublishModal({ client_id: activePack.client_id, title: activePack.title, channel: 'ads', format: 'ad', tab: 'campaign' })">
+                      <svg class="i xs"><use href="/ui/icons.svg#megaphone"/></svg>Crear campaña Meta Ads
+                    </button>
                     <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="packSaveBusy" @click="saveActivePackEdits()" x-text="packSaveBusy ? 'Guardando…' : 'Guardar edición'"></button>
                     <button type="button" class="btn" data-size="xs" :disabled="sendBusy" @click="sendPackToCalendar(null)">
                       <svg class="i xs"><use href="/ui/icons.svg#calendar-check"/></svg>
@@ -1059,6 +1062,9 @@
                   <h3 class="ci-viewer-title" x-text="activeClonePack.title"></h3>
                 </div>
                 <div class="ci-send-bar" x-show="canManage">
+                  <button type="button" class="btn" data-variant="outline" data-size="xs" @click="openPublishModal({ client_id: activeClonePack.client_id, title: activeClonePack.title, channel: 'ads', format: 'ad', tab: 'campaign' })">
+                    <svg class="i xs"><use href="/ui/icons.svg#megaphone"/></svg>Crear campaña Meta Ads
+                  </button>
                   <button type="button" class="btn" data-size="xs" :disabled="sendBusy" @click="sendCloneToCalendar(null)">
                     <svg class="i xs"><use href="/ui/icons.svg#calendar-check"/></svg>Mandar las 3 variantes al calendario
                   </button>
@@ -1121,11 +1127,14 @@
       </div>
 
       <!-- Acciones de estado -->
-      <div class="cc-actions" x-show="draft.id && draftTargets.length">
+      <div class="cc-actions" x-show="draft.id && (draftTargets.length || canManage)">
         <template x-for="to in draftTargets" :key="to">
           <button type="button" class="btn" data-size="sm" :data-variant="actionVariant(to) || null" :disabled="busy" @click="drawerStatus(to)">
             <svg class="i"><use :href="'/ui/icons.svg#' + actionIcon(to)"/></svg><span x-text="actionLabel(to)"></span></button>
         </template>
+        <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage" @click="openPublishModal({ client_id: draft.client_id, content_item_id: draft.id, item_status: original.status, title: draft.title, copy: draft.copy, channel: draft.channel, format: draft.format, asset_url: draft.asset_url })">
+          <svg class="i"><use href="/ui/icons.svg#send"/></svg>Publicar / Meta Ads
+        </button>
       </div>
       <p class="muted xs" x-show="draft.id && readOnly && isAssignee && draftTargets.length">Sos responsable: podés pasarla a producción o a revisión interna.</p>
       <p class="muted xs" x-show="draft.id && readOnly && !draftTargets.length">Solo quien gestiona los contenidos puede editar esta pieza.</p>
@@ -1423,4 +1432,137 @@
     <footer><button type="button" class="btn" data-variant="outline" @click="$el.closest('dialog').close()">Cancelar</button>
       <button type="button" class="btn" data-variant="destructive" @click="confirmDelete()" :disabled="busy">Eliminar</button></footer>
   </div>
+</dialog>
+
+<!-- ============ Publicar en redes / Crear campaña Meta Ads (Fase 4) ============ -->
+<dialog class="drawer cc-pub-drawer" data-side="right" x-ref="publishModal" aria-labelledby="cc-pub-title">
+  <article>
+    <header>
+      <div class="row">
+        <div class="grow">
+          <h2 id="cc-pub-title" class="title-md">Publicar en Meta</h2>
+          <p class="muted xs" x-text="clientName(pub.client_id)"></p>
+        </div>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="$el.closest('dialog').close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+    </header>
+    <section class="drawer-body stack-md">
+      <div class="cl-tabs" role="tablist" aria-label="Destino de publicación">
+        <button type="button" role="tab" :aria-selected="pub.tab === 'social'" @click="pub.tab = 'social'; pub.error = ''">Publicar en IG / Facebook</button>
+        <button type="button" role="tab" :aria-selected="pub.tab === 'campaign'" @click="pub.tab = 'campaign'; pub.error = ''">Crear campaña Meta Ads</button>
+      </div>
+
+      <div class="alert" data-variant="warning" x-show="pub.content_item_id && pub.item_status && !['approved', 'scheduled', 'published'].includes(pub.item_status)">
+        <svg class="i"><use href="/ui/icons.svg#info"/></svg>
+        <section><p>Esta pieza todavía no está aprobada por el cliente. Podés publicarla igual si ya tienen el visto bueno.</p></section>
+      </div>
+
+      <div class="alert" data-variant="destructive" role="alert" x-show="pub.error">
+        <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+        <section><p x-text="pub.error"></p></section>
+      </div>
+
+      <!-- Tab 1: Publicar en Instagram / Facebook -->
+      <div class="stack-sm" x-show="pub.tab === 'social'">
+        <label class="ci-field">
+          <span class="ci-k">Destino *</span>
+          <select class="select sm" x-model="pub.target" aria-label="Destino en redes">
+            <template x-for="t in PUBLISH_TARGETS" :key="t.key"><option :value="t.key" x-text="t.label"></option></template>
+          </select>
+        </label>
+        <label class="ci-field">
+          <span class="ci-k">Texto / Caption *</span>
+          <textarea class="textarea cc-copy" rows="5" maxlength="2200" x-model="pub.caption" placeholder="Escribí el copy final de la publicación…"></textarea>
+        </label>
+        <label class="ci-field">
+          <span class="ci-k" x-text="pub.target.startsWith('instagram_') ? 'URL de imagen o video (https://) *' : 'URL de imagen o link adjunto (opcional)'"></span>
+          <input class="input sm" type="url" inputmode="url" placeholder="https://…" x-model.trim="pub.media_url">
+        </label>
+        <div class="ci-gen-grid" x-show="!pub.loading">
+          <label class="ci-field" x-show="pub.target === 'facebook_post'">
+            <span class="ci-k">ID de página de Facebook</span>
+            <input class="input sm tnum" placeholder="Ej. 104829103847" x-model.trim="pub.page_id">
+          </label>
+          <label class="ci-field" x-show="pub.target.startsWith('instagram_')">
+            <span class="ci-k">ID de Instagram Business</span>
+            <input class="input sm tnum" placeholder="Ej. 17841400123456" x-model.trim="pub.ig_user_id">
+          </label>
+        </div>
+      </div>
+
+      <!-- Tab 2: Crear campaña Meta Ads -->
+      <div class="stack-sm" x-show="pub.tab === 'campaign'">
+        <label class="ci-field">
+          <span class="ci-k">Cuenta publicitaria *</span>
+          <select class="select sm" x-model="pub.ad_account_id" aria-label="Cuenta publicitaria de Meta">
+            <option value="">Elegí una cuenta</option>
+            <template x-for="ac in pub.accounts" :key="ac.external_id"><option :value="ac.external_id" x-text="ac.name"></option></template>
+          </select>
+        </label>
+        <label class="ci-field">
+          <span class="ci-k">Nombre de la campaña *</span>
+          <input class="input sm" maxlength="160" x-model="pub.campaign_name" placeholder="Ej. [TOFU] Promos fin de semana">
+        </label>
+        <div class="ci-gen-grid">
+          <label class="ci-field">
+            <span class="ci-k">Objetivo *</span>
+            <select class="select sm" x-model="pub.objective" aria-label="Objetivo de campaña">
+              <template x-for="ob in META_CAMPAIGN_OBJECTIVES" :key="ob.key"><option :value="ob.key" x-text="ob.label"></option></template>
+            </select>
+          </label>
+          <label class="ci-field">
+            <span class="ci-k">Llamado a la acción (CTA)</span>
+            <select class="select sm" x-model="pub.cta" aria-label="CTA del anuncio">
+              <template x-for="ct in META_AD_CTAS" :key="ct.key"><option :value="ct.key" x-text="ct.label"></option></template>
+            </select>
+          </label>
+          <label class="ci-field">
+            <span class="ci-k">Presupuesto diario *</span>
+            <input class="input sm tnum" type="number" min="1" step="1" inputmode="decimal" x-model="pub.daily_budget">
+          </label>
+          <label class="ci-field">
+            <span class="ci-k">Moneda</span>
+            <select class="select sm" x-model="pub.currency" aria-label="Moneda del presupuesto">
+              <option value="USD">USD</option>
+              <option value="ARS">ARS</option>
+              <option value="EUR">EUR</option>
+            </select>
+          </label>
+        </div>
+        <label class="ci-field">
+          <span class="ci-k">URL de destino (https://, opcional)</span>
+          <input class="input sm" type="url" inputmode="url" placeholder="https://…" x-model.trim="pub.destination_url">
+        </label>
+        <label class="ci-field">
+          <span class="ci-k">Estado inicial en Meta Ads</span>
+          <select class="select sm" x-model="pub.initial_status" aria-label="Estado inicial de la campaña">
+            <option value="PAUSED">Pausada (recomendado para revisar segmentación)</option>
+            <option value="ACTIVE">Activa inmediatamente</option>
+          </select>
+        </label>
+      </div>
+
+      <!-- Historial reciente de publicaciones del cliente -->
+      <div class="stack-xs" x-show="pub.jobs.length">
+        <span class="ci-k">Publicaciones y campañas recientes</span>
+        <template x-for="j in pub.jobs.slice(0, 5)" :key="j.id">
+          <div class="cc-pub-job">
+            <div class="row gap-xs wrap">
+              <strong class="xs" x-text="PUBLISH_TARGET_LABEL[j.target] || j.target"></strong>
+              <span class="badge xs" :class="j.status === 'published' ? 'ok' : j.status === 'error' ? 'danger' : 'warn'" data-variant="outline" x-text="j.status === 'published' ? 'Publicada' : j.status === 'paused' ? 'Pausada' : j.status === 'error' ? 'Error' : j.status"></span>
+              <span class="grow"></span>
+              <a class="xs link-u" x-show="j.external_url" :href="j.external_url" target="_blank" rel="noopener noreferrer">Abrir en Meta</a>
+            </div>
+            <span class="xs muted" x-text="j.payload?.campaign_name || j.payload?.caption || j.error || 'Enviada'"></span>
+          </div>
+        </template>
+      </div>
+    </section>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="$el.closest('dialog').close()">Cerrar</button>
+      <span class="grow"></span>
+      <button type="button" class="btn" data-size="sm" x-show="pub.tab === 'social'" :disabled="pub.busy" @click="runPublishSocial()" x-text="pub.busy ? 'Publicando…' : 'Publicar ahora'"></button>
+      <button type="button" class="btn" data-size="sm" x-show="pub.tab === 'campaign'" :disabled="pub.busy" @click="runCreateMetaCampaign()" x-text="pub.busy ? 'Creando campaña…' : 'Crear campaña en Meta Ads'"></button>
+    </footer>
+  </article>
 </dialog>

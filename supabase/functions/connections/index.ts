@@ -107,7 +107,7 @@ Deno.serve(async (req: Request) => {
       if (!G.returnAllowed(returnTo, Deno.env.get('APP_URLS'))) return json({ error: 'Esta dirección de la app no está autorizada para conectar (APP_URLS).' }, 409);
       const state = G.randomToken(), verifier = G.randomToken();
       await svc('oauth_begin', { provider: String(body.provider), member_id: ctx.member.id, state, verifier, return_to: returnTo });
-      if (isMeta) return json({ url: M.metaAuthUrl({ appId: metaId, redirectUri: `${url}/functions/v1/connections-hook`, state, version: metaVersion }) });
+      if (isMeta) return json({ url: M.metaAuthUrl({ appId: metaId, redirectUri: `${url}/functions/v1/connections-hook`, state, version: metaVersion, write: Deno.env.get('META_ENABLE_PUBLISH') === 'true' || body.write === true }) });
       return json({ url: G.authUrl({ clientId: googleId, redirectUri: `${url}/functions/v1/connections-hook`, state, challenge: await G.challengeOf(verifier), scopes: gp.scopes }) });
     }
     const got = await svc('get', {});

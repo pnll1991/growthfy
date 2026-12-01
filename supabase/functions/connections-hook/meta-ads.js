@@ -9,6 +9,8 @@
 import { GoogleError } from './search-console.js';
 
 export const META_SCOPES = ['ads_read'];
+/** Scopes ampliados con escritura para publicar en Instagram/Facebook y crear campañas en Meta Ads (requieren App Review y META_ENABLE_PUBLISH=true). */
+export const META_PUBLISH_SCOPES = ['ads_read', 'ads_management', 'instagram_content_publish', 'pages_manage_posts', 'pages_read_engagement'];
 /** Versión de la Graph API. Meta retira cada versión a los dos años aprox.: se cambia con META_API_VERSION. */
 export const META_API_VERSION = 'v27.0';
 const versionOf = v => (/^v\d{1,3}\.\d$/.test(String(v ?? '')) ? v : META_API_VERSION);
@@ -19,8 +21,9 @@ export const META_REAUTH_TEXT = 'Meta ya no reconoce el acceso de esta conexión
 
 // ---------------------------------------------------------------- inicio de sesión
 /** Dirección de Facebook donde la persona autoriza. Sin PKCE (el flujo manual de Facebook no lo tiene): protegen el `state` de un solo uso y el secreto de la app. */
-export function metaAuthUrl({ appId, redirectUri, state, version }) {
-  return `https://www.facebook.com/${versionOf(version)}/dialog/oauth?` + new URLSearchParams({ client_id: appId, redirect_uri: redirectUri, state, response_type: 'code', scope: META_SCOPES.join(',') });
+export function metaAuthUrl({ appId, redirectUri, state, version, write = false }) {
+  const scopes = write ? META_PUBLISH_SCOPES : META_SCOPES;
+  return `https://www.facebook.com/${versionOf(version)}/dialog/oauth?` + new URLSearchParams({ client_id: appId, redirect_uri: redirectUri, state, response_type: 'code', scope: scopes.join(',') });
 }
 /** `expires_in` (segundos) → fecha ISO de vencimiento; null si Meta no dice cuándo vence. */
 export function expiryOf(expiresIn, now = Date.now()) {

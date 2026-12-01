@@ -701,5 +701,6 @@ export function buildSeed(today) {
         tags: ['b2b', 'checklist', 'servicios'], created_by: 'm1', created_at: ts(ago(3)), updated_at: ts(ago(3)),
       },
     ],
+    publish_job: [],
   };
 }

@@ -16,10 +16,11 @@ import {
   IDEA_ANGLES, ANGLE_LABEL, SOURCE_KINDS, SOURCE_LABEL, OUTPUT_FORMATS, FORMAT_BY_KEY,
   ASSET_KIND_LABEL, FUNNEL_STAGES, FUNNEL_LABEL, ASPECT_RATIOS,
   AD_INDUSTRIES, AD_INDUSTRY_LABEL, AD_SOURCE_LABEL,
-  ideaError, packError, adReferenceError, metaAdLibraryUrl,
+  PUBLISH_TARGETS, PUBLISH_TARGET_LABEL, META_CAMPAIGN_OBJECTIVES, META_OBJECTIVE_LABEL, META_AD_CTAS,
+  ideaError, packError, adReferenceError, metaAdLibraryUrl, publishSocialError, metaCampaignError,
   formatOutputToContentItem, packItemToContentItem,
   simulateHeadlines, simulateRepurpose, simulateCarouselVisual, simulateAdPack,
-  simulateAdAnalysis, simulateAdClone,
+  simulateAdAnalysis, simulateAdClone, simulateMetaPublish,
 } from '../data/creative.js';
 import { cap } from '../data/text.js';
 
@@ -246,6 +247,27 @@ const realApi = {
   async cloneAd(_, payload) {
     const { data, error } = await db.functions.invoke('creative-studio', { body: { action: 'clone_ad', ...payload } });
     if (error) throw new Error(await functionError(error, 'No se pudo clonar el anuncio.'));
+    return data;
+  },
+  // Fase 4: Publicación directa en redes y Meta Ads
+  async metaPublishContext(tid, cid) {
+    const safe = r => (r.error && /does not exist|42P01|42501/i.test(r.error.message) ? [] : check(r));
+    const [connections, accounts, jobs] = await Promise.all([
+      db.from('connection').select('id, name, provider, active').eq('tenant_id', tid).eq('provider', 'meta_ads').eq('active', true),
+      db.from('connection_account').select('id, connection_id, external_id, name, client_id').eq('tenant_id', tid),
+      db.from('publish_job').select('*').eq('tenant_id', tid).eq('client_id', cid).order('created_at', { ascending: false }).limit(20),
+    ]).then(r => r.map(safe));
+    const connIds = new Set(connections.map(c => c.id));
+    return { connections, accounts: accounts.filter(a => connIds.has(a.connection_id) && (!a.client_id || a.client_id === cid)), jobs };
+  },
+  async publishSocial(_, payload) {
+    const { data, error } = await db.functions.invoke('meta-publish', { body: { action: 'publish_social', ...payload } });
+    if (error) throw new Error(await functionError(error, 'No se pudo publicar en Meta.'));
+    return data;
+  },
+  async createMetaCampaign(_, payload) {
+    const { data, error } = await db.functions.invoke('meta-publish', { body: { action: 'create_campaign', ...payload } });
+    if (error) throw new Error(await functionError(error, 'No se pudo crear la campaña en Meta Ads.'));
     return data;
   },
 };
@@ -499,6 +521,54 @@ export const demoApi = {
     table('creative_job').insert({ member_id: demoMeId(), client_id: cl.id, kind: 'clone_ad', status: 'done', provider: 'demo', model: 'demo-vision', tokens_in: 940, tokens_out: 1580, error: null });
     return { pack, provider: 'demo', model: 'demo-vision' };
   },
+  // Fase 4: Publicación directa en redes y Meta Ads en modo demo
+  async metaPublishContext(_, cid) {
+    await delay(100);
+    if (!demoHas(VIEW)) deny('No tenés permiso para ver los contenidos.');
+    const connections = table('connection').list(c => c.provider === 'meta_ads' && c.active !== false);
+    const connIds = new Set(connections.map(c => c.id));
+    let accounts = table('connection_account').list(a => connIds.has(a.connection_id) && (!a.client_id || a.client_id === cid));
+    if (!accounts.length) {
+      accounts = [{ id: 'demo-act', connection_id: connections[0]?.id || null, external_id: 'act_9876543210', name: 'Cuenta Meta Ads Demo · 9876543210', client_id: cid }];
+    }
+    const jobs = table('publish_job').list(j => j.client_id === cid).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    return { connections, accounts, jobs };
+  },
+  async publishSocial(_, payload) {
+    await delay(360);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    const err = publishSocialError(payload); if (err) fail(err, '22023');
+    const sim = simulateMetaPublish('social', payload);
+    const job = table('publish_job').insert({
+      client_id: payload.client_id, content_item_id: payload.content_item_id || null, connection_id: payload.connection_id || null,
+      target: sim.target, status: sim.status, external_id: sim.external_id, external_url: sim.external_url,
+      payload: { caption: String(payload.caption || '').slice(0, 500), media_url: payload.media_url || null },
+      error: null, created_by: demoMeId(), published_at: sim.published_at, updated_at: nowIso(),
+    });
+    let updatedItem = null;
+    if (payload.content_item_id && CI().get(payload.content_item_id)) {
+      updatedItem = CI().update(payload.content_item_id, { status: 'published', published_url: sim.external_url, published_at: sim.published_at });
+    }
+    return { job, item: updatedItem };
+  },
+  async createMetaCampaign(_, payload) {
+    await delay(400);
+    if (!demoHas(MANAGE)) deny(NO_EDIT);
+    const err = metaCampaignError(payload); if (err) fail(err, '22023');
+    const sim = simulateMetaPublish('campaign', payload);
+    const job = table('publish_job').insert({
+      client_id: payload.client_id, content_item_id: payload.content_item_id || null, connection_id: payload.connection_id || null,
+      target: sim.target, status: sim.status, external_id: sim.external_id, external_url: sim.external_url,
+      payload: {
+        ad_account_id: payload.ad_account_id, campaign_name: String(payload.campaign_name).trim(),
+        objective: payload.objective, daily_budget_cents: Math.round(Number(payload.daily_budget_cents) || 0),
+        currency: payload.currency || 'USD', destination_url: payload.destination_url || null,
+        cta: payload.cta || 'LEARN_MORE', initial_status: payload.initial_status === 'ACTIVE' ? 'ACTIVE' : 'PAUSED',
+      },
+      error: null, created_by: demoMeId(), published_at: sim.published_at, updated_at: nowIso(),
+    });
+    return { job };
+  },
 };
 const api = () => (demo ? demoApi : realApi);
 
@@ -509,7 +579,8 @@ function contentPage() {
   return {
     ...helpers, cfg, LABELS, STATUSES, CHANNELS, FORMATS, CHANNEL_SHORT,
     IDEA_ANGLES, ANGLE_LABEL, SOURCE_KINDS, SOURCE_LABEL, OUTPUT_FORMATS, FORMAT_BY_KEY,
-    ASSET_KIND_LABEL, FUNNEL_STAGES, FUNNEL_LABEL, ASPECT_RATIOS, AD_INDUSTRIES, AD_INDUSTRY_LABEL, AD_SOURCE_LABEL, inkOn,
+    ASSET_KIND_LABEL, FUNNEL_STAGES, FUNNEL_LABEL, ASPECT_RATIOS, AD_INDUSTRIES, AD_INDUSTRY_LABEL, AD_SOURCE_LABEL,
+    PUBLISH_TARGETS, PUBLISH_TARGET_LABEL, META_CAMPAIGN_OBJECTIVES, META_OBJECTIVE_LABEL, META_AD_CTAS, inkOn,
     loaded: false, loading: false, busy: false, gen: 0, error: '',
     mode: MODES.includes(store.get('gf:contentView')) ? store.get('gf:contentView') : 'calendar',
     items: [], clients: [], projects: [], members: [], tasks: [], links: [],
@@ -536,6 +607,13 @@ function contentPage() {
       ad_copy: '', analysis: null, product_id: '', audience_id: '', aspect_ratio: '4:5', break_brand_aesthetic: true, asset_ids: [],
       analyzing: false, savingRef: false, cloning: false, error: '',
     },
+    // Fase 4: Publicación directa en redes y Meta Ads
+    pub: {
+      tab: 'social', client_id: '', content_item_id: null, item_status: '', connection_id: '', target: 'instagram_post',
+      caption: '', media_url: '', page_id: '', ig_user_id: '', ad_account_id: '', campaign_name: '', objective: 'OUTCOME_LEADS',
+      daily_budget: '15', currency: 'USD', destination_url: '', cta: 'LEARN_MORE', initial_status: 'PAUSED',
+      busy: false, loading: false, error: '', connections: [], accounts: [], jobs: [],
+    },
 
     init() {
       const active = () => app().view === 'app' && app().page === 'content';
@@ -543,7 +621,7 @@ function contentPage() {
       this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
       window.addEventListener('gf:context', () => {
         this.loaded = false; this.items = []; this.links = []; this.gen++;
-        for (const r of ['drawer', 'ask', 'pick', 'share', 'revoke']) if (this.$refs[r]?.open) this.$refs[r].close();
+        for (const r of ['drawer', 'ask', 'pick', 'share', 'revoke', 'publishModal']) if (this.$refs[r]?.open) this.$refs[r].close();
         Alpine.store('counts').content = null; this.refreshCount(); maybeLoad();
       });
       window.addEventListener('gf:data-changed', e => {
@@ -1402,6 +1480,87 @@ function contentPage() {
       this.activePackId = pack.id;
       await this.sendPackToCalendar(itemIndex);
       this.activePackId = prev;
+    },
+    // ---- Fase 4: Publicación directa en redes y Meta Ads
+    async openPublishModal({ client_id, content_item_id = null, item_status = '', title = '', copy = '', channel = 'instagram', format = 'post', asset_url = '', tab = null } = {}) {
+      if (!this.canManage) return;
+      const cid = client_id || this.draft?.client_id || this.ideaCid;
+      if (!cid) return;
+      const target = channel === 'facebook' ? 'facebook_post' : format === 'reel' ? 'instagram_reel' : format === 'carousel' ? 'instagram_carousel' : 'instagram_post';
+      const defaultTab = tab || (channel === 'ads' || format === 'ad' ? 'campaign' : 'social');
+      this.pub = {
+        tab: defaultTab, client_id: cid, content_item_id, item_status, connection_id: '', target,
+        caption: copy || title || '', media_url: asset_url || '', page_id: '', ig_user_id: '',
+        ad_account_id: '', campaign_name: title || `Campaña · ${this.clientName(cid)}`, objective: 'OUTCOME_LEADS',
+        daily_budget: '15', currency: 'USD', destination_url: '', cta: 'LEARN_MORE', initial_status: 'PAUSED',
+        busy: false, loading: true, error: '', connections: [], accounts: [], jobs: [],
+      };
+      this.$refs.publishModal?.showModal();
+      try {
+        const res = await api().metaPublishContext(app().tenant.id, cid);
+        this.pub.connections = res.connections || [];
+        this.pub.accounts = res.accounts || [];
+        this.pub.jobs = res.jobs || [];
+        this.pub.connection_id = this.pub.connections[0]?.id || '';
+        this.pub.ad_account_id = this.pub.accounts[0]?.external_id || '';
+      } catch (e) { this.pub.error = this.msg(e); }
+      this.pub.loading = false;
+    },
+    async runPublishSocial() {
+      if (this.pub.busy || !this.pub.client_id) return;
+      const payload = {
+        client_id: this.pub.client_id,
+        content_item_id: this.pub.content_item_id || null,
+        connection_id: this.pub.connection_id || null,
+        target: this.pub.target,
+        caption: String(this.pub.caption || '').trim(),
+        media_url: String(this.pub.media_url || '').trim() || null,
+        page_id: String(this.pub.page_id || '').trim() || null,
+        ig_user_id: String(this.pub.ig_user_id || '').trim() || null,
+      };
+      const err = publishSocialError(payload);
+      if (err) { this.pub.error = err; return; }
+      this.pub.busy = true; this.pub.error = '';
+      try {
+        const res = await api().publishSocial(app().tenant.id, payload);
+        if (res.job) this.pub.jobs = [res.job, ...this.pub.jobs];
+        if (res.item) {
+          const i = this.items.findIndex(x => x.id === res.item.id);
+          if (i >= 0) this.items[i] = res.item;
+          if (this.draft?.id === res.item.id) { this.draft.status = res.item.status; this.draft.published_url = res.item.published_url || ''; this.original = { ...this.draft }; }
+          this.updateCount();
+          emitChange('content_item', 'content');
+        }
+        app().toast('success', 'Publicado en Meta', `${PUBLISH_TARGET_LABEL[payload.target] || 'Publicación'} enviada correctamente.`);
+      } catch (e) { this.pub.error = this.msg(e); }
+      this.pub.busy = false;
+    },
+    async runCreateMetaCampaign() {
+      if (this.pub.busy || !this.pub.client_id) return;
+      const cents = Math.round((Number(String(this.pub.daily_budget || '').replace(',', '.')) || 0) * 100);
+      const payload = {
+        client_id: this.pub.client_id,
+        content_item_id: this.pub.content_item_id || null,
+        connection_id: this.pub.connection_id || null,
+        ad_account_id: this.pub.ad_account_id,
+        campaign_name: String(this.pub.campaign_name || '').trim(),
+        objective: this.pub.objective,
+        daily_budget_cents: cents,
+        currency: this.pub.currency || 'USD',
+        destination_url: String(this.pub.destination_url || '').trim() || null,
+        cta: this.pub.cta || 'LEARN_MORE',
+        initial_status: this.pub.initial_status === 'ACTIVE' ? 'ACTIVE' : 'PAUSED',
+      };
+      const err = metaCampaignError(payload);
+      if (err) { this.pub.error = err; return; }
+      this.pub.busy = true; this.pub.error = '';
+      try {
+        const res = await api().createMetaCampaign(app().tenant.id, payload);
+        if (res.job) this.pub.jobs = [res.job, ...this.pub.jobs];
+        app().toast('success', 'Campaña creada en Meta Ads',
+          payload.initial_status === 'PAUSED' ? 'Quedó pausada en Ads Manager para revisión final.' : 'Quedó activa en Meta Ads Manager.');
+      } catch (e) { this.pub.error = this.msg(e); }
+      this.pub.busy = false;
     },
 
     // ---- atajos y búsqueda global

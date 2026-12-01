@@ -1824,3 +1824,27 @@ Suma la biblioteca de anuncios ganadores por rubro (`ad_reference`) con análisi
 | updated_at | timestamptz | |
 
 RLS: lectura con `contenidos:view`; escritura con `contenidos:manage`.
+
+---
+
+# Publicación directa en redes y Meta Ads — Fase 4 (migración 20261224000400)
+
+Amplía el conector de Meta con los scopes de escritura opcionales (`META_PUBLISH_SCOPES`: `ads_management`, `instagram_content_publish`, `pages_manage_posts`, `pages_read_engagement`, activables tras App Review mediante `META_ENABLE_PUBLISH=true`) y agrega la Edge Function `meta-publish` + historial de publicaciones `publish_job`.
+
+### publish_job — publicaciones directas y campañas creadas en Meta
+| columna | tipo | notas |
+|---|---|---|
+| client_id | uuid | → client (`ON DELETE CASCADE`) |
+| content_item_id | uuid null | → `content_item` (`ON DELETE SET NULL`) |
+| connection_id | uuid null | → `connection` (`ON DELETE SET NULL`) |
+| target | text | `instagram_post`, `instagram_carousel`, `instagram_reel`, `facebook_post`, `meta_ad_campaign` |
+| status | text | `queued`, `published`, `scheduled`, `paused`, `error` |
+| external_id | text null | ID devuelto por Meta (post o campaña) |
+| external_url | text null | `https://` link a la publicación o a Meta Ads Manager |
+| payload | jsonb | parámetros enviados (objetivo, presupuesto diario, destino, CTA, cuenta, estado inicial) |
+| error | text null | mensaje en español si falló |
+| created_by | uuid null | → member (`ON DELETE SET NULL`) |
+| published_at | timestamptz null | |
+| updated_at | timestamptz | |
+
+RLS: lectura con `contenidos:view`; escritura con `contenidos:manage`.

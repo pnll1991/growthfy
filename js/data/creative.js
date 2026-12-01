@@ -741,3 +741,81 @@ export function simulateAdClone(client, strategy, reference, { product = null, a
   ];
 }
 
+// ============================================================================ Fase 4: Publicación directa en redes y Meta Ads
+export const PUBLISH_TARGETS = [
+  { key: 'instagram_post', label: 'Instagram · Post' },
+  { key: 'instagram_carousel', label: 'Instagram · Carrusel' },
+  { key: 'instagram_reel', label: 'Instagram · Reel' },
+  { key: 'facebook_post', label: 'Facebook · Publicación' },
+];
+export const PUBLISH_TARGET_LABEL = Object.fromEntries([
+  ...PUBLISH_TARGETS.map(t => [t.key, t.label]),
+  ['meta_ad_campaign', 'Meta Ads · Campaña'],
+]);
+
+export const META_CAMPAIGN_OBJECTIVES = [
+  { key: 'OUTCOME_LEADS', label: 'Clientes potenciales (Leads)' },
+  { key: 'OUTCOME_TRAFFIC', label: 'Tráfico al sitio / WhatsApp' },
+  { key: 'OUTCOME_SALES', label: 'Ventas / Conversiones' },
+  { key: 'OUTCOME_AWARENESS', label: 'Reconocimiento de marca' },
+  { key: 'OUTCOME_ENGAGEMENT', label: 'Interacción / Mensajes' },
+];
+export const META_OBJECTIVE_LABEL = Object.fromEntries(META_CAMPAIGN_OBJECTIVES.map(o => [o.key, o.label]));
+
+export const META_AD_CTAS = [
+  { key: 'LEARN_MORE', label: 'Más información' },
+  { key: 'SEND_WHATSAPP_MESSAGE', label: 'Enviar mensaje por WhatsApp' },
+  { key: 'SHOP_NOW', label: 'Comprar ahora' },
+  { key: 'SIGN_UP', label: 'Registrarse' },
+  { key: 'CONTACT_US', label: 'Contactarnos' },
+  { key: 'BOOK_TRAVEL', label: 'Reservar' },
+];
+
+export function publishSocialError(p) {
+  if (!p || typeof p !== 'object') return 'Los datos de publicación no son válidos.';
+  if (!txt(p.client_id)) return 'Elegí el cliente.';
+  if (!PUBLISH_TARGETS.some(t => t.key === p.target)) return 'Elegí un destino de publicación válido.';
+  const cap = txt(p.caption);
+  if (!cap || cap.length > 2200) return 'Escribí el texto de la publicación (hasta 2200 caracteres).';
+  const media = txt(p.media_url);
+  if (p.target.startsWith('instagram_') && !isSafePublicUrl(media)) return 'Instagram requiere una URL pública https:// de la imagen o video.';
+  if (media && !isSafePublicUrl(media)) return 'La URL del archivo multimedia tiene que ser pública y empezar con https://.';
+  return '';
+}
+
+export function metaCampaignError(p) {
+  if (!p || typeof p !== 'object') return 'Los datos de la campaña no son válidos.';
+  if (!txt(p.client_id)) return 'Elegí el cliente.';
+  if (!/^act_\d{1,20}$/.test(txt(p.ad_account_id))) return 'Elegí una cuenta publicitaria de Meta válida (act_…).';
+  const name = txt(p.campaign_name);
+  if (!name || name.length > 160) return 'Escribí el nombre de la campaña (hasta 160 caracteres).';
+  if (!META_OBJECTIVE_LABEL[p.objective]) return 'Elegí el objetivo de la campaña.';
+  const cents = Math.round(Number(p.daily_budget_cents) || 0);
+  if (cents < 100) return 'El presupuesto diario tiene que ser al menos 1,00.';
+  if (txt(p.destination_url) && !isSafePublicUrl(p.destination_url)) return 'La URL de destino tiene que empezar con https://.';
+  return '';
+}
+
+export function simulateMetaPublish(kind, payload) {
+  const randId = String(Math.floor(100000000000 + Math.random() * 899999999999));
+  if (kind === 'campaign') {
+    const actNum = txt(payload.ad_account_id).replace(/^act_/, '') || '100000001';
+    const paused = payload.initial_status !== 'ACTIVE';
+    return {
+      target: 'meta_ad_campaign',
+      status: paused ? 'paused' : 'published',
+      external_id: randId,
+      external_url: `https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${actNum}&selected_campaign_ids=${randId}`,
+      published_at: paused ? null : new Date().toISOString(),
+    };
+  }
+  const isFb = payload.target === 'facebook_post';
+  return {
+    target: payload.target,
+    status: 'published',
+    external_id: randId,
+    external_url: isFb ? `https://www.facebook.com/permalink.php?story_fbid=${randId}` : `https://www.instagram.com/p/demo_${randId.slice(-6)}/`,
+    published_at: new Date().toISOString(),
+  };
+}
+
