@@ -369,12 +369,21 @@
 .ci-vis-sub { margin: 0; opacity: 0.9; line-height: 1.4; }
 .ci-vis-cta { justify-self: start; padding: var(--space-4) var(--space-10); border: 1px solid currentColor; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 600; }
 .ci-vis-fields { display: grid; gap: var(--space-8); padding: 0 var(--space-12) var(--space-12); }
+/* Fase 3: Biblioteca de anuncios ganadores y análisis Vision */
+.ci-ref-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17.5rem, 1fr)); gap: var(--space-10); }
+.ci-ref-card { display: grid; gap: var(--space-6); align-content: start; padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); }
+.ci-ref-card.on { border-color: var(--brand); background: var(--brand-tint); }
+.ci-ref-thumb { border-radius: var(--radius-sm); overflow: hidden; aspect-ratio: 16 / 10; background: var(--muted); border: 1px solid var(--border); }
+.ci-ref-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ci-analysis { display: grid; gap: var(--space-8); padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); }
+.ci-analysis-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-10); }
+.ci-analysis-grid p { margin: var(--space-2) 0 0; line-height: 1.4; }
 @media (max-width: 64rem) {
   .ci-workspace { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 40rem) {
-  .ci-gen-grid { grid-template-columns: minmax(0, 1fr); }
-  .ci-vis-grid { grid-template-columns: minmax(0, 1fr); }
+  .ci-gen-grid, .ci-analysis-grid { grid-template-columns: minmax(0, 1fr); }
+  .ci-vis-grid, .ci-ref-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (min-width: 40.0625rem) { [data-module="content"] .toolbar > .search-field { flex-basis: 12rem; min-width: 12rem; } }
 /* Teléfono: buscador arriba y los filtros de a dos por fila, como en el resto de la app (patterns.css) */

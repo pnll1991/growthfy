@@ -150,3 +150,40 @@ test('Fase 2 Estudio Visual: validaciones, activos creativos, carrusel visual, p
   assert.ok(savedAd.id);
   assert.equal(table('content_item').list(i => i.client_id === 'c1').length, before + 1);
 });
+
+test('Fase 3 Clonador de Ads + Biblioteca por rubro: validaciones, Meta Ad Library URL, análisis Vision y clonado', async () => {
+  assert.equal(CR.adReferenceError({ brand_name: '', title: 'X', industry: 'fitness' }), 'Escribí la marca de referencia (hasta 120 caracteres).');
+  assert.equal(CR.adReferenceError({ brand_name: 'Ref', title: 'Split', industry: 'inexistente' }), 'Elegí el rubro del anuncio.');
+  assert.equal(CR.adReferenceError({ brand_name: 'Ref', title: 'Split', industry: 'fitness', source_url: 'http://bad.com' }), 'El link de origen tiene que empezar con https://.');
+  assert.equal(CR.adReferenceError({ brand_name: 'Ref', title: 'Split', industry: 'fitness', source_url: 'https://www.facebook.com/ads/library/?q=fit' }), '');
+
+  const libUrl = CR.metaAdLibraryUrl('panaderia artesanal', 'AR');
+  assert.ok(libUrl.startsWith('https://www.facebook.com/ads/library/?') && libUrl.includes('country=AR') && libUrl.includes('panaderia'));
+
+  setDemoPersona('m1');
+  // 1. Analizar anuncio con Vision simulada
+  const ana = await CC.demoApi.analyzeAd(null, { client_id: 'c1', brand_name: 'Rival Bakery', industry: 'gastronomia', ad_copy: '¿Te quedaste sin medialunas el domingo? Reservá con 10% OFF.' });
+  assert.ok(ana.analysis.hook_type && ana.analysis.why_it_works);
+  assert.equal(ana.suggested_stage, 'bofu');
+
+  // 2. Guardar en biblioteca por rubro
+  const ref = await CC.demoApi.saveAdReference(null, null, {
+    brand_name: 'Rival Bakery', title: 'Promo domingo 10% OFF', industry: 'gastronomia',
+    funnel_stage: ana.suggested_stage, ad_copy: 'Reservá con 10% OFF.', analysis: ana.analysis,
+  });
+  assert.ok(ref.id);
+
+  // 3. Clonar en 3 variantes adaptadas al cliente c1 y mandar al calendario
+  const cloned = await CC.demoApi.cloneAd(null, {
+    client_id: 'c1', reference_id: ref.id, product_id: 'cp1', audience_id: 'aud1',
+    aspect_ratio: '4:5', break_brand_aesthetic: true,
+  });
+  assert.equal(cloned.pack.kind, 'ad_clone');
+  assert.equal(cloned.pack.reference_id, ref.id);
+  assert.equal(cloned.pack.items.length, 3);
+
+  const item = CR.packItemToContentItem(cloned.pack, 0, { client_id: 'c1', publish_on: '2026-12-22', status: 'idea' });
+  assert.equal(item.channel, 'ads');
+  assert.equal(item.format, 'ad');
+  assert.equal(CC.validateItem(item), '');
+});

@@ -370,6 +370,9 @@
       <button type="button" role="tab" :aria-selected="ideaTab === 'visual'" @click="ideaTab = 'visual'">
         Estudio Visual (Carruseles y Ads) <span class="tab-count" x-show="packs.length" x-text="packs.length"></span>
       </button>
+      <button type="button" role="tab" :aria-selected="ideaTab === 'cloner'" @click="ideaTab = 'cloner'">
+        Clonador de Ads <span class="tab-count" x-show="adRefs.length" x-text="adRefs.length"></span>
+      </button>
     </div>
 
     <div class="empty-state" x-show="!ideaClients.length">
@@ -862,6 +865,233 @@
             <strong>Todavía no hay packs visuales para este cliente</strong>
             <span class="small">Elegí activos arriba y generá un carrusel visual o un pack de anuncios TOFU / MOFU / BOFU.</span>
           </div>
+        </div>
+
+        <!-- ===== Clonador de Anuncios + Biblioteca por rubro (Fase 3) ===== -->
+        <div class="stack-lg" x-show="ideaTab === 'cloner'">
+          <!-- 1. Biblioteca de anuncios ganadores por rubro -->
+          <section class="card ci-panel" aria-labelledby="ci-lib-h">
+            <header class="ci-panel-head">
+              <div>
+                <h2 class="ci-h2" id="ci-lib-h"><svg class="i sm"><use href="/ui/icons.svg#book"/></svg>Biblioteca de anuncios ganadores por rubro</h2>
+                <p class="muted xs">Elegí un anuncio ganador para clonar su estructura o buscá nuevas referencias en Meta Ad Library.</p>
+              </div>
+              <a class="btn" data-variant="outline" data-size="sm" :href="metaLibraryLink" target="_blank" rel="noopener noreferrer">
+                <svg class="i sm"><use href="/ui/icons.svg#external"/></svg>Abrir Meta Ad Library
+              </a>
+            </header>
+
+            <div class="ci-hl-form">
+              <label class="ci-field">
+                <span class="ci-k">Rubro</span>
+                <select class="select sm" x-model="refFilter.industry" aria-label="Filtrar biblioteca por rubro">
+                  <option value="">Todos los rubros</option>
+                  <template x-for="ind in AD_INDUSTRIES" :key="ind.key"><option :value="ind.key" x-text="ind.label"></option></template>
+                </select>
+              </label>
+              <label class="ci-field grow">
+                <span class="ci-k">Buscar referencia</span>
+                <input class="input sm" type="search" placeholder="Marca, gancho, UGC, comparativa…" x-model.debounce.120ms="refFilter.q">
+              </label>
+            </div>
+
+            <div class="ci-ref-grid" x-show="filteredAdRefs.length">
+              <template x-for="r in filteredAdRefs" :key="r.id">
+                <article class="ci-ref-card" :class="{ on: selectedRefId === r.id }">
+                  <div class="ci-ref-thumb" x-show="r.image_url">
+                    <img :src="r.image_url" :alt="r.title" loading="lazy">
+                  </div>
+                  <div class="row gap-xs wrap">
+                    <span class="badge xs" data-variant="secondary" x-text="AD_INDUSTRY_LABEL[r.industry] || r.industry"></span>
+                    <span class="badge xs" data-variant="outline" x-text="(r.funnel_stage || 'tofu').toUpperCase()"></span>
+                    <span class="grow"></span>
+                    <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage && r.source !== 'curated'" @click="removeAdReference(r)" :aria-label="'Eliminar referencia ' + r.title">
+                      <svg class="i xs"><use href="/ui/icons.svg#trash"/></svg>
+                    </button>
+                  </div>
+                  <strong class="ci-hl-title" x-text="r.title"></strong>
+                  <span class="xs muted" x-text="r.brand_name + ' · ' + (AD_SOURCE_LABEL[r.source] || r.source)"></span>
+                  <p class="xs ci-hl-brief" x-show="r.ad_copy" x-text="r.ad_copy"></p>
+                  <p class="xs muted ci-hl-brief" x-show="r.analysis?.why_it_works" x-text="'Por qué funciona: ' + r.analysis.why_it_works"></p>
+                  <div class="row gap-xs">
+                    <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="canManage" @click="pickReferenceToClone(r)">
+                      <svg class="i xs"><use href="/ui/icons.svg#copy"/></svg>Clonar para este cliente
+                    </button>
+                    <a class="btn" data-variant="ghost" data-size="icon-xs" x-show="r.source_url" :href="r.source_url" target="_blank" rel="noopener noreferrer" aria-label="Ver origen en Meta Ad Library">
+                      <svg class="i xs"><use href="/ui/icons.svg#external"/></svg>
+                    </a>
+                  </div>
+                </article>
+              </template>
+            </div>
+            <p class="muted small" x-show="!filteredAdRefs.length">No hay referencias para ese filtro. Probá otro rubro o subí un anuncio ganador abajo.</p>
+          </section>
+
+          <!-- 2. Analizador Vision + Clonador adaptado -->
+          <section class="card ci-panel" id="cc-cloner-form" x-show="canManage" aria-labelledby="ci-cloner-h">
+            <header class="ci-panel-head">
+              <div>
+                <h2 class="ci-h2" id="ci-cloner-h"><svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>Analizar y clonar anuncio ganador</h2>
+                <p class="muted xs">Subí una captura o usá la referencia elegida: Vision IA deconstruye por qué convierte y recrea 3 variantes 100 % adaptadas a <strong x-text="clientName(ideaCid)"></strong>.</p>
+              </div>
+              <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="selectedRefId" @click="selectedRefId = null; cloneForm.analysis = null">Limpiar referencia</button>
+            </header>
+
+            <div class="ci-gen-grid">
+              <label class="ci-field">
+                <span class="ci-k">Marca de referencia</span>
+                <input class="input sm" maxlength="120" placeholder="Ej. Competidor o marca referente" x-model="cloneForm.brand_name">
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Título de la referencia</span>
+                <input class="input sm" maxlength="200" placeholder="Ej. Split comparativo antes/después" x-model="cloneForm.title">
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Rubro</span>
+                <select class="select sm" x-model="cloneForm.industry" aria-label="Rubro del anuncio">
+                  <template x-for="ind in AD_INDUSTRIES" :key="ind.key"><option :value="ind.key" x-text="ind.label"></option></template>
+                </select>
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Link de Meta Ad Library (opcional)</span>
+                <input class="input sm" type="url" inputmode="url" placeholder="https://www.facebook.com/ads/library/…" x-model.trim="cloneForm.source_url">
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Subir captura del anuncio ganador</span>
+                <input class="input sm" type="file" accept="image/jpeg,image/png,image/webp" @change="uploadCloneImage($event)">
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">o pegar URL de imagen (https://)</span>
+                <input class="input sm" type="url" inputmode="url" placeholder="https://…" x-model.trim="cloneForm.image_url">
+              </label>
+              <label class="ci-field ci-span2">
+                <span class="ci-k">Copy original del anuncio ganador</span>
+                <textarea class="textarea" rows="3" maxlength="4000" placeholder="Pegá el texto o gancho del anuncio ganador que querés deconstruir…" x-model="cloneForm.ad_copy"></textarea>
+              </label>
+            </div>
+
+            <div class="row gap-sm wrap">
+              <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="cloneForm.analyzing" @click="runAnalyzeAd()">
+                <svg class="i sm"><use href="/ui/icons.svg#eye"/></svg>
+                <span x-text="cloneForm.analyzing ? 'Analizando con Vision…' : 'Analizar con Vision IA'"></span>
+              </button>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" :disabled="cloneForm.savingRef" @click="saveCurrentAsReference()" x-text="cloneForm.savingRef ? 'Guardando…' : 'Guardar en biblioteca'"></button>
+            </div>
+
+            <!-- Resultado del análisis Vision -->
+            <template x-if="cloneForm.analysis">
+              <div class="ci-analysis">
+                <div class="ci-k">Análisis multimodal Vision</div>
+                <div class="ci-analysis-grid">
+                  <div><span class="muted xs">Tipo de gancho</span><p class="small" x-text="cloneForm.analysis.hook_type || '—'"></p></div>
+                  <div><span class="muted xs">Estructura visual</span><p class="small" x-text="cloneForm.analysis.visual_structure || '—'"></p></div>
+                  <div><span class="muted xs">Ángulo persuasivo</span><p class="small" x-text="cloneForm.analysis.persuasion_angle || '—'"></p></div>
+                  <div><span class="muted xs">Por qué funciona</span><p class="small" x-text="cloneForm.analysis.why_it_works || '—'"></p></div>
+                </div>
+              </div>
+            </template>
+
+            <!-- Adaptación a la marca del cliente -->
+            <div class="ci-gen-grid">
+              <label class="ci-field">
+                <span class="ci-k">Producto del cliente a promocionar</span>
+                <select class="select sm" x-model="cloneForm.product_id" aria-label="Producto para el clon">
+                  <option value="">Toda la marca</option>
+                  <template x-for="p in ideaProducts" :key="p.id"><option :value="p.id" x-text="p.name"></option></template>
+                </select>
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Público objetivo del cliente</span>
+                <select class="select sm" x-model="cloneForm.audience_id" aria-label="Público para el clon">
+                  <option value="">General de la estrategia</option>
+                  <template x-for="a in approvedAudiences" :key="a.id"><option :value="a.id" x-text="a.name"></option></template>
+                </select>
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Relación de aspecto</span>
+                <select class="select sm" x-model="cloneForm.aspect_ratio" aria-label="Relación de aspecto del clon">
+                  <template x-for="ar in ASPECT_RATIOS" :key="ar.key"><option :value="ar.key" x-text="ar.label"></option></template>
+                </select>
+              </label>
+              <div class="ci-field">
+                <span class="ci-k">Activos creativos a integrar</span>
+                <div class="row gap-xs wrap" x-show="ideaAssets.length">
+                  <template x-for="a in ideaAssets" :key="a.id">
+                    <button type="button" class="chip-btn xs" :class="{ on: cloneForm.asset_ids.includes(a.id) }" :aria-pressed="cloneForm.asset_ids.includes(a.id)" @click="toggleCloneAsset(a.id)" x-text="a.name"></button>
+                  </template>
+                </div>
+                <span class="muted xs" x-show="!ideaAssets.length">Sin activos cargados todavía.</span>
+              </div>
+            </div>
+
+            <label class="ci-break-toggle" :class="{ on: cloneForm.break_brand_aesthetic }">
+              <input type="checkbox" role="switch" class="input" x-model="cloneForm.break_brand_aesthetic">
+              <span>
+                <strong>Mantener estilo disruptivo / nativo del anuncio ganador</strong>
+                <span class="muted xs">Si lo desactivás, se adapta estrictamente a los colores y estética del manual de marca del cliente.</span>
+              </span>
+            </label>
+
+            <div class="alert" data-variant="destructive" role="alert" x-show="cloneForm.error">
+              <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+              <section><p x-text="cloneForm.error"></p></section>
+            </div>
+
+            <div class="row gap-sm">
+              <span class="grow"></span>
+              <button type="button" class="btn" data-size="sm" :disabled="cloneForm.cloning" @click="runCloneAd()">
+                <svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>
+                <span x-text="cloneForm.cloning ? 'Recrear 3 variantes…' : 'Clonar en 3 variantes adaptadas'"></span>
+              </button>
+            </div>
+          </section>
+
+          <!-- 3. Clones generados -->
+          <template x-if="activeClonePack">
+            <section class="card ci-viewer" aria-label="Variantes clonadas">
+              <header class="ci-viewer-head">
+                <div class="grow">
+                  <div class="row gap-xs wrap">
+                    <span class="badge xs" data-variant="secondary">Anuncio clonado</span>
+                    <span class="badge xs" data-variant="outline" x-text="activeClonePack.aspect_ratio"></span>
+                    <span class="badge xs warn" data-variant="outline" x-show="activeClonePack.break_brand_aesthetic">Disruptivo / UGC</span>
+                  </div>
+                  <h3 class="ci-viewer-title" x-text="activeClonePack.title"></h3>
+                </div>
+                <div class="ci-send-bar" x-show="canManage">
+                  <button type="button" class="btn" data-size="xs" :disabled="sendBusy" @click="sendCloneToCalendar(null)">
+                    <svg class="i xs"><use href="/ui/icons.svg#calendar-check"/></svg>Mandar las 3 variantes al calendario
+                  </button>
+                </div>
+              </header>
+              <div class="ci-vis-grid">
+                <template x-for="(item, idx) in (activeClonePack.items || [])" :key="idx">
+                  <article class="ci-vis-card">
+                    <div class="ci-vis-canvas" :style="'background:' + (item.bg_hex || '#18181B') + ';color:' + inkOn(item.bg_hex || '#18181B')">
+                      <div class="ci-vis-top">
+                        <span class="ci-vis-pill" :style="'background:' + (item.accent_hex || '#15803D') + ';color:' + inkOn(item.accent_hex || '#15803D')" x-text="(item.stage || 'tofu').toUpperCase()"></span>
+                        <span class="xs" x-text="item.format_hint"></span>
+                      </div>
+                      <strong class="ci-vis-head" x-text="item.headline || item.hook"></strong>
+                      <p class="xs ci-vis-sub" x-text="item.primary_text"></p>
+                      <span class="ci-vis-cta" x-show="item.cta" :style="'border-color:' + inkOn(item.bg_hex || '#18181B')" x-text="item.cta"></span>
+                    </div>
+                    <div class="ci-vis-fields">
+                      <label class="ci-field"><span class="ci-k">Gancho</span><input class="input sm" x-model="item.hook" :disabled="!canManage"></label>
+                      <label class="ci-field"><span class="ci-k">Texto principal</span><textarea class="textarea" rows="2" x-model="item.primary_text" :disabled="!canManage"></textarea></label>
+                      <label class="ci-field"><span class="ci-k">Prompt visual</span><textarea class="textarea" rows="2" x-model="item.visual_prompt" :disabled="!canManage"></textarea></label>
+                      <div class="row" x-show="canManage">
+                        <span class="grow"></span>
+                        <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="sendBusy" @click="sendCloneToCalendar(idx)">
+                          <svg class="i xs"><use href="/ui/icons.svg#calendar"/></svg>Mandar este anuncio
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                </template>
+              </div>
+            </section>
+          </template>
         </div>
       </div>
     </template>

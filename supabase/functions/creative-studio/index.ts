@@ -213,11 +213,24 @@ function parseJsonResponse(raw: string): Json {
   return JSON.parse(slice);
 }
 
-async function callLlmJson(cfg: LlmConfig, systemPrompt: string, userPrompt: string): Promise<{ data: Json; tokensIn: number; tokensOut: number }> {
+function parseDataImage(input?: string): { mime: string; b64: string } | null {
+  if (!input) return null;
+  const m = input.match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=]+)$/i);
+  if (!m) return null;
+  return { mime: m[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : m[1].toLowerCase(), b64: m[2] };
+}
+
+async function callLlmJson(cfg: LlmConfig, systemPrompt: string, userPrompt: string, imageInput?: string): Promise<{ data: Json; tokensIn: number; tokensOut: number }> {
+  const inlineImg = parseDataImage(imageInput);
+  const httpsImg = !inlineImg && imageInput && /^https:\/\//i.test(imageInput) ? imageInput : null;
+
   if (cfg.provider === 'openai' || cfg.provider === 'xai') {
     const endpoint = cfg.provider === 'xai'
       ? 'https://api.x.ai/v1/chat/completions'
       : 'https://api.openai.com/v1/chat/completions';
+    const userContent: unknown = (inlineImg || httpsImg)
+      ? [{ type: 'text', text: userPrompt }, { type: 'image_url', image_url: { url: inlineImg ? imageInput : httpsImg } }]
+      : userPrompt;
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
@@ -227,7 +240,7 @@ async function callLlmJson(cfg: LlmConfig, systemPrompt: string, userPrompt: str
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
+          { role: 'user', content: userContent },
         ],
       }),
       signal: AbortSignal.timeout(45000),
@@ -244,12 +257,14 @@ async function callLlmJson(cfg: LlmConfig, systemPrompt: string, userPrompt: str
 
   if (cfg.provider === 'gemini') {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+    const parts: Json[] = [{ text: userPrompt }];
+    if (inlineImg) parts.push({ inlineData: { mimeType: inlineImg.mime, data: inlineImg.b64 } });
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+        contents: [{ role: 'user', parts }],
         generationConfig: { temperature: 0.5, responseMimeType: 'application/json' },
       }),
       signal: AbortSignal.timeout(45000),
@@ -265,6 +280,11 @@ async function callLlmJson(cfg: LlmConfig, systemPrompt: string, userPrompt: str
   }
 
   // anthropic
+  const anthropicContent: unknown = inlineImg
+    ? [{ type: 'image', source: { type: 'base64', media_type: inlineImg.mime, data: inlineImg.b64 } }, { type: 'text', text: userPrompt }]
+    : httpsImg
+      ? [{ type: 'image', source: { type: 'url', url: httpsImg } }, { type: 'text', text: userPrompt }]
+      : userPrompt;
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -276,7 +296,7 @@ async function callLlmJson(cfg: LlmConfig, systemPrompt: string, userPrompt: str
       model: cfg.model,
       max_tokens: 4096,
       system: systemPrompt + '\nRespondé únicamente con un objeto JSON válido sin texto adicional.',
-      messages: [{ role: 'user', content: userPrompt }],
+      messages: [{ role: 'user', content: anthropicContent }],
     }),
     signal: AbortSignal.timeout(45000),
   });
@@ -353,7 +373,7 @@ Deno.serve(async (req: Request) => {
 
   const action = String(body.action || '');
   const clientId = String(body.client_id || '');
-  if (!['research_brand', 'research_product', 'suggest_headlines', 'generate_repurpose', 'generate_carousel_visual', 'generate_ad_pack'].includes(action)) {
+  if (!['research_brand', 'research_product', 'suggest_headlines', 'generate_repurpose', 'generate_carousel_visual', 'generate_ad_pack', 'analyze_ad', 'clone_ad'].includes(action)) {
     return json({ error: 'Acción desconocida.' }, 400);
   }
   if (!UUID.test(clientId)) return json({ error: 'Falta elegir el cliente.' }, 400);
@@ -363,7 +383,7 @@ Deno.serve(async (req: Request) => {
   if ((action === 'research_brand' || action === 'research_product') && !canStrategy) {
     return json({ error: 'No tenés permiso para editar la estrategia ni usar la investigación IA.' }, 403);
   }
-  if (['suggest_headlines', 'generate_repurpose', 'generate_carousel_visual', 'generate_ad_pack'].includes(action) && !canContent) {
+  if (['suggest_headlines', 'generate_repurpose', 'generate_carousel_visual', 'generate_ad_pack', 'analyze_ad', 'clone_ad'].includes(action) && !canContent) {
     return json({ error: 'No tenés permiso para generar contenidos con IA.' }, 403);
   }
 
@@ -638,6 +658,92 @@ Generá ${stagesTxt} para formato ${ratio}, en la variante regional de la marca.
       const { data: saved, error: saveErr } = await admin.from('creative_pack').insert({
         tenant_id: tenant, client_id: clientId, product_id: product?.id || null, audience_id: audience?.id || null,
         kind: 'ad_pack', title: title.slice(0, 240), funnel_stage: stage, break_brand_aesthetic: breakBrand,
+        aspect_ratio: ratio, asset_ids: assets.map((a: Json) => a.id), items, created_by: memberId,
+      }).select('*').single();
+      if (saveErr) throw new Error(saveErr.message);
+      await logJob('done', tokensIn, tokensOut);
+      return json({ pack: saved, provider: llm.provider, model: llm.model });
+    }
+
+    if (action === 'analyze_ad') {
+      const imgInput = String(body.image_data_url || body.image_url || '').trim() || undefined;
+      if (imgInput && !imgInput.startsWith('data:image/')) await assertSafePublicUrl(imgInput);
+      const adCopy = String(body.ad_copy || '').trim();
+      if (!imgInput && !adCopy) return json({ error: 'Subí una imagen del anuncio o pegá su copy para analizarlo.' }, 400);
+      const sys = `Sos un director creativo de performance ads experto en deconstruir anuncios ganadores (Meta / TikTok).
+Analizá la imagen y/o el copy del anuncio y devolvé ÚNICAMENTE un JSON válido en español:
+{
+  "analysis": {
+    "hook_type": "string (ej. Pregunta de dolor, Comparativa antes/después, UGC directo, Oferta con urgencia)",
+    "visual_structure": "string (composición, plano, foco visual)",
+    "layout_pattern": "string (jerarquía de texto e imagen)",
+    "persuasion_angle": "string (qué sesgo o motivación activa)",
+    "color_contrast": "string (contraste y lectura rápida)",
+    "why_it_works": "string (por qué frena el scroll y convierte)",
+    "cta_pattern": "string (cómo cierra la acción)"
+  },
+  "suggested_stage": "tofu | mofu | bofu"
+}`;
+      const usr = `Marca de referencia: ${body.brand_name || 'No indicada'}\nRubro: ${body.industry || 'General'}\nCopy original:\n${adCopy || '(solo imagen)'}`;
+      const { data, tokensIn, tokensOut } = await callLlmJson(llm, sys, usr, imgInput);
+      await logJob('done', tokensIn, tokensOut);
+      return json({ analysis: data.analysis || data, suggested_stage: data.suggested_stage || 'tofu', provider: llm.provider, model: llm.model });
+    }
+
+    if (action === 'clone_ad') {
+      let refRow: Json | null = null;
+      if (body.reference_id && UUID.test(String(body.reference_id))) {
+        const { data } = await admin.from('ad_reference').select('*').eq('tenant_id', tenant).eq('id', body.reference_id).maybeSingle();
+        refRow = data;
+      }
+      const imgInput = String(body.image_data_url || body.image_url || refRow?.image_url || '').trim() || undefined;
+      if (imgInput && !imgInput.startsWith('data:image/')) await assertSafePublicUrl(imgInput);
+      const adCopy = String(body.ad_copy || refRow?.ad_copy || '').trim();
+      const analysis = body.analysis || refRow?.analysis || null;
+      if (!imgInput && !adCopy && !analysis) return json({ error: 'Elegí un anuncio de la biblioteca o subí uno para clonar.' }, 400);
+
+      const breakBrand = Boolean(body.break_brand_aesthetic);
+      const ratio = ['1:1', '4:5', '9:16', '16:9'].includes(String(body.aspect_ratio)) ? String(body.aspect_ratio) : '4:5';
+      const rawAssets = Array.isArray(body.asset_ids) ? body.asset_ids.filter((x: unknown) => UUID.test(String(x))) : [];
+      let assets: Json[] = [];
+      if (rawAssets.length) {
+        const { data: aRows } = await admin.from('creative_asset').select('*').eq('tenant_id', tenant).eq('client_id', clientId).in('id', rawAssets);
+        assets = aRows || [];
+      }
+      let product: Json | null = null;
+      if (body.product_id && UUID.test(String(body.product_id))) {
+        const { data } = await admin.from('client_product').select('*').eq('tenant_id', tenant).eq('client_id', clientId).eq('id', body.product_id).maybeSingle();
+        product = data;
+      }
+      let audience: Json | null = null;
+      if (body.audience_id && UUID.test(String(body.audience_id))) {
+        const { data } = await admin.from('client_audience').select('*').eq('tenant_id', tenant).eq('client_id', clientId).eq('id', body.audience_id).maybeSingle();
+        audience = data;
+      }
+      const assetBlock = assets.length
+        ? `\nActivos creativos del cliente:\n${assets.map((a: Json) => `- [${a.kind}] ${a.name}: ${a.description || ''}`).join('\n')}`
+        : '';
+      const styleDirective = breakBrand
+        ? 'Romper estética institucional: mantener el estilo nativo/disruptivo de alto contraste del anuncio ganador.'
+        : 'Adaptar la estructura ganadora a la paleta y estilo visual del cliente sin perder claridad ni gancho.';
+
+      const sys = `Sos estratega creativo experto en recrear anuncios ganadores adaptándolos 100 % a otra marca (nunca copiar textos literales de la competencia: replicar la estructura, ritmo y psicología).
+${styleDirective}
+Devolvé ÚNICAMENTE un JSON válido:
+{
+  "items": [
+    { "stage": "tofu | mofu | bofu", "hook": "string", "primary_text": "string <= 240 chars", "headline": "string <= 55 chars", "cta": "string", "visual_prompt": "descripción exacta de la nueva pieza adaptada", "format_hint": "string", "bg_hex": "#RRGGBB", "accent_hex": "#RRGGBB" }
+  ]
+}
+Generá 3 variantes adaptadas (1 fiel a la estructura ganadora, 1 más directa a objeciones, 1 con giro creativo) en formato ${ratio}.`;
+      const usr = `${brandContextText(client, strategy, product, audience)}${assetBlock}\n\nAnuncio ganador de referencia:\nMarca ref: ${refRow?.brand_name || body.brand_name || 'Referencia'}\nCopy ref: ${adCopy || '(visual)'}\nAnálisis estructural: ${JSON.stringify(analysis || {})}`;
+      const { data, tokensIn, tokensOut } = await callLlmJson(llm, sys, usr, imgInput);
+      const items = Array.isArray(data.items) ? data.items.slice(0, 6) : [];
+      const title = String(body.title || '').trim() || `Clon adaptado · ${refRow?.title || body.brand_name || client.name}`;
+      const { data: saved, error: saveErr } = await admin.from('creative_pack').insert({
+        tenant_id: tenant, client_id: clientId, product_id: product?.id || null, audience_id: audience?.id || null,
+        reference_id: refRow?.id || null, kind: 'ad_clone', title: title.slice(0, 240),
+        funnel_stage: refRow?.funnel_stage || 'tofu', break_brand_aesthetic: breakBrand,
         aspect_ratio: ratio, asset_ids: assets.map((a: Json) => a.id), items, created_by: memberId,
       }).select('*').single();
       if (saveErr) throw new Error(saveErr.message);

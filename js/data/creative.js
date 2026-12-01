@@ -459,7 +459,7 @@ export function assetError(a) {
 export function packError(p) {
   if (!p || typeof p !== 'object') return 'Los datos del pack visual no son válidos.';
   if (!txt(p.client_id)) return 'Elegí el cliente.';
-  if (!['carousel_visual', 'ad_pack'].includes(p.kind)) return 'Tipo de pack visual inválido.';
+  if (!['carousel_visual', 'ad_pack', 'ad_clone'].includes(p.kind)) return 'Tipo de pack visual inválido.';
   const title = txt(p.title);
   if (!title || title.length > 240) return 'Escribí un título para el pack (hasta 240 caracteres).';
   if (p.funnel_stage && !FUNNEL_LABEL[p.funnel_stage]) return 'Etapa de embudo inválida.';
@@ -618,5 +618,126 @@ export function simulateAdPack(client, strategy, { title = '', brief = '', produ
   ];
   const filtered = funnel_stage === 'all' ? allAds : allAds.filter(a => a.stage === funnel_stage);
   return filtered.map((ad, i) => ({ ...ad, bg_hex: pal[i % pal.length].bg, accent_hex: pal[i % pal.length].accent, image_url: null }));
+}
+
+// ============================================================================ Fase 3: Clonador de Anuncios + Biblioteca por rubro
+export const AD_INDUSTRIES = [
+  { key: 'gastronomia', label: 'Gastronomía' },
+  { key: 'fitness', label: 'Fitness y bienestar' },
+  { key: 'turismo', label: 'Turismo y hotelería' },
+  { key: 'salud', label: 'Salud y estética' },
+  { key: 'ecommerce', label: 'Ecommerce / Retail' },
+  { key: 'servicios', label: 'Servicios profesionales' },
+  { key: 'saas', label: 'Software / SaaS' },
+  { key: 'inmobiliaria', label: 'Inmobiliaria' },
+  { key: 'educacion', label: 'Educación' },
+  { key: 'otro', label: 'Otro rubro' },
+];
+export const AD_INDUSTRY_LABEL = Object.fromEntries(AD_INDUSTRIES.map(i => [i.key, i.label]));
+
+export const AD_SOURCES = [
+  { key: 'upload', label: 'Subido' },
+  { key: 'meta_library', label: 'Meta Ad Library' },
+  { key: 'url', label: 'URL' },
+  { key: 'curated', label: 'Biblioteca curada' },
+];
+export const AD_SOURCE_LABEL = Object.fromEntries(AD_SOURCES.map(s => [s.key, s.label]));
+
+export function adReferenceError(r) {
+  if (!r || typeof r !== 'object') return 'Los datos del anuncio de referencia no son válidos.';
+  const brand = txt(r.brand_name);
+  if (!brand || brand.length > 120) return 'Escribí la marca de referencia (hasta 120 caracteres).';
+  const title = txt(r.title);
+  if (!title || title.length > 200) return 'Escribí un título para la referencia (hasta 200 caracteres).';
+  if (!AD_INDUSTRY_LABEL[r.industry]) return 'Elegí el rubro del anuncio.';
+  if (r.format && !['image', 'carousel', 'video'].includes(r.format)) return 'Formato de anuncio inválido.';
+  if (r.funnel_stage && !['tofu', 'mofu', 'bofu'].includes(r.funnel_stage)) return 'Etapa de embudo inválida.';
+  if (txt(r.source_url) && !isSafePublicUrl(r.source_url)) return 'El link de origen tiene que empezar con https://.';
+  const img = txt(r.image_url);
+  if (img && !img.startsWith('data:image/') && !isSafePublicUrl(img)) return 'La imagen tiene que ser una URL https:// válida.';
+  if (String(r.ad_copy || '').length > 4000) return 'El copy de referencia es demasiado largo (máximo 4000 caracteres).';
+  return '';
+}
+
+/** Construye la URL pública oficial de Meta Ad Library para buscar anuncios activos por palabra clave y país. */
+export function metaAdLibraryUrl(query = '', country = 'AR') {
+  const c = /^[A-Z]{2}$/.test(String(country || '').toUpperCase()) ? String(country).toUpperCase() : 'AR';
+  const params = new URLSearchParams({
+    active_status: 'active',
+    ad_type: 'all',
+    country: c,
+    media_type: 'all',
+  });
+  if (txt(query)) params.set('q', txt(query));
+  return `https://www.facebook.com/ads/library/?${params.toString()}`;
+}
+
+export function simulateAdAnalysis({ brand_name = '', industry = 'otro', ad_copy = '', hasImage = false } = {}) {
+  const copy = txt(ad_copy);
+  const ind = AD_INDUSTRY_LABEL[industry] || 'general';
+  const isQuestion = copy.includes('?') || copy.includes('¿');
+  const isPromo = /%|off|gratis|promo|\$|usd|us\$/i.test(copy);
+  const suggested_stage = isPromo ? 'bofu' : isQuestion ? 'tofu' : 'mofu';
+  return {
+    suggested_stage,
+    analysis: {
+      hook_type: isQuestion ? 'Pregunta directa al dolor principal' : isPromo ? 'Oferta explícita con gancho de valor' : 'Declaración contrastiva + prueba visual',
+      visual_structure: hasImage
+        ? 'Imagen analizada con punto focal central en el producto/persona y bloque tipográfico de alto contraste en el tercio superior.'
+        : `Composición limpia de alto impacto típica de anuncios ganadores en ${ind.toLowerCase()}.`,
+      layout_pattern: 'Jerarquía en 3 capas: gancho corto arriba, prueba visual al centro, llamado a la acción claro abajo.',
+      persuasion_angle: isPromo ? 'Reducción de fricción y urgencia clara' : 'Identificación inmediata con el problema cotidiano + solución simple',
+      color_contrast: 'Contraste alto entre fondo y titular para lectura en menos de 1,5 segundos en el feed móvil.',
+      why_it_works: `Frena el scroll de ${brand_name || 'la categoría'} porque evita el discurso corporativo y va directo al beneficio verificable.`,
+      cta_pattern: isPromo ? 'Acción inmediata con precio o beneficio visible' : 'Llamado a la acción de baja fricción (consultar / ver cómo funciona)',
+    },
+  };
+}
+
+export function simulateAdClone(client, strategy, reference, { product = null, audience = null, assets = [], aspect_ratio = '4:5', break_brand_aesthetic = false } = {}) {
+  const brand = client?.name || 'La marca';
+  const offer = product?.name || brand;
+  const pain = audience?.pain_points?.[0] || 'perder tiempo con opciones que no cumplen';
+  const desire = audience?.desired_outcomes?.[0] || 'resolverlo hoy con confianza';
+  const objection = audience?.objections?.[0] || '«¿Realmente vale la pena probarlo?»';
+  const pal = pickPalette(strategy, break_brand_aesthetic);
+  const refHook = reference?.analysis?.hook_type || 'Gancho directo al dolor';
+  const refLayout = reference?.analysis?.layout_pattern || 'Titular grande arriba + prueba real al centro + CTA abajo';
+  const assetRefs = assets.length ? ` Integrar activos: ${assets.map(a => a.name).join(', ')}.` : '';
+  const stage = ['tofu', 'mofu', 'bofu'].includes(reference?.funnel_stage) ? reference.funnel_stage : 'tofu';
+  const styleTag = break_brand_aesthetic ? 'Rompe estética institucional (nativo/UGC alto contraste)' : 'Adaptado a la estética visual de la marca';
+
+  return [
+    {
+      stage,
+      format_hint: `Clon fiel · ${refHook}`,
+      hook: `¿Todavía lidiás con ${pain}? Probá ${offer} de ${brand}.`,
+      primary_text: `Replicando la estructura ganadora de «${reference?.title || 'la referencia'}»: en ${brand} resolvemos ${pain} para que logres ${desire} sin vueltas.`,
+      headline: `${offer}: simple y real`,
+      cta: 'Consultar ahora',
+      visual_prompt: `Formato ${aspect_ratio}. ${styleTag}. Estructura: ${refLayout}. Escena real de ${brand} mostrando ${offer} en primer plano.${assetRefs}`,
+      bg_hex: pal[0].bg, accent_hex: pal[0].accent, image_url: null,
+    },
+    {
+      stage: stage === 'tofu' ? 'mofu' : 'bofu',
+      format_hint: 'Clon anti-objeción',
+      hook: `${objection} Mirá cómo lo resolvemos en ${brand}.`,
+      primary_text: `Muchos dudaban antes de probar ${offer}. ${product?.price_text ? `Referencia: ${product.price_text}. ` : ''}Te mostramos resultados concretos y atención directa.`,
+      headline: `Sin letra chica · ${brand}`,
+      cta: 'Enviar mensaje',
+      visual_prompt: `Formato ${aspect_ratio}. ${styleTag}. Burbuja de duda real arriba + respuesta visual clara con ${offer} al centro.${assetRefs}`,
+      bg_hex: pal[1].bg, accent_hex: pal[1].accent, image_url: null,
+    },
+    {
+      stage: 'bofu',
+      format_hint: 'Clon comparativo',
+      hook: `Lo de siempre vs. hacerlo con ${brand}.`,
+      primary_text: `Dejá atrás ${pain}. Pasate a ${offer} y empezá a disfrutar ${desire} esta misma semana.`,
+      headline: `Elegí ${offer} hoy`,
+      cta: 'Quiero probarlo',
+      visual_prompt: `Formato ${aspect_ratio}. ${styleTag}. Pantalla dividida 50/50 comparando fricción habitual vs. experiencia real con ${brand}.${assetRefs}`,
+      bg_hex: pal[2].bg, accent_hex: pal[2].accent, image_url: null,
+    },
+  ];
 }
 

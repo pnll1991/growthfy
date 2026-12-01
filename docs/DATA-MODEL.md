@@ -1797,3 +1797,30 @@ RLS: lectura con `clientes:view` o `contenidos:view`; escritura con `clientes:ma
 | updated_at | timestamptz | |
 
 RLS: lectura con `contenidos:view`; escritura con `contenidos:manage`.
+
+---
+
+# Clonador de Anuncios + Biblioteca por rubro — Fase 3 (migración 20261224000300)
+
+Suma la biblioteca de anuncios ganadores por rubro (`ad_reference`) con análisis multimodal Vision, extiende `creative_pack` con `kind = 'ad_clone'` + `reference_id`, y agrega las acciones `analyze_ad` y `clone_ad` a `creative_job` y a la Edge Function `creative-studio`.
+
+### ad_reference — biblioteca de anuncios ganadores por rubro
+| columna | tipo | notas |
+|---|---|---|
+| client_id | uuid null | → client (`ON DELETE SET NULL`); `null` = biblioteca compartida de la agencia |
+| industry | text | rubro (`gastronomia`, `fitness`, `turismo`, `salud`, `ecommerce`, `servicios`, `saas`, `inmobiliaria`, `educacion`, `otro`) |
+| source | text | `upload`, `meta_library`, `url`, `curated` |
+| source_url | text null | `https://` (ej. link a Meta Ad Library) |
+| brand_name | text | 1–120 |
+| title | text | 1–200 |
+| format | text | `image`, `carousel`, `video` |
+| funnel_stage | text | `tofu`, `mofu`, `bofu` |
+| image_url | text null | `https://` |
+| storage_path | text null | ruta en bucket `creative-assets` |
+| ad_copy | text null | copy del anuncio ganador (hasta 4000) |
+| analysis | jsonb | análisis Vision (`hook_type`, `visual_structure`, `layout_pattern`, `persuasion_angle`, `color_contrast`, `why_it_works`, `cta_pattern`) |
+| tags | jsonb | array de etiquetas (default `[]`) |
+| created_by | uuid null | → member (`ON DELETE SET NULL`) |
+| updated_at | timestamptz | |
+
+RLS: lectura con `contenidos:view`; escritura con `contenidos:manage`.

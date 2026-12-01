@@ -657,5 +657,49 @@ export function buildSeed(today) {
         created_by: 'm5', created_at: ts(ago(1)), updated_at: ts(ago(1)),
       },
     ],
+    ad_reference: [
+      {
+        ...base, id: 'adref-1', client_id: null, industry: 'gastronomia', source: 'curated', source_url: 'https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=AR&q=panaderia',
+        brand_name: 'Masa Madre Club', title: 'Nota adhesiva: «El secreto de las 7 AM»', format: 'image', funnel_stage: 'tofu', image_url: null, storage_path: null,
+        ad_copy: '¿Te cansaste de comprar facturas frías a las 10 AM? Reservá tu caja por WhatsApp y retirala recién salida del horno.',
+        analysis: { hook_type: 'Pregunta de dolor cotidiano', visual_structure: 'Primer plano crudo con teléfono + nota amarilla arriba', layout_pattern: 'Gancho superior + producto protagonista + CTA WhatsApp', persuasion_angle: 'Inmediatez y frescura verificable', color_contrast: 'Amarillo sobre foto oscura del horno', why_it_works: 'Parece una historia de un amigo, no un anuncio tradicional.', cta_pattern: 'Pedido directo por WhatsApp' },
+        tags: ['ugc', 'whatsapp', 'nota adhesiva'], created_by: 'm5', created_at: ts(ago(12)), updated_at: ts(ago(12)),
+      },
+      {
+        ...base, id: 'adref-2', client_id: null, industry: 'fitness', source: 'curated', source_url: 'https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=AR&q=gimnasio',
+        brand_name: 'Pulse Training', title: 'Split 50/50: Gimnasio masivo vs. Grupo chico', format: 'image', funnel_stage: 'mofu', image_url: null, storage_path: null,
+        ad_copy: 'En un gimnasio común te dan una rutina impresa y te olvidan. Acá entrenás con coach en grupos de 10. Probá una clase sin cargo.',
+        analysis: { hook_type: 'Comparativa Us vs. Them', visual_structure: 'Pantalla dividida con check verde y cruz roja', layout_pattern: '2 columnas comparativas + botón de clase gratis abajo', persuasion_angle: 'Contraste directo contra la mala experiencia previa', color_contrast: 'Alto contraste negro/blanco con acento naranja', why_it_works: 'Valida la frustración del público y elimina el riesgo con prueba gratis.', cta_pattern: 'Primera clase sin cargo' },
+        tags: ['comparativa', 'clase gratis', 'mofu'], created_by: 'm5', created_at: ts(ago(10)), updated_at: ts(ago(10)),
+      },
+      {
+        ...base, id: 'adref-3', client_id: null, industry: 'salud', source: 'curated', source_url: 'https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=AR&q=implantes',
+        brand_name: 'Smile Studio', title: 'Burbuja de objeción: «¿Duele el implante?»', format: 'image', funnel_stage: 'bofu', image_url: null, storage_path: null,
+        ad_copy: '«¿Duele hacerse un implante?» Te explicamos en 3 pasos cómo es el procedimiento indoloro y cómo agendar tu evaluación inicial.',
+        analysis: { hook_type: 'Objeción textual en burbuja de chat', visual_structure: 'Retrato real de profesional sonriendo + burbuja de pregunta', layout_pattern: 'Pregunta arriba + respuesta de 3 bullets + turno abajo', persuasion_angle: 'Autoridad empática que desactiva el miedo', color_contrast: 'Fondo claro clínico con burbuja oscura legible', why_it_works: 'Responde la principal traba de compra antes de pedir el turno.', cta_pattern: 'Agendar evaluación' },
+        tags: ['objecion', 'autoridad', 'bofu'], created_by: 'm2', created_at: ts(ago(8)), updated_at: ts(ago(8)),
+      },
+      {
+        ...base, id: 'adref-4', client_id: null, industry: 'turismo', source: 'curated', source_url: 'https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=UY&q=hostel',
+        brand_name: 'Costa Sur Hostels', title: 'Carrusel POV: «48 h sin intermediarios»', format: 'carousel', funnel_stage: 'tofu', image_url: null, storage_path: null,
+        ad_copy: 'Reservando directo ahorrás la comisión y sumás desayuno incluido frente al mar. Mirá cómo se vive un fin de semana acá.',
+        analysis: { hook_type: 'Beneficio económico + experiencia aspiracional', visual_structure: 'Foto real al atardecer con texto limpio centrado', layout_pattern: 'Titular emocional + beneficio directo + enlace de reserva', persuasion_angle: 'Ahorro inteligente + pertenencia', color_contrast: 'Texto blanco con sombra suave sobre cielo cálido', why_it_works: 'Combina deseo de viaje con argumento racional de reserva directa.', cta_pattern: 'Ver fechas disponibles' },
+        tags: ['reserva directa', 'carrusel', 'tofu'], created_by: 'm1', created_at: ts(ago(6)), updated_at: ts(ago(6)),
+      },
+      {
+        ...base, id: 'adref-5', client_id: null, industry: 'ecommerce', source: 'curated', source_url: 'https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=AR&q=tienda',
+        brand_name: 'Norte Objetos', title: 'Unboxing + 3 razones con flechas', format: 'image', funnel_stage: 'mofu', image_url: null, storage_path: null,
+        ad_copy: 'Por qué más de 1.400 clientes eligieron este pack este mes: envío en 24 h, cambio sin cargo y cuotas sin interés.',
+        analysis: { hook_type: 'Prueba social numérica + diagrama de producto', visual_structure: 'Producto en el centro con 3 flechas señalando atributos', layout_pattern: 'Producto + 3 callouts cortos + sello de garantía', persuasion_angle: 'Prueba social y claridad de oferta', color_contrast: 'Fondo neutro cálido con flechas y texto negro', why_it_works: 'Se entiende toda la propuesta de valor en un vistazo.', cta_pattern: 'Comprar con envío rápido' },
+        tags: ['callouts', 'prueba social', 'ecommerce'], created_by: 'm5', created_at: ts(ago(4)), updated_at: ts(ago(4)),
+      },
+      {
+        ...base, id: 'adref-6', client_id: null, industry: 'servicios', source: 'curated', source_url: 'https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=AR&q=estudio',
+        brand_name: 'Estudio Claro', title: 'Checklist de 3 errores costosos', format: 'image', funnel_stage: 'tofu', image_url: null, storage_path: null,
+        ad_copy: 'Si facturás más de US$ 3.000/mes, revisá estos 3 puntos antes del cierre trimestral para no pagar de más.',
+        analysis: { hook_type: 'Filtro de audiencia + alerta práctica', visual_structure: 'Estilo documento limpio con 3 casillas resaltadas', layout_pattern: 'Titular filtrante + lista de 3 ítems + llamada a diagnóstico', persuasion_angle: 'Aversión a la pérdida + autoridad', color_contrast: 'Papel blanco, tinta negra y resaltador suave', why_it_works: 'Califica al lead desde la primera línea.', cta_pattern: 'Pedir diagnóstico' },
+        tags: ['b2b', 'checklist', 'servicios'], created_by: 'm1', created_at: ts(ago(3)), updated_at: ts(ago(3)),
+      },
+    ],
   };
 }
