@@ -103,3 +103,50 @@ test('flujo completo en modo demo: research_brand, research_product, 25 titulare
   const afterCount = table('content_item').list(i => i.client_id === 'c1').length;
   assert.equal(afterCount, beforeCount + 2);
 });
+
+test('Fase 2 Estudio Visual: validaciones, activos creativos, carrusel visual, pack Ads TOFU/MOFU/BOFU y envío al calendario', async () => {
+  assert.equal(CR.assetError({ kind: 'otro', name: 'X' }), 'Elegí el tipo de activo creativo.');
+  assert.equal(CR.assetError({ kind: 'persona', name: '' }), 'Escribí el nombre del activo (hasta 160 caracteres).');
+  assert.equal(CR.assetError({ kind: 'persona', name: 'Ana', image_url: 'http://mal.com/a.png' }), 'El link de la imagen tiene que empezar con https://.');
+  assert.equal(CR.assetError({ kind: 'moodboard', name: 'Cálido', image_url: 'https://cdn.ejemplo.com/m.jpg', tags: ['luz'] }), '');
+
+  assert.equal(CR.packError({ client_id: 'c1', kind: 'invalido', title: 'X' }), 'Tipo de pack visual inválido.');
+  assert.equal(CR.packError({ client_id: 'c1', kind: 'ad_pack', title: 'Campaña Q4', funnel_stage: 'all', aspect_ratio: '4:5' }), '');
+
+  setDemoPersona('m1');
+  // 1. Crear activo creativo en Estrategia
+  const asset = await ST.demoApi.saveCreativeAsset(null, null, {
+    client_id: 'c1', kind: 'outfit', name: 'Delantal lino crudo', description: 'Look artesanal real.', tags: ['local', 'lino'],
+  });
+  assert.ok(asset.id);
+
+  // 2. Generar Carrusel visual slide-by-slide usando el activo
+  const carRes = await CC.demoApi.generateVisualPack(null, {
+    client_id: 'c1', kind: 'carousel_visual', title: '5 pasos de nuestro amasado',
+    aspect_ratio: '4:5', slide_count: 5, break_brand_aesthetic: false, asset_ids: [asset.id],
+  });
+  assert.equal(carRes.pack.items.length, 5);
+  const carItem = CR.packItemToContentItem(carRes.pack, 0, { client_id: 'c1', publish_on: '2026-12-20', status: 'idea' });
+  assert.equal(carItem.channel, 'instagram');
+  assert.equal(carItem.format, 'carousel');
+  assert.equal(CC.validateItem(carItem), '');
+
+  // 3. Generar Pack de Ads TOFU/MOFU/BOFU con toggle «Romper estética institucional»
+  const adRes = await CC.demoApi.generateVisualPack(null, {
+    client_id: 'c1', kind: 'ad_pack', title: 'Ads WhatsApp Diciembre',
+    funnel_stage: 'all', aspect_ratio: '9:16', break_brand_aesthetic: true, asset_ids: [asset.id],
+  });
+  assert.equal(adRes.pack.break_brand_aesthetic, true);
+  assert.equal(adRes.pack.items.length, 6);
+  assert.deepEqual([...new Set(adRes.pack.items.map(x => x.stage))], ['tofu', 'mofu', 'bofu']);
+
+  // 4. Mandar un anuncio del pack al calendario y validar content_item real
+  const before = table('content_item').list(i => i.client_id === 'c1').length;
+  const adItem = CR.packItemToContentItem(adRes.pack, 0, { client_id: 'c1', publish_on: '2026-12-21', status: 'in_progress' });
+  assert.equal(adItem.channel, 'ads');
+  assert.equal(adItem.format, 'ad');
+  assert.equal(CC.validateItem(adItem), '');
+  const savedAd = await CC.demoApi.save(null, null, adItem);
+  assert.ok(savedAd.id);
+  assert.equal(table('content_item').list(i => i.client_id === 'c1').length, before + 1);
+});

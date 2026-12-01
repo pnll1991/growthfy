@@ -36,6 +36,7 @@ const TABLES = {
   share_link: 'share_link', kpi_snapshot: 'kpi_snapshot', allocation: 'allocation',
   client_strategy: 'client_strategy', strategy_revision: 'strategy_revision',
   client_product: 'client_product', client_audience: 'client_audience', content_idea: 'content_idea', creative_job: 'creative_job',
+  creative_asset: 'creative_asset', creative_pack: 'creative_pack',
   timesheet: 'timesheet', task_comment: 'task_comment', task_ai_run: 'task_ai_run', member_calendar: 'member_calendar',
 };
 

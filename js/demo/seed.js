@@ -637,5 +637,25 @@ export function buildSeed(today) {
       },
     ],
     creative_job: [],
+    creative_asset: [
+      { ...base, id: 'ca-asset-1', client_id: 'c1', kind: 'persona', name: 'Ana · Maestra panadera', description: 'Sonrisa natural, delantal de lino crudo con el logo bordado, manos enharinadas en acción.', storage_path: null, image_url: null, tags: ['equipo', 'artesanal', 'cercanía'], active: true, created_at: ts(ago(20)), updated_at: ts(ago(5)) },
+      { ...base, id: 'ca-asset-2', client_id: 'c1', kind: 'place', name: 'Mostrador de Villa Urquiza (luz 8 AM)', description: 'Luz cálida de mañana entrando por la vidriera, bandejas de madera y horno de fondo.', storage_path: null, image_url: null, tags: ['local', 'mañana', 'madera'], active: true, created_at: ts(ago(18)), updated_at: ts(ago(5)) },
+      { ...base, id: 'ca-asset-3', client_id: 'c1', kind: 'moodboard', name: 'Texturas de hojaldre y café', description: 'Primeros planos cálidos, vapor suave, paleta tostado y crema sin filtros artificiales.', storage_path: null, image_url: null, tags: ['producto', 'cálido', 'sin stock'], active: true, created_at: ts(ago(15)), updated_at: ts(ago(4)) },
+      { ...base, id: 'ca-asset-4', client_id: 'c4', kind: 'persona', name: 'Lucas · Coach de funcional', description: 'Energía real corrigiendo postura en grupo chico, remera negra FitBox.', storage_path: null, image_url: null, tags: ['coach', 'acción', 'real'], active: true, created_at: ts(ago(14)), updated_at: ts(ago(3)) },
+      { ...base, id: 'ca-asset-5', client_id: 'c4', kind: 'outfit', name: 'Indumentaria entrenamiento FitBox', description: 'Remera negra con detalle naranja, look deportivo urbano sin poses de catálogo.', storage_path: null, image_url: null, tags: ['outfit', 'naranja', 'urbano'], active: true, created_at: ts(ago(12)), updated_at: ts(ago(3)) },
+    ],
+    creative_pack: [
+      {
+        ...base, id: 'cpk-1', client_id: 'c1', product_id: 'cp1', audience_id: 'aud1', idea_id: 'ci-idea-1',
+        kind: 'ad_pack', title: 'Campaña Fin de Semana · Medialunas por WhatsApp', funnel_stage: 'all',
+        break_brand_aesthetic: true, aspect_ratio: '4:5', asset_ids: ['ca-asset-1', 'ca-asset-2'],
+        items: [
+          { stage: 'tofu', format_hint: 'Captura nativa / UGC', hook: '¿Llegás a las 10:30 y ya no quedan medialunas calientes?', primary_text: 'En Panadería López horneamos cada hora y podés reservar tu docena por WhatsApp antes de salir de casa.', headline: 'Reservá tu docena sin hacer fila', cta: 'Pedir por WhatsApp', visual_prompt: 'Foto real tomada con teléfono del mostrador con bandejas recién salidas + nota adhesiva amarilla arriba.', bg_hex: '#FEF08A', accent_hex: '#111111', image_url: null },
+          { stage: 'mofu', format_hint: 'Carrusel comparativo', hook: 'Margarina industrial vs. manteca de primera calidad.', primary_text: '40 años sosteniendo la receta familiar en Villa Urquiza. El aroma te avisa desde la esquina.', headline: 'Manteca 100 % real todos los días', cta: 'Ver menú', visual_prompt: 'Placa dividida comparando textura del hojaldrado con luz natural de la mañana.', bg_hex: '#111111', accent_hex: '#FACC15', image_url: null },
+          { stage: 'bofu', format_hint: 'Oferta directa', hook: '«¿Tienen stock para el domingo?» — Sí, si la dejás reservada.', primary_text: 'Docena de medialunas de manteca a $8.400. Escribinos por WhatsApp y la retirás calentita con tu nombre.', headline: 'Docena de manteca · $8.400', cta: 'Reservar ahora', visual_prompt: 'Caja abierta de medialunas brillosas con burbuja de WhatsApp y precio claro en alto contraste.', bg_hex: '#FFEDD5', accent_hex: '#EA580C', image_url: null },
+        ],
+        created_by: 'm5', created_at: ts(ago(1)), updated_at: ts(ago(1)),
+      },
+    ],
   };
 }

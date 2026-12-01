@@ -568,6 +568,78 @@
             <p class="muted small" x-show="!audiences.length && !audForm">Todavía no hay públicos detallados. Crealos a mano o usá «Investigar públicos» en un producto.</p>
           </section>
 
+          <!-- 17. Biblioteca de activos creativos (Estudio Visual · Fase 2) -->
+          <section class="st-sec" id="st-sec-creative_assets" data-sec="creative_assets" aria-labelledby="st-h-creative_assets">
+            <header class="st-sec-head">
+              <h2 class="st-h2" id="st-h-creative_assets"><span class="st-num">17</span>Activos creativos</h2>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canEdit && !assetForm" @click="openNewAsset()">
+                <svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Agregar activo</button>
+            </header>
+            <p class="muted xs st-hint">Personas/avatares, lugares, outfits y moodboards del cliente. Se eligen como referencia al generar carruseles visuales y packs de Ads.</p>
+
+            <div class="segmented seg-scroll" role="group" aria-label="Filtrar activos creativos" x-show="creativeAssets.length">
+              <button type="button" :aria-pressed="!assetFilter" @click="assetFilter = ''">Todos</button>
+              <template x-for="ak in ASSET_KINDS" :key="ak.key">
+                <button type="button" :aria-pressed="assetFilter === ak.key" @click="assetFilter = ak.key" x-text="ak.label"></button>
+              </template>
+            </div>
+
+            <template x-if="assetForm && canEdit">
+            <div class="st-cr-form">
+              <div class="st-grid2">
+                <label class="st-lab"><span>Nombre *</span><input class="input sm" maxlength="160" placeholder="Ej. Ana · Maestra panadera" x-model="assetForm.name"></label>
+                <label class="st-lab"><span>Tipo *</span>
+                  <select class="select sm" x-model="assetForm.kind" aria-label="Tipo de activo creativo">
+                    <template x-for="ak in ASSET_KINDS" :key="ak.key"><option :value="ak.key" x-text="ak.label" :selected="ak.key === assetForm.kind"></option></template>
+                  </select>
+                </label>
+              </div>
+              <label class="st-lab"><span>Descripción visual (encuadre, luz, detalles)</span><textarea class="textarea" rows="2" maxlength="2000" placeholder="Qué tiene que verse cuando la IA o el equipo use este activo…" x-model="assetForm.description"></textarea></label>
+              <div class="st-grid2">
+                <label class="st-lab"><span>Subir imagen (Storage · máx. 10 MB)</span>
+                  <input class="input sm" type="file" accept="image/jpeg,image/png,image/webp,image/svg+xml" :disabled="assetUploading" @change="uploadAssetFile($event)">
+                </label>
+                <label class="st-lab"><span>o pegar URL de imagen (https://)</span>
+                  <input class="input sm" type="url" inputmode="url" placeholder="https://…" x-model.trim="assetForm.image_url">
+                </label>
+              </div>
+              <label class="st-lab"><span>Etiquetas (separadas por coma)</span><input class="input sm" maxlength="240" placeholder="equipo, luz natural, cercano" x-model="assetForm.tagsText"></label>
+              <p class="st-err" role="alert" x-show="assetErr"><svg class="i sm"><use href="/ui/icons.svg#alert"/></svg><span x-text="assetErr"></span></p>
+              <div class="row gap-sm">
+                <span class="muted xs" x-show="assetUploading">Subiendo imagen…</span>
+                <span class="grow"></span>
+                <button type="button" class="btn" data-variant="outline" data-size="sm" @click="assetForm = null; assetErr = ''">Cancelar</button>
+                <button type="button" class="btn" data-size="sm" :disabled="assetBusy || assetUploading" @click="saveAsset()" x-text="assetBusy ? 'Guardando…' : assetForm?.id ? 'Guardar activo' : 'Crear activo'"></button>
+              </div>
+            </div>
+            </template>
+
+            <div class="st-cr-grid" x-show="filteredAssets.length">
+              <template x-for="a in filteredAssets" :key="a.id">
+                <article class="st-cr-card">
+                  <div class="st-asset-thumb" x-show="a.image_url">
+                    <img :src="a.image_url" :alt="a.name" loading="lazy">
+                  </div>
+                  <div class="st-cr-top">
+                    <div class="st-min0 grow">
+                      <span class="badge xs" data-variant="outline" x-text="ASSET_KIND_LABEL[a.kind] || a.kind"></span>
+                      <strong class="st-cr-title st-asset-name" x-text="a.name"></strong>
+                    </div>
+                    <div class="row gap-xs" x-show="canEdit">
+                      <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" @click="editAsset(a)" :aria-label="'Editar ' + a.name"><svg class="i sm"><use href="/ui/icons.svg#pencil"/></svg></button>
+                      <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" @click="removeAsset(a)" :aria-label="'Eliminar ' + a.name"><svg class="i sm"><use href="/ui/icons.svg#trash"/></svg></button>
+                    </div>
+                  </div>
+                  <p class="small muted st-cr-desc" x-show="a.description" x-text="a.description"></p>
+                  <div class="row gap-xs wrap" x-show="(a.tags || []).length">
+                    <template x-for="(tg, ti) in (a.tags || [])" :key="ti"><span class="badge xs" data-variant="secondary" x-text="tg"></span></template>
+                  </div>
+                </article>
+              </template>
+            </div>
+            <p class="muted small" x-show="!filteredAssets.length && !assetForm">Todavía no hay activos creativos cargados para este filtro.</p>
+          </section>
+
           <!-- Barra de guardado -->
           <div class="savebar st-savebar" x-show="canEdit && (dirty || saveError)" :class="{ 'is-visible': dirty }">
             <div class="st-save-msg small" :title="saveError || null">

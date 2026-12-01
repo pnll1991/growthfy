@@ -1757,3 +1757,43 @@ RLS: lectura con `contenidos:view`; escritura con `contenidos:manage`.
 | error | text null | |
 
 RLS: solo lectura para `contenidos:view` o `agencia:manage`. La escritura la hace la Edge Function `creative-studio` con `service_role`.
+
+---
+
+# Estudio Visual IA — Fase 2 (migración 20261224000200)
+
+Suma biblioteca de activos creativos (respaldada por Supabase Storage en el bucket privado `creative-assets` con prefijo `<tenant_id>/<client_id>/`) y packs visuales (carruseles slide-by-slide y packs de anuncios TOFU/MOFU/BOFU con toggle «Romper estética institucional»). Extiende `creative_job.kind` con `generate_carousel_visual` y `generate_ad_pack`.
+
+### creative_asset — biblioteca de activos creativos por cliente
+| columna | tipo | notas |
+|---|---|---|
+| client_id | uuid | → client (`ON DELETE CASCADE`) |
+| kind | text | `persona` (personas/avatares), `place` (lugares), `outfit` (outfits), `moodboard` (moodboards), `product_ref` (referencias de producto) |
+| name | text | 1–160 |
+| description | text null | hasta 2000 |
+| storage_path | text null | ruta interna en el bucket `creative-assets` |
+| image_url | text null | `https://` |
+| tags | jsonb | array de etiquetas (default `[]`) |
+| active | bool | default true |
+| updated_at | timestamptz | |
+
+RLS: lectura con `clientes:view` o `contenidos:view`; escritura con `clientes:manage` o `contenidos:manage`.
+
+### creative_pack — carruseles visuales y packs de Ads TOFU/MOFU/BOFU
+| columna | tipo | notas |
+|---|---|---|
+| client_id | uuid | → client (`ON DELETE CASCADE`) |
+| product_id | uuid null | → `client_product` (`ON DELETE SET NULL`) |
+| audience_id | uuid null | → `client_audience` (`ON DELETE SET NULL`) |
+| idea_id | uuid null | → `content_idea` (`ON DELETE SET NULL`) |
+| kind | text | `carousel_visual` o `ad_pack` |
+| title | text | 1–240 |
+| funnel_stage | text | `all`, `tofu`, `mofu`, `bofu` (default `all`) |
+| break_brand_aesthetic | bool | default false — si es true rompe la estética institucional (estilo UGC / nativo / alto contraste) |
+| aspect_ratio | text | `1:1`, `4:5`, `9:16`, `16:9` (default `4:5`) |
+| asset_ids | jsonb | array de UUIDs de `creative_asset` usados como referencia visual |
+| items | jsonb | láminas del carrusel (`{ index, headline, body, visual_prompt, style_note, bg_hex, accent_hex, image_url }`) o anuncios por etapa (`{ stage, hook, primary_text, headline, cta, visual_prompt, format_hint, bg_hex, accent_hex, image_url }`) |
+| created_by | uuid null | → member (`ON DELETE SET NULL`) |
+| updated_at | timestamptz | |
+
+RLS: lectura con `contenidos:view`; escritura con `contenidos:manage`.

@@ -357,8 +357,19 @@
         <span>·</span>
         <span x-text="plural(approvedAudiences.length, 'público aprobado', 'públicos aprobados')"></span>
         <span>·</span>
+        <span x-text="plural(ideaAssets.length, 'activo creativo', 'activos creativos')"></span>
+        <span>·</span>
         <button type="button" class="link-btn link-u xs" @click="openClientStrategy(ideaCid)">Abrir estrategia de marca</button>
       </div>
+    </div>
+
+    <div class="cl-tabs page-tabs" role="tablist" aria-label="Herramientas del Estudio Creativo" x-show="ideaCid">
+      <button type="button" role="tab" :aria-selected="ideaTab === 'text'" @click="ideaTab = 'text'">
+        Titulares e Ideas 1→7 <span class="tab-count" x-show="ideas.length" x-text="ideas.length"></span>
+      </button>
+      <button type="button" role="tab" :aria-selected="ideaTab === 'visual'" @click="ideaTab = 'visual'">
+        Estudio Visual (Carruseles y Ads) <span class="tab-count" x-show="packs.length" x-text="packs.length"></span>
+      </button>
     </div>
 
     <div class="empty-state" x-show="!ideaClients.length">
@@ -369,6 +380,7 @@
 
     <template x-if="ideaCid">
       <div class="stack-lg">
+        <div class="stack-lg" x-show="ideaTab === 'text'">
         <!-- 1. Proponer 25 titulares -->
         <section class="card ci-panel" x-show="canManage" aria-labelledby="ci-hl-h">
           <header class="ci-panel-head">
@@ -661,6 +673,195 @@
           <span class="ic"><svg class="i"><use href="/ui/icons.svg#sparkles"/></svg></span>
           <strong>Todavía no hay ideas generadas para este cliente</strong>
           <span class="small">Proponé 25 titulares o cargá una idea arriba para obtener los 7 formatos listos para el calendario.</span>
+        </div>
+        </div>
+
+        <!-- ===== Estudio Visual (Fase 2: Carruseles visuales + Packs de Ads TOFU/MOFU/BOFU) ===== -->
+        <div class="stack-lg" x-show="ideaTab === 'visual'">
+          <section class="card ci-panel" x-show="canManage" aria-labelledby="ci-vis-h">
+            <header class="ci-panel-head">
+              <div>
+                <h2 class="ci-h2" id="ci-vis-h"><svg class="i sm"><use href="/ui/icons.svg#image"/></svg>Estudio Visual IA</h2>
+                <p class="muted xs">Generá packs de anuncios TOFU / MOFU / BOFU o carruseles visuales lámina por lámina usando los activos del cliente.</p>
+              </div>
+              <div class="segmented" role="group" aria-label="Tipo de generación visual">
+                <button type="button" :aria-pressed="visForm.kind === 'ad_pack'" @click="visForm.kind = 'ad_pack'">Pack de Ads TOFU/MOFU/BOFU</button>
+                <button type="button" :aria-pressed="visForm.kind === 'carousel_visual'" @click="visForm.kind = 'carousel_visual'">Carrusel visual</button>
+              </div>
+            </header>
+
+            <div class="ci-gen-grid">
+              <label class="ci-field ci-span2">
+                <span class="ci-k" x-text="visForm.kind === 'carousel_visual' ? 'Título del carrusel visual *' : 'Nombre de campaña u objetivo (opcional)'"></span>
+                <input class="input sm" maxlength="240" :placeholder="visForm.kind === 'carousel_visual' ? 'Ej. 5 claves para elegir medialunas artesanales' : 'Ej. Campaña de pedidos por WhatsApp · Diciembre'" x-model="visForm.title">
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Producto</span>
+                <select class="select sm" x-model="visForm.product_id" aria-label="Producto para el pack visual">
+                  <option value="">Toda la marca</option>
+                  <template x-for="p in ideaProducts" :key="p.id"><option :value="p.id" x-text="p.name"></option></template>
+                </select>
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Público objetivo</span>
+                <select class="select sm" x-model="visForm.audience_id" aria-label="Público para el pack visual">
+                  <option value="">General de la estrategia</option>
+                  <template x-for="a in approvedAudiences" :key="a.id"><option :value="a.id" x-text="a.name"></option></template>
+                </select>
+              </label>
+              <label class="ci-field" x-show="visForm.kind === 'ad_pack'">
+                <span class="ci-k">Etapa del embudo</span>
+                <select class="select sm" x-model="visForm.funnel_stage" aria-label="Etapa del embudo">
+                  <template x-for="fs in FUNNEL_STAGES" :key="fs.key"><option :value="fs.key" x-text="fs.label"></option></template>
+                </select>
+              </label>
+              <label class="ci-field" x-show="visForm.kind === 'carousel_visual'">
+                <span class="ci-k">Cantidad de láminas</span>
+                <input class="input sm tnum" type="number" min="3" max="8" x-model.number="visForm.slide_count" aria-label="Cantidad de láminas">
+              </label>
+              <label class="ci-field">
+                <span class="ci-k">Relación de aspecto</span>
+                <select class="select sm" x-model="visForm.aspect_ratio" aria-label="Relación de aspecto">
+                  <template x-for="ar in ASPECT_RATIOS" :key="ar.key"><option :value="ar.key" x-text="ar.label"></option></template>
+                </select>
+              </label>
+              <label class="ci-field ci-span2">
+                <span class="ci-k">Indicaciones creativas (opcional)</span>
+                <input class="input sm" maxlength="1000" placeholder="Promo vigente, estética especial o mensaje obligatorio…" x-model="visForm.brief">
+              </label>
+            </div>
+
+            <!-- Toggle Romper estética institucional -->
+            <label class="ci-break-toggle" :class="{ on: visForm.break_brand_aesthetic }">
+              <input type="checkbox" role="switch" class="input" x-model="visForm.break_brand_aesthetic">
+              <span>
+                <strong>Romper estética institucional</strong>
+                <span class="muted xs">Sale de la paleta rígida de la marca para generar piezas estilo UGC / nota adhesiva / alto contraste pensadas para frenar el scroll en anuncios.</span>
+              </span>
+            </label>
+
+            <!-- Selector de activos creativos -->
+            <div class="stack-xs">
+              <div class="row gap-sm">
+                <span class="ci-k">Activos creativos de referencia (<span class="tnum" x-text="visForm.asset_ids.length"></span>)</span>
+                <span class="grow"></span>
+                <button type="button" class="link-btn link-u xs" @click="openClientStrategy(ideaCid)">Gestionar activos en Estrategia</button>
+              </div>
+              <div class="row gap-xs wrap" x-show="ideaAssets.length">
+                <template x-for="a in ideaAssets" :key="a.id">
+                  <button type="button" class="chip-btn xs" :class="{ on: visForm.asset_ids.includes(a.id) }" :aria-pressed="visForm.asset_ids.includes(a.id)" @click="toggleAssetPick(a.id)">
+                    <span class="muted" x-text="ASSET_KIND_LABEL[a.kind] || a.kind"></span>
+                    <span x-text="a.name"></span>
+                  </button>
+                </template>
+              </div>
+              <p class="muted xs" x-show="!ideaAssets.length">Este cliente todavía no tiene activos (personas, lugares, outfits, moodboards). Podés sumarlos en Estrategia → Activos creativos.</p>
+            </div>
+
+            <div class="alert" data-variant="destructive" role="alert" x-show="visForm.error">
+              <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+              <section><p x-text="visForm.error"></p></section>
+            </div>
+
+            <div class="row gap-sm">
+              <span class="grow"></span>
+              <button type="button" class="btn" data-size="sm" :disabled="visForm.busy" @click="runVisualGenerate()">
+                <svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>
+                <span x-text="visForm.busy ? 'Generando piezas visuales…' : visForm.kind === 'carousel_visual' ? 'Generar carrusel visual' : 'Generar pack de Ads'"></span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Banco de packs visuales + Visor -->
+          <div class="ci-workspace" x-show="packs.length">
+            <aside class="ci-list" aria-label="Packs visuales guardados">
+              <div class="ci-k">Packs visuales (<span class="tnum" x-text="packs.length"></span>)</div>
+              <template x-for="pk in packs" :key="pk.id">
+                <div class="ci-idea-row" :class="{ on: activePack?.id === pk.id }">
+                  <button type="button" class="ci-idea-btn" @click="selectPack(pk.id)">
+                    <strong x-text="pk.title"></strong>
+                    <span class="xs muted" x-text="(pk.kind === 'carousel_visual' ? 'Carrusel visual' : 'Pack Ads ' + (FUNNEL_LABEL[pk.funnel_stage] || 'Completo')) + ' · ' + pk.aspect_ratio + (pk.break_brand_aesthetic ? ' · Disruptivo' : '')"></span>
+                  </button>
+                  <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage" @click="removePack(pk)" :aria-label="'Eliminar pack ' + pk.title">
+                    <svg class="i xs"><use href="/ui/icons.svg#trash"/></svg>
+                  </button>
+                </div>
+              </template>
+            </aside>
+
+            <template x-if="activePack">
+              <section class="card ci-viewer" aria-label="Visor de pack visual">
+                <header class="ci-viewer-head">
+                  <div class="grow">
+                    <div class="row gap-xs wrap">
+                      <span class="badge xs" data-variant="secondary" x-text="activePack.kind === 'carousel_visual' ? 'Carrusel visual' : 'Pack de Ads'"></span>
+                      <span class="badge xs" data-variant="outline" x-text="activePack.aspect_ratio"></span>
+                      <span class="badge xs warn" data-variant="outline" x-show="activePack.break_brand_aesthetic">Rompe estética institucional</span>
+                    </div>
+                    <h3 class="ci-viewer-title" x-text="activePack.title"></h3>
+                  </div>
+                  <div class="ci-send-bar" x-show="canManage">
+                    <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="packSaveBusy" @click="saveActivePackEdits()" x-text="packSaveBusy ? 'Guardando…' : 'Guardar edición'"></button>
+                    <button type="button" class="btn" data-size="xs" :disabled="sendBusy" @click="sendPackToCalendar(null)">
+                      <svg class="i xs"><use href="/ui/icons.svg#calendar-check"/></svg>
+                      <span x-text="activePack.kind === 'carousel_visual' ? 'Mandar carrusel al calendario' : 'Mandar todo el pack (' + (activePack.items || []).length + ')'"></span>
+                    </button>
+                  </div>
+                </header>
+
+                <div class="ci-vis-grid">
+                  <template x-for="(item, idx) in (activePack.items || [])" :key="idx">
+                    <article class="ci-vis-card">
+                      <!-- Vista previa visual de la lámina / anuncio -->
+                      <div class="ci-vis-canvas" :style="'background:' + (item.bg_hex || '#18181B') + ';color:' + inkOn(item.bg_hex || '#18181B')">
+                        <div class="ci-vis-top">
+                          <span class="ci-vis-pill" :style="'background:' + (item.accent_hex || '#15803D') + ';color:' + inkOn(item.accent_hex || '#15803D')"
+                            x-text="activePack.kind === 'carousel_visual' ? ('Lámina ' + (idx + 1)) : (item.stage || 'tofu').toUpperCase()"></span>
+                          <span class="xs" x-text="item.format_hint || activePack.aspect_ratio"></span>
+                        </div>
+                        <strong class="ci-vis-head" x-text="item.headline || item.hook"></strong>
+                        <p class="xs ci-vis-sub" x-text="activePack.kind === 'carousel_visual' ? item.body : item.primary_text"></p>
+                        <span class="ci-vis-cta" x-show="item.cta" :style="'border-color:' + inkOn(item.bg_hex || '#18181B')" x-text="item.cta"></span>
+                      </div>
+
+                      <!-- Campos editables -->
+                      <div class="ci-vis-fields">
+                        <template x-if="activePack.kind === 'ad_pack'">
+                          <div class="stack-xs">
+                            <label class="ci-field"><span class="ci-k">Gancho</span><input class="input sm" x-model="item.hook" :disabled="!canManage"></label>
+                            <label class="ci-field"><span class="ci-k">Texto principal</span><textarea class="textarea" rows="2" x-model="item.primary_text" :disabled="!canManage"></textarea></label>
+                            <div class="ci-gen-grid">
+                              <label class="ci-field"><span class="ci-k">Titular</span><input class="input sm" x-model="item.headline" :disabled="!canManage"></label>
+                              <label class="ci-field"><span class="ci-k">CTA</span><input class="input sm" x-model="item.cta" :disabled="!canManage"></label>
+                            </div>
+                          </div>
+                        </template>
+                        <template x-if="activePack.kind === 'carousel_visual'">
+                          <div class="stack-xs">
+                            <label class="ci-field"><span class="ci-k">Titular</span><input class="input sm" x-model="item.headline" :disabled="!canManage"></label>
+                            <label class="ci-field"><span class="ci-k">Texto</span><textarea class="textarea" rows="2" x-model="item.body" :disabled="!canManage"></textarea></label>
+                          </div>
+                        </template>
+                        <label class="ci-field"><span class="ci-k">Prompt / dirección visual</span><textarea class="textarea" rows="2" x-model="item.visual_prompt" :disabled="!canManage"></textarea></label>
+                        <div class="row" x-show="canManage && activePack.kind === 'ad_pack'">
+                          <span class="grow"></span>
+                          <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="sendBusy" @click="sendPackToCalendar(idx)">
+                            <svg class="i xs"><use href="/ui/icons.svg#calendar"/></svg>Mandar este anuncio
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  </template>
+                </div>
+              </section>
+            </template>
+          </div>
+
+          <div class="empty-state compact" x-show="!ideaLoading && !packs.length">
+            <span class="ic"><svg class="i"><use href="/ui/icons.svg#image"/></svg></span>
+            <strong>Todavía no hay packs visuales para este cliente</strong>
+            <span class="small">Elegí activos arriba y generá un carrusel visual o un pack de anuncios TOFU / MOFU / BOFU.</span>
+          </div>
         </div>
       </div>
     </template>

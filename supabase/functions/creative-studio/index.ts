@@ -353,7 +353,7 @@ Deno.serve(async (req: Request) => {
 
   const action = String(body.action || '');
   const clientId = String(body.client_id || '');
-  if (!['research_brand', 'research_product', 'suggest_headlines', 'generate_repurpose'].includes(action)) {
+  if (!['research_brand', 'research_product', 'suggest_headlines', 'generate_repurpose', 'generate_carousel_visual', 'generate_ad_pack'].includes(action)) {
     return json({ error: 'Acción desconocida.' }, 400);
   }
   if (!UUID.test(clientId)) return json({ error: 'Falta elegir el cliente.' }, 400);
@@ -363,7 +363,7 @@ Deno.serve(async (req: Request) => {
   if ((action === 'research_brand' || action === 'research_product') && !canStrategy) {
     return json({ error: 'No tenés permiso para editar la estrategia ni usar la investigación IA.' }, 403);
   }
-  if ((action === 'suggest_headlines' || action === 'generate_repurpose') && !canContent) {
+  if (['suggest_headlines', 'generate_repurpose', 'generate_carousel_visual', 'generate_ad_pack'].includes(action) && !canContent) {
     return json({ error: 'No tenés permiso para generar contenidos con IA.' }, 403);
   }
 
@@ -494,39 +494,39 @@ Generá exactamente ${count} titulares concretos, sin humo, variados en ángulo 
       return json({ headlines, provider: llm.provider, model: llm.model });
     }
 
-    // generate_repurpose
-    const sourceKind = String(body.source_kind || 'free');
-    if (!['free', 'url', 'product', 'headline'].includes(sourceKind)) return json({ error: 'Tipo de origen inválido.' }, 400);
-    const title = String(body.title || '').trim();
-    if (!title || title.length > 240) return json({ error: 'Escribí un título o idea (hasta 240 caracteres).' }, 400);
-    const brief = String(body.brief || '').trim().slice(0, 4000) || null;
-    const angle = String(body.angle || 'auto').trim().slice(0, 40) || 'auto';
-    const sourceUrl = body.source_url ? String(body.source_url).trim() : null;
+    if (action === 'generate_repurpose') {
+      const sourceKind = String(body.source_kind || 'free');
+      if (!['free', 'url', 'product', 'headline'].includes(sourceKind)) return json({ error: 'Tipo de origen inválido.' }, 400);
+      const title = String(body.title || '').trim();
+      if (!title || title.length > 240) return json({ error: 'Escribí un título o idea (hasta 240 caracteres).' }, 400);
+      const brief = String(body.brief || '').trim().slice(0, 4000) || null;
+      const angle = String(body.angle || 'auto').trim().slice(0, 40) || 'auto';
+      const sourceUrl = body.source_url ? String(body.source_url).trim() : null;
 
-    let articleExcerpt = '';
-    let verifiedSourceUrl: string | null = null;
-    if (sourceKind === 'url') {
-      if (!sourceUrl) return json({ error: 'Pegá la URL de la noticia o artículo (https://).' }, 400);
-      const p = await fetchPublicHtml(sourceUrl);
-      verifiedSourceUrl = p.finalUrl;
-      articleExcerpt = `\nArtículo fuente (${p.finalUrl})\nTítulo original: ${p.title}\nTexto:\n${p.text.slice(0, 8000)}`;
-    } else if (sourceUrl) {
-      await assertSafePublicUrl(sourceUrl);
-      verifiedSourceUrl = sourceUrl;
-    }
+      let articleExcerpt = '';
+      let verifiedSourceUrl: string | null = null;
+      if (sourceKind === 'url') {
+        if (!sourceUrl) return json({ error: 'Pegá la URL de la noticia o artículo (https://).' }, 400);
+        const p = await fetchPublicHtml(sourceUrl);
+        verifiedSourceUrl = p.finalUrl;
+        articleExcerpt = `\nArtículo fuente (${p.finalUrl})\nTítulo original: ${p.title}\nTexto:\n${p.text.slice(0, 8000)}`;
+      } else if (sourceUrl) {
+        await assertSafePublicUrl(sourceUrl);
+        verifiedSourceUrl = sourceUrl;
+      }
 
-    let product: Json | null = null;
-    if (body.product_id && UUID.test(String(body.product_id))) {
-      const { data } = await admin.from('client_product').select('*').eq('tenant_id', tenant).eq('client_id', clientId).eq('id', body.product_id).maybeSingle();
-      product = data;
-    }
-    let audience: Json | null = null;
-    if (body.audience_id && UUID.test(String(body.audience_id))) {
-      const { data } = await admin.from('client_audience').select('*').eq('tenant_id', tenant).eq('client_id', clientId).eq('id', body.audience_id).maybeSingle();
-      audience = data;
-    }
+      let product: Json | null = null;
+      if (body.product_id && UUID.test(String(body.product_id))) {
+        const { data } = await admin.from('client_product').select('*').eq('tenant_id', tenant).eq('client_id', clientId).eq('id', body.product_id).maybeSingle();
+        product = data;
+      }
+      let audience: Json | null = null;
+      if (body.audience_id && UUID.test(String(body.audience_id))) {
+        const { data } = await admin.from('client_audience').select('*').eq('tenant_id', tenant).eq('client_id', clientId).eq('id', body.audience_id).maybeSingle();
+        audience = data;
+      }
 
-    const sys = `Sos el motor creativo de una agencia digital. A partir de UNA idea, devolvé los 7 formatos listos para publicar en JSON estricto, respetando la voz de la marca, su variante regional y los dolores/objeciones del público.
+      const sys = `Sos el motor creativo de una agencia digital. A partir de UNA idea, devolvé los 7 formatos listos para publicar en JSON estricto, respetando la voz de la marca, su variante regional y los dolores/objeciones del público.
 Estructura JSON exacta:
 {
   "outputs": {
@@ -539,31 +539,113 @@ Estructura JSON exacta:
     "newsletter": { "channel": "email", "format": "newsletter", "title": "string", "subject": "asunto <=50 chars", "preview_text": "string", "copy": "cuerpo del email" }
   }
 }`;
-    const usr = `${brandContextText(client, strategy, product, audience)}\n\nIdea / título: ${title}\nÁngulo: ${angle}${brief ? `\nBrief / contexto: ${brief}` : ''}${articleExcerpt}`;
-    const { data, tokensIn, tokensOut } = await callLlmJson(llm, sys, usr);
-    const outputs = data?.outputs && typeof data.outputs === 'object' ? data.outputs : {};
+      const usr = `${brandContextText(client, strategy, product, audience)}\n\nIdea / título: ${title}\nÁngulo: ${angle}${brief ? `\nBrief / contexto: ${brief}` : ''}${articleExcerpt}`;
+      const { data, tokensIn, tokensOut } = await callLlmJson(llm, sys, usr);
+      const outputs = data?.outputs && typeof data.outputs === 'object' ? data.outputs : {};
 
-    const { data: saved, error: saveErr } = await admin
-      .from('content_idea')
-      .insert({
-        tenant_id: tenant,
-        client_id: clientId,
-        product_id: product?.id || null,
-        audience_id: audience?.id || null,
-        source_kind: sourceKind,
-        source_url: verifiedSourceUrl,
-        angle,
-        title,
-        brief,
-        outputs,
-        created_by: memberId,
-      })
-      .select('*')
-      .single();
-    if (saveErr) throw new Error(saveErr.message);
+      const { data: saved, error: saveErr } = await admin
+        .from('content_idea')
+        .insert({
+          tenant_id: tenant,
+          client_id: clientId,
+          product_id: product?.id || null,
+          audience_id: audience?.id || null,
+          source_kind: sourceKind,
+          source_url: verifiedSourceUrl,
+          angle,
+          title,
+          brief,
+          outputs,
+          created_by: memberId,
+        })
+        .select('*')
+        .single();
+      if (saveErr) throw new Error(saveErr.message);
 
-    await logJob('done', tokensIn, tokensOut);
-    return json({ idea: saved, provider: llm.provider, model: llm.model });
+      await logJob('done', tokensIn, tokensOut);
+      return json({ idea: saved, provider: llm.provider, model: llm.model });
+    }
+
+    if (action === 'generate_carousel_visual' || action === 'generate_ad_pack') {
+      const breakBrand = Boolean(body.break_brand_aesthetic);
+      const ratio = ['1:1', '4:5', '9:16', '16:9'].includes(String(body.aspect_ratio)) ? String(body.aspect_ratio) : '4:5';
+      const rawAssets = Array.isArray(body.asset_ids) ? body.asset_ids.filter((x: unknown) => UUID.test(String(x))) : [];
+      let assets: Json[] = [];
+      if (rawAssets.length) {
+        const { data: aRows } = await admin.from('creative_asset').select('*').eq('tenant_id', tenant).eq('client_id', clientId).in('id', rawAssets);
+        assets = aRows || [];
+      }
+      let product: Json | null = null;
+      if (body.product_id && UUID.test(String(body.product_id))) {
+        const { data } = await admin.from('client_product').select('*').eq('tenant_id', tenant).eq('client_id', clientId).eq('id', body.product_id).maybeSingle();
+        product = data;
+      }
+      let audience: Json | null = null;
+      if (body.audience_id && UUID.test(String(body.audience_id))) {
+        const { data } = await admin.from('client_audience').select('*').eq('tenant_id', tenant).eq('client_id', clientId).eq('id', body.audience_id).maybeSingle();
+        audience = data;
+      }
+      const assetBlock = assets.length
+        ? `\nActivos creativos seleccionados como referencia visual:\n${assets.map((a: Json) => `- [${a.kind}] ${a.name}: ${a.description || ''} ${(a.tags || []).join(', ')}`).join('\n')}`
+        : '';
+      const styleDirective = breakBrand
+        ? 'IMPORTANTE: ROMPER ESTÉTICA INSTITUCIONAL. Usar estilo nativo/UGC, alto contraste, estética disruptiva de performance (notas adhesivas, captura nativa, luz cruda real, colores llamativos fuera de la paleta corporativa) para frenar el scroll.'
+        : 'Respetar estrictamente la estética institucional, tipografía, estilo visual y colores de marca de la estrategia.';
+
+      if (action === 'generate_carousel_visual') {
+        const title = String(body.title || '').trim();
+        if (!title || title.length > 240) return json({ error: 'Escribí un título para el carrusel visual.' }, 400);
+        const slideCount = Math.max(3, Math.min(8, Number(body.slide_count) || 5));
+        const sys = `Sos director de arte senior especializado en carruseles de alto guardado.
+${styleDirective}
+Devolvé ÚNICAMENTE un JSON válido:
+{
+  "items": [
+    { "index": 1, "headline": "string corto", "body": "string conciso", "visual_prompt": "prompt detallado para generar o producir la lámina", "style_note": "composición y tipografía", "bg_hex": "#RRGGBB", "accent_hex": "#RRGGBB" }
+  ]
+}
+Generá exactamente ${slideCount} láminas para relación de aspecto ${ratio}.`;
+        const usr = `${brandContextText(client, strategy, product, audience)}${assetBlock}\n\nTema del carrusel: ${title}${body.brief ? `\nContexto: ${String(body.brief).slice(0, 2000)}` : ''}`;
+        const { data, tokensIn, tokensOut } = await callLlmJson(llm, sys, usr);
+        const items = Array.isArray(data.items) ? data.items.slice(0, 10) : [];
+        const { data: saved, error: saveErr } = await admin.from('creative_pack').insert({
+          tenant_id: tenant, client_id: clientId, product_id: product?.id || null, audience_id: audience?.id || null,
+          idea_id: body.idea_id && UUID.test(String(body.idea_id)) ? body.idea_id : null,
+          kind: 'carousel_visual', title, funnel_stage: 'all', break_brand_aesthetic: breakBrand,
+          aspect_ratio: ratio, asset_ids: assets.map((a: Json) => a.id), items, created_by: memberId,
+        }).select('*').single();
+        if (saveErr) throw new Error(saveErr.message);
+        await logJob('done', tokensIn, tokensOut);
+        return json({ pack: saved, provider: llm.provider, model: llm.model });
+      }
+
+      // generate_ad_pack (TOFU / MOFU / BOFU)
+      const stage = ['all', 'tofu', 'mofu', 'bofu'].includes(String(body.funnel_stage)) ? String(body.funnel_stage) : 'all';
+      const title = String(body.title || '').trim() || `Pack de Ads ${stage === 'all' ? 'TOFU / MOFU / BOFU' : stage.toUpperCase()} · ${product?.name || client.name}`;
+      const stagesTxt = stage === 'all' ? '2 anuncios TOFU (descubrimiento/dolor), 2 anuncios MOFU (prueba/comparativa) y 2 anuncios BOFU (oferta/objeción/cierre)' : `4 anuncios enfocados en ${stage.toUpperCase()}`;
+      const sys = `Sos estratega creativo de performance Ads (Meta / TikTok).
+${styleDirective}
+Devolvé ÚNICAMENTE un JSON válido:
+{
+  "items": [
+    { "stage": "tofu | mofu | bofu", "hook": "gancho visual/texto 3s", "primary_text": "texto principal <= 220 chars", "headline": "titular <= 55 chars", "cta": "llamado a la acción", "visual_prompt": "escena/foto detallada incluyendo activos seleccionados", "format_hint": "Imagen estática | Reel UGC | Carrusel comparativo", "bg_hex": "#RRGGBB", "accent_hex": "#RRGGBB" }
+  ]
+}
+Generá ${stagesTxt} para formato ${ratio}, en la variante regional de la marca.`;
+      const usr = `${brandContextText(client, strategy, product, audience)}${assetBlock}\n\nObjetivo / campaña: ${title}${body.brief ? `\nNotas: ${String(body.brief).slice(0, 2000)}` : ''}`;
+      const { data, tokensIn, tokensOut } = await callLlmJson(llm, sys, usr);
+      const items = Array.isArray(data.items) ? data.items.slice(0, 12) : [];
+      const { data: saved, error: saveErr } = await admin.from('creative_pack').insert({
+        tenant_id: tenant, client_id: clientId, product_id: product?.id || null, audience_id: audience?.id || null,
+        kind: 'ad_pack', title: title.slice(0, 240), funnel_stage: stage, break_brand_aesthetic: breakBrand,
+        aspect_ratio: ratio, asset_ids: assets.map((a: Json) => a.id), items, created_by: memberId,
+      }).select('*').single();
+      if (saveErr) throw new Error(saveErr.message);
+      await logJob('done', tokensIn, tokensOut);
+      return json({ pack: saved, provider: llm.provider, model: llm.model });
+    }
+
+    return json({ error: 'Acción desconocida.' }, 400);
   } catch (e) {
     const msg = (e as Error).message || 'No se pudo completar la generación con IA.';
     try { await logJob('error', 0, 0, msg); } catch { /* noop */ }

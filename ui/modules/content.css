@@ -355,11 +355,26 @@
 .ci-fmt-body { display: grid; gap: var(--space-12); }
 .ci-slides { display: grid; gap: var(--space-10); }
 .ci-slide { display: grid; gap: var(--space-8); padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); }
+/* Estudio Visual (Fase 2) */
+.ci-break-toggle { display: flex; align-items: flex-start; gap: var(--space-10); padding: var(--space-10) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); cursor: pointer; font-size: var(--fs-sm); }
+.ci-break-toggle.on { border-color: var(--warning); background: var(--warning-soft); }
+.ci-break-toggle > span { display: grid; gap: var(--space-2); }
+.ci-break-toggle input { margin-top: var(--space-2); flex: none; }
+.ci-vis-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: var(--space-12); }
+.ci-vis-card { display: grid; gap: var(--space-10); align-content: start; border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--background); overflow: hidden; }
+.ci-vis-canvas { display: grid; gap: var(--space-8); align-content: space-between; min-height: 11.5rem; padding: var(--space-14); }
+.ci-vis-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
+.ci-vis-pill { display: inline-flex; align-items: center; padding: var(--space-2) var(--space-8); border-radius: var(--radius-pill); font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.04em; }
+.ci-vis-head { font-size: var(--fs-lg); font-weight: 700; line-height: 1.25; }
+.ci-vis-sub { margin: 0; opacity: 0.9; line-height: 1.4; }
+.ci-vis-cta { justify-self: start; padding: var(--space-4) var(--space-10); border: 1px solid currentColor; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 600; }
+.ci-vis-fields { display: grid; gap: var(--space-8); padding: 0 var(--space-12) var(--space-12); }
 @media (max-width: 64rem) {
   .ci-workspace { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 40rem) {
   .ci-gen-grid { grid-template-columns: minmax(0, 1fr); }
+  .ci-vis-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (min-width: 40.0625rem) { [data-module="content"] .toolbar > .search-field { flex-basis: 12rem; min-width: 12rem; } }
 /* Teléfono: buscador arriba y los filtros de a dos por fila, como en el resto de la app (patterns.css) */

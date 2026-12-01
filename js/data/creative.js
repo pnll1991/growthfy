@@ -418,3 +418,205 @@ export function simulateRepurpose(client, strategy, { title, brief = '', angle =
     },
   };
 }
+
+// ============================================================================ Fase 2: Estudio Visual (Activos, Carruseles visuales, Packs de Ads TOFU/MOFU/BOFU)
+export const ASSET_KINDS = [
+  { key: 'persona', label: 'Personas / Avatares' },
+  { key: 'place', label: 'Lugares / Escenarios' },
+  { key: 'outfit', label: 'Outfits / Vestuario' },
+  { key: 'moodboard', label: 'Moodboards' },
+  { key: 'product_ref', label: 'Referencias de producto' },
+];
+export const ASSET_KIND_LABEL = Object.fromEntries(ASSET_KINDS.map(k => [k.key, k.label]));
+
+export const FUNNEL_STAGES = [
+  { key: 'all', label: 'Embudo completo (TOFU · MOFU · BOFU)' },
+  { key: 'tofu', label: 'TOFU · Descubrimiento' },
+  { key: 'mofu', label: 'MOFU · Consideración' },
+  { key: 'bofu', label: 'BOFU · Conversión' },
+];
+export const FUNNEL_LABEL = { all: 'Completo', tofu: 'TOFU', mofu: 'MOFU', bofu: 'BOFU' };
+
+export const ASPECT_RATIOS = [
+  { key: '4:5', label: '4:5 · Feed vertical' },
+  { key: '1:1', label: '1:1 · Cuadrado' },
+  { key: '9:16', label: '9:16 · Stories / Reels' },
+  { key: '16:9', label: '16:9 · Horizontal' },
+];
+
+export function assetError(a) {
+  if (!a || typeof a !== 'object') return 'Los datos del activo no son válidos.';
+  if (!ASSET_KIND_LABEL[a.kind]) return 'Elegí el tipo de activo creativo.';
+  const name = txt(a.name);
+  if (!name || name.length > 160) return 'Escribí el nombre del activo (hasta 160 caracteres).';
+  if (String(a.description || '').length > 2000) return 'La descripción es demasiado larga (máximo 2000 caracteres).';
+  const img = txt(a.image_url);
+  if (img && !img.startsWith('data:image/') && !isSafePublicUrl(img)) return 'El link de la imagen tiene que empezar con https://.';
+  if (a.tags != null && (!Array.isArray(a.tags) || a.tags.length > 12)) return 'Podés cargar hasta 12 etiquetas.';
+  return '';
+}
+
+export function packError(p) {
+  if (!p || typeof p !== 'object') return 'Los datos del pack visual no son válidos.';
+  if (!txt(p.client_id)) return 'Elegí el cliente.';
+  if (!['carousel_visual', 'ad_pack'].includes(p.kind)) return 'Tipo de pack visual inválido.';
+  const title = txt(p.title);
+  if (!title || title.length > 240) return 'Escribí un título para el pack (hasta 240 caracteres).';
+  if (p.funnel_stage && !FUNNEL_LABEL[p.funnel_stage]) return 'Etapa de embudo inválida.';
+  if (p.aspect_ratio && !ASPECT_RATIOS.some(r => r.key === p.aspect_ratio)) return 'Relación de aspecto inválida.';
+  return '';
+}
+
+/** Convierte un carrusel visual o un anuncio individual de un ad_pack en un payload listo para content_item. */
+export function packItemToContentItem(pack, itemIndex = 0, { client_id, publish_on = null, status = 'idea' } = {}) {
+  if (!pack || !Array.isArray(pack.items) || !pack.items.length) throw new Error('El pack visual no tiene piezas para mandar.');
+  const cid = client_id || pack.client_id || '';
+  const st = ['idea', 'in_progress'].includes(status) ? status : 'idea';
+  if (pack.kind === 'carousel_visual') {
+    const slidesTxt = pack.items.map((sl, i) =>
+      `Lámina ${i + 1}: ${txt(sl.headline)}${txt(sl.body) ? '\n' + txt(sl.body) : ''}${txt(sl.visual_prompt) ? `\n[Prompt visual: ${txt(sl.visual_prompt)}]` : ''}`
+    ).join('\n\n');
+    const modeNote = pack.break_brand_aesthetic ? '[Estilo: Romper estética institucional · UGC / Alto contraste]' : '[Estilo: Identidad de marca]';
+    return {
+      client_id: cid,
+      title: txt(pack.title).slice(0, 200),
+      channel: 'instagram',
+      format: 'carousel',
+      publish_on: publish_on || null,
+      status: st,
+      copy: `${modeNote} · Formato ${pack.aspect_ratio || '4:5'}\n\n${slidesTxt}`.slice(0, 10000),
+    };
+  }
+  const ad = pack.items[itemIndex];
+  if (!ad) throw new Error('No se encontró ese anuncio dentro del pack.');
+  const stageTag = (ad.stage || 'tofu').toUpperCase();
+  const modeNote = pack.break_brand_aesthetic ? 'Disruptivo / UGC (rompe estética institucional)' : 'Estética de marca';
+  const copy = [
+    `[${stageTag} · ${ad.format_hint || 'Anuncio'} · ${pack.aspect_ratio || '4:5'} · ${modeNote}]`,
+    txt(ad.hook) ? `Gancho: ${txt(ad.hook)}` : '',
+    txt(ad.primary_text) ? `Texto principal:\n${txt(ad.primary_text)}` : '',
+    txt(ad.headline) ? `Titular: ${txt(ad.headline)}` : '',
+    txt(ad.cta) ? `CTA: ${txt(ad.cta)}` : '',
+    txt(ad.visual_prompt) ? `Prompt visual:\n${txt(ad.visual_prompt)}` : '',
+  ].filter(Boolean).join('\n\n').slice(0, 10000);
+  return {
+    client_id: cid,
+    title: `[${stageTag}] ${txt(ad.headline) || txt(pack.title)}`.slice(0, 200),
+    channel: 'ads',
+    format: 'ad',
+    publish_on: publish_on || null,
+    status: st,
+    copy,
+  };
+}
+
+/** Paleta visual: usa los colores de marca o paleta disruptiva de alto contraste si break_brand_aesthetic = true. */
+function pickPalette(strategy, breakBrand) {
+  if (breakBrand) {
+    return [
+      { bg: '#FEF08A', accent: '#111111' }, // nota adhesiva amarilla + tinta negra
+      { bg: '#111111', accent: '#FACC15' }, // negro crudo + amarillo alerta
+      { bg: '#FFEDD5', accent: '#EA580C' }, // naranja UGC directo
+      { bg: '#ECFCCB', accent: '#15803D' }, // verde marcador
+      { bg: '#F4F4F5', accent: '#DC2626' }, // captura nativa + rojo foco
+    ];
+  }
+  const colors = (strategy?.brand_colors || []).map(c => c.hex).filter(h => /^#[0-9a-f]{6}$/i.test(String(h || '')));
+  const c1 = colors[0] || '#18181B', c2 = colors[1] || '#F4F4F5', c3 = colors[2] || '#15803D';
+  return [
+    { bg: c1, accent: c2 },
+    { bg: c2, accent: c1 },
+    { bg: c1, accent: c3 },
+    { bg: '#FFFFFF', accent: c1 },
+    { bg: c3, accent: '#FFFFFF' },
+  ];
+}
+
+export function simulateCarouselVisual(client, strategy, { title, brief = '', product = null, audience = null, assets = [], aspect_ratio = '4:5', break_brand_aesthetic = false, slide_count = 5 } = {}) {
+  const brand = client?.name || 'La marca';
+  const pal = pickPalette(strategy, break_brand_aesthetic);
+  const assetRefs = assets.length ? ` Referencias: ${assets.map(a => `${a.name} (${ASSET_KIND_LABEL[a.kind] || a.kind})`).join(', ')}.` : '';
+  const styleLabel = break_brand_aesthetic
+    ? 'Estética UGC / captura nativa de alto contraste (rompe manual institucional)'
+    : `Estética de marca (${strategy?.visual_style ? strategy.visual_style.slice(0, 80) : 'fotografía natural y tipografía limpia'})`;
+  const pain = audience?.pain_points?.[0] || 'perder tiempo con opciones genéricas';
+  const desire = audience?.desired_outcomes?.[0] || 'resolverlo simple y rápido';
+  const baseSlides = [
+    { headline: title, body: `Por ${brand}${product ? ` · ${product.name}` : ''}.`, visual_prompt: `Portada ${aspect_ratio} con foco inmediato en «${title}». ${styleLabel}.${assetRefs}`, style_note: break_brand_aesthetic ? 'Titular gigante estilo nota de teléfono con resaltador.' : 'Portada limpia con color principal de marca.' },
+    { headline: 'Lo que frena hoy', body: `El problema real: ${pain}.`, visual_prompt: `Escena cotidiana mostrando la fricción de «${pain}» con encuadre cercano.${assetRefs}`, style_note: 'Contraste alto, 1 frase por bloque.' },
+    { headline: 'El giro práctico', body: `Enfocá en ${desire} sin pasos de más.`, visual_prompt: `Comparativa visual simple antes/después enfocada en ${desire}.${assetRefs}`, style_note: 'Dos columnas claras con íconos simples.' },
+    { headline: product ? product.name : 'Cómo se aplica', body: product?.summary || (brief || `Proceso real del equipo de ${brand} paso a paso.`), visual_prompt: `Primer plano real del producto o servicio en uso con luz natural.${assetRefs}`, style_note: 'Foto real a sangre + pastilla de beneficio.' },
+    { headline: 'Guardalo y escribinos', body: `Pedinos info por mensaje directo en ${brand}.`, visual_prompt: `Cierre limpio con llamada a la acción directa y prueba social.${assetRefs}`, style_note: 'CTA visible en el tercio inferior.' },
+  ];
+  const n = Math.max(3, Math.min(8, Number(slide_count) || 5));
+  return Array.from({ length: n }, (_, i) => {
+    const base = baseSlides[i % baseSlides.length];
+    const col = pal[i % pal.length];
+    return { index: i + 1, ...base, bg_hex: col.bg, accent_hex: col.accent, image_url: null };
+  });
+}
+
+export function simulateAdPack(client, strategy, { title = '', brief = '', product = null, audience = null, assets = [], funnel_stage = 'all', aspect_ratio = '4:5', break_brand_aesthetic = false } = {}) {
+  const brand = client?.name || 'La marca';
+  const offer = product?.name || brand;
+  const pain = audience?.pain_points?.[0] || 'perder tiempo buscando una opción confiable';
+  const desire = audience?.desired_outcomes?.[0] || 'resolverlo hoy sin vueltas';
+  const objection = audience?.objections?.[0] || '«¿Realmente vale la pena el cambio?»';
+  const assetRefs = assets.length ? ` Usar activos: ${assets.map(a => a.name).join(', ')}.` : '';
+  const pal = pickPalette(strategy, break_brand_aesthetic);
+  const styleTag = break_brand_aesthetic ? 'UGC crudo / nota adhesiva / rompe estética institucional' : 'Pieza limpia alineada al manual de marca';
+
+  const allAds = [
+    {
+      stage: 'tofu', format_hint: break_brand_aesthetic ? 'Captura nativa / UGC' : 'Imagen estática',
+      hook: `¿Todavía te pasa esto? ${pain}.`,
+      primary_text: `Si buscás ${desire}, mirá cómo en ${brand} simplificamos todo con ${offer}.${brief ? ' ' + brief : ''}`,
+      headline: `Chau a ${pain.slice(0, 38)}`,
+      cta: 'Ver cómo funciona',
+      visual_prompt: `Formato ${aspect_ratio}. ${styleTag}. Primer plano que ilustra el dolor «${pain}» con texto grande arriba.${assetRefs}`,
+    },
+    {
+      stage: 'tofu', format_hint: 'Reel 15 s',
+      hook: `3 señales de que necesitás probar ${offer} esta semana.`,
+      primary_text: `Armamos ${offer} para quienes valoran resultados reales sin letra chica. Descubrilo en 15 segundos.`,
+      headline: `Conocé ${offer} de ${brand}`,
+      cta: 'Más información',
+      visual_prompt: `Formato ${aspect_ratio}. ${styleTag}. Secuencia rápida de 3 cortes reales mostrando el detrás de escena.${assetRefs}`,
+    },
+    {
+      stage: 'mofu', format_hint: 'Carrusel comparativo',
+      hook: `Opción tradicional vs. ${offer} de ${brand}.`,
+      primary_text: `Compará tiempos, calidad y respaldo. Por eso cada semana más clientes eligen ${brand} para ${desire}.`,
+      headline: `Por qué eligen ${offer}`,
+      cta: 'Ver casos reales',
+      visual_prompt: `Formato ${aspect_ratio}. ${styleTag}. Placa dividida en 2 columnas: «Lo común» vs. «Con ${brand}».${assetRefs}`,
+    },
+    {
+      stage: 'mofu', format_hint: 'Testimonio visual',
+      hook: `«Lo probé una vez y no volví atrás».`,
+      primary_text: `Historias reales de clientes que buscaban ${desire} y encontraron en ${brand} una respuesta consistente.`,
+      headline: `Clientes reales de ${brand}`,
+      cta: 'Consultar ahora',
+      visual_prompt: `Formato ${aspect_ratio}. ${styleTag}. Retrato real + cita breve destacada con puntaje y producto.${assetRefs}`,
+    },
+    {
+      stage: 'bofu', format_hint: 'Oferta directa',
+      hook: `¿Duda frecuente? ${objection}`,
+      primary_text: `Te respondemos directo y sin vueltas: ${product?.price_text ? `${offer} (${product.price_text}). ` : ''}Escribinos hoy y empezá con respaldo de ${brand}.`,
+      headline: `Pedí ${offer} hoy`,
+      cta: 'Enviar mensaje',
+      visual_prompt: `Formato ${aspect_ratio}. ${styleTag}. Burbuja de pregunta con la objeción + respuesta clara y precio/beneficio destacado.${assetRefs}`,
+    },
+    {
+      stage: 'bofu', format_hint: 'Último empujón',
+      hook: `Listo para ${desire} esta misma semana.`,
+      primary_text: `Reservá tu lugar o pedido con ${brand} en menos de 2 minutos. Atención directa y sin fricción.`,
+      headline: `${title || offer} · Cupos / stock`,
+      cta: 'Reservar ahora',
+      visual_prompt: `Formato ${aspect_ratio}. ${styleTag}. Producto protagonista + sello de garantía y botón visual claro.${assetRefs}`,
+    },
+  ];
+  const filtered = funnel_stage === 'all' ? allAds : allAds.filter(a => a.stage === funnel_stage);
+  return filtered.map((ad, i) => ({ ...ad, bg_hex: pal[i % pal.length].bg, accent_hex: pal[i % pal.length].accent, image_url: null }));
+}
+
