@@ -15,13 +15,14 @@ import { brandGuide, inkOn } from '../data/strategy.js';
 import {
   IDEA_ANGLES, ANGLE_LABEL, SOURCE_KINDS, SOURCE_LABEL, OUTPUT_FORMATS, FORMAT_BY_KEY,
   VISUAL_PACK_KINDS, VISUAL_PACK_LABEL, POST_CHANNELS, CLONE_FORMATS, CLONE_FORMAT_LABEL,
-  ASSET_KIND_LABEL, FUNNEL_STAGES, FUNNEL_LABEL, ASPECT_RATIOS,
+  ASSET_KIND_LABEL, isLogoAsset, normalizeAssetUrls, isImageAssetUrl, compressImageFile,
+  FUNNEL_STAGES, FUNNEL_LABEL, ASPECT_RATIOS,
   AD_INDUSTRIES, AD_INDUSTRY_LABEL, AD_SOURCE_LABEL,
   PUBLISH_TARGETS, PUBLISH_TARGET_LABEL, META_CAMPAIGN_OBJECTIVES, META_OBJECTIVE_LABEL, META_AD_CTAS,
   ideaError, packError, packTargetFormat, adReferenceError, metaAdLibraryUrl, pinterestAdSearchUrl, publishSocialError, metaCampaignError,
   formatOutputToContentItem, packItemToContentItem, renderVisualCardDataUrl,
   simulateHeadlines, simulateRepurpose, simulateCarouselVisual, simulatePostPack, simulateStoryPack, simulateAdPack,
-  simulateAdAnalysis, simulateAdClone, simulateMetaPublish,
+  simulateAdAnalysis, simulateAdClone, simulateMetaPublish, simulateMetaTargets,
 } from '../data/creative.js';
 import { cap } from '../data/text.js';
 
@@ -124,7 +125,9 @@ export const cmpItems = (a, b) => (a.publish_on || '9999').localeCompare(b.publi
   || String(a.title).localeCompare(String(b.title));
 /** ¿Editar estos campos de una pieza aprobada la vuelve a revisión interna? (trigger de la base) */
 export const clearsApproval = (prev, patch) => prev?.status === 'approved'
-  && (('copy' in patch && (patch.copy || null) !== (prev.copy || null)) || ('asset_url' in patch && (patch.asset_url || null) !== (prev.asset_url || null)));
+  && (('copy' in patch && (patch.copy || null) !== (prev.copy || null))
+    || ('asset_url' in patch && (patch.asset_url || null) !== (prev.asset_url || null))
+    || ('asset_urls' in patch && JSON.stringify(patch.asset_urls || []) !== JSON.stringify(prev.asset_urls || [])));
 /** Valida una pieza completa. Devuelve el primer error o ''. */
 export function itemErrors(ci) {
   const title = String(ci.title || '').trim(), e = {};
@@ -137,14 +140,15 @@ export function itemErrors(ci) {
   else if (ci.publish_time && !ci.publish_on) e.publish_on = 'Elegí la fecha antes de la hora.';
   if (ci.copy && ci.copy.length > 10000) e.copy = 'El texto es demasiado largo (máximo 10.000 caracteres).';
   if (!isHttps(ci.asset_url)) e.asset_url = 'El link del material tiene que empezar con https:// (Drive, Canva, Figma…).';
+  if (Array.isArray(ci.asset_urls) && ci.asset_urls.some(u => !u || !isHttps(u))) e.asset_url = 'Todos los links de láminas tienen que empezar con https://.';
   if (!isHttps(ci.published_url)) e.published_url = 'El link de la publicación tiene que empezar con https://.';
   return e;
 }
 export function validateItem(ci) { return Object.values(itemErrors(ci))[0] || ''; }
 
-const WRITABLE = ['client_id', 'project_id', 'title', 'channel', 'format', 'publish_on', 'publish_time', 'copy', 'asset_url', 'assigned_to', 'task_id', 'published_url'];
+const WRITABLE = ['client_id', 'project_id', 'title', 'channel', 'format', 'publish_on', 'publish_time', 'copy', 'asset_url', 'asset_urls', 'assigned_to', 'task_id', 'published_url'];
 const EMPTY = { id: null, client_id: '', project_id: '', title: '', channel: 'instagram', format: 'post', publish_on: '', publish_time: '', status: 'idea',
-  copy: '', asset_url: '', assigned_to: '', task_id: '', published_url: '' };
+  copy: '', asset_url: '', asset_urls: [], assigned_to: '', task_id: '', published_url: '' };
 const EMPTY_FILTERS = () => ({ q: '', clients: [], channels: [], formats: [], statuses: [], assignees: [], quick: null, mine: false });
 const fmtCache = new Map();
 const fmt = (opts, d) => {
@@ -179,6 +183,10 @@ const realApi = {
                  : db.from('content_item').insert({ ...values, tenant_id: tid });
     return check(await q.select().single());
   },
+  async saveBulk(tid, rows) {
+    if (!rows.length) return [];
+    return check(await db.from('content_item').insert(rows.map(r => ({ ...r, tenant_id: tid }))).select());
+  },
   async setStatus(_, id, status, comment) { return check(await db.rpc('set_content_status', { p_item_id: id, p_status: status, p_comment: comment || null })); },
   async remove(tid, id) { check(await db.from('content_item').delete().eq('tenant_id', tid).eq('id', id).select('id').single()); },
   async comments(tid, id) { return check(await db.from('content_comment').select('*').eq('tenant_id', tid).eq('content_item_id', id).order('created_at')); },
@@ -201,6 +209,14 @@ const realApi = {
       db.from('creative_pack').select('*').eq('tenant_id', tid).eq('client_id', cid).order('created_at', { ascending: false }).limit(40),
       db.from('ad_reference').select('*').eq('tenant_id', tid).order('created_at', { ascending: false }).limit(80),
     ]).then(r => r.map(x => (x.error && /does not exist|42P01/i.test(x.error.message) ? [] : check(x))));
+    const withPath = (assets || []).filter(a => a.storage_path);
+    if (withPath.length) {
+      try {
+        const { data: signedList } = await db.storage.from('creative-assets').createSignedUrls(withPath.map(a => a.storage_path), 60 * 60 * 24 * 365);
+        const byPath = new Map((signedList || []).filter(s => s?.path && s?.signedUrl).map(s => [s.path, s.signedUrl]));
+        for (const a of assets) if (a.storage_path && byPath.has(a.storage_path)) a.image_url = byPath.get(a.storage_path);
+      } catch { /* mantener URLs existentes */ }
+    }
     return { products, audiences, ideas, assets, packs, references };
   },
   async suggestHeadlines(_, cid, { product_id, topic, count = 25 }) {
@@ -272,6 +288,12 @@ const realApi = {
     const connIds = new Set(connections.map(c => c.id));
     return { connections, accounts: accounts.filter(a => connIds.has(a.connection_id) && (!a.client_id || a.client_id === cid)), jobs };
   },
+  async listMetaTargets(_, { connection_id, client_id }) {
+    if (!connection_id) return { pages: [], ig_accounts: [] };
+    const { data, error } = await db.functions.invoke('meta-publish', { body: { action: 'list_targets', connection_id, client_id } });
+    if (error) return { pages: [], ig_accounts: [] };
+    return { pages: data?.pages || [], ig_accounts: data?.ig_accounts || [] };
+  },
   async publishSocial(_, payload) {
     const { data, error } = await db.functions.invoke('meta-publish', { body: { action: 'publish_social', ...payload } });
     if (error) throw new Error(await functionError(error, 'No se pudo publicar en Meta.'));
@@ -313,15 +335,28 @@ export const demoApi = {
     if (!demoHas(MANAGE)) deny(NO_EDIT);
     const v = clean(pick(values, WRITABLE));
     if ('title' in v) v.title = String(v.title).trim();
+    if ('asset_urls' in v || 'asset_url' in v) {
+      const prevRow = id ? CI().get(id) : null;
+      const effUrl = 'asset_url' in v ? v.asset_url : prevRow?.asset_url;
+      const effList = 'asset_urls' in v ? v.asset_urls : prevRow?.asset_urls;
+      const normList = normalizeAssetUrls(effList, effUrl);
+      v.asset_urls = normList;
+      if (!effUrl && normList.length) v.asset_url = normList[0];
+    }
     const prev = id ? demoGet(id) : null, next = { ...(prev || { ...EMPTY, id: undefined }), ...v };
     demoCheck(next);
     if (!prev) {
       const status = ['idea', 'in_progress'].includes(values.status) ? values.status : 'idea';
       const { id: _x, ...blank } = clean(EMPTY);
-      return CI().insert({ ...blank, ...v, status, sent_to_client_at: null, approved_at: null, approved_by_name: null });
+      return CI().insert({ ...blank, asset_urls: [], ...v, status, sent_to_client_at: null, approved_at: null, approved_by_name: null });
     }
     if (clearsApproval(prev, v)) Object.assign(v, { status: 'internal_review', approved_at: null, approved_by_name: null });   // trigger de la base
     return CI().update(id, v);
+  },
+  async saveBulk(tid, rows) {
+    const out = [];
+    for (const r of rows) out.push(await this.save(tid, null, r));
+    return out;
   },
   async setStatus(_, id, status, comment) {
     await delay(180);
@@ -476,14 +511,16 @@ export const demoApi = {
     return { pack, provider: 'demo', model: 'demo-sim' };
   },
   async generateVisualImage(_, payload) {
-    await delay(360);
+    await delay(280);
     if (!demoHas(MANAGE)) deny(NO_EDIT);
     const pack = table('creative_pack').get(payload.pack_id);
     if (!pack) fail('No se encontró ese pack visual.', 'P0002');
     const idx = Number(payload.item_index);
     const items = Array.isArray(pack.items) ? pack.items.map(x => ({ ...x })) : [];
     if (!Number.isInteger(idx) || idx < 0 || idx >= items.length) fail('Pieza fuera de rango.', '22023');
-    const it = items[idx];
+    const rawPatch = payload.item_patch && typeof payload.item_patch === 'object' ? payload.item_patch : {};
+    const it = { ...items[idx], ...rawPatch };
+    if (payload.prompt) it.visual_prompt = String(payload.prompt);
     const cl = table('client').get(pack.client_id);
     const fmt = packTargetFormat(pack);
     const badge = fmt === 'carousel'
@@ -493,11 +530,12 @@ export const demoApi = {
         : fmt === 'post'
           ? (it.format_hint || `Post ${idx + 1}`)
           : String(it.stage || 'tofu').toUpperCase();
-    const subtext = fmt === 'carousel' || fmt === 'story'
+    const baseSub = fmt === 'carousel' || fmt === 'story'
       ? (it.body || '')
       : fmt === 'post'
         ? String(it.caption || '').slice(0, 120)
         : (it.primary_text || '');
+    const subtext = payload.refinement ? `${baseSub}${baseSub ? ' · ' : ''}[${payload.refinement}]` : baseSub;
     const image_url = renderVisualCardDataUrl({
       headline: it.headline || it.hook || pack.title,
       subtext,
@@ -508,8 +546,11 @@ export const demoApi = {
       accentHex: it.accent_hex || '#15803D',
       aspectRatio: pack.aspect_ratio || (fmt === 'story' ? '9:16' : '4:5'),
     });
-    items[idx] = { ...it, image_url };
-    const updated = table('creative_pack').update(pack.id, { items, updated_at: nowIso() });
+    // Volver a leer el pack actual para no pisar generaciones concurrentes en memoria
+    const latest = table('creative_pack').get(payload.pack_id) || pack;
+    const nextItems = Array.isArray(latest.items) ? latest.items.map(x => ({ ...x })) : items;
+    nextItems[idx] = { ...it, image_url };
+    const updated = table('creative_pack').update(pack.id, { items: nextItems, updated_at: nowIso() });
     table('creative_job').insert({ member_id: demoMeId(), client_id: pack.client_id, kind: 'generate_visual_image', status: 'done', provider: 'demo', model: 'demo-svg', tokens_in: 320, tokens_out: 1, error: null });
     return { pack: updated, item_index: idx, image_url, storage_path: null, provider: 'demo', model: 'demo-svg' };
   },
@@ -589,7 +630,10 @@ export const demoApi = {
   async metaPublishContext(_, cid) {
     await delay(100);
     if (!demoHas(VIEW)) deny('No tenés permiso para ver los contenidos.');
-    const connections = table('connection').list(c => c.provider === 'meta_ads' && c.active !== false);
+    let connections = table('connection').list(c => c.provider === 'meta_ads' && c.active !== false);
+    if (!connections.length) {
+      connections = [{ id: 'demo-meta-conn', name: 'Meta Business Demo', provider: 'meta_ads', active: true }];
+    }
     const connIds = new Set(connections.map(c => c.id));
     let accounts = table('connection_account').list(a => connIds.has(a.connection_id) && (!a.client_id || a.client_id === cid));
     if (!accounts.length) {
@@ -597,6 +641,11 @@ export const demoApi = {
     }
     const jobs = table('publish_job').list(j => j.client_id === cid).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
     return { connections, accounts, jobs };
+  },
+  async listMetaTargets(_, { client_id }) {
+    await delay(80);
+    const cl = client_id ? table('client').get(client_id) : null;
+    return simulateMetaTargets(cl);
   },
   async publishSocial(_, payload) {
     await delay(360);
@@ -644,7 +693,7 @@ function contentPage() {
     ...helpers, cfg, LABELS, STATUSES, CHANNELS, FORMATS, CHANNEL_SHORT,
     IDEA_ANGLES, ANGLE_LABEL, SOURCE_KINDS, SOURCE_LABEL, OUTPUT_FORMATS, FORMAT_BY_KEY,
     VISUAL_PACK_KINDS, VISUAL_PACK_LABEL, POST_CHANNELS, CLONE_FORMATS, CLONE_FORMAT_LABEL, packTargetFormat,
-    ASSET_KIND_LABEL, FUNNEL_STAGES, FUNNEL_LABEL, ASPECT_RATIOS, AD_INDUSTRIES, AD_INDUSTRY_LABEL, AD_SOURCE_LABEL,
+    ASSET_KIND_LABEL, isLogoAsset, isImageAssetUrl, FUNNEL_STAGES, FUNNEL_LABEL, ASPECT_RATIOS, AD_INDUSTRIES, AD_INDUSTRY_LABEL, AD_SOURCE_LABEL,
     PUBLISH_TARGETS, PUBLISH_TARGET_LABEL, META_CAMPAIGN_OBJECTIVES, META_OBJECTIVE_LABEL, META_AD_CTAS, inkOn,
     loaded: false, loading: false, busy: false, gen: 0, error: '',
     mode: MODES.includes(store.get('gf:contentView')) ? store.get('gf:contentView') : 'calendar',
@@ -669,7 +718,10 @@ function contentPage() {
       slide_count: 5, post_count: 3, story_count: 4,
       break_brand_aesthetic: false, asset_ids: [], busy: false, error: '',
     },
-    activePackId: null, packSaveBusy: false, imgBusyKey: '', imgBatchBusy: false,
+    activePackId: null, packSaveBusy: false, imgBusyKey: '', imgBusyMap: {}, imgBatchBusy: false, imgBatchProgress: { done: 0, total: 0 },
+    dirtyPacks: {}, refineInputs: {}, refineOpenKey: '',
+    lightbox: { open: false, title: '', badge: '', aspectRatio: '4:5', safeZone: false, slides: [], idx: 0, packId: null, itemIdx: null },
+    _lastAutoAssetCid: '',
     // Fase 3: Clonador creativo + Biblioteca por rubro
     adRefs: [], refFilter: { industry: '', q: '' }, selectedRefId: null, activeClonePackId: null,
     cloneForm: {
@@ -680,7 +732,9 @@ function contentPage() {
     // Fase 4: Publicación directa en redes y Meta Ads
     pub: {
       tab: 'social', client_id: '', content_item_id: null, item_status: '', connection_id: '', target: 'instagram_post',
-      caption: '', media_url: '', page_id: '', ig_user_id: '', ad_account_id: '', campaign_name: '', objective: 'OUTCOME_LEADS',
+      caption: '', media_url: '', media_urls: [], page_id: '', ig_user_id: '', manualIds: false,
+      pages: [], igAccounts: [], targetsLoading: false,
+      ad_account_id: '', campaign_name: '', objective: 'OUTCOME_LEADS',
       daily_budget: '15', currency: 'USD', destination_url: '', cta: 'LEARN_MORE', initial_status: 'PAUSED',
       busy: false, loading: false, error: '', connections: [], accounts: [], jobs: [],
     },
@@ -691,7 +745,7 @@ function contentPage() {
       this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
       window.addEventListener('gf:context', () => {
         this.loaded = false; this.items = []; this.links = []; this.gen++;
-        for (const r of ['drawer', 'ask', 'pick', 'share', 'revoke', 'publishModal']) if (this.$refs[r]?.open) this.$refs[r].close();
+        for (const r of ['drawer', 'ask', 'pick', 'share', 'revoke', 'publishModal', 'visLightbox']) if (this.$refs[r]?.open) this.$refs[r].close();
         Alpine.store('counts').content = null; this.refreshCount(); maybeLoad();
       });
       window.addEventListener('gf:data-changed', e => {
@@ -941,8 +995,30 @@ function contentPage() {
 
     // ---- panel de la pieza
     toDraft(ci) {
-      return { ...EMPTY, ...ci, project_id: ci.project_id || '', publish_on: ci.publish_on || '', publish_time: timeText(ci.publish_time), copy: ci.copy || '', asset_url: ci.asset_url || '',
-        assigned_to: ci.assigned_to || '', task_id: ci.task_id || '', published_url: ci.published_url || '' };
+      const asset_urls = normalizeAssetUrls(ci.asset_urls, ci.asset_url);
+      return {
+        ...EMPTY, ...ci,
+        project_id: ci.project_id || '', publish_on: ci.publish_on || '', publish_time: timeText(ci.publish_time),
+        copy: ci.copy || '', asset_url: ci.asset_url || asset_urls[0] || '', asset_urls,
+        assigned_to: ci.assigned_to || '', task_id: ci.task_id || '', published_url: ci.published_url || '',
+      };
+    },
+    get draftAssetPreviewUrls() {
+      const urls = normalizeAssetUrls(this.draft.asset_urls, this.draft.asset_url);
+      return urls.filter(isImageAssetUrl);
+    },
+    openDraftLightbox(idx = 0) {
+      const urls = this.draftAssetPreviewUrls;
+      if (!urls.length) return;
+      const isStory = this.draft.format === 'story';
+      this.openLightbox({
+        title: this.draft.title || 'Vista previa',
+        badge: `${this.channelLabel(this.draft.channel)} · ${this.formatLabel(this.draft.format)}`,
+        aspectRatio: isStory ? '9:16' : '4:5',
+        safeZone: isStory,
+        slides: urls.map((u, i) => ({ url: u, label: urls.length > 1 ? `Lámina ${i + 1} de ${urls.length}` : 'Diseño adjunto' })),
+        idx,
+      });
     },
     /** Abre una pieza por id. Si el módulo no cargó todavía, la abre al terminar. */
     async openItem(id) {
@@ -1000,9 +1076,15 @@ function contentPage() {
     get copyLen() { return [...(this.draft.copy || '')].length; },
     get copyOver() { return this.limit.max != null && this.copyLen > this.limit.max; },
     get assetOk() { return isHttps(this.draft.asset_url) && !!this.draft.asset_url; },
-    norm(d) { return { ...pick(d, WRITABLE), title: (d.title || '').trim() }; },
+    norm(d) {
+      const base = { ...pick(d, WRITABLE), title: (d.title || '').trim() };
+      const primary = String(base.asset_url || '').trim();
+      const extra = Array.isArray(base.asset_urls) ? base.asset_urls : [];
+      base.asset_urls = primary ? normalizeAssetUrls([primary, ...extra]) : [];
+      return base;
+    },
     get dirty() { return JSON.stringify(this.norm(this.draft)) !== JSON.stringify(this.norm(this.original)) || (!this.draft.id && this.draft.status !== this.original.status); },
-    get willResetApproval() { return !!this.draft.id && clearsApproval(this.original, { copy: this.draft.copy, asset_url: this.draft.asset_url }); },
+    get willResetApproval() { return !!this.draft.id && clearsApproval(this.original, { copy: this.draft.copy, asset_url: this.draft.asset_url, asset_urls: this.norm(this.draft).asset_urls }); },
     get draftTargets() { return this.draft.id ? allowedTargets(this.original, this.who) : []; },
     get isAssignee() { return !!this.draft.id && this.original.assigned_to === this.me?.id; },
     actionLabel(to) { return to === 'in_progress' && this.original.status === 'changes_requested' ? 'Retomar los cambios' : ACTION_LABEL[to]; },
@@ -1184,6 +1266,15 @@ function contentPage() {
         if (!clones.some(p => p.id === this.activeClonePackId)) this.activeClonePackId = clones[0]?.id || null;
         this.visForm.asset_ids = this.visForm.asset_ids.filter(id => this.ideaAssets.some(a => a.id === id));
         this.cloneForm.asset_ids = this.cloneForm.asset_ids.filter(id => this.ideaAssets.some(a => a.id === id));
+        // Auto-seleccionar el logo del cliente al cambiar de cliente para no olvidarlo en piezas visuales
+        if (this._lastAutoAssetCid !== cid) {
+          this._lastAutoAssetCid = cid;
+          const logoIds = this.ideaAssets.filter(isLogoAsset).map(a => a.id).slice(0, 2);
+          if (logoIds.length) {
+            if (!this.visForm.asset_ids.length) this.visForm.asset_ids = [...logoIds];
+            if (!this.cloneForm.asset_ids.length) this.cloneForm.asset_ids = [...logoIds];
+          }
+        }
       } catch (_) {
         if (g === this.ideaGen) { this.ideaProducts = []; this.ideaAudiences = []; this.ideas = []; this.ideaAssets = []; this.packs = []; this.adRefs = []; }
       }
@@ -1280,23 +1371,31 @@ function contentPage() {
       } catch (e) { app().toast('error', 'No se pudo mandar al calendario', this.msg(e)); }
       this.sendBusy = false;
     },
+    setQuickSendDate(preset) {
+      const base = this.today || new Date().toISOString().slice(0, 10);
+      if (preset === 'today') { this.sendDate = base; return; }
+      if (preset === 'tomorrow') { this.sendDate = addDays(base, 1); return; }
+      if (preset === 'monday') {
+        const ws = A.weekStart(base);
+        this.sendDate = addDays(ws, 7);
+      }
+    },
     async sendSelectedToCalendar() {
       const idea = this.activeIdea;
       if (!idea || this.sendBusy || !this.canManage || !this.selectedFmts.length) return;
       this.sendBusy = true;
-      let created = 0;
       try {
-        for (const key of this.selectedFmts) {
-          if (!idea.outputs?.[key]) continue;
-          const payload = formatOutputToContentItem(idea, key, { client_id: idea.client_id, publish_on: this.sendDate || null, status: this.sendStatus });
-          const saved = await api().save(app().tenant.id, null, payload);
-          this.items = [...this.items, saved];
-          created++;
-        }
-        if (created) {
+        const payloads = this.selectedFmts
+          .filter(key => !!idea.outputs?.[key])
+          .map(key => formatOutputToContentItem(idea, key, { client_id: idea.client_id, publish_on: this.sendDate || null, status: this.sendStatus }));
+        if (payloads.length) {
+          const savedRows = api().saveBulk
+            ? await api().saveBulk(app().tenant.id, payloads)
+            : await Promise.all(payloads.map(p => api().save(app().tenant.id, null, p)));
+          this.items = [...this.items, ...savedRows];
           this.updateCount();
           emitChange('content_item', 'content');
-          app().toast('success', `${this.plural(created, 'pieza enviada', 'piezas enviadas')} al calendario`, 'Ya las ves en Calendario, Semana, Tablero y Lista.');
+          app().toast('success', `${this.plural(savedRows.length, 'pieza enviada', 'piezas enviadas')} al calendario`, 'Ya las ves en Calendario, Semana, Tablero y Lista.');
         }
       } catch (e) { app().toast('error', 'No se pudo completar el envío', this.msg(e)); }
       this.sendBusy = false;
@@ -1458,91 +1557,285 @@ function contentPage() {
       } catch (e) { this.visForm.error = this.msg(e); }
       this.visForm.busy = false;
     },
-    async savePackEdits(pack) {
-      if (!pack || this.packSaveBusy || !this.canManage) return;
+    markPackDirty(pack) {
+      if (!pack?.id) return;
+      this.dirtyPacks = { ...this.dirtyPacks, [pack.id]: true };
+    },
+    isPackDirty(pack) {
+      return !!(pack?.id && this.dirtyPacks[pack.id]);
+    },
+    clearPackDirty(packId) {
+      if (!packId || !this.dirtyPacks[packId]) return;
+      const { [packId]: _, ...rest } = this.dirtyPacks;
+      this.dirtyPacks = rest;
+    },
+    async savePackEdits(pack, { silent = false } = {}) {
+      if (!pack || this.packSaveBusy || !this.canManage) return null;
       this.packSaveBusy = true;
+      let saved = null;
       try {
-        const saved = await api().updatePack(app().tenant.id, pack.id, { items: pack.items, break_brand_aesthetic: pack.break_brand_aesthetic });
+        saved = await api().updatePack(app().tenant.id, pack.id, { items: pack.items, break_brand_aesthetic: pack.break_brand_aesthetic });
         const i = this.packs.findIndex(x => x.id === saved.id);
         if (i >= 0) this.packs[i] = saved;
-        app().toast('success', 'Cambios guardados', 'El pack visual quedó actualizado.');
-      } catch (e) { app().toast('error', 'No se pudo guardar', this.msg(e)); }
+        this.clearPackDirty(pack.id);
+        if (!silent) app().toast('success', 'Cambios guardados', 'El pack visual quedó actualizado.');
+      } catch (e) { if (!silent) app().toast('error', 'No se pudo guardar', this.msg(e)); }
       this.packSaveBusy = false;
+      return saved;
     },
     saveActivePackEdits() { return this.savePackEdits(this.activePack); },
+    packGeneratedImages(pack) {
+      return (pack?.items || []).map((it, idx) => ({ item: it, idx, url: String(it?.image_url || '').trim() })).filter(x => !!x.url);
+    },
+    async downloadPackImage(pack, idx) {
+      const item = (pack?.items || [])[idx];
+      const url = String(item?.image_url || '').trim();
+      if (!url) return;
+      const slug = String(this.clientName(pack.client_id) || pack.title || 'growthfy')
+        .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 28) || 'pieza';
+      const fmt = packTargetFormat(pack);
+      const baseName = `${slug}-${fmt}-${idx + 1}`;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const blob = await res.blob();
+        const ext = blob.type.includes('svg') ? 'svg' : blob.type.includes('webp') ? 'webp' : blob.type.includes('jpeg') || blob.type.includes('jpg') ? 'jpg' : 'png';
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = `${baseName}.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+      } catch {
+        // Fallback para URLs firmadas de Supabase Storage
+        const dlUrl = url.includes('/storage/v1/object/') ? `${url}${url.includes('?') ? '&' : '?'}download=${encodeURIComponent(baseName + '.png')}` : url;
+        window.open(dlUrl, '_blank', 'noopener,noreferrer');
+      }
+    },
+    async downloadAllPackImages(pack) {
+      const ready = this.packGeneratedImages(pack);
+      if (!ready.length) return;
+      for (const r of ready) {
+        await this.downloadPackImage(pack, r.idx);
+        await new Promise(res => setTimeout(res, 160));
+      }
+      app().toast('success', `${this.plural(ready.length, 'imagen descargada', 'imágenes descargadas')}`, pack.title);
+    },
+    openLightbox({ title = '', badge = '', aspectRatio = '4:5', safeZone = false, slides = [], idx = 0, packId = null, itemIdx = null } = {}) {
+      if (!slides.length) return;
+      const clamped = Math.max(0, Math.min(idx, slides.length - 1));
+      this.lightbox = { open: true, title, badge, aspectRatio, safeZone, slides, idx: clamped, packId, itemIdx };
+      const dlg = this.$refs.visLightbox;
+      if (dlg && !dlg.open) {
+        dlg.showModal();
+        if (!dlg._lightDismissBound && !('closedBy' in HTMLDialogElement.prototype)) {
+          dlg._lightDismissBound = true;
+          dlg.addEventListener('click', ev => {
+            if (ev.target !== dlg) return;
+            const rect = dlg.getBoundingClientRect();
+            const inside = rect.top <= ev.clientY && ev.clientY <= rect.top + rect.height && rect.left <= ev.clientX && ev.clientX <= rect.left + rect.width;
+            if (!inside) dlg.close();
+          });
+        }
+      }
+    },
+    openPackLightbox(pack, idx = 0) {
+      if (!pack) return;
+      const ready = this.packGeneratedImages(pack);
+      if (!ready.length) return;
+      const slideIdx = Math.max(0, ready.findIndex(r => r.idx === idx));
+      const isStory = pack.aspect_ratio === '9:16' || packTargetFormat(pack) === 'story';
+      this.openLightbox({
+        title: pack.title,
+        badge: `${this.clientName(pack.client_id)} · ${pack.aspect_ratio || '4:5'}`,
+        aspectRatio: pack.aspect_ratio || (isStory ? '9:16' : '4:5'),
+        safeZone: isStory,
+        slides: ready.map(r => ({
+          url: r.url,
+          label: `${this.packItemBadge(pack, r.item, r.idx)}${r.item?.headline ? ' — ' + r.item.headline : ''}`,
+          packIdx: r.idx,
+        })),
+        idx: slideIdx,
+        packId: pack.id,
+        itemIdx: ready[slideIdx]?.idx ?? idx,
+      });
+    },
+    stepLightbox(delta) {
+      const n = (this.lightbox.slides || []).length;
+      if (n <= 1) return;
+      const next = (this.lightbox.idx + delta + n) % n;
+      this.lightbox.idx = next;
+      if (this.lightbox.slides[next]?.packIdx != null) this.lightbox.itemIdx = this.lightbox.slides[next].packIdx;
+    },
     openPackPublish(pack, itemIndex = 0) {
       if (!pack) return;
       const fmt = packTargetFormat(pack);
       const it = (pack.items || [])[itemIndex] || (pack.items || [])[0] || {};
+      const allHttps = normalizeAssetUrls((pack.items || []).map(x => x?.image_url));
       if (fmt === 'ad') {
         return this.openPublishModal({
           client_id: pack.client_id, title: it.headline || pack.title, copy: it.primary_text || '',
-          channel: 'ads', format: 'ad', asset_url: /^https:\/\//i.test(String(it.image_url || '')) ? it.image_url : '', tab: 'campaign',
+          channel: 'ads', format: 'ad', asset_url: /^https:\/\//i.test(String(it.image_url || '')) ? it.image_url : (allHttps[0] || ''),
+          asset_urls: allHttps, tab: 'campaign',
         });
       }
       const copy = fmt === 'post'
         ? [it.caption, it.hashtags].filter(Boolean).join('\n\n')
-        : [it.headline, it.body, it.cta].filter(Boolean).join('\n');
-      const media = /^https:\/\//i.test(String(it.image_url || '')) ? it.image_url : ((pack.items || []).map(x => String(x?.image_url || '')).find(u => /^https:\/\//i.test(u)) || '');
+        : fmt === 'carousel'
+          ? (pack.items || []).map((s, i) => `${i + 1}. ${s.headline || ''}${s.body ? ' — ' + s.body : ''}`).join('\n')
+          : [it.headline, it.body, it.cta].filter(Boolean).join('\n');
+      const media = /^https:\/\//i.test(String(it.image_url || '')) ? it.image_url : (allHttps[0] || '');
       return this.openPublishModal({
         client_id: pack.client_id, title: it.headline || pack.title, copy,
-        channel: it.channel || 'instagram', format: fmt, asset_url: media, tab: 'social',
+        channel: it.channel || 'instagram', format: fmt, asset_url: media,
+        asset_urls: fmt === 'carousel' ? allHttps : (media ? [media] : []), tab: 'social',
       });
     },
-    async generateItemImage(pack, idx) {
-      if (!pack || !this.canManage || this.imgBusyKey || this.imgBatchBusy) return;
+    isImgBusy(pack, idx) {
+      if (!pack) return false;
+      return !!this.imgBusyMap[`${pack.id}:${idx}`];
+    },
+    toggleRefineInput(pack, idx) {
+      if (!pack) return;
+      const k = `${pack.id}:${idx}`;
+      this.refineOpenKey = this.refineOpenKey === k ? '' : k;
+    },
+    itemPatchPayload(item) {
+      if (!item || typeof item !== 'object') return {};
+      const out = {};
+      for (const k of ['headline', 'body', 'primary_text', 'caption', 'hashtags', 'hook', 'cta', 'sticker', 'visual_prompt']) {
+        if (typeof item[k] === 'string') out[k] = item[k];
+      }
+      return out;
+    },
+    async generateItemImage(pack, idx, explicitRefinement = null) {
+      if (!pack || !this.canManage || this.isImgBusy(pack, idx)) return;
       const item = (pack.items || [])[idx];
       if (!item) return;
-      this.imgBusyKey = `${pack.id}:${idx}`;
+      const key = `${pack.id}:${idx}`;
+      const refinement = explicitRefinement != null ? String(explicitRefinement).trim() : String(this.refineInputs[key] || '').trim();
+      this.imgBusyKey = key;
+      this.imgBusyMap = { ...this.imgBusyMap, [key]: true };
       try {
+        if (this.isPackDirty(pack)) await this.savePackEdits(pack, { silent: true });
+        const curPack = this.packs.find(x => x.id === pack.id) || pack;
+        const curItem = (curPack.items || [])[idx] || item;
         const res = await api().generateVisualImage(app().tenant.id, {
-          client_id: pack.client_id, pack_id: pack.id, item_index: idx, prompt: item.visual_prompt || '',
+          client_id: curPack.client_id,
+          pack_id: curPack.id,
+          item_index: idx,
+          prompt: curItem.visual_prompt || '',
+          item_patch: this.itemPatchPayload(curItem),
+          ...(refinement ? { refinement } : {}),
         });
         if (res.pack) {
           const i = this.packs.findIndex(x => x.id === res.pack.id);
-          if (i >= 0) this.packs[i] = res.pack;
+          if (i >= 0) {
+            const mergedItems = [...(this.packs[i].items || [])];
+            if (res.pack.items?.[idx]) mergedItems[idx] = res.pack.items[idx];
+            this.packs[i] = { ...res.pack, items: mergedItems };
+          }
+          if (this.lightbox.open && this.lightbox.packId === pack.id) {
+            this.openPackLightbox(this.packs.find(x => x.id === pack.id) || res.pack, idx);
+          }
+        }
+        if (refinement) {
+          this.refineInputs = { ...this.refineInputs, [key]: '' };
+          this.refineOpenKey = '';
         }
         emitChange('creative_pack', 'content');
-        app().toast('success', 'Imagen IA generada', 'Ya podés verla, descargarla o mandarla al calendario.');
+        app().toast('success', refinement ? 'Imagen ajustada con IA' : 'Imagen IA generada', 'Ya podés verla en grande, descargarla o mandarla al calendario.');
       } catch (e) { app().toast('error', 'No se pudo generar la imagen', this.msg(e)); }
-      this.imgBusyKey = '';
+      const { [key]: _, ...rest } = this.imgBusyMap;
+      this.imgBusyMap = rest;
+      this.imgBusyKey = Object.keys(rest)[0] || '';
     },
     async generateAllPackImages(pack) {
-      if (!pack || !this.canManage || this.imgBusyKey || this.imgBatchBusy) return;
+      if (!pack || !this.canManage || this.imgBatchBusy) return;
       const total = (pack.items || []).length;
       if (!total) return;
       this.imgBatchBusy = true;
+      this.imgBatchProgress = { done: 0, total };
+      if (this.isPackDirty(pack)) await this.savePackEdits(pack, { silent: true });
+      const indices = Array.from({ length: total }, (_, i) => i);
+      const CONCURRENCY = Math.min(3, total);
       let ok = 0;
-      try {
-        for (let idx = 0; idx < total; idx++) {
+      let firstErr = '';
+      const runOne = async (idx) => {
+        const key = `${pack.id}:${idx}`;
+        this.imgBusyMap = { ...this.imgBusyMap, [key]: true };
+        this.imgBusyKey = key;
+        try {
           const cur = this.packs.find(x => x.id === pack.id) || pack;
           const item = (cur.items || [])[idx];
-          if (!item) continue;
-          this.imgBusyKey = `${pack.id}:${idx}`;
-          const res = await api().generateVisualImage(app().tenant.id, {
-            client_id: cur.client_id, pack_id: cur.id, item_index: idx, prompt: item.visual_prompt || '',
+          if (!item) return;
+          const callOnce = () => api().generateVisualImage(app().tenant.id, {
+            client_id: cur.client_id,
+            pack_id: cur.id,
+            item_index: idx,
+            prompt: item.visual_prompt || '',
+            item_patch: this.itemPatchPayload(item),
           });
-          if (res.pack) {
+          let res;
+          try {
+            res = await callOnce();
+          } catch (err1) {
+            if (/503|502|504|429|timeout|network/i.test(String(err1?.message || '')) && !/gratuito|free.?tier/i.test(String(err1?.message || ''))) {
+              await new Promise(r => setTimeout(r, 900));
+              res = await callOnce();
+            } else {
+              throw err1;
+            }
+          }
+          if (res?.pack) {
             const i = this.packs.findIndex(x => x.id === res.pack.id);
-            if (i >= 0) this.packs[i] = res.pack;
+            if (i >= 0) {
+              const nextItems = [...(this.packs[i].items || [])];
+              if (res.pack.items?.[idx]) nextItems[idx] = res.pack.items[idx];
+              this.packs[i] = { ...res.pack, items: nextItems };
+            }
           }
           ok++;
+        } catch (e) {
+          if (!firstErr) firstErr = this.msg(e);
+        } finally {
+          this.imgBatchProgress = { done: this.imgBatchProgress.done + 1, total };
+          const { [key]: _, ...rest } = this.imgBusyMap;
+          this.imgBusyMap = rest;
+          this.imgBusyKey = Object.keys(rest)[0] || '';
         }
-        emitChange('creative_pack', 'content');
-        app().toast('success', `${this.plural(ok, 'imagen generada', 'imágenes generadas')}`, 'Listas para descargar o mandar al calendario.');
-      } catch (e) {
-        app().toast('error', ok ? `Se generaron ${ok} de ${total} imágenes` : 'No se pudieron generar las imágenes', this.msg(e));
+      };
+      let cursor = 0;
+      await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
+        while (cursor < indices.length) {
+          const idx = indices[cursor++];
+          await runOne(idx);
+        }
+      }));
+      if (ok > 0) emitChange('creative_pack', 'content');
+      if (ok === total) {
+        app().toast('success', `${this.plural(ok, 'imagen generada', 'imágenes generadas')}`, 'Listas para ver en grande, descargar o mandar al calendario.');
+      } else if (ok > 0) {
+        app().toast('warning', `Se generaron ${ok} de ${total} imágenes`, firstErr || 'Podés reintentar la lámina pendiente.');
+      } else {
+        app().toast('error', 'No se pudieron generar las imágenes', firstErr || 'Revisá la conexión o el prompt.');
       }
-      this.imgBusyKey = '';
       this.imgBatchBusy = false;
+      this.imgBatchProgress = { done: 0, total: 0 };
     },
     async sendPackToCalendar(itemIndex = null, explicitPack = null) {
-      const pack = explicitPack || this.activePack;
+      let pack = explicitPack || this.activePack;
       if (!pack || this.sendBusy || !this.canManage) return;
       this.sendBusy = true;
       let created = 0;
       const fmt = packTargetFormat(pack);
       try {
+        if (this.isPackDirty(pack)) {
+          const savedPack = await this.savePackEdits(pack, { silent: true });
+          if (savedPack) pack = savedPack;
+        }
         if (fmt === 'carousel' || (fmt === 'story' && itemIndex === null)) {
           const payload = packItemToContentItem(pack, null, { client_id: pack.client_id, publish_on: this.sendDate || null, status: this.sendStatus, wholeSequence: true });
           const saved = await api().save(app().tenant.id, null, payload);
@@ -1554,11 +1847,15 @@ function contentPage() {
           this.items = [...this.items, saved];
           created = 1;
         } else {
-          for (let i = 0; i < (pack.items || []).length; i++) {
-            const payload = packItemToContentItem(pack, i, { client_id: pack.client_id, publish_on: this.sendDate || null, status: this.sendStatus });
-            const saved = await api().save(app().tenant.id, null, payload);
-            this.items = [...this.items, saved];
-            created++;
+          const payloads = (pack.items || []).map((_, i) =>
+            packItemToContentItem(pack, i, { client_id: pack.client_id, publish_on: this.sendDate || null, status: this.sendStatus }),
+          );
+          if (payloads.length) {
+            const savedRows = api().saveBulk
+              ? await api().saveBulk(app().tenant.id, payloads)
+              : await Promise.all(payloads.map(p => api().save(app().tenant.id, null, p)));
+            this.items = [...this.items, ...savedRows];
+            created = savedRows.length;
           }
         }
         if (created) {
@@ -1604,16 +1901,10 @@ function contentPage() {
     async uploadCloneImage(ev) {
       const file = ev.target?.files?.[0];
       if (!file) return;
-      if (file.size > 10 * 1024 * 1024) { this.cloneForm.error = 'La imagen supera los 10 MB.'; return; }
+      if (file.size > 12 * 1024 * 1024) { this.cloneForm.error = 'La imagen supera los 12 MB.'; return; }
       this.cloneForm.error = '';
       try {
-        const dataUrl = await new Promise((resolve, reject) => {
-          const fr = new FileReader();
-          fr.onload = () => resolve(String(fr.result || ''));
-          fr.onerror = () => reject(new Error('No se pudo leer la imagen.'));
-          fr.readAsDataURL(file);
-        });
-        this.cloneForm.image_data_url = dataUrl;
+        this.cloneForm.image_data_url = await compressImageFile(file, { maxDim: 1600, quality: 0.85 });
         if (!this.cloneForm.title) this.cloneForm.title = file.name.replace(/\.[^.]+$/, '').slice(0, 120);
       } catch (e) { this.cloneForm.error = this.msg(e); }
     },
@@ -1732,7 +2023,28 @@ function contentPage() {
       await this.sendPackToCalendar(itemIndex, pack);
     },
     // ---- Fase 4: Publicación directa en redes y Meta Ads
-    async openPublishModal({ client_id, content_item_id = null, item_status = '', title = '', copy = '', channel = 'instagram', format = 'post', asset_url = '', tab = null } = {}) {
+    async loadMetaTargets() {
+      if (!this.pub.connection_id) { this.pub.pages = []; this.pub.igAccounts = []; return; }
+      this.pub.targetsLoading = true;
+      try {
+        const res = await api().listMetaTargets(app().tenant.id, { connection_id: this.pub.connection_id, client_id: this.pub.client_id });
+        this.pub.pages = res.pages || [];
+        this.pub.igAccounts = res.ig_accounts || [];
+        const clName = String(this.clientName(this.pub.client_id) || '').toLowerCase();
+        if (this.pub.pages.length && !this.pub.page_id) {
+          const bestPage = this.pub.pages.find(p => clName && p.name.toLowerCase().includes(clName)) || this.pub.pages[0];
+          this.pub.page_id = bestPage?.id || '';
+        }
+        if (this.pub.igAccounts.length && !this.pub.ig_user_id) {
+          const bestIg = this.pub.igAccounts.find(a => clName && (a.name.toLowerCase().includes(clName) || a.username.toLowerCase().includes(clName.replace(/\s+/g, '')))) || this.pub.igAccounts[0];
+          this.pub.ig_user_id = bestIg?.id || '';
+        }
+      } catch {
+        this.pub.pages = []; this.pub.igAccounts = [];
+      }
+      this.pub.targetsLoading = false;
+    },
+    async openPublishModal({ client_id, content_item_id = null, item_status = '', title = '', copy = '', channel = 'instagram', format = 'post', asset_url = '', asset_urls = [], tab = null } = {}) {
       if (!this.canManage) return;
       const cid = client_id || this.draft?.client_id || this.ideaCid;
       if (!cid) return;
@@ -1742,9 +2054,11 @@ function contentPage() {
         : format === 'story' ? 'instagram_story'
         : 'instagram_post';
       const defaultTab = tab || (channel === 'ads' || format === 'ad' ? 'campaign' : 'social');
+      const normalizedUrls = normalizeAssetUrls(asset_urls, asset_url).slice(0, 10);
       this.pub = {
         tab: defaultTab, client_id: cid, content_item_id, item_status, connection_id: '', target,
-        caption: copy || title || '', media_url: asset_url || '', page_id: '', ig_user_id: '',
+        caption: copy || title || '', media_url: asset_url || normalizedUrls[0] || '', media_urls: normalizedUrls,
+        page_id: '', ig_user_id: '', manualIds: false, pages: [], igAccounts: [], targetsLoading: false,
         ad_account_id: '', campaign_name: title || `Campaña · ${this.clientName(cid)}`, objective: 'OUTCOME_LEADS',
         daily_budget: '15', currency: 'USD', destination_url: '', cta: 'LEARN_MORE', initial_status: 'PAUSED',
         busy: false, loading: true, error: '', connections: [], accounts: [], jobs: [],
@@ -1757,18 +2071,23 @@ function contentPage() {
         this.pub.jobs = res.jobs || [];
         this.pub.connection_id = this.pub.connections[0]?.id || '';
         this.pub.ad_account_id = this.pub.accounts[0]?.external_id || '';
+        if (this.pub.connection_id) await this.loadMetaTargets();
       } catch (e) { this.pub.error = this.msg(e); }
       this.pub.loading = false;
     },
     async runPublishSocial() {
       if (this.pub.busy || !this.pub.client_id) return;
+      const mediaList = this.pub.target === 'instagram_carousel' && (this.pub.media_urls || []).length >= 2
+        ? normalizeAssetUrls(this.pub.media_urls, this.pub.media_url).slice(0, 10)
+        : [];
       const payload = {
         client_id: this.pub.client_id,
         content_item_id: this.pub.content_item_id || null,
         connection_id: this.pub.connection_id || null,
         target: this.pub.target,
         caption: String(this.pub.caption || '').trim(),
-        media_url: String(this.pub.media_url || '').trim() || null,
+        media_url: String(this.pub.media_url || mediaList[0] || '').trim() || null,
+        ...(mediaList.length ? { media_urls: mediaList } : {}),
         page_id: String(this.pub.page_id || '').trim() || null,
         ig_user_id: String(this.pub.ig_user_id || '').trim() || null,
       };
@@ -1820,6 +2139,17 @@ function contentPage() {
     // ---- atajos y búsqueda global
     onKey(e) {
       if (app().page !== 'content') return;
+      if (this.$refs.visLightbox?.open && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        if (!['INPUT', 'TEXTAREA'].includes(e.target?.tagName || '')) {
+          e.preventDefault();
+          this.stepLightbox(e.key === 'ArrowLeft' ? -1 : 1);
+          return;
+        }
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && this.mode === 'ideas' && this.canManage) {
+        const pk = this.ideaTab === 'visual' ? this.activePack : this.ideaTab === 'cloner' ? this.activeClonePack : null;
+        if (pk && this.isPackDirty(pk)) { e.preventDefault(); this.savePackEdits(pk); return; }
+      }
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && this.$refs.drawer.open) { e.preventDefault(); if (this.dirty && this.canManage && !this.busy) this.saveDraft(); return; }
       if (shortcutBlocked(e)) return;
       const k = e.key.toLowerCase();

@@ -734,12 +734,31 @@
       </div>
     </header>
     <section class="drawer-body stack-md">
-      <p class="small muted">Pegá la web pública del cliente. La IA analiza el sitio y te muestra una vista previa para que elijas qué aplicar sin pisar tu trabajo a ciegas.</p>
+      <p class="small muted">Pegá la web pública del cliente o adjuntá hasta 3 capturas de su perfil/feed (ideal si la marca solo tiene Instagram). La IA extrae estrategia, paleta, tono, servicios y públicos.</p>
       <div class="row gap-sm">
-        <label class="st-lab grow"><span>Sitio web (https://)</span>
+        <label class="st-lab grow"><span>Sitio web (https://, opcional si subís capturas)</span>
           <input class="input sm" type="url" inputmode="url" placeholder="https://ejemplo.com" x-model.trim="aiModal.url" @keydown.enter.prevent="runAiResearch()">
         </label>
-        <button type="button" class="btn st-ai-go" data-size="sm" :disabled="aiModal.busy" @click="runAiResearch()" x-text="aiModal.busy ? 'Investigando…' : 'Analizar web'"></button>
+        <button type="button" class="btn st-ai-go" data-size="sm" :disabled="aiModal.busy" @click="runAiResearch()" x-text="aiModal.busy ? 'Investigando…' : 'Analizar marca'"></button>
+      </div>
+      <div class="stack-xs">
+        <div class="row gap-sm wrap">
+          <span class="xs muted">Capturas visuales (opcional · perfil de IG, grilla o catálogo, máx. 3)</span>
+          <span class="grow"></span>
+          <label class="btn" data-variant="outline" data-size="xs" x-show="(aiModal.screenshots || []).length < 3">
+            <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#upload"/></svg>Subir capturas
+            <input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden @change="onResearchShotPick($event)">
+          </label>
+        </div>
+        <div class="row gap-xs wrap" x-show="(aiModal.screenshots || []).length">
+          <template x-for="(sh, sIdx) in (aiModal.screenshots || [])" :key="sIdx">
+            <span class="chip-btn xs on">
+              <img :src="sh.dataUrl" alt="" style="width:20px;height:20px;object-fit:cover;border-radius:4px">
+              <span x-text="sh.name.slice(0, 22)"></span>
+              <button type="button" class="link-btn xs" aria-label="Quitar captura" @click="removeResearchShot(sIdx)">×</button>
+            </span>
+          </template>
+        </div>
       </div>
       <div class="alert" data-variant="destructive" role="alert" x-show="aiModal.error">
         <svg class="i"><use href="/ui/icons.svg#alert"/></svg>

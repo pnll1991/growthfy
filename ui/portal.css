@@ -303,3 +303,29 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.25; letter-spacing: -0.01em; }
   .pt-link { position: relative; }
   .pt-link::after { content: ""; position: absolute; inset: -0.5rem -0.25rem; }
 }
+
+/* Vista previa visual y carrusel multi-lámina en aprobación de contenidos */
+.pt-media { position: relative; display: grid; gap: var(--space-8); max-width: 28rem; }
+.pt-media.is-story { max-width: 19rem; }
+.pt-media-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; touch-action: manipulation; border-radius: var(--radius); border: 1px solid var(--border); background: #0e0e11; }
+@media (prefers-reduced-motion: no-preference) { .pt-media-track { scroll-behavior: smooth; } }
+.pt-media-slide { flex: 0 0 100%; scroll-snap-align: center; display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 5; overflow: hidden; }
+.pt-media.is-story .pt-media-slide { aspect-ratio: 9 / 16; }
+.pt-media-slide img { width: 100%; height: 100%; object-fit: contain; display: block; cursor: zoom-in; }
+.pt-media-nav { position: absolute; top: 44%; transform: translateY(-50%); z-index: 2; width: 2rem; height: 2rem; border-radius: var(--radius-pill); border: 1px solid rgba(255,255,255,0.28); background: rgba(15,15,18,0.72); color: #fff; font-size: var(--fs-3xl); line-height: 1; display: grid; place-items: center; cursor: pointer; touch-action: manipulation; }
+.pt-media-nav.prev { left: 0.5rem; }
+.pt-media-nav.next { right: 0.5rem; }
+.pt-media-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); flex-wrap: wrap; }
+.pt-media-dots { display: inline-flex; align-items: center; gap: 4px; }
+.pt-media-dot { width: 24px; height: 24px; padding: 0; border: 8px solid transparent; background-clip: padding-box; border-radius: var(--radius-pill); background-color: var(--border); cursor: pointer; touch-action: manipulation; }
+.pt-media-dot[aria-current="true"] { width: 32px; background-color: var(--primary); }
+
+dialog.pt-lightbox:modal { overscroll-behavior: contain; }
+dialog.pt-lightbox::backdrop { background: rgba(9, 9, 11, 0.85); backdrop-filter: blur(4px); overflow: hidden; overscroll-behavior: contain; }
+.pt-lightbox[open] { margin: auto; width: min(52rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--foreground); overflow: hidden; display: grid; }
+.pt-lb-shell { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-height: calc(100dvh - 1.5rem); }
+.pt-lb-head { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-16); border-bottom: 1px solid var(--border); }
+.pt-lb-title { margin: 0; font-size: var(--title-card-size); font-weight: var(--title-card-weight); }
+.pt-lb-stage { position: relative; display: flex; align-items: center; justify-content: center; padding: var(--space-12); background: #0c0c0f; min-height: 16rem; overflow: hidden; }
+.pt-lb-stage img { max-width: 100%; max-height: calc(100dvh - 10rem); object-fit: contain; display: block; border-radius: var(--radius-sm); }
+.pt-lb-foot { display: flex; justify-content: center; padding: var(--space-8) var(--space-16); border-top: 1px solid var(--border); }

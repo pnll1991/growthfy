@@ -1768,7 +1768,7 @@ Suma biblioteca de activos creativos (respaldada por Supabase Storage en el buck
 | columna | tipo | notas |
 |---|---|---|
 | client_id | uuid | → client (`ON DELETE CASCADE`) |
-| kind | text | `persona` (personas/avatares), `place` (lugares), `outfit` (outfits), `moodboard` (moodboards), `product_ref` (referencias de producto) |
+| kind | text | `logo` (logo/identidad), `persona` (personas/avatares), `place` (lugares), `outfit` (outfits), `moodboard` (moodboards), `product_ref` (referencias de producto) |
 | name | text | 1–160 |
 | description | text null | hasta 2000 |
 | storage_path | text null | ruta interna en el bucket `creative-assets` |
@@ -1797,6 +1797,8 @@ RLS: lectura con `clientes:view` o `contenidos:view`; escritura con `clientes:ma
 Migración `20261224000500`: extiende `creative_job.kind` con `'generate_visual_image'` para registrar la generación de imágenes IA reales (`gemini-3.1-flash-image` / `gpt-image-1`), subidas al bucket privado `creative-assets` y enlazadas en `creative_pack.items[i].image_url` y `storage_path`.
 
 Migración `20261224000600`: amplía el Estudio Visual IA y el Clonador para generar además de anuncios (`ad_pack`), **Posts visuales** (`post_pack`, `creative_job.kind = 'generate_post_pack'`), **Carruseles** (`carousel_visual`) e **Historias 9:16** (`story_pack`, `creative_job.kind = 'generate_story_pack'`), y suma `'instagram_story'` a `publish_job.target`.
+
+Migración `20261224000700`: suma `'logo'` a `creative_asset.kind`, agrega `content_item.asset_urls` (`jsonb` array de hasta 20 URLs `https://` expuesto también en `private.portal_payload`), y crea `public.patch_creative_pack_item(uuid, integer, jsonb)` con bloqueo por fila (`FOR UPDATE`) para generación paralela de imágenes sin condiciones de carrera.
 | created_by | uuid null | → member (`ON DELETE SET NULL`) |
 | updated_at | timestamptz | |
 

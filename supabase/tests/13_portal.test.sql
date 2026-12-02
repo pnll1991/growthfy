@@ -81,7 +81,7 @@ SELECT t.eq('piezas: esperando, con cambios y aprobadas de −30/+60 días, en o
     (SELECT string_agg(x ->> 'title' || '=' || (x ->> 'status'), ',' ORDER BY o) FROM g, jsonb_array_elements(j -> 'content') WITH ORDINALITY z(x, o)),
     'Promo medialunas=approved,Pan dulce: preventa=client_review,Video receta: budín=changes_requested,Para pedir cambios=client_review');
 SELECT t.eq('campos de una pieza (hora HH:MI)', (SELECT string_agg(k, ',' ORDER BY k) FROM g, jsonb_object_keys(j -> 'content' -> 1) k),
-    'approved_at,approved_by_name,asset_url,channel,comments,copy,format,id,publish_on,publish_time,status,title');
+    'approved_at,approved_by_name,asset_url,asset_urls,channel,comments,copy,format,id,publish_on,publish_time,status,title');
 SELECT t.eq('hora y comentario de la agencia (from_agency, autor = la persona)',
     (SELECT (j -> 'content' -> 1 ->> 'publish_time') || '/' || (j -> 'content' -> 1 -> 'comments' -> 0 ->> 'author') || '/' || (j -> 'content' -> 1 -> 'comments' -> 0 ->> 'from_agency') FROM g),
     '18:00/Caro Especialista/true');

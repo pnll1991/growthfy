@@ -449,6 +449,7 @@ export const CLONE_FORMATS = [
 export const CLONE_FORMAT_LABEL = Object.fromEntries(CLONE_FORMATS.map(f => [f.key, f.label]));
 
 export const ASSET_KINDS = [
+  { key: 'logo', label: 'Logo / Identidad' },
   { key: 'persona', label: 'Personas / Avatares' },
   { key: 'place', label: 'Lugares / Escenarios' },
   { key: 'outfit', label: 'Outfits / Vestuario' },
@@ -456,6 +457,79 @@ export const ASSET_KINDS = [
   { key: 'product_ref', label: 'Referencias de producto' },
 ];
 export const ASSET_KIND_LABEL = Object.fromEntries(ASSET_KINDS.map(k => [k.key, k.label]));
+
+/** Detecta si un activo creativo corresponde al logo o identidad principal del cliente. */
+export function isLogoAsset(a) {
+  if (!a || typeof a !== 'object') return false;
+  if (a.kind === 'logo') return true;
+  if (Array.isArray(a.tags) && a.tags.some(t => /^logo$/i.test(String(t || '').trim()))) return true;
+  return /\blogo\b/i.test(txt(a.name));
+}
+
+/** Normaliza una lista de URLs https:// únicas (hasta max = 20) para galerías de contenido. */
+export function normalizeAssetUrls(urls, primaryUrl = null, max = 20) {
+  const out = [];
+  const seen = new Set();
+  const push = raw => {
+    const u = txt(raw);
+    if (!u || seen.has(u) || !/^https:\/\//i.test(u) || u.length > 2000) return;
+    seen.add(u);
+    out.push(u);
+  };
+  if (Array.isArray(urls)) for (const u of urls) { push(u); if (out.length >= max) break; }
+  if (out.length < max && primaryUrl) push(primaryUrl);
+  return out;
+}
+
+/** Determina si una URL apunta directamente a una imagen renderizable en el navegador (Storage, extensión de imagen o data URL). */
+export function isImageAssetUrl(raw) {
+  const s = txt(raw);
+  if (!s) return false;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml)/i.test(s)) return true;
+  if (!/^https:\/\//i.test(s)) return false;
+  if (/\/storage\/v1\/object\/(sign|public)\//i.test(s)) return !/\.(mp4|mov|webm|pdf)(\?|#|$)/i.test(s);
+  return /\.(png|jpe?g|webp|gif|avif|svg)(\?|#|$)/i.test(s);
+}
+
+/** Comprime y redimensiona una imagen en el navegador (máx. maxDim px, WebP/JPEG) para reducir >90 % el peso al subir capturas a IA. */
+export async function compressImageFile(file, { maxDim = 1600, quality = 0.85 } = {}) {
+  if (!file) throw new Error('Elegí una imagen válida.');
+  const rawDataUrl = await new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result || ''));
+    fr.onerror = () => reject(new Error('No se pudo leer el archivo.'));
+    fr.readAsDataURL(file);
+  });
+  if (typeof document === 'undefined' || typeof Image === 'undefined' || /image\/(svg|gif)/i.test(file.type || '')) {
+    return rawDataUrl;
+  }
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('No se pudo decodificar la imagen.'));
+      el.src = rawDataUrl;
+    });
+    const w = img.naturalWidth || img.width || 0;
+    const h = img.naturalHeight || img.height || 0;
+    if (!w || !h) return rawDataUrl;
+    const scale = Math.min(1, maxDim / Math.max(w, h));
+    if (scale === 1 && rawDataUrl.length < 350_000) return rawDataUrl;
+    const cw = Math.max(1, Math.round(w * scale));
+    const ch = Math.max(1, Math.round(h * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return rawDataUrl;
+    ctx.drawImage(img, 0, 0, cw, ch);
+    let out = canvas.toDataURL('image/webp', quality);
+    if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', quality);
+    return out.length < rawDataUrl.length ? out : rawDataUrl;
+  } catch {
+    return rawDataUrl;
+  }
+}
 
 export const FUNNEL_STAGES = [
   { key: 'all', label: 'Embudo completo (TOFU · MOFU · BOFU)' },
@@ -520,7 +594,8 @@ export function packItemToContentItem(pack, itemIndex = 0, { client_id, publish_
     const slidesTxt = pack.items.map((sl, i) =>
       `Lámina ${i + 1}: ${txt(sl.headline)}${txt(sl.body) ? '\n' + txt(sl.body) : ''}${txt(sl.visual_prompt) ? `\n[Prompt visual: ${txt(sl.visual_prompt)}]` : ''}`
     ).join('\n\n');
-    const firstHttps = pack.items.map(s => txt(s.image_url)).find(u => /^https:\/\//i.test(u)) || null;
+    const allHttps = normalizeAssetUrls(pack.items.map(s => txt(s.image_url)));
+    const firstHttps = allHttps[0] || null;
     return {
       client_id: cid,
       title: txt(pack.title).slice(0, 200),
@@ -529,7 +604,7 @@ export function packItemToContentItem(pack, itemIndex = 0, { client_id, publish_
       publish_on: publish_on || null,
       status: st,
       copy: `${modeNote} · Formato ${pack.aspect_ratio || '4:5'}\n\n${slidesTxt}`.slice(0, 10000),
-      ...(firstHttps ? { asset_url: firstHttps } : {}),
+      ...(firstHttps ? { asset_url: firstHttps, asset_urls: allHttps } : {}),
     };
   }
 
@@ -543,7 +618,8 @@ export function packItemToContentItem(pack, itemIndex = 0, { client_id, publish_
         txt(fr.cta) ? `CTA: ${txt(fr.cta)}` : '',
         txt(fr.visual_prompt) ? `[Prompt visual: ${txt(fr.visual_prompt)}]` : '',
       ].filter(Boolean).join('\n')).join('\n\n');
-      const firstHttps = pack.items.map(s => txt(s.image_url)).find(u => /^https:\/\//i.test(u)) || null;
+      const allHttps = normalizeAssetUrls(pack.items.map(s => txt(s.image_url)));
+      const firstHttps = allHttps[0] || null;
       return {
         client_id: cid,
         title: txt(pack.title).slice(0, 200),
@@ -552,7 +628,7 @@ export function packItemToContentItem(pack, itemIndex = 0, { client_id, publish_
         publish_on: publish_on || null,
         status: st,
         copy: `${modeNote} · Historias ${pack.aspect_ratio || '9:16'}\n\n${framesTxt}`.slice(0, 10000),
-        ...(firstHttps ? { asset_url: firstHttps } : {}),
+        ...(firstHttps ? { asset_url: firstHttps, asset_urls: allHttps } : {}),
       };
     }
     const fr = pack.items[itemIndex];
@@ -574,7 +650,7 @@ export function packItemToContentItem(pack, itemIndex = 0, { client_id, publish_
       publish_on: publish_on || null,
       status: st,
       copy,
-      ...(httpsImg ? { asset_url: httpsImg } : {}),
+      ...(httpsImg ? { asset_url: httpsImg, asset_urls: [httpsImg] } : {}),
     };
   }
 
@@ -597,7 +673,7 @@ export function packItemToContentItem(pack, itemIndex = 0, { client_id, publish_
       publish_on: publish_on || null,
       status: st,
       copy,
-      ...(httpsImg ? { asset_url: httpsImg } : {}),
+      ...(httpsImg ? { asset_url: httpsImg, asset_urls: [httpsImg] } : {}),
     };
   }
 
@@ -622,7 +698,7 @@ export function packItemToContentItem(pack, itemIndex = 0, { client_id, publish_
     publish_on: publish_on || null,
     status: st,
     copy,
-    ...(httpsImg ? { asset_url: httpsImg } : {}),
+    ...(httpsImg ? { asset_url: httpsImg, asset_urls: [httpsImg] } : {}),
   };
 }
 
@@ -1131,10 +1207,29 @@ export function publishSocialError(p) {
   const cap = txt(p.caption);
   if (p.target !== 'instagram_story' && !cap) return 'Escribí el texto de la publicación (hasta 2200 caracteres).';
   if (cap.length > 2200) return 'Escribí el texto de la publicación (hasta 2200 caracteres).';
+  const mediaList = Array.isArray(p.media_urls) ? p.media_urls.map(txt).filter(Boolean) : [];
+  if (p.target === 'instagram_carousel' && mediaList.length > 0) {
+    if (mediaList.length > 10) return 'Un carrusel de Instagram admite hasta 10 imágenes.';
+    if (mediaList.some(u => !isSafePublicUrl(u))) return 'Todas las láminas del carrusel requieren una URL pública https://.';
+    return '';
+  }
   const media = txt(p.media_url);
   if (p.target.startsWith('instagram_') && !isSafePublicUrl(media)) return 'Instagram requiere una URL pública https:// de la imagen o video.';
   if (media && !isSafePublicUrl(media)) return 'La URL del archivo multimedia tiene que ser pública y empezar con https://.';
   return '';
+}
+
+/** Simula las Páginas de Facebook y cuentas de Instagram Business vinculadas a una conexión Meta en modo ?demo. */
+export function simulateMetaTargets(client = null) {
+  const name = txt(client?.name) || 'Cliente Oficial';
+  const slug = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '').slice(0, 22) || 'marcaoficial';
+  const seed = [...slug].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const pageId = `10452${String(100000 + (seed * 7919) % 899999)}`;
+  const igId = `17841${String(400000 + (seed * 6151) % 599999)}`;
+  return {
+    pages: [{ id: pageId, name: `${name} · Página Oficial` }],
+    ig_accounts: [{ id: igId, username: slug, name, page_id: pageId }],
+  };
 }
 
 export function metaCampaignError(p) {

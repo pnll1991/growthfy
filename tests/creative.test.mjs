@@ -10,6 +10,8 @@ const CR = await import('../js/data/creative.js');
 const MA = await import('../js/data/meta-ads.js');
 const ST = await import('../js/modules/strategy.js');
 const CC = await import('../js/modules/content.js');
+const PM = await import('../js/portal/model.js');
+const PD = await import('../js/portal/demo.js');
 const { CHANNELS, FORMATS } = await import('../js/data/strategy.js');
 const { setDemoPersona, table } = await import('../js/demo/db.js');
 
@@ -329,4 +331,74 @@ test('Estudio Visual ampliado: generar Posts, Carruseles e Historias con IA, clo
   assert.equal(pubStory.job.target, 'instagram_story');
   assert.equal(pubStory.job.status, 'published');
   assert.ok(pubStory.job.external_url.includes('/stories/demo/'));
+});
+
+test('Fase 6: activo tipo logo, galería multi-lámina asset_urls, generación paralela sin pisarse, Meta auto-targets y portal visual', async () => {
+  setDemoPersona('m1');
+
+  // 1. Activo tipo 'logo' e identificación automática
+  assert.equal(CR.assetError({ kind: 'logo', name: 'Logo oficial', image_url: 'https://cdn.ejemplo.com/logo.png' }), '');
+  const savedLogo = await ST.demoApi.saveCreativeAsset(null, null, {
+    client_id: 'c1', kind: 'logo', name: 'Logo oficial', image_url: 'https://cdn.ejemplo.com/logo.png', tags: ['logo', 'identidad'],
+  });
+  assert.equal(savedLogo.kind, 'logo');
+  assert.equal(CR.isLogoAsset(savedLogo), true);
+  assert.equal(CR.isLogoAsset({ kind: 'moodboard', name: 'Paleta de invierno', tags: [] }), false);
+
+  // 2. Investigación de marca solo con capturas visuales (ej. perfil de Instagram sin web)
+  const igRes = await ST.demoApi.researchBrand(null, 'c1', '', ['data:image/png;base64,iVBORw0KGgo=']);
+  assert.ok(igRes.research.summary);
+  assert.ok(Array.isArray(igRes.research.brand_colors));
+
+  // 3. Generación concurrente de imágenes con item_patch + refinement sin pisar otras láminas
+  const storyPackRes = await CC.demoApi.generateVisualPack(null, {
+    client_id: 'c1', kind: 'story_pack', title: 'Secuencia taller', story_count: 3, aspect_ratio: '9:16',
+  });
+  const pkId = storyPackRes.pack.id;
+  await Promise.all([0, 1, 2].map(idx =>
+    CC.demoApi.generateVisualImage(null, {
+      client_id: 'c1', pack_id: pkId, item_index: idx,
+      item_patch: { headline: `Historia editada ${idx + 1}` },
+      refinement: idx === 1 ? 'luz más cálida' : '',
+    }),
+  ));
+  const updatedPack = table('creative_pack').get(pkId);
+  assert.equal(updatedPack.items.length, 3);
+  assert.ok(updatedPack.items.every((it, idx) => it.headline === `Historia editada ${idx + 1}` && String(it.image_url || '').startsWith('data:image/svg+xml')));
+
+  // 4. Galería multi-lámina asset_urls end-to-end (Pack -> Content Item -> Portal público)
+  updatedPack.items = updatedPack.items.map((_, i) => ({
+    ...updatedPack.items[i],
+    image_url: `https://kogtwhzpehxtmymbzsah.supabase.co/storage/v1/object/sign/creative-assets/story-${i + 1}.png?token=abc`,
+  }));
+  const ciPayload = CR.packItemToContentItem(updatedPack, null, { client_id: 'c1', status: 'in_progress', wholeSequence: true });
+  assert.equal(ciPayload.asset_url, updatedPack.items[0].image_url);
+  assert.equal(ciPayload.asset_urls.length, 3);
+  assert.ok(ciPayload.asset_urls.every(CR.isImageAssetUrl));
+
+  const savedCi = await CC.demoApi.save(null, null, ciPayload);
+  assert.equal(savedCi.asset_urls.length, 3);
+  await CC.demoApi.setStatus(null, savedCi.id, 'internal_review');
+  await CC.demoApi.setStatus(null, savedCi.id, 'client_review');
+
+  // Verificar que el portal del cliente expone las 3 láminas como imágenes previsualizables
+  const link = await CC.demoApi.createLink(null, 'c1', 'Aprobación Fase 6');
+  const portalData = await PD.demoPortalGet(link.token);
+  const portalItem = portalData.content.find(x => x.id === savedCi.id);
+  assert.ok(portalItem);
+  assert.equal(portalItem.asset_urls.length, 3);
+  assert.equal(PM.portalAssetUrls(portalItem).filter(PM.isPortalImageUrl).length, 3);
+
+  // 5. Auto-detección de cuentas Meta y validación de carrusel multi-imagen
+  const metaTargets = await CC.demoApi.listMetaTargets(null, { client_id: 'c1' });
+  assert.ok(metaTargets.pages.length >= 1);
+  assert.ok(metaTargets.ig_accounts.length >= 1);
+  assert.equal(CR.publishSocialError({
+    client_id: 'c1', target: 'instagram_carousel', caption: 'Carrusel completo',
+    media_urls: ciPayload.asset_urls,
+  }), '');
+  assert.ok(CR.publishSocialError({
+    client_id: 'c1', target: 'instagram_carousel', caption: 'Carrusel roto',
+    media_urls: ['http://inseguro.com/1.png', 'https://ok.com/2.png'],
+  }).includes('https://'));
 });

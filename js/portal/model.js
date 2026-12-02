@@ -159,10 +159,17 @@ export function buildPortal(link, t, today) {
   const memberName = id => t.members.find(m => m.id === id)?.name || out.agency.name;
   out.content = t.content_item.filter(i => i.client_id === clientId && visibleContent(i, today))
     .sort((a, b) => String(a.publish_on || '9999').localeCompare(String(b.publish_on || '9999')) || String(a.publish_time || '').localeCompare(String(b.publish_time || '')))
-    .map(i => ({ id: i.id, title: i.title, channel: i.channel, format: i.format, publish_on: i.publish_on ?? null, publish_time: i.publish_time ? String(i.publish_time).slice(0, 5) : null,
-      status: i.status, copy: i.copy ?? null, asset_url: safeUrl(i.asset_url) || null, approved_at: i.approved_at ?? null, approved_by_name: i.approved_by_name ?? null,
-      comments: t.content_comment.filter(c => c.content_item_id === i.id).sort((a, b) => a.created_at.localeCompare(b.created_at))
-        .map(c => ({ author: c.member_id ? memberName(c.member_id) : (c.author_name || ''), from_agency: !!c.member_id, kind: c.kind, body: c.body ?? null, created_at: c.created_at })) }));
+    .map(i => {
+      const primaryUrl = safeUrl(i.asset_url) || null;
+      const listUrls = Array.isArray(i.asset_urls) ? i.asset_urls.map(safeUrl).filter(Boolean).slice(0, 20) : [];
+      const asset_urls = listUrls.length ? listUrls : (primaryUrl ? [primaryUrl] : []);
+      return {
+        id: i.id, title: i.title, channel: i.channel, format: i.format, publish_on: i.publish_on ?? null, publish_time: i.publish_time ? String(i.publish_time).slice(0, 5) : null,
+        status: i.status, copy: i.copy ?? null, asset_url: primaryUrl || asset_urls[0] || null, asset_urls, approved_at: i.approved_at ?? null, approved_by_name: i.approved_by_name ?? null,
+        comments: t.content_comment.filter(c => c.content_item_id === i.id).sort((a, b) => a.created_at.localeCompare(b.created_at))
+          .map(c => ({ author: c.member_id ? memberName(c.member_id) : (c.author_name || ''), from_agency: !!c.member_id, kind: c.kind, body: c.body ?? null, created_at: c.created_at })),
+      };
+    });
   if (link.kind !== 'portal') return out;
   out.strategy = portalStrategy((t.client_strategy || []).find(s => s.client_id === clientId));
 
@@ -192,8 +199,29 @@ export function buildPortal(link, t, today) {
 }
 
 // ---------------------------------------------------------------- vista
-/** Solo enlaces https (los assets son links a Drive / Canva / Figma). */
+/** Solo enlaces https (los assets son links a Drive / Canva / Figma o imágenes en Storage). */
 export function safeUrl(u) { try { const x = new URL(String(u || '').trim()); return x.protocol === 'https:' ? x.href : ''; } catch { return ''; } }
+
+/** Extrae las URLs seguras de diseño de una pieza del portal (galería o link individual). */
+export function portalAssetUrls(item) {
+  if (!item || typeof item !== 'object') return [];
+  const raw = Array.isArray(item.asset_urls) && item.asset_urls.length ? item.asset_urls : (item.asset_url ? [item.asset_url] : []);
+  const seen = new Set();
+  const out = [];
+  for (const u of raw) {
+    const s = safeUrl(u);
+    if (s && !seen.has(s)) { seen.add(s); out.push(s); }
+  }
+  return out;
+}
+
+/** Detecta si una URL segura corresponde a una imagen que se puede previsualizar inline en el portal. */
+export function isPortalImageUrl(u) {
+  const s = safeUrl(u);
+  if (!s) return false;
+  if (/\/storage\/v1\/object\/(sign|public)\//i.test(s)) return !/\.(mp4|mov|webm|pdf)(\?|#|$)/i.test(s);
+  return /\.(png|jpe?g|webp|gif|avif|svg)(\?|#|$)/i.test(s);
+}
 /**
  * Markdown simple y seguro: párrafos (separados por una línea en blanco), listas con «- » y saltos de línea. Todo se escapa:
  * no pasa HTML, ni enlaces, ni imágenes.
