@@ -936,8 +936,27 @@ function strategyPage() {
         }
         if (addedAuds) emitChange('client_audience', 'strategy');
       }
+      let addedLogo = 0;
+      if (r.logo_url && /^https:\/\//i.test(String(r.logo_url))) {
+        const hasLogo = this.creativeAssets.some(a => a.image_url === r.logo_url || a.name.toLowerCase() === 'logo oficial');
+        if (!hasLogo) {
+          try {
+            const savedLogo = await api().saveCreativeAsset(app().tenant.id, null, {
+              client_id: this.cid, kind: 'producto', name: 'Logo oficial',
+              description: `Logotipo oficial detectado en ${this.aiModal.source_url || 'el sitio web de la marca'}.`,
+              image_url: r.logo_url, tags: ['logo', 'identidad'], active: true,
+            });
+            this.creativeAssets.unshift(savedLogo); addedLogo = 1;
+            emitChange('creative_asset', 'strategy');
+          } catch (_) { /* opcional */ }
+        }
+      }
       this.$refs.aiResearch?.close();
-      const extras = [addedProds ? this.plural(addedProds, 'producto', 'productos') : '', addedAuds ? this.plural(addedAuds, 'público', 'públicos') : ''].filter(Boolean).join(' y ');
+      const extras = [
+        addedProds ? this.plural(addedProds, 'producto', 'productos') : '',
+        addedAuds ? this.plural(addedAuds, 'público', 'públicos') : '',
+        addedLogo ? 'el logo oficial' : '',
+      ].filter(Boolean).join(', ');
       app().toast('success', 'Investigación aplicada', extras ? `Revisá los campos y guardá la estrategia. Se sumaron ${extras}.` : 'Revisá los campos y guardá la estrategia.');
     },
     openNewProduct() {

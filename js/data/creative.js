@@ -725,6 +725,12 @@ export function metaAdLibraryUrl(query = '', country = 'AR') {
   return `https://www.facebook.com/ads/library/?${params.toString()}`;
 }
 
+/** Construye la URL de búsqueda en Pinterest para referencias visuales de anuncios estáticos ganadores. */
+export function pinterestAdSearchUrl(query = '') {
+  const q = encodeURIComponent(`${txt(query) || 'dtc ecommerce'} static ad design`);
+  return `https://www.pinterest.com/search/pins/?q=${q}`;
+}
+
 export function simulateAdAnalysis({ brand_name = '', industry = 'otro', ad_copy = '', hasImage = false } = {}) {
   const copy = txt(ad_copy);
   const ind = AD_INDUSTRY_LABEL[industry] || 'general';

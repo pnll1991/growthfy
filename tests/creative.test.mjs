@@ -160,6 +160,8 @@ test('Fase 3 Clonador de Ads + Biblioteca por rubro: validaciones, Meta Ad Libra
 
   const libUrl = CR.metaAdLibraryUrl('panaderia artesanal', 'AR');
   assert.ok(libUrl.startsWith('https://www.facebook.com/ads/library/?') && libUrl.includes('country=AR') && libUrl.includes('panaderia'));
+  const pinUrl = CR.pinterestAdSearchUrl('skincare');
+  assert.ok(pinUrl.startsWith('https://www.pinterest.com/search/pins/?q=') && pinUrl.includes('skincare'));
 
   setDemoPersona('m1');
   // 1. Analizar anuncio con Vision simulada

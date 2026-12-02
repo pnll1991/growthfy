@@ -191,6 +191,23 @@ async function fetchPublicHtml(rawUrl: string): Promise<{ finalUrl: string; titl
   }
   const colors = [...hexCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([h]) => h);
 
+  // Detectar logotipo oficial del sitio (prioridad: img con "logo", og:image, apple-touch-icon)
+  let logoUrl: string | null = null;
+  const imgLogoMatch = html.match(/<img[^>]+(?:alt|class|id|src)=["'][^"']*logo[^"']*["'][^>]*>/i);
+  const imgLogoSrc = imgLogoMatch?.[0]?.match(/\bsrc=["']([^"']+)["']/i)?.[1] || '';
+  const ogImgMatch = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)
+    || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+  const touchIconMatch = html.match(/<link[^>]+rel=["'][^"']*apple-touch-icon[^"']*["'][^>]+href=["']([^"']+)["']/i);
+  for (const rawCand of [imgLogoSrc, ogImgMatch?.[1] || '', touchIconMatch?.[1] || '']) {
+    if (!rawCand || rawCand.startsWith('data:') || /\.svg(?:\?|$)/i.test(rawCand)) continue;
+    try {
+      const resolved = new URL(rawCand, current).toString();
+      assertSafePublicUrl(resolved);
+      logoUrl = resolved;
+      break;
+    } catch { /* probar siguiente candidato */ }
+  }
+
   const text = html
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
@@ -205,7 +222,7 @@ async function fetchPublicHtml(rawUrl: string): Promise<{ finalUrl: string; titl
     .trim()
     .slice(0, 12000);
 
-  return { finalUrl: current.toString(), title, description, colors, text };
+  return { finalUrl: current.toString(), title, description, colors, logoUrl, text };
 }
 
 // ---------------------------------------------------------------- Llamada LLM (JSON estricto)
@@ -261,7 +278,10 @@ async function callLlmJson(cfg: LlmConfig, systemPrompt: string, userPrompt: str
   }
 
   if (cfg.provider === 'gemini') {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+    const vertexKey = (Deno.env.get('VERTEX_API_KEY') || '').trim();
+    const endpoint = vertexKey
+      ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(vertexKey)}`
+      : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
     const parts: Json[] = [{ text: userPrompt }];
     if (inlineImg) parts.push({ inlineData: { mimeType: inlineImg.mime, data: inlineImg.b64 } });
     const res = await fetch(endpoint, {
@@ -535,6 +555,7 @@ Reglas: hasta 6 colores con hex válido #RRGGBB, hasta 4 pilares sumando <= 100,
           .slice(0, 8)
           .map((c: Json) => ({ name: String(c.name || 'Color').slice(0, 60), hex: String(c.hex).toUpperCase(), usage: String(c.usage || '').slice(0, 120) }));
       }
+      if (page.logoUrl) data.logo_url = page.logoUrl;
       await logJob('done', tokensIn, tokensOut);
       return json({ research: data, source_url: page.finalUrl, provider: llm.provider, model: llm.model });
     }
@@ -845,20 +866,34 @@ Generá 3 variantes adaptadas (1 fiel a la estructura ganadora, 1 más directa a
       const item = items[itemIndex];
       if (!item) return json({ error: 'No se encontró esa lámina o anuncio en el pack.' }, 404);
 
-      // Cargar imágenes de referencia de los activos creativos seleccionados (si tienen storage_path)
+      // Cargar imágenes de referencia de los activos creativos seleccionados (Storage o URL pública https:// como logo auto-detectado)
       const refImages: { mime: string; b64: string }[] = [];
       const assetIds = Array.isArray(pack.asset_ids) ? pack.asset_ids.filter((x: unknown) => UUID.test(String(x))) : [];
       if (assetIds.length) {
-        const { data: aRows } = await admin.from('creative_asset').select('storage_path').eq('tenant_id', tenant).eq('client_id', clientId).in('id', assetIds);
+        const { data: aRows } = await admin.from('creative_asset').select('storage_path, image_url').eq('tenant_id', tenant).eq('client_id', clientId).in('id', assetIds);
+        const bytesToB64 = (arr: Uint8Array) => {
+          let bin = '';
+          for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+          return btoa(bin);
+        };
         for (const a of (aRows || []).slice(0, 3)) {
-          if (!a.storage_path) continue;
           try {
-            const { data: blob } = await admin.storage.from('creative-assets').download(a.storage_path);
-            if (blob) {
-              const arr = new Uint8Array(await blob.arrayBuffer());
-              let bin = '';
-              for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
-              refImages.push({ mime: blob.type || 'image/png', b64: btoa(bin) });
+            if (a.storage_path) {
+              const { data: blob } = await admin.storage.from('creative-assets').download(a.storage_path);
+              if (blob) {
+                const arr = new Uint8Array(await blob.arrayBuffer());
+                if (arr.byteLength <= 4 * 1024 * 1024) refImages.push({ mime: blob.type || 'image/png', b64: bytesToB64(arr) });
+              }
+            } else if (a.image_url && /^https:\/\//i.test(String(a.image_url))) {
+              const safeUrl = assertSafePublicUrl(String(a.image_url));
+              const imgRes = await fetch(safeUrl.toString(), { signal: AbortSignal.timeout(10000) });
+              const ctype = (imgRes.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+              if (imgRes.ok && /^image\/(png|jpeg|jpg|webp)$/.test(ctype)) {
+                const arr = new Uint8Array(await imgRes.arrayBuffer());
+                if (arr.byteLength > 0 && arr.byteLength <= 4 * 1024 * 1024) {
+                  refImages.push({ mime: ctype === 'image/jpg' ? 'image/jpeg' : ctype, b64: bytesToB64(arr) });
+                }
+              }
             }
           } catch { /* seguir sin esa referencia */ }
         }
@@ -878,7 +913,7 @@ Generá 3 variantes adaptadas (1 fiel a la estructura ganadora, 1 más directa a
         subtext ? `Subtexto breve de apoyo: «${subtext.slice(0, 140)}»` : '',
         item.cta ? `Botón/CTA sutil: «${item.cta}»` : '',
         item.bg_hex ? `Paleta sugerida: fondo ${item.bg_hex}, acento ${item.accent_hex || '#111111'}.` : '',
-        'Composición limpia, tipografía moderna sin errores ortográficos, calidad fotográfica comercial.',
+        'Composición limpia con aire visual y jerarquía tipográfica clara. Reglas estrictas de texto: escribir cada titular, subtítulo y CTA UNA sola vez (nunca repetir palabras ni duplicar líneas), ortografía perfecta en español con tildes correctas, sin caracteres raros ni texto ilegible.',
       ].filter(Boolean).join('\n');
 
       const generated = await generateImageBytes(llm, fullPrompt, pack.aspect_ratio || '4:5', refImages);
