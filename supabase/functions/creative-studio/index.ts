@@ -331,7 +331,10 @@ async function generateImageBytes(
   const imgModel = (Deno.env.get('CREATIVE_IMAGE_MODEL') || '').trim() || DEFAULT_IMAGE_MODELS[cfg.provider];
   if (cfg.provider === 'gemini') {
     const model = imgModel || 'gemini-3.1-flash-image';
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+    const vertexKey = (Deno.env.get('VERTEX_API_KEY') || '').trim();
+    const endpoint = vertexKey
+      ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(vertexKey)}`
+      : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
     const parts: Json[] = [{ text: prompt }];
     for (const r of refImages.slice(0, 3)) parts.push({ inlineData: { mimeType: r.mime, data: r.b64 } });
     const res = await fetch(endpoint, {
