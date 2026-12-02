@@ -1786,15 +1786,17 @@ RLS: lectura con `clientes:view` o `contenidos:view`; escritura con `clientes:ma
 | product_id | uuid null | → `client_product` (`ON DELETE SET NULL`) |
 | audience_id | uuid null | → `client_audience` (`ON DELETE SET NULL`) |
 | idea_id | uuid null | → `content_idea` (`ON DELETE SET NULL`) |
-| kind | text | `carousel_visual` o `ad_pack` |
+| kind | text | `carousel_visual`, `ad_pack`, `ad_clone`, `post_pack` o `story_pack` (migración `20261224000600`) |
 | title | text | 1–240 |
 | funnel_stage | text | `all`, `tofu`, `mofu`, `bofu` (default `all`) |
 | break_brand_aesthetic | bool | default false — si es true rompe la estética institucional (estilo UGC / nativo / alto contraste) |
-| aspect_ratio | text | `1:1`, `4:5`, `9:16`, `16:9` (default `4:5`) |
+| aspect_ratio | text | `1:1`, `4:5`, `9:16`, `16:9` (default `4:5`; `9:16` para `story_pack`) |
 | asset_ids | jsonb | array de UUIDs de `creative_asset` usados como referencia visual |
-| items | jsonb | láminas del carrusel (`{ index, headline, body, visual_prompt, style_note, bg_hex, accent_hex, image_url, storage_path }`) o anuncios por etapa (`{ stage, hook, primary_text, headline, cta, visual_prompt, format_hint, bg_hex, accent_hex, image_url, storage_path }`) |
+| items | jsonb | láminas de carrusel (`{ index, headline, body, visual_prompt, style_note, bg_hex, accent_hex, image_url, storage_path }`), posts (`{ index, channel, format_hint, headline, caption, hashtags, cta, visual_prompt, style_note, bg_hex, accent_hex, image_url, storage_path }`), historias (`{ index, frame_role, headline, body, sticker, cta, visual_prompt, style_note, bg_hex, accent_hex, image_url, storage_path }`) o anuncios/clones (`{ stage, hook, primary_text, headline, cta, visual_prompt, format_hint, target_format?, bg_hex, accent_hex, image_url, storage_path }`) |
 
 Migración `20261224000500`: extiende `creative_job.kind` con `'generate_visual_image'` para registrar la generación de imágenes IA reales (`gemini-3.1-flash-image` / `gpt-image-1`), subidas al bucket privado `creative-assets` y enlazadas en `creative_pack.items[i].image_url` y `storage_path`.
+
+Migración `20261224000600`: amplía el Estudio Visual IA y el Clonador para generar además de anuncios (`ad_pack`), **Posts visuales** (`post_pack`, `creative_job.kind = 'generate_post_pack'`), **Carruseles** (`carousel_visual`) e **Historias 9:16** (`story_pack`, `creative_job.kind = 'generate_story_pack'`), y suma `'instagram_story'` a `publish_job.target`.
 | created_by | uuid null | → member (`ON DELETE SET NULL`) |
 | updated_at | timestamptz | |
 
@@ -1839,7 +1841,7 @@ Amplía el conector de Meta con los scopes de escritura opcionales (`META_PUBLIS
 | client_id | uuid | → client (`ON DELETE CASCADE`) |
 | content_item_id | uuid null | → `content_item` (`ON DELETE SET NULL`) |
 | connection_id | uuid null | → `connection` (`ON DELETE SET NULL`) |
-| target | text | `instagram_post`, `instagram_carousel`, `instagram_reel`, `facebook_post`, `meta_ad_campaign` |
+| target | text | `instagram_post`, `instagram_carousel`, `instagram_story`, `instagram_reel`, `facebook_post`, `meta_ad_campaign` |
 | status | text | `queued`, `published`, `scheduled`, `paused`, `error` |
 | external_id | text null | ID devuelto por Meta (post o campaña) |
 | external_url | text null | `https://` link a la publicación o a Meta Ads Manager |

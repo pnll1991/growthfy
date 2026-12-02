@@ -124,7 +124,7 @@ async function assertSafePublicUrl(raw: string): Promise<URL> {
   return u;
 }
 
-async function fetchPublicHtml(rawUrl: string): Promise<{ finalUrl: string; title: string; description: string; colors: string[]; text: string }> {
+async function fetchPublicHtml(rawUrl: string): Promise<{ finalUrl: string; title: string; description: string; colors: string[]; logoUrl: string | null; text: string }> {
   let current = await assertSafePublicUrl(rawUrl);
   let res: Response | null = null;
   for (let hop = 0; hop < 4; hop++) {
@@ -202,7 +202,7 @@ async function fetchPublicHtml(rawUrl: string): Promise<{ finalUrl: string; titl
     if (!rawCand || rawCand.startsWith('data:') || /\.svg(?:\?|$)/i.test(rawCand)) continue;
     try {
       const resolved = new URL(rawCand, current).toString();
-      assertSafePublicUrl(resolved);
+      await assertSafePublicUrl(resolved);
       logoUrl = resolved;
       break;
     } catch { /* probar siguiente candidato */ }
@@ -469,7 +469,7 @@ Deno.serve(async (req: Request) => {
 
   const action = String(body.action || '');
   const clientId = String(body.client_id || '');
-  if (!['research_brand', 'research_product', 'suggest_headlines', 'generate_repurpose', 'generate_carousel_visual', 'generate_ad_pack', 'analyze_ad', 'clone_ad', 'generate_visual_image'].includes(action)) {
+  if (!['research_brand', 'research_product', 'suggest_headlines', 'generate_repurpose', 'generate_carousel_visual', 'generate_ad_pack', 'generate_post_pack', 'generate_story_pack', 'analyze_ad', 'clone_ad', 'generate_visual_image'].includes(action)) {
     return json({ error: 'Acción desconocida.' }, 400);
   }
   if (!UUID.test(clientId)) return json({ error: 'Falta elegir el cliente.' }, 400);
@@ -479,7 +479,7 @@ Deno.serve(async (req: Request) => {
   if ((action === 'research_brand' || action === 'research_product') && !canStrategy) {
     return json({ error: 'No tenés permiso para editar la estrategia ni usar la investigación IA.' }, 403);
   }
-  if (['suggest_headlines', 'generate_repurpose', 'generate_carousel_visual', 'generate_ad_pack', 'analyze_ad', 'clone_ad', 'generate_visual_image'].includes(action) && !canContent) {
+  if (['suggest_headlines', 'generate_repurpose', 'generate_carousel_visual', 'generate_ad_pack', 'generate_post_pack', 'generate_story_pack', 'analyze_ad', 'clone_ad', 'generate_visual_image'].includes(action) && !canContent) {
     return json({ error: 'No tenés permiso para generar contenidos con IA.' }, 403);
   }
 
@@ -683,9 +683,10 @@ Estructura JSON exacta:
       return json({ idea: saved, provider: llm.provider, model: llm.model });
     }
 
-    if (action === 'generate_carousel_visual' || action === 'generate_ad_pack') {
+    if (['generate_carousel_visual', 'generate_ad_pack', 'generate_post_pack', 'generate_story_pack'].includes(action)) {
       const breakBrand = Boolean(body.break_brand_aesthetic);
-      const ratio = ['1:1', '4:5', '9:16', '16:9'].includes(String(body.aspect_ratio)) ? String(body.aspect_ratio) : '4:5';
+      const defaultRatio = action === 'generate_story_pack' ? '9:16' : '4:5';
+      const ratio = ['1:1', '4:5', '9:16', '16:9'].includes(String(body.aspect_ratio)) ? String(body.aspect_ratio) : defaultRatio;
       const rawAssets = Array.isArray(body.asset_ids) ? body.asset_ids.filter((x: unknown) => UUID.test(String(x))) : [];
       let assets: Json[] = [];
       if (rawAssets.length) {
@@ -706,7 +707,7 @@ Estructura JSON exacta:
         ? `\nActivos creativos seleccionados como referencia visual:\n${assets.map((a: Json) => `- [${a.kind}] ${a.name}: ${a.description || ''} ${(a.tags || []).join(', ')}`).join('\n')}`
         : '';
       const styleDirective = breakBrand
-        ? 'IMPORTANTE: ROMPER ESTÉTICA INSTITUCIONAL. Usar estilo nativo/UGC, alto contraste, estética disruptiva de performance (notas adhesivas, captura nativa, luz cruda real, colores llamativos fuera de la paleta corporativa) para frenar el scroll.'
+        ? 'IMPORTANTE: ROMPER ESTÉTICA INSTITUCIONAL. Usar estilo nativo/UGC, alto contraste, estética disruptiva (notas adhesivas, captura nativa, luz cruda real, colores llamativos fuera de la paleta corporativa) para frenar el scroll.'
         : 'Respetar estrictamente la estética institucional, tipografía, estilo visual y colores de marca de la estrategia.';
 
       if (action === 'generate_carousel_visual') {
@@ -729,6 +730,66 @@ Generá exactamente ${slideCount} láminas para relación de aspecto ${ratio}.`;
           tenant_id: tenant, client_id: clientId, product_id: product?.id || null, audience_id: audience?.id || null,
           idea_id: body.idea_id && UUID.test(String(body.idea_id)) ? body.idea_id : null,
           kind: 'carousel_visual', title, funnel_stage: 'all', break_brand_aesthetic: breakBrand,
+          aspect_ratio: ratio, asset_ids: assets.map((a: Json) => a.id), items, created_by: memberId,
+        }).select('*').single();
+        if (saveErr) throw new Error(saveErr.message);
+        await logJob('done', tokensIn, tokensOut);
+        return json({ pack: saved, provider: llm.provider, model: llm.model });
+      }
+
+      if (action === 'generate_post_pack') {
+        const title = String(body.title || '').trim();
+        if (!title || title.length > 240) return json({ error: 'Escribí un título o tema para el post.' }, 400);
+        const channel = ['instagram', 'facebook', 'linkedin'].includes(String(body.channel)) ? String(body.channel) : 'instagram';
+        const postCount = Math.max(1, Math.min(6, Number(body.post_count) || 3));
+        const sys = `Sos director creativo y social media strategist senior especializado en posts orgánicos visuales para ${channel}.
+${styleDirective}
+Devolvé ÚNICAMENTE un JSON válido:
+{
+  "items": [
+    { "index": 1, "channel": "${channel}", "format_hint": "Post editorial | Post producto | Post prueba social | Tip rápido", "headline": "titular corto para la pieza visual <= 60 chars", "caption": "caption completo listo para publicar con saltos de línea, valor real y cierre conversacional", "hashtags": "#Hashtag1 #Hashtag2 #Hashtag3", "cta": "llamado a la acción orgánico breve (opcional)", "visual_prompt": "escena/composición fotográfica o gráfica detallada para generar la imagen con IA", "style_note": "composición y tipografía", "bg_hex": "#RRGGBB", "accent_hex": "#RRGGBB" }
+  ]
+}
+Generá exactamente ${postCount} ${postCount === 1 ? 'post visual distinto' : 'variantes de posts visuales distintos'} para formato ${ratio} en ${channel}, en la variante regional de la marca.`;
+        const usr = `${brandContextText(client, strategy, product, audience)}${assetBlock}\n\nTema del post: ${title}${body.brief ? `\nIndicaciones: ${String(body.brief).slice(0, 2000)}` : ''}`;
+        const { data, tokensIn, tokensOut } = await callLlmJson(llm, sys, usr);
+        const items = (Array.isArray(data.items) ? data.items.slice(0, 6) : []).map((it: Json, i: number) => ({
+          ...it,
+          index: i + 1,
+          channel: ['instagram', 'facebook', 'linkedin'].includes(String(it?.channel)) ? String(it.channel) : channel,
+        }));
+        const { data: saved, error: saveErr } = await admin.from('creative_pack').insert({
+          tenant_id: tenant, client_id: clientId, product_id: product?.id || null, audience_id: audience?.id || null,
+          idea_id: body.idea_id && UUID.test(String(body.idea_id)) ? body.idea_id : null,
+          kind: 'post_pack', title, funnel_stage: 'all', break_brand_aesthetic: breakBrand,
+          aspect_ratio: ratio, asset_ids: assets.map((a: Json) => a.id), items, created_by: memberId,
+        }).select('*').single();
+        if (saveErr) throw new Error(saveErr.message);
+        await logJob('done', tokensIn, tokensOut);
+        return json({ pack: saved, provider: llm.provider, model: llm.model });
+      }
+
+      if (action === 'generate_story_pack') {
+        const title = String(body.title || '').trim();
+        if (!title || title.length > 240) return json({ error: 'Escribí un título o tema para la secuencia de historias.' }, 400);
+        const storyCount = Math.max(3, Math.min(8, Number(body.story_count) || 4));
+        const sys = `Sos estratega creativo especializado en secuencias de Historias (Instagram / Facebook Stories) con alta retención e interacción.
+${styleDirective}
+Regla de originalidad: las Historias NO son posts de feed reciclados ni placas corporativas repetitivas. Cada historia tiene que proponer un ángulo fresco, cotidiano y nativo de Stories (POV en primera persona, detalle macro, mito vs. realidad, checklist exprés, detrás de escena real, contexto local/estacional) con composiciones visuales variadas entre sí.
+Devolvé ÚNICAMENTE un JSON válido:
+{
+  "items": [
+    { "index": 1, "frame_role": "Gancho | Desarrollo | Prueba social | Interacción | Cierre / CTA", "headline": "texto principal muy corto en pantalla <= 50 chars", "body": "bajada corta legible en 1-2 líneas <= 110 chars", "sticker": "sticker interactivo sugerido (Encuesta, Quiz, Caja de preguntas, Slider, Link, etc.)", "cta": "acción corta (ej. Respondé INFO, Tocá el link)", "visual_prompt": "escena vertical ${ratio} original y distinta a un post tradicional, dejando aire limpio arriba (15%) y abajo (20%) para respetar zonas seguras de Stories", "style_note": "jerarquía visual vertical y ubicación del sticker", "bg_hex": "#RRGGBB", "accent_hex": "#RRGGBB" }
+  ]
+}
+Generá una secuencia coherente de exactamente ${storyCount} historias verticales (${ratio}) con ritmo narrativo y variedad visual real entre cada placa, en la variante regional de la marca.`;
+        const usr = `${brandContextText(client, strategy, product, audience)}${assetBlock}\n\nTema de las historias: ${title}${body.brief ? `\nIndicaciones: ${String(body.brief).slice(0, 2000)}` : ''}`;
+        const { data, tokensIn, tokensOut } = await callLlmJson(llm, sys, usr);
+        const items = (Array.isArray(data.items) ? data.items.slice(0, 8) : []).map((it: Json, i: number) => ({ ...it, index: i + 1 }));
+        const { data: saved, error: saveErr } = await admin.from('creative_pack').insert({
+          tenant_id: tenant, client_id: clientId, product_id: product?.id || null, audience_id: audience?.id || null,
+          idea_id: body.idea_id && UUID.test(String(body.idea_id)) ? body.idea_id : null,
+          kind: 'story_pack', title, funnel_stage: 'all', break_brand_aesthetic: breakBrand,
           aspect_ratio: ratio, asset_ids: assets.map((a: Json) => a.id), items, created_by: memberId,
         }).select('*').single();
         if (saveErr) throw new Error(saveErr.message);
@@ -799,8 +860,10 @@ Analizá la imagen y/o el copy del anuncio y devolvé ÚNICAMENTE un JSON válid
       const analysis = body.analysis || refRow?.analysis || null;
       if (!imgInput && !adCopy && !analysis) return json({ error: 'Elegí un anuncio de la biblioteca o subí uno para clonar.' }, 400);
 
+      const targetFormat = ['ad', 'post', 'carousel', 'story'].includes(String(body.target_format)) ? String(body.target_format) : 'ad';
       const breakBrand = Boolean(body.break_brand_aesthetic);
-      const ratio = ['1:1', '4:5', '9:16', '16:9'].includes(String(body.aspect_ratio)) ? String(body.aspect_ratio) : '4:5';
+      const defaultCloneRatio = targetFormat === 'story' ? '9:16' : '4:5';
+      const ratio = ['1:1', '4:5', '9:16', '16:9'].includes(String(body.aspect_ratio)) ? String(body.aspect_ratio) : defaultCloneRatio;
       const rawAssets = Array.isArray(body.asset_ids) ? body.asset_ids.filter((x: unknown) => UUID.test(String(x))) : [];
       let assets: Json[] = [];
       if (rawAssets.length) {
@@ -821,10 +884,11 @@ Analizá la imagen y/o el copy del anuncio y devolvé ÚNICAMENTE un JSON válid
         ? `\nActivos creativos del cliente:\n${assets.map((a: Json) => `- [${a.kind}] ${a.name}: ${a.description || ''}`).join('\n')}`
         : '';
       const styleDirective = breakBrand
-        ? 'Romper estética institucional: mantener el estilo nativo/disruptivo de alto contraste del anuncio ganador.'
+        ? 'Romper estética institucional: mantener el estilo nativo/disruptivo de alto contraste de la pieza ganadora.'
         : 'Adaptar la estructura ganadora a la paleta y estilo visual del cliente sin perder claridad ni gancho.';
 
-      const sys = `Sos estratega creativo experto en recrear anuncios ganadores adaptándolos 100 % a otra marca (nunca copiar textos literales de la competencia: replicar la estructura, ritmo y psicología).
+      const cloneSysByFormat: Record<string, string> = {
+        ad: `Sos estratega creativo experto en recrear anuncios ganadores adaptándolos 100 % a otra marca (nunca copiar textos literales de la competencia: replicar la estructura, ritmo y psicología).
 ${styleDirective}
 Devolvé ÚNICAMENTE un JSON válido:
 {
@@ -832,10 +896,43 @@ Devolvé ÚNICAMENTE un JSON válido:
     { "stage": "tofu | mofu | bofu", "hook": "string", "primary_text": "string <= 240 chars", "headline": "string <= 55 chars", "cta": "string", "visual_prompt": "descripción exacta de la nueva pieza adaptada", "format_hint": "string", "bg_hex": "#RRGGBB", "accent_hex": "#RRGGBB" }
   ]
 }
-Generá 3 variantes adaptadas (1 fiel a la estructura ganadora, 1 más directa a objeciones, 1 con giro creativo) en formato ${ratio}.`;
-      const usr = `${brandContextText(client, strategy, product, audience)}${assetBlock}\n\nAnuncio ganador de referencia:\nMarca ref: ${refRow?.brand_name || body.brand_name || 'Referencia'}\nCopy ref: ${adCopy || '(visual)'}\nAnálisis estructural: ${JSON.stringify(analysis || {})}`;
+Generá 3 variantes adaptadas (1 fiel a la estructura ganadora, 1 más directa a objeciones, 1 con giro creativo) en formato ${ratio}.`,
+        post: `Sos director creativo de redes sociales experto en adaptar la estructura y gancho de piezas ganadoras en posts orgánicos de alto alcance para Instagram (nunca copiar textos literales).
+${styleDirective}
+Devolvé ÚNICAMENTE un JSON válido:
+{
+  "items": [
+    { "index": 1, "channel": "instagram", "format_hint": "string", "headline": "titular visual <= 60 chars", "caption": "caption completo listo para publicar", "hashtags": "#Hashtag1 #Hashtag2", "cta": "llamado a la acción breve", "visual_prompt": "descripción exacta de la nueva imagen adaptada", "bg_hex": "#RRGGBB", "accent_hex": "#RRGGBB" }
+  ]
+}
+Generá 3 posts orgánicos adaptados en formato ${ratio}.`,
+        carousel: `Sos director de arte experto en adaptar el ángulo y estructura de una pieza ganadora en un carrusel visual de 5 láminas de alto guardado (nunca copiar textos literales).
+${styleDirective}
+Devolvé ÚNICAMENTE un JSON válido:
+{
+  "items": [
+    { "index": 1, "headline": "titular corto de la lámina", "body": "texto conciso", "visual_prompt": "descripción visual detallada para generar la lámina", "style_note": "composición", "bg_hex": "#RRGGBB", "accent_hex": "#RRGGBB" }
+  ]
+}
+Generá exactamente 5 láminas adaptadas en formato ${ratio}.`,
+        story: `Sos estratega de Instagram Stories experto en adaptar el gancho y psicología de una pieza ganadora en una secuencia vertical de 4 Historias (nunca copiar textos literales).
+${styleDirective}
+Devolvé ÚNICAMENTE un JSON válido:
+{
+  "items": [
+    { "index": 1, "frame_role": "Gancho | Desarrollo | Interacción | Cierre / CTA", "headline": "texto principal corto <= 50 chars", "body": "bajada corta <= 110 chars", "sticker": "sticker interactivo sugerido", "cta": "acción breve", "visual_prompt": "escena vertical ${ratio} respetando zonas seguras superior e inferior de Stories", "style_note": "composición vertical", "bg_hex": "#RRGGBB", "accent_hex": "#RRGGBB" }
+  ]
+}
+Generá exactamente 4 historias adaptadas en formato ${ratio}.`,
+      };
+      const sys = cloneSysByFormat[targetFormat];
+      const usr = `${brandContextText(client, strategy, product, audience)}${assetBlock}\n\nPieza ganadora de referencia:\nMarca ref: ${refRow?.brand_name || body.brand_name || 'Referencia'}\nCopy ref: ${adCopy || '(visual)'}\nAnálisis estructural: ${JSON.stringify(analysis || {})}`;
       const { data, tokensIn, tokensOut } = await callLlmJson(llm, sys, usr, imgInput);
-      const items = Array.isArray(data.items) ? data.items.slice(0, 6) : [];
+      const items = (Array.isArray(data.items) ? data.items.slice(0, 8) : []).map((it: Json, i: number) => ({
+        ...it,
+        index: it?.index ?? (i + 1),
+        target_format: targetFormat,
+      }));
       const title = String(body.title || '').trim() || `Clon adaptado · ${refRow?.title || body.brand_name || client.name}`;
       const { data: saved, error: saveErr } = await admin.from('creative_pack').insert({
         tenant_id: tenant, client_id: clientId, product_id: product?.id || null, audience_id: audience?.id || null,
@@ -885,7 +982,7 @@ Generá 3 variantes adaptadas (1 fiel a la estructura ganadora, 1 más directa a
                 if (arr.byteLength <= 4 * 1024 * 1024) refImages.push({ mime: blob.type || 'image/png', b64: bytesToB64(arr) });
               }
             } else if (a.image_url && /^https:\/\//i.test(String(a.image_url))) {
-              const safeUrl = assertSafePublicUrl(String(a.image_url));
+              const safeUrl = await assertSafePublicUrl(String(a.image_url));
               const imgRes = await fetch(safeUrl.toString(), { signal: AbortSignal.timeout(10000) });
               const ctype = (imgRes.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
               if (imgRes.ok && /^image\/(png|jpeg|jpg|webp)$/.test(ctype)) {
@@ -899,19 +996,34 @@ Generá 3 variantes adaptadas (1 fiel a la estructura ganadora, 1 más directa a
         }
       }
 
+      const logicalFmt = pack.kind === 'carousel_visual' ? 'carousel'
+        : pack.kind === 'post_pack' ? 'post'
+        : pack.kind === 'story_pack' ? 'story'
+        : (pack.kind === 'ad_clone' && ['ad', 'post', 'carousel', 'story'].includes(String(item.target_format || '')) ? String(item.target_format) : 'ad');
       const styleLine = pack.break_brand_aesthetic
         ? 'Estilo nativo/UGC de alto contraste, auténtico, hecho para frenar el scroll (sin estética corporativa rígida).'
         : `Respetar la identidad visual de ${client.name}${strategy?.visual_style ? `: ${strategy.visual_style}` : ''}.`;
       const headline = String(item.headline || item.hook || pack.title || '').trim();
-      const subtext = String(pack.kind === 'carousel_visual' ? (item.body || '') : (item.primary_text || '')).trim();
+      const subtext = String(
+        logicalFmt === 'carousel' || logicalFmt === 'story' ? (item.body || '')
+          : logicalFmt === 'post' ? (item.style_note || '')
+          : (item.primary_text || ''),
+      ).trim();
       const visualPrompt = String(body.prompt || item.visual_prompt || '').trim();
+      const openingLine = logicalFmt === 'story'
+        ? `Creá una placa vertical original de Historia para Instagram/Facebook Stories (${pack.aspect_ratio || '9:16'}) para la marca ${client.name}. Usá las imágenes de referencia solo para identidad/logo y proponé una composición fotográfica fresca y nativa de Stories (sin copiar layouts de posts de feed). Dejá margen limpio en el 15 % superior y el 20 % inferior para respetar las zonas seguras de Stories (sin dibujar stickers falsos ni interfaz del teléfono).`
+        : logicalFmt === 'carousel'
+          ? `Creá la lámina ${itemIndex + 1} de ${items.length} de un carrusel visual editorial para redes sociales (${pack.aspect_ratio || '4:5'}) para la marca ${client.name}.`
+          : logicalFmt === 'post'
+            ? `Creá un post visual orgánico listo para publicar en el feed de ${item.channel || 'Instagram'} (${pack.aspect_ratio || '4:5'}) para la marca ${client.name}.`
+            : `Creá una pieza gráfica publicitaria lista para redes sociales (${pack.aspect_ratio || '4:5'}) para la marca ${client.name}.`;
       const fullPrompt = [
-        `Creá una pieza gráfica publicitaria lista para redes sociales (${pack.aspect_ratio || '4:5'}) para la marca ${client.name}.`,
+        openingLine,
         styleLine,
         visualPrompt ? `Escena y dirección de arte: ${visualPrompt}` : '',
         headline ? `Titular principal visible y legible en español: «${headline}»` : '',
         subtext ? `Subtexto breve de apoyo: «${subtext.slice(0, 140)}»` : '',
-        item.cta ? `Botón/CTA sutil: «${item.cta}»` : '',
+        (logicalFmt === 'ad' || logicalFmt === 'story') && item.cta ? `Llamado a la acción sutil: «${item.cta}»` : '',
         item.bg_hex ? `Paleta sugerida: fondo ${item.bg_hex}, acento ${item.accent_hex || '#111111'}.` : '',
         'Composición limpia con aire visual y jerarquía tipográfica clara. Reglas estrictas de texto: escribir cada titular, subtítulo y CTA UNA sola vez (nunca repetir palabras ni duplicar líneas), ortografía perfecta en español con tildes correctas, sin caracteres raros ni texto ilegible.',
       ].filter(Boolean).join('\n');

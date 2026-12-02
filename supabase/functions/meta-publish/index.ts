@@ -89,11 +89,11 @@ Deno.serve(async (req: Request) => {
   try {
     if (action === 'publish_social') {
       const target = String(body.target || 'instagram_post');
-      if (!['instagram_post', 'instagram_carousel', 'instagram_reel', 'facebook_post'].includes(target)) {
+      if (!['instagram_post', 'instagram_carousel', 'instagram_story', 'instagram_reel', 'facebook_post'].includes(target)) {
         return json({ error: 'Destino de publicación inválido.' }, 400);
       }
       const caption = String(body.caption || '').trim();
-      if (!caption) return json({ error: 'Escribí el texto de la publicación.' }, 400);
+      if (target !== 'instagram_story' && !caption) return json({ error: 'Escribí el texto de la publicación.' }, 400);
       const mediaUrl = String(body.media_url || '').trim();
       if (mediaUrl && !/^https:\/\//i.test(mediaUrl)) return json({ error: 'El link del archivo multimedia tiene que empezar con https://.' }, 400);
 
@@ -113,7 +113,9 @@ Deno.serve(async (req: Request) => {
         if (!mediaUrl) return json({ error: 'Instagram requiere una URL https:// de imagen o video para publicar.' }, 400);
         const createParams: Record<string, string> = target === 'instagram_reel'
           ? { media_type: 'REELS', video_url: mediaUrl, caption }
-          : { image_url: mediaUrl, caption };
+          : target === 'instagram_story'
+            ? { media_type: 'STORIES', image_url: mediaUrl }
+            : { image_url: mediaUrl, caption };
         const container = await graphPost(apiBase, `/${encodeURIComponent(igUserId)}/media`, createParams, token, metaSecret);
         const published = await graphPost(apiBase, `/${encodeURIComponent(igUserId)}/media_publish`, { creation_id: String(container.id) }, token, metaSecret);
         externalId = String(published.id || '');

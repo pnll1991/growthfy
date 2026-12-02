@@ -368,10 +368,10 @@
         Titulares e Ideas 1→7 <span class="tab-count" x-show="ideas.length" x-text="ideas.length"></span>
       </button>
       <button type="button" role="tab" :aria-selected="ideaTab === 'visual'" @click="ideaTab = 'visual'">
-        Estudio Visual (Carruseles y Ads) <span class="tab-count" x-show="packs.length" x-text="packs.length"></span>
+        Estudio Visual IA <span class="tab-count" x-show="visualPacks.length" x-text="visualPacks.length"></span>
       </button>
       <button type="button" role="tab" :aria-selected="ideaTab === 'cloner'" @click="ideaTab = 'cloner'">
-        Clonador de Ads <span class="tab-count" x-show="adRefs.length" x-text="adRefs.length"></span>
+        Clonador creativo <span class="tab-count" x-show="adRefs.length" x-text="adRefs.length"></span>
       </button>
     </div>
 
@@ -552,6 +552,9 @@
                   <strong class="small" x-text="FORMAT_BY_KEY[activeFmt]?.label"></strong>
                   <span class="muted xs" x-text="' · ' + (FORMAT_BY_KEY[activeFmt]?.description || '')"></span>
                 </div>
+                <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="canManage" @click="sendIdeaToVisual(activeFmt)">
+                  <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#image"/></svg>Llevar a Estudio Visual
+                </button>
                 <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="canManage" :disabled="ideaSaveBusy" @click="saveActiveIdeaEdits()" x-text="ideaSaveBusy ? 'Guardando…' : 'Guardar edición'"></button>
                 <button type="button" class="btn" data-size="xs" x-show="canManage" :disabled="sendBusy" @click="sendFormatToCalendar(activeFmt)">
                   <svg class="i xs"><use href="/ui/icons.svg#calendar"/></svg>Mandar al calendario
@@ -679,24 +682,25 @@
         </div>
         </div>
 
-        <!-- ===== Estudio Visual (Fase 2: Carruseles visuales + Packs de Ads TOFU/MOFU/BOFU) ===== -->
+        <!-- ===== Estudio Visual IA (Anuncios, Post, Carrusel e Historias con imágenes IA) ===== -->
         <div class="stack-lg" x-show="ideaTab === 'visual'">
-          <section class="card ci-panel" x-show="canManage" aria-labelledby="ci-vis-h">
+          <section class="card ci-panel" id="cc-visual-form" x-show="canManage" aria-labelledby="ci-vis-h">
             <header class="ci-panel-head">
               <div>
-                <h2 class="ci-h2" id="ci-vis-h"><svg class="i sm"><use href="/ui/icons.svg#image"/></svg>Estudio Visual IA</h2>
-                <p class="muted xs">Generá packs de anuncios TOFU / MOFU / BOFU o carruseles visuales lámina por lámina usando los activos del cliente.</p>
+                <h2 class="ci-h2" id="ci-vis-h"><svg class="i sm" aria-hidden="true"><use href="/ui/icons.svg#image"/></svg>Estudio Visual IA</h2>
+                <p class="muted xs">Generá anuncios, posts, carruseles e historias con imágenes IA usando la estrategia y los activos del cliente.</p>
               </div>
-              <div class="segmented" role="group" aria-label="Tipo de generación visual">
-                <button type="button" :aria-pressed="visForm.kind === 'ad_pack'" @click="visForm.kind = 'ad_pack'">Pack de Ads TOFU/MOFU/BOFU</button>
-                <button type="button" :aria-pressed="visForm.kind === 'carousel_visual'" @click="visForm.kind = 'carousel_visual'">Carrusel visual</button>
+              <div class="segmented" role="group" aria-label="Tipo de pieza visual a generar">
+                <template x-for="vk in VISUAL_PACK_KINDS" :key="vk.key">
+                  <button type="button" :aria-pressed="visForm.kind === vk.key" @click="setVisKind(vk.key)" x-text="vk.label"></button>
+                </template>
               </div>
             </header>
 
             <div class="ci-gen-grid">
               <label class="ci-field ci-span2">
-                <span class="ci-k" x-text="visForm.kind === 'carousel_visual' ? 'Título del carrusel visual *' : 'Nombre de campaña u objetivo (opcional)'"></span>
-                <input class="input sm" maxlength="240" :placeholder="visForm.kind === 'carousel_visual' ? 'Ej. 5 claves para elegir medialunas artesanales' : 'Ej. Campaña de pedidos por WhatsApp · Diciembre'" x-model="visForm.title">
+                <span class="ci-k" x-text="visTitleLabel()"></span>
+                <input class="input sm" maxlength="240" :placeholder="visTitlePlaceholder()" x-model="visForm.title">
               </label>
               <label class="ci-field">
                 <span class="ci-k">Producto</span>
@@ -718,9 +722,23 @@
                   <template x-for="fs in FUNNEL_STAGES" :key="fs.key"><option :value="fs.key" x-text="fs.label"></option></template>
                 </select>
               </label>
+              <label class="ci-field" x-show="visForm.kind === 'post_pack'">
+                <span class="ci-k">Canal del post</span>
+                <select class="select sm" x-model="visForm.channel" aria-label="Canal del post">
+                  <template x-for="pc in POST_CHANNELS" :key="pc.key"><option :value="pc.key" x-text="pc.label"></option></template>
+                </select>
+              </label>
+              <label class="ci-field" x-show="visForm.kind === 'post_pack'">
+                <span class="ci-k">Cantidad de posts</span>
+                <input class="input sm tnum" type="number" min="1" max="6" x-model.number="visForm.post_count" aria-label="Cantidad de posts a generar">
+              </label>
               <label class="ci-field" x-show="visForm.kind === 'carousel_visual'">
                 <span class="ci-k">Cantidad de láminas</span>
                 <input class="input sm tnum" type="number" min="3" max="8" x-model.number="visForm.slide_count" aria-label="Cantidad de láminas">
+              </label>
+              <label class="ci-field" x-show="visForm.kind === 'story_pack'">
+                <span class="ci-k">Cantidad de historias</span>
+                <input class="input sm tnum" type="number" min="3" max="8" x-model.number="visForm.story_count" aria-label="Cantidad de historias en la secuencia">
               </label>
               <label class="ci-field">
                 <span class="ci-k">Relación de aspecto</span>
@@ -730,7 +748,7 @@
               </label>
               <label class="ci-field ci-span2">
                 <span class="ci-k">Indicaciones creativas (opcional)</span>
-                <input class="input sm" maxlength="1000" placeholder="Promo vigente, estética especial o mensaje obligatorio…" x-model="visForm.brief">
+                <input class="input sm" maxlength="1000" placeholder="Promo vigente, estética especial, sticker deseado o mensaje obligatorio…" x-model="visForm.brief">
               </label>
             </div>
 
@@ -739,7 +757,7 @@
               <input type="checkbox" role="switch" class="input" x-model="visForm.break_brand_aesthetic">
               <span>
                 <strong>Romper estética institucional</strong>
-                <span class="muted xs">Sale de la paleta rígida de la marca para generar piezas estilo UGC / nota adhesiva / alto contraste pensadas para frenar el scroll en anuncios.</span>
+                <span class="muted xs">Sale de la paleta rígida de la marca para generar piezas estilo UGC / nota adhesiva / alto contraste pensadas para frenar el scroll.</span>
               </span>
             </label>
 
@@ -769,24 +787,24 @@
             <div class="row gap-sm">
               <span class="grow"></span>
               <button type="button" class="btn" data-size="sm" :disabled="visForm.busy" @click="runVisualGenerate()">
-                <svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>
-                <span x-text="visForm.busy ? 'Generando piezas visuales…' : visForm.kind === 'carousel_visual' ? 'Generar carrusel visual' : 'Generar pack de Ads'"></span>
+                <svg class="i sm" aria-hidden="true"><use href="/ui/icons.svg#sparkles"/></svg>
+                <span x-text="visSubmitLabel()"></span>
               </button>
             </div>
           </section>
 
           <!-- Banco de packs visuales + Visor -->
-          <div class="ci-workspace" x-show="packs.length">
+          <div class="ci-workspace" x-show="visualPacks.length">
             <aside class="ci-list" aria-label="Packs visuales guardados">
-              <div class="ci-k">Packs visuales (<span class="tnum" x-text="packs.length"></span>)</div>
-              <template x-for="pk in packs" :key="pk.id">
+              <div class="ci-k">Piezas y packs visuales (<span class="tnum" x-text="visualPacks.length"></span>)</div>
+              <template x-for="pk in visualPacks" :key="pk.id">
                 <div class="ci-idea-row" :class="{ on: activePack?.id === pk.id }">
                   <button type="button" class="ci-idea-btn" @click="selectPack(pk.id)">
                     <strong x-text="pk.title"></strong>
-                    <span class="xs muted" x-text="(pk.kind === 'carousel_visual' ? 'Carrusel visual' : 'Pack Ads ' + (FUNNEL_LABEL[pk.funnel_stage] || 'Completo')) + ' · ' + pk.aspect_ratio + (pk.break_brand_aesthetic ? ' · Disruptivo' : '')"></span>
+                    <span class="xs muted" x-text="packMetaLabel(pk) + ' · ' + pk.aspect_ratio + (pk.break_brand_aesthetic ? ' · Disruptivo' : '')"></span>
                   </button>
                   <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage" @click="removePack(pk)" :aria-label="'Eliminar pack ' + pk.title">
-                    <svg class="i xs"><use href="/ui/icons.svg#trash"/></svg>
+                    <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#trash"/></svg>
                   </button>
                 </div>
               </template>
@@ -797,7 +815,7 @@
                 <header class="ci-viewer-head">
                   <div class="grow">
                     <div class="row gap-xs wrap">
-                      <span class="badge xs" data-variant="secondary" x-text="activePack.kind === 'carousel_visual' ? 'Carrusel visual' : 'Pack de Ads'"></span>
+                      <span class="badge xs" data-variant="secondary" x-text="VISUAL_PACK_LABEL[activePack.kind] || 'Pack visual'"></span>
                       <span class="badge xs" data-variant="outline" x-text="activePack.aspect_ratio"></span>
                       <span class="badge xs warn" data-variant="outline" x-show="activePack.break_brand_aesthetic">Rompe estética institucional</span>
                     </div>
@@ -805,16 +823,19 @@
                   </div>
                   <div class="ci-send-bar" x-show="canManage">
                     <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="imgBatchBusy || !!imgBusyKey" @click="generateAllPackImages(activePack)">
-                      <svg class="i xs"><use href="/ui/icons.svg#sparkles"/></svg>
+                      <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#sparkles"/></svg>
                       <span x-text="imgBatchBusy ? 'Generando imágenes…' : 'Generar todas las imágenes'"></span>
                     </button>
-                    <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="activePack.kind === 'ad_pack'" @click="openPublishModal({ client_id: activePack.client_id, title: activePack.title, channel: 'ads', format: 'ad', tab: 'campaign' })">
-                      <svg class="i xs"><use href="/ui/icons.svg#megaphone"/></svg>Crear campaña Meta Ads
+                    <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="activePack.kind === 'ad_pack'" @click="openPackPublish(activePack, 0)">
+                      <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#megaphone"/></svg>Crear campaña Meta Ads
+                    </button>
+                    <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="activePack.kind !== 'ad_pack'" @click="openPackPublish(activePack, 0)">
+                      <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#send"/></svg>Publicar en IG / FB
                     </button>
                     <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="packSaveBusy" @click="saveActivePackEdits()" x-text="packSaveBusy ? 'Guardando…' : 'Guardar edición'"></button>
                     <button type="button" class="btn" data-size="xs" :disabled="sendBusy" @click="sendPackToCalendar(null)">
-                      <svg class="i xs"><use href="/ui/icons.svg#calendar-check"/></svg>
-                      <span x-text="activePack.kind === 'carousel_visual' ? 'Mandar carrusel al calendario' : 'Mandar todo el pack (' + (activePack.items || []).length + ')'"></span>
+                      <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#calendar-check"/></svg>
+                      <span x-text="packSendAllLabel(activePack)"></span>
                     </button>
                   </div>
                 </header>
@@ -822,22 +843,23 @@
                 <div class="ci-vis-grid">
                   <template x-for="(item, idx) in (activePack.items || [])" :key="idx">
                     <article class="ci-vis-card">
-                      <!-- Imagen IA generada (si existe) o vista previa visual de la lámina / anuncio -->
-                      <div class="ci-vis-img" x-show="item.image_url">
+                      <!-- Imagen IA generada (si existe) o vista previa visual de la pieza -->
+                      <div class="ci-vis-img" :class="{ 'is-story': activePack.aspect_ratio === '9:16' }" x-show="item.image_url">
                         <img :src="item.image_url" :alt="item.headline || item.hook || activePack.title" loading="lazy">
                       </div>
-                      <div class="ci-vis-canvas" x-show="!item.image_url" :style="'background:' + (item.bg_hex || '#18181B') + ';color:' + inkOn(item.bg_hex || '#18181B')">
+                      <div class="ci-vis-canvas" :class="{ 'is-story': activePack.aspect_ratio === '9:16' }" x-show="!item.image_url" :style="'background:' + (item.bg_hex || '#18181B') + ';color:' + inkOn(item.bg_hex || '#18181B')">
                         <div class="ci-vis-top">
                           <span class="ci-vis-pill" :style="'background:' + (item.accent_hex || '#15803D') + ';color:' + inkOn(item.accent_hex || '#15803D')"
-                            x-text="activePack.kind === 'carousel_visual' ? ('Lámina ' + (idx + 1)) : (item.stage || 'tofu').toUpperCase()"></span>
-                          <span class="xs" x-text="item.format_hint || activePack.aspect_ratio"></span>
+                            x-text="packItemBadge(activePack, item, idx)"></span>
+                          <span class="xs" x-text="activePack.kind === 'post_pack' ? channelLabel(item.channel || 'instagram') : (item.format_hint || activePack.aspect_ratio)"></span>
                         </div>
                         <strong class="ci-vis-head" x-text="item.headline || item.hook"></strong>
-                        <p class="xs ci-vis-sub" x-text="activePack.kind === 'carousel_visual' ? item.body : item.primary_text"></p>
+                        <p class="xs ci-vis-sub" x-text="packItemSubtext(activePack, item)"></p>
+                        <span class="ci-vis-sticker" x-show="activePack.kind === 'story_pack' && item.sticker" x-text="item.sticker"></span>
                         <span class="ci-vis-cta" x-show="item.cta" :style="'border-color:' + inkOn(item.bg_hex || '#18181B')" x-text="item.cta"></span>
                       </div>
 
-                      <!-- Campos editables -->
+                      <!-- Campos editables por formato -->
                       <div class="ci-vis-fields">
                         <template x-if="activePack.kind === 'ad_pack'">
                           <div class="stack-xs">
@@ -849,24 +871,48 @@
                             </div>
                           </div>
                         </template>
+                        <template x-if="activePack.kind === 'post_pack'">
+                          <div class="stack-xs">
+                            <label class="ci-field"><span class="ci-k">Titular en la pieza</span><input class="input sm" x-model="item.headline" :disabled="!canManage"></label>
+                            <label class="ci-field"><span class="ci-k">Caption del post</span><textarea class="textarea" rows="3" x-model="item.caption" :disabled="!canManage"></textarea></label>
+                            <div class="ci-gen-grid">
+                              <label class="ci-field"><span class="ci-k">Hashtags</span><input class="input sm" x-model="item.hashtags" :disabled="!canManage"></label>
+                              <label class="ci-field"><span class="ci-k">CTA (opcional)</span><input class="input sm" x-model="item.cta" :disabled="!canManage"></label>
+                            </div>
+                          </div>
+                        </template>
                         <template x-if="activePack.kind === 'carousel_visual'">
                           <div class="stack-xs">
                             <label class="ci-field"><span class="ci-k">Titular</span><input class="input sm" x-model="item.headline" :disabled="!canManage"></label>
                             <label class="ci-field"><span class="ci-k">Texto</span><textarea class="textarea" rows="2" x-model="item.body" :disabled="!canManage"></textarea></label>
                           </div>
                         </template>
+                        <template x-if="activePack.kind === 'story_pack'">
+                          <div class="stack-xs">
+                            <div class="ci-gen-grid">
+                              <label class="ci-field"><span class="ci-k">Rol / paso</span><input class="input sm" x-model="item.frame_role" :disabled="!canManage"></label>
+                              <label class="ci-field"><span class="ci-k">CTA</span><input class="input sm" x-model="item.cta" :disabled="!canManage"></label>
+                            </div>
+                            <label class="ci-field"><span class="ci-k">Texto principal en pantalla</span><input class="input sm" x-model="item.headline" :disabled="!canManage"></label>
+                            <label class="ci-field"><span class="ci-k">Bajada breve</span><textarea class="textarea" rows="2" x-model="item.body" :disabled="!canManage"></textarea></label>
+                            <label class="ci-field"><span class="ci-k">Sticker / interacción sugerida</span><input class="input sm" x-model="item.sticker" :disabled="!canManage"></label>
+                          </div>
+                        </template>
                         <label class="ci-field"><span class="ci-k">Prompt / dirección visual</span><textarea class="textarea" rows="2" x-model="item.visual_prompt" :disabled="!canManage"></textarea></label>
                         <div class="row gap-xs wrap" x-show="canManage">
                           <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="imgBatchBusy || !!imgBusyKey" @click="generateItemImage(activePack, idx)">
-                            <svg class="i xs"><use href="/ui/icons.svg#image"/></svg>
+                            <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#image"/></svg>
                             <span x-text="imgBusyKey === (activePack.id + ':' + idx) ? 'Generando…' : (item.image_url ? 'Regenerar imagen' : 'Generar imagen IA')"></span>
                           </button>
                           <a class="btn" data-variant="ghost" data-size="xs" x-show="item.image_url" :href="item.image_url" :download="'pieza-' + (idx + 1)" target="_blank" rel="noopener noreferrer">
-                            <svg class="i xs"><use href="/ui/icons.svg#download"/></svg>Descargar
+                            <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#download"/></svg>Descargar
                           </a>
+                          <button type="button" class="btn" data-variant="ghost" data-size="xs" x-show="['post_pack', 'story_pack'].includes(activePack.kind)" @click="openPackPublish(activePack, idx)">
+                            <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#send"/></svg>Publicar
+                          </button>
                           <span class="grow"></span>
-                          <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="activePack.kind === 'ad_pack'" :disabled="sendBusy" @click="sendPackToCalendar(idx)">
-                            <svg class="i xs"><use href="/ui/icons.svg#calendar"/></svg>Mandar este anuncio
+                          <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="activePack.kind !== 'carousel_visual'" :disabled="sendBusy" @click="sendPackToCalendar(idx)">
+                            <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#calendar"/></svg><span x-text="packSendOneLabel(activePack)"></span>
                           </button>
                         </div>
                       </div>
@@ -877,10 +923,10 @@
             </template>
           </div>
 
-          <div class="empty-state compact" x-show="!ideaLoading && !packs.length">
-            <span class="ic"><svg class="i"><use href="/ui/icons.svg#image"/></svg></span>
-            <strong>Todavía no hay packs visuales para este cliente</strong>
-            <span class="small">Elegí activos arriba y generá un carrusel visual o un pack de anuncios TOFU / MOFU / BOFU.</span>
+          <div class="empty-state compact" x-show="!ideaLoading && !visualPacks.length">
+            <span class="ic"><svg class="i" aria-hidden="true"><use href="/ui/icons.svg#image"/></svg></span>
+            <strong>Todavía no hay piezas visuales para este cliente</strong>
+            <span class="small">Elegí el formato arriba (Anuncios, Post, Carrusel o Historias) y generá piezas con imágenes IA.</span>
           </div>
         </div>
 
@@ -953,8 +999,8 @@
           <section class="card ci-panel" id="cc-cloner-form" x-show="canManage" aria-labelledby="ci-cloner-h">
             <header class="ci-panel-head">
               <div>
-                <h2 class="ci-h2" id="ci-cloner-h"><svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>Analizar y clonar anuncio ganador</h2>
-                <p class="muted xs">Subí una captura o usá la referencia elegida: Vision IA deconstruye por qué convierte y recrea 3 variantes 100 % adaptadas a <strong x-text="clientName(ideaCid)"></strong>.</p>
+                <h2 class="ci-h2" id="ci-cloner-h"><svg class="i sm" aria-hidden="true"><use href="/ui/icons.svg#sparkles"/></svg>Analizar y adaptar referencia ganadora</h2>
+                <p class="muted xs">Subí una captura o usá una referencia: Vision IA deconstruye por qué convierte y la recrea como anuncio, post, carrusel o historias para <strong x-text="clientName(ideaCid)"></strong>.</p>
               </div>
               <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="selectedRefId" @click="selectedRefId = null; cloneForm.analysis = null">Limpiar referencia</button>
             </header>
@@ -1030,12 +1076,18 @@
                 </select>
               </label>
               <label class="ci-field">
+                <span class="ci-k">Formato a generar</span>
+                <select class="select sm" :value="cloneForm.target_format" @change="setCloneFormat($event.target.value)" aria-label="Formato destino del clon">
+                  <template x-for="cf in CLONE_FORMATS" :key="cf.key"><option :value="cf.key" x-text="cf.label" :selected="cf.key === cloneForm.target_format"></option></template>
+                </select>
+              </label>
+              <label class="ci-field">
                 <span class="ci-k">Relación de aspecto</span>
                 <select class="select sm" x-model="cloneForm.aspect_ratio" aria-label="Relación de aspecto del clon">
                   <template x-for="ar in ASPECT_RATIOS" :key="ar.key"><option :value="ar.key" x-text="ar.label"></option></template>
                 </select>
               </label>
-              <div class="ci-field">
+              <div class="ci-field ci-span2">
                 <span class="ci-k">Activos creativos a integrar</span>
                 <div class="row gap-xs wrap" x-show="ideaAssets.length">
                   <template x-for="a in ideaAssets" :key="a.id">
@@ -1049,7 +1101,7 @@
             <label class="ci-break-toggle" :class="{ on: cloneForm.break_brand_aesthetic }">
               <input type="checkbox" role="switch" class="input" x-model="cloneForm.break_brand_aesthetic">
               <span>
-                <strong>Mantener estilo disruptivo / nativo del anuncio ganador</strong>
+                <strong>Mantener estilo disruptivo / nativo de la pieza ganadora</strong>
                 <span class="muted xs">Si lo desactivás, se adapta estrictamente a los colores y estética del manual de marca del cliente.</span>
               </span>
             </label>
@@ -1062,75 +1114,122 @@
             <div class="row gap-sm">
               <span class="grow"></span>
               <button type="button" class="btn" data-size="sm" :disabled="cloneForm.cloning" @click="runCloneAd()">
-                <svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>
-                <span x-text="cloneForm.cloning ? 'Recrear 3 variantes…' : 'Clonar en 3 variantes adaptadas'"></span>
+                <svg class="i sm" aria-hidden="true"><use href="/ui/icons.svg#sparkles"/></svg>
+                <span x-text="cloneSubmitLabel()"></span>
               </button>
             </div>
           </section>
 
-          <!-- 3. Clones generados -->
-          <template x-if="activeClonePack">
-            <section class="card ci-viewer" aria-label="Variantes clonadas">
-              <header class="ci-viewer-head">
-                <div class="grow">
-                  <div class="row gap-xs wrap">
-                    <span class="badge xs" data-variant="secondary">Anuncio clonado</span>
-                    <span class="badge xs" data-variant="outline" x-text="activeClonePack.aspect_ratio"></span>
-                    <span class="badge xs warn" data-variant="outline" x-show="activeClonePack.break_brand_aesthetic">Disruptivo / UGC</span>
+          <!-- 3. Adaptaciones generadas -->
+          <div class="ci-workspace" x-show="clonedPacks.length">
+            <aside class="ci-list" aria-label="Adaptaciones generadas">
+              <div class="ci-k">Adaptaciones (<span class="tnum" x-text="clonedPacks.length"></span>)</div>
+              <template x-for="pk in clonedPacks" :key="pk.id">
+                <div class="ci-idea-row" :class="{ on: activeClonePack?.id === pk.id }">
+                  <button type="button" class="ci-idea-btn" @click="activeClonePackId = pk.id">
+                    <strong x-text="pk.title"></strong>
+                    <span class="xs muted" x-text="packMetaLabel(pk) + ' · ' + pk.aspect_ratio"></span>
+                  </button>
+                  <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" x-show="canManage" @click="removePack(pk)" :aria-label="'Eliminar adaptación ' + pk.title">
+                    <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#trash"/></svg>
+                  </button>
+                </div>
+              </template>
+            </aside>
+
+            <template x-if="activeClonePack">
+              <section class="card ci-viewer" aria-label="Variantes clonadas">
+                <header class="ci-viewer-head">
+                  <div class="grow">
+                    <div class="row gap-xs wrap">
+                      <span class="badge xs" data-variant="secondary" x-text="packMetaLabel(activeClonePack)"></span>
+                      <span class="badge xs" data-variant="outline" x-text="activeClonePack.aspect_ratio"></span>
+                      <span class="badge xs warn" data-variant="outline" x-show="activeClonePack.break_brand_aesthetic">Disruptivo / UGC</span>
+                    </div>
+                    <h3 class="ci-viewer-title" x-text="activeClonePack.title"></h3>
                   </div>
-                  <h3 class="ci-viewer-title" x-text="activeClonePack.title"></h3>
-                </div>
-                <div class="ci-send-bar" x-show="canManage">
-                  <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="imgBatchBusy || !!imgBusyKey" @click="generateAllPackImages(activeClonePack)">
-                    <svg class="i xs"><use href="/ui/icons.svg#sparkles"/></svg>
-                    <span x-text="imgBatchBusy ? 'Generando imágenes…' : 'Generar todas las imágenes'"></span>
-                  </button>
-                  <button type="button" class="btn" data-variant="outline" data-size="xs" @click="openPublishModal({ client_id: activeClonePack.client_id, title: activeClonePack.title, channel: 'ads', format: 'ad', tab: 'campaign' })">
-                    <svg class="i xs"><use href="/ui/icons.svg#megaphone"/></svg>Crear campaña Meta Ads
-                  </button>
-                  <button type="button" class="btn" data-size="xs" :disabled="sendBusy" @click="sendCloneToCalendar(null)">
-                    <svg class="i xs"><use href="/ui/icons.svg#calendar-check"/></svg>Mandar las 3 variantes al calendario
-                  </button>
-                </div>
-              </header>
-              <div class="ci-vis-grid">
-                <template x-for="(item, idx) in (activeClonePack.items || [])" :key="idx">
-                  <article class="ci-vis-card">
-                    <div class="ci-vis-img" x-show="item.image_url">
-                      <img :src="item.image_url" :alt="item.headline || item.hook || activeClonePack.title" loading="lazy">
-                    </div>
-                    <div class="ci-vis-canvas" x-show="!item.image_url" :style="'background:' + (item.bg_hex || '#18181B') + ';color:' + inkOn(item.bg_hex || '#18181B')">
-                      <div class="ci-vis-top">
-                        <span class="ci-vis-pill" :style="'background:' + (item.accent_hex || '#15803D') + ';color:' + inkOn(item.accent_hex || '#15803D')" x-text="(item.stage || 'tofu').toUpperCase()"></span>
-                        <span class="xs" x-text="item.format_hint"></span>
+                  <div class="ci-send-bar" x-show="canManage">
+                    <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="imgBatchBusy || !!imgBusyKey" @click="generateAllPackImages(activeClonePack)">
+                      <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#sparkles"/></svg>
+                      <span x-text="imgBatchBusy ? 'Generando imágenes…' : 'Generar todas las imágenes'"></span>
+                    </button>
+                    <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="packTargetFormat(activeClonePack) === 'ad'" @click="openPackPublish(activeClonePack, 0)">
+                      <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#megaphone"/></svg>Crear campaña Meta Ads
+                    </button>
+                    <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="packTargetFormat(activeClonePack) !== 'ad'" @click="openPackPublish(activeClonePack, 0)">
+                      <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#send"/></svg>Publicar en IG / FB
+                    </button>
+                    <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="packSaveBusy" @click="savePackEdits(activeClonePack)" x-text="packSaveBusy ? 'Guardando…' : 'Guardar edición'"></button>
+                    <button type="button" class="btn" data-size="xs" :disabled="sendBusy" @click="sendCloneToCalendar(null)">
+                      <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#calendar-check"/></svg>
+                      <span x-text="packSendAllLabel(activeClonePack)"></span>
+                    </button>
+                  </div>
+                </header>
+                <div class="ci-vis-grid">
+                  <template x-for="(item, idx) in (activeClonePack.items || [])" :key="idx">
+                    <article class="ci-vis-card">
+                      <div class="ci-vis-img" :class="{ 'is-story': activeClonePack.aspect_ratio === '9:16' }" x-show="item.image_url">
+                        <img :src="item.image_url" :alt="item.headline || item.hook || activeClonePack.title" loading="lazy">
                       </div>
-                      <strong class="ci-vis-head" x-text="item.headline || item.hook"></strong>
-                      <p class="xs ci-vis-sub" x-text="item.primary_text"></p>
-                      <span class="ci-vis-cta" x-show="item.cta" :style="'border-color:' + inkOn(item.bg_hex || '#18181B')" x-text="item.cta"></span>
-                    </div>
-                    <div class="ci-vis-fields">
-                      <label class="ci-field"><span class="ci-k">Gancho</span><input class="input sm" x-model="item.hook" :disabled="!canManage"></label>
-                      <label class="ci-field"><span class="ci-k">Texto principal</span><textarea class="textarea" rows="2" x-model="item.primary_text" :disabled="!canManage"></textarea></label>
-                      <label class="ci-field"><span class="ci-k">Prompt visual</span><textarea class="textarea" rows="2" x-model="item.visual_prompt" :disabled="!canManage"></textarea></label>
-                      <div class="row gap-xs wrap" x-show="canManage">
-                        <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="imgBatchBusy || !!imgBusyKey" @click="generateItemImage(activeClonePack, idx)">
-                          <svg class="i xs"><use href="/ui/icons.svg#image"/></svg>
-                          <span x-text="imgBusyKey === (activeClonePack.id + ':' + idx) ? 'Generando…' : (item.image_url ? 'Regenerar imagen' : 'Generar imagen IA')"></span>
-                        </button>
-                        <a class="btn" data-variant="ghost" data-size="xs" x-show="item.image_url" :href="item.image_url" :download="'clon-' + (idx + 1)" target="_blank" rel="noopener noreferrer">
-                          <svg class="i xs"><use href="/ui/icons.svg#download"/></svg>Descargar
-                        </a>
-                        <span class="grow"></span>
-                        <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="sendBusy" @click="sendCloneToCalendar(idx)">
-                          <svg class="i xs"><use href="/ui/icons.svg#calendar"/></svg>Mandar este anuncio
-                        </button>
+                      <div class="ci-vis-canvas" :class="{ 'is-story': activeClonePack.aspect_ratio === '9:16' }" x-show="!item.image_url" :style="'background:' + (item.bg_hex || '#18181B') + ';color:' + inkOn(item.bg_hex || '#18181B')">
+                        <div class="ci-vis-top">
+                          <span class="ci-vis-pill" :style="'background:' + (item.accent_hex || '#15803D') + ';color:' + inkOn(item.accent_hex || '#15803D')" x-text="packItemBadge(activeClonePack, item, idx)"></span>
+                          <span class="xs" x-text="item.format_hint || activeClonePack.aspect_ratio"></span>
+                        </div>
+                        <strong class="ci-vis-head" x-text="item.headline || item.hook"></strong>
+                        <p class="xs ci-vis-sub" x-text="packItemSubtext(activeClonePack, item)"></p>
+                        <span class="ci-vis-sticker" x-show="packTargetFormat(activeClonePack) === 'story' && item.sticker" x-text="item.sticker"></span>
+                        <span class="ci-vis-cta" x-show="item.cta" :style="'border-color:' + inkOn(item.bg_hex || '#18181B')" x-text="item.cta"></span>
                       </div>
-                    </div>
-                  </article>
-                </template>
-              </div>
-            </section>
-          </template>
+                      <div class="ci-vis-fields">
+                        <template x-if="packTargetFormat(activeClonePack) === 'ad'">
+                          <div class="stack-xs">
+                            <label class="ci-field"><span class="ci-k">Gancho</span><input class="input sm" x-model="item.hook" :disabled="!canManage"></label>
+                            <label class="ci-field"><span class="ci-k">Texto principal</span><textarea class="textarea" rows="2" x-model="item.primary_text" :disabled="!canManage"></textarea></label>
+                          </div>
+                        </template>
+                        <template x-if="packTargetFormat(activeClonePack) === 'post'">
+                          <div class="stack-xs">
+                            <label class="ci-field"><span class="ci-k">Titular</span><input class="input sm" x-model="item.headline" :disabled="!canManage"></label>
+                            <label class="ci-field"><span class="ci-k">Caption</span><textarea class="textarea" rows="2" x-model="item.caption" :disabled="!canManage"></textarea></label>
+                            <label class="ci-field"><span class="ci-k">Hashtags</span><input class="input sm" x-model="item.hashtags" :disabled="!canManage"></label>
+                          </div>
+                        </template>
+                        <template x-if="packTargetFormat(activeClonePack) === 'carousel'">
+                          <div class="stack-xs">
+                            <label class="ci-field"><span class="ci-k">Titular</span><input class="input sm" x-model="item.headline" :disabled="!canManage"></label>
+                            <label class="ci-field"><span class="ci-k">Texto</span><textarea class="textarea" rows="2" x-model="item.body" :disabled="!canManage"></textarea></label>
+                          </div>
+                        </template>
+                        <template x-if="packTargetFormat(activeClonePack) === 'story'">
+                          <div class="stack-xs">
+                            <label class="ci-field"><span class="ci-k">Texto en pantalla</span><input class="input sm" x-model="item.headline" :disabled="!canManage"></label>
+                            <label class="ci-field"><span class="ci-k">Bajada</span><textarea class="textarea" rows="2" x-model="item.body" :disabled="!canManage"></textarea></label>
+                            <label class="ci-field"><span class="ci-k">Sticker / interacción</span><input class="input sm" x-model="item.sticker" :disabled="!canManage"></label>
+                          </div>
+                        </template>
+                        <label class="ci-field"><span class="ci-k">Prompt visual</span><textarea class="textarea" rows="2" x-model="item.visual_prompt" :disabled="!canManage"></textarea></label>
+                        <div class="row gap-xs wrap" x-show="canManage">
+                          <button type="button" class="btn" data-variant="outline" data-size="xs" :disabled="imgBatchBusy || !!imgBusyKey" @click="generateItemImage(activeClonePack, idx)">
+                            <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#image"/></svg>
+                            <span x-text="imgBusyKey === (activeClonePack.id + ':' + idx) ? 'Generando…' : (item.image_url ? 'Regenerar imagen' : 'Generar imagen IA')"></span>
+                          </button>
+                          <a class="btn" data-variant="ghost" data-size="xs" x-show="item.image_url" :href="item.image_url" :download="'clon-' + (idx + 1)" target="_blank" rel="noopener noreferrer">
+                            <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#download"/></svg>Descargar
+                          </a>
+                          <span class="grow"></span>
+                          <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="packTargetFormat(activeClonePack) !== 'carousel'" :disabled="sendBusy" @click="sendCloneToCalendar(idx)">
+                            <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#calendar"/></svg><span x-text="packSendOneLabel(activeClonePack)"></span>
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  </template>
+                </div>
+              </section>
+            </template>
+          </div>
         </div>
       </div>
     </template>
@@ -1504,8 +1603,8 @@
           </select>
         </label>
         <label class="ci-field">
-          <span class="ci-k">Texto / Caption *</span>
-          <textarea class="textarea cc-copy" rows="5" maxlength="2200" x-model="pub.caption" placeholder="Escribí el copy final de la publicación…"></textarea>
+          <span class="ci-k" x-text="pub.target === 'instagram_story' ? 'Nota interna (opcional; las Historias no llevan caption)' : 'Texto / Caption *'"></span>
+          <textarea class="textarea cc-copy" rows="5" maxlength="2200" x-model="pub.caption" :placeholder="pub.target === 'instagram_story' ? 'Referencia interna opcional…' : 'Escribí el copy final de la publicación…'"></textarea>
         </label>
         <label class="ci-field">
           <span class="ci-k" x-text="pub.target.startsWith('instagram_') ? 'URL de imagen o video (https://) *' : 'URL de imagen o link adjunto (opcional)'"></span>

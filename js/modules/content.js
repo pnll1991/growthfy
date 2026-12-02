@@ -14,12 +14,13 @@ import { dragCard } from '../drag.js';
 import { brandGuide, inkOn } from '../data/strategy.js';
 import {
   IDEA_ANGLES, ANGLE_LABEL, SOURCE_KINDS, SOURCE_LABEL, OUTPUT_FORMATS, FORMAT_BY_KEY,
+  VISUAL_PACK_KINDS, VISUAL_PACK_LABEL, POST_CHANNELS, CLONE_FORMATS, CLONE_FORMAT_LABEL,
   ASSET_KIND_LABEL, FUNNEL_STAGES, FUNNEL_LABEL, ASPECT_RATIOS,
   AD_INDUSTRIES, AD_INDUSTRY_LABEL, AD_SOURCE_LABEL,
   PUBLISH_TARGETS, PUBLISH_TARGET_LABEL, META_CAMPAIGN_OBJECTIVES, META_OBJECTIVE_LABEL, META_AD_CTAS,
-  ideaError, packError, adReferenceError, metaAdLibraryUrl, pinterestAdSearchUrl, publishSocialError, metaCampaignError,
+  ideaError, packError, packTargetFormat, adReferenceError, metaAdLibraryUrl, pinterestAdSearchUrl, publishSocialError, metaCampaignError,
   formatOutputToContentItem, packItemToContentItem, renderVisualCardDataUrl,
-  simulateHeadlines, simulateRepurpose, simulateCarouselVisual, simulateAdPack,
+  simulateHeadlines, simulateRepurpose, simulateCarouselVisual, simulatePostPack, simulateStoryPack, simulateAdPack,
   simulateAdAnalysis, simulateAdClone, simulateMetaPublish,
 } from '../data/creative.js';
 import { cap } from '../data/text.js';
@@ -219,7 +220,13 @@ const realApi = {
     check(await db.from('content_idea').delete().eq('tenant_id', tid).eq('id', id).select('id').single());
   },
   async generateVisualPack(_, payload) {
-    const action = payload.kind === 'carousel_visual' ? 'generate_carousel_visual' : 'generate_ad_pack';
+    const actionByKind = {
+      carousel_visual: 'generate_carousel_visual',
+      post_pack: 'generate_post_pack',
+      story_pack: 'generate_story_pack',
+      ad_pack: 'generate_ad_pack',
+    };
+    const action = actionByKind[payload.kind] || 'generate_ad_pack';
     const { data, error } = await db.functions.invoke('creative-studio', { body: { action, ...payload } });
     if (error) throw new Error(await functionError(error, 'No se pudo generar el pack visual.'));
     return data;
@@ -426,7 +433,7 @@ export const demoApi = {
     if (!demoHas(MANAGE)) deny(NO_EDIT);
     table('content_idea').remove(id);
   },
-  // Estudio Visual (Fase 2) en modo demo
+  // Estudio Visual (Fase 2 + Posts e Historias) en modo demo
   async generateVisualPack(_, payload) {
     await delay(420);
     if (!demoHas(MANAGE)) deny(NO_EDIT);
@@ -437,21 +444,33 @@ export const demoApi = {
     const audience = payload.audience_id ? table('client_audience').get(payload.audience_id) : null;
     const assetIds = Array.isArray(payload.asset_ids) ? payload.asset_ids : [];
     const assets = assetIds.map(id => table('creative_asset').get(id)).filter(Boolean);
+    const ratio = payload.aspect_ratio || (payload.kind === 'story_pack' ? '9:16' : '4:5');
+    const ctx = { ...payload, aspect_ratio: ratio, product, audience, assets };
     const items = payload.kind === 'carousel_visual'
-      ? simulateCarouselVisual(cl, strategy, { ...payload, product, audience, assets })
-      : simulateAdPack(cl, strategy, { ...payload, product, audience, assets });
+      ? simulateCarouselVisual(cl, strategy, ctx)
+      : payload.kind === 'post_pack'
+        ? simulatePostPack(cl, strategy, ctx)
+        : payload.kind === 'story_pack'
+          ? simulateStoryPack(cl, strategy, ctx)
+          : simulateAdPack(cl, strategy, ctx);
+    const jobKind = {
+      carousel_visual: 'generate_carousel_visual',
+      post_pack: 'generate_post_pack',
+      story_pack: 'generate_story_pack',
+      ad_pack: 'generate_ad_pack',
+    }[payload.kind] || 'generate_ad_pack';
     const pack = table('creative_pack').insert({
       client_id: cl.id, product_id: product?.id || null, audience_id: audience?.id || null, idea_id: payload.idea_id || null,
       kind: payload.kind, title: String(payload.title).trim(),
       funnel_stage: payload.kind === 'ad_pack' ? (payload.funnel_stage || 'all') : 'all',
       break_brand_aesthetic: Boolean(payload.break_brand_aesthetic),
-      aspect_ratio: payload.aspect_ratio || '4:5',
+      aspect_ratio: ratio,
       asset_ids: assets.map(a => a.id),
       items, created_by: demoMeId(), updated_at: nowIso(),
     });
     table('creative_job').insert({
       member_id: demoMeId(), client_id: cl.id,
-      kind: payload.kind === 'carousel_visual' ? 'generate_carousel_visual' : 'generate_ad_pack',
+      kind: jobKind,
       status: 'done', provider: 'demo', model: 'demo-sim', tokens_in: 760, tokens_out: 1420, error: null,
     });
     return { pack, provider: 'demo', model: 'demo-sim' };
@@ -466,15 +485,28 @@ export const demoApi = {
     if (!Number.isInteger(idx) || idx < 0 || idx >= items.length) fail('Pieza fuera de rango.', '22023');
     const it = items[idx];
     const cl = table('client').get(pack.client_id);
+    const fmt = packTargetFormat(pack);
+    const badge = fmt === 'carousel'
+      ? `Lámina ${idx + 1}`
+      : fmt === 'story'
+        ? `Historia ${idx + 1}${it.frame_role ? ' · ' + it.frame_role : ''}`
+        : fmt === 'post'
+          ? (it.format_hint || `Post ${idx + 1}`)
+          : String(it.stage || 'tofu').toUpperCase();
+    const subtext = fmt === 'carousel' || fmt === 'story'
+      ? (it.body || '')
+      : fmt === 'post'
+        ? String(it.caption || '').slice(0, 120)
+        : (it.primary_text || '');
     const image_url = renderVisualCardDataUrl({
       headline: it.headline || it.hook || pack.title,
-      subtext: pack.kind === 'carousel_visual' ? (it.body || '') : (it.primary_text || ''),
-      badge: pack.kind === 'carousel_visual' ? `Lámina ${idx + 1}` : String(it.stage || 'tofu').toUpperCase(),
+      subtext,
+      badge,
       cta: it.cta || '',
       brand: cl?.name || '',
       bgHex: it.bg_hex || '#18181B',
       accentHex: it.accent_hex || '#15803D',
-      aspectRatio: pack.aspect_ratio || '4:5',
+      aspectRatio: pack.aspect_ratio || (fmt === 'story' ? '9:16' : '4:5'),
     });
     items[idx] = { ...it, image_url };
     const updated = table('creative_pack').update(pack.id, { items, updated_at: nowIso() });
@@ -535,8 +567,10 @@ export const demoApi = {
       funnel_stage: payload.funnel_stage || 'tofu',
       analysis: payload.analysis || simulateAdAnalysis({ brand_name: payload.brand_name, industry: payload.industry, ad_copy: payload.ad_copy }).analysis,
     };
+    const targetFormat = ['ad', 'post', 'carousel', 'story'].includes(payload.target_format) ? payload.target_format : 'ad';
+    const ratio = payload.aspect_ratio || (targetFormat === 'story' ? '9:16' : '4:5');
     const items = simulateAdClone(cl, strategy, refObj, {
-      product, audience, assets, aspect_ratio: payload.aspect_ratio || '4:5', break_brand_aesthetic: Boolean(payload.break_brand_aesthetic),
+      product, audience, assets, aspect_ratio: ratio, break_brand_aesthetic: Boolean(payload.break_brand_aesthetic), target_format: targetFormat,
     });
     const pack = table('creative_pack').insert({
       client_id: cl.id, product_id: product?.id || null, audience_id: audience?.id || null, idea_id: null,
@@ -544,7 +578,7 @@ export const demoApi = {
       title: String(payload.title || '').trim() || `Clon adaptado · ${refObj.title}`,
       funnel_stage: refObj.funnel_stage || 'tofu',
       break_brand_aesthetic: Boolean(payload.break_brand_aesthetic),
-      aspect_ratio: payload.aspect_ratio || '4:5',
+      aspect_ratio: ratio,
       asset_ids: assets.map(a => a.id),
       items, created_by: demoMeId(), updated_at: nowIso(),
     });
@@ -609,6 +643,7 @@ function contentPage() {
   return {
     ...helpers, cfg, LABELS, STATUSES, CHANNELS, FORMATS, CHANNEL_SHORT,
     IDEA_ANGLES, ANGLE_LABEL, SOURCE_KINDS, SOURCE_LABEL, OUTPUT_FORMATS, FORMAT_BY_KEY,
+    VISUAL_PACK_KINDS, VISUAL_PACK_LABEL, POST_CHANNELS, CLONE_FORMATS, CLONE_FORMAT_LABEL, packTargetFormat,
     ASSET_KIND_LABEL, FUNNEL_STAGES, FUNNEL_LABEL, ASPECT_RATIOS, AD_INDUSTRIES, AD_INDUSTRY_LABEL, AD_SOURCE_LABEL,
     PUBLISH_TARGETS, PUBLISH_TARGET_LABEL, META_CAMPAIGN_OBJECTIVES, META_OBJECTIVE_LABEL, META_AD_CTAS, inkOn,
     loaded: false, loading: false, busy: false, gen: 0, error: '',
@@ -628,12 +663,17 @@ function contentPage() {
     genForm: { source_kind: 'free', source_url: '', product_id: '', audience_id: '', angle: 'auto', title: '', brief: '', busy: false, error: '' },
     activeIdeaId: null, activeFmt: 'carousel', selectedFmts: ['carousel', 'image_post', 'video_script'],
     sendDate: '', sendStatus: 'idea', sendBusy: false, ideaSaveBusy: false,
-    visForm: { kind: 'ad_pack', title: '', brief: '', product_id: '', audience_id: '', funnel_stage: 'all', aspect_ratio: '4:5', slide_count: 5, break_brand_aesthetic: false, asset_ids: [], busy: false, error: '' },
+    visForm: {
+      kind: 'ad_pack', title: '', brief: '', product_id: '', audience_id: '', idea_id: null,
+      funnel_stage: 'all', channel: 'instagram', aspect_ratio: '4:5',
+      slide_count: 5, post_count: 3, story_count: 4,
+      break_brand_aesthetic: false, asset_ids: [], busy: false, error: '',
+    },
     activePackId: null, packSaveBusy: false, imgBusyKey: '', imgBatchBusy: false,
-    // Fase 3: Clonador de Anuncios + Biblioteca por rubro
+    // Fase 3: Clonador creativo + Biblioteca por rubro
     adRefs: [], refFilter: { industry: '', q: '' }, selectedRefId: null, activeClonePackId: null,
     cloneForm: {
-      brand_name: '', title: '', industry: 'gastronomia', funnel_stage: 'tofu', source_url: '', image_url: '', image_data_url: '',
+      brand_name: '', title: '', industry: 'gastronomia', funnel_stage: 'tofu', target_format: 'ad', source_url: '', image_url: '', image_data_url: '',
       ad_copy: '', analysis: null, product_id: '', audience_id: '', aspect_ratio: '4:5', break_brand_aesthetic: true, asset_ids: [],
       analyzing: false, savingRef: false, cloning: false, error: '',
     },
@@ -1138,7 +1178,8 @@ function contentPage() {
         this.packs = res.packs || [];
         this.adRefs = res.references || [];
         if (!this.ideas.some(i => i.id === this.activeIdeaId)) this.activeIdeaId = this.ideas[0]?.id || null;
-        if (!this.packs.some(p => p.id === this.activePackId)) this.activePackId = this.packs[0]?.id || null;
+        const visuals = this.packs.filter(p => p.kind !== 'ad_clone');
+        if (!visuals.some(p => p.id === this.activePackId)) this.activePackId = visuals[0]?.id || null;
         const clones = this.packs.filter(p => p.kind === 'ad_clone');
         if (!clones.some(p => p.id === this.activeClonePackId)) this.activeClonePackId = clones[0]?.id || null;
         this.visForm.asset_ids = this.visForm.asset_ids.filter(id => this.ideaAssets.some(a => a.id === id));
@@ -1274,9 +1315,102 @@ function contentPage() {
       if (!cid) return;
       if (await app().go('strategy')) setTimeout(() => instanceOf('strategy')?.openStrategy(cid), 50);
     },
-    // ---- Estudio Visual (Fase 2: Carruseles visuales slide-by-slide + Packs de Ads TOFU/MOFU/BOFU)
-    get activePack() { return this.packs.find(p => p.id === this.activePackId) || this.packs[0] || null; },
+    sendIdeaToVisual(fmtKey) {
+      const idea = this.activeIdea;
+      if (!idea) return;
+      const out = idea.outputs?.[fmtKey];
+      const kindMap = { carousel: 'carousel_visual', image_post: 'post_pack', text_post: 'post_pack', video_script: 'story_pack' };
+      const targetKind = kindMap[fmtKey] || 'post_pack';
+      this.setVisKind(targetKind);
+      this.visForm.title = String(out?.title || idea.title || '').slice(0, 240);
+      this.visForm.brief = String(out?.visual_note || out?.hook || idea.brief || '').slice(0, 1000);
+      this.visForm.product_id = idea.product_id || '';
+      this.visForm.audience_id = idea.audience_id || '';
+      this.visForm.idea_id = idea.id || null;
+      if (targetKind === 'post_pack' && out?.channel && POST_CHANNELS.some(c => c.key === out.channel)) {
+        this.visForm.channel = out.channel;
+      }
+      this.ideaTab = 'visual';
+      this.$nextTick(() => document.getElementById('cc-visual-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    },
+    // ---- Estudio Visual (Anuncios, Posts, Carruseles e Historias con imágenes IA)
+    get visualPacks() { return this.packs.filter(p => p.kind !== 'ad_clone'); },
+    get activePack() { return this.visualPacks.find(p => p.id === this.activePackId) || this.visualPacks[0] || null; },
     selectPack(id) { this.activePackId = id; },
+    setVisKind(kind) {
+      const prev = this.visForm.kind;
+      this.visForm.kind = kind;
+      this.visForm.error = '';
+      if (kind === 'story_pack') this.visForm.aspect_ratio = '9:16';
+      else if (prev === 'story_pack' && this.visForm.aspect_ratio === '9:16') this.visForm.aspect_ratio = '4:5';
+    },
+    setCloneFormat(fmt) {
+      this.cloneForm.target_format = fmt;
+      this.cloneForm.aspect_ratio = fmt === 'story' ? '9:16' : '4:5';
+    },
+    packMetaLabel(pk) {
+      if (!pk) return '';
+      const count = (pk.items || []).length;
+      if (pk.kind === 'carousel_visual') return `Carrusel (${count} láminas)`;
+      if (pk.kind === 'post_pack') return `Post (${count})`;
+      if (pk.kind === 'story_pack') return `Historias (${count})`;
+      if (pk.kind === 'ad_clone') return `Clon · ${CLONE_FORMAT_LABEL[packTargetFormat(pk)] || 'Anuncio'}`;
+      return `Pack Ads ${FUNNEL_LABEL[pk.funnel_stage] || 'Completo'}`;
+    },
+    packItemBadge(pk, item, idx) {
+      const fmt = packTargetFormat(pk);
+      if (fmt === 'carousel') return `Lámina ${idx + 1}`;
+      if (fmt === 'story') return `Historia ${idx + 1}${item?.frame_role ? ' · ' + item.frame_role : ''}`;
+      if (fmt === 'post') return item?.format_hint || `Post ${idx + 1}`;
+      return (item?.stage || 'tofu').toUpperCase();
+    },
+    packItemSubtext(pk, item) {
+      const fmt = packTargetFormat(pk);
+      if (fmt === 'carousel' || fmt === 'story') return item?.body || '';
+      if (fmt === 'post') return item?.caption || item?.body || '';
+      return item?.primary_text || '';
+    },
+    packSendAllLabel(pk) {
+      const fmt = packTargetFormat(pk);
+      const n = (pk?.items || []).length;
+      if (fmt === 'carousel') return 'Mandar carrusel al calendario';
+      if (fmt === 'story') return `Mandar secuencia (${n} historias)`;
+      if (fmt === 'post') return n === 1 ? 'Mandar post al calendario' : `Mandar todos los posts (${n})`;
+      return `Mandar todo el pack (${n})`;
+    },
+    packSendOneLabel(pk) {
+      const fmt = packTargetFormat(pk);
+      if (fmt === 'post') return 'Mandar este post';
+      if (fmt === 'story') return 'Mandar esta historia';
+      return 'Mandar este anuncio';
+    },
+    visTitleLabel() {
+      if (this.visForm.kind === 'carousel_visual') return 'Título del carrusel visual *';
+      if (this.visForm.kind === 'post_pack') return 'Tema o título del post *';
+      if (this.visForm.kind === 'story_pack') return 'Tema de la secuencia de historias *';
+      return 'Nombre de campaña u objetivo (opcional)';
+    },
+    visTitlePlaceholder() {
+      if (this.visForm.kind === 'carousel_visual') return 'Ej. 5 claves para elegir medialunas artesanales';
+      if (this.visForm.kind === 'post_pack') return 'Ej. Lanzamiento de la nueva línea de desayunos';
+      if (this.visForm.kind === 'story_pack') return 'Ej. Detrás de escena del horneado de domingo';
+      return 'Ej. Campaña de pedidos por WhatsApp · Diciembre';
+    },
+    visSubmitLabel() {
+      if (this.visForm.busy) return 'Generando piezas visuales…';
+      if (this.visForm.kind === 'carousel_visual') return 'Generar carrusel visual';
+      if (this.visForm.kind === 'post_pack') return 'Generar posts visuales';
+      if (this.visForm.kind === 'story_pack') return 'Generar historias';
+      return 'Generar pack de Ads';
+    },
+    cloneSubmitLabel() {
+      if (this.cloneForm.cloning) return 'Generando adaptación…';
+      const f = this.cloneForm.target_format || 'ad';
+      if (f === 'post') return 'Clonar en 3 posts adaptados';
+      if (f === 'carousel') return 'Clonar en carrusel (5 láminas)';
+      if (f === 'story') return 'Clonar en 4 historias 9:16';
+      return 'Clonar en 3 anuncios adaptados';
+    },
     toggleAssetPick(id) {
       const i = this.visForm.asset_ids.indexOf(id);
       i < 0 ? this.visForm.asset_ids.push(id) : this.visForm.asset_ids.splice(i, 1);
@@ -1293,9 +1427,13 @@ function contentPage() {
         brief: String(this.visForm.brief || '').trim() || null,
         product_id: this.visForm.product_id || null,
         audience_id: this.visForm.audience_id || null,
+        idea_id: this.visForm.idea_id || null,
         funnel_stage: this.visForm.kind === 'ad_pack' ? this.visForm.funnel_stage : 'all',
-        aspect_ratio: this.visForm.aspect_ratio || '4:5',
+        channel: this.visForm.kind === 'post_pack' ? (this.visForm.channel || 'instagram') : undefined,
+        aspect_ratio: this.visForm.aspect_ratio || (this.visForm.kind === 'story_pack' ? '9:16' : '4:5'),
         slide_count: Number(this.visForm.slide_count) || 5,
+        post_count: Number(this.visForm.post_count) || 3,
+        story_count: Number(this.visForm.story_count) || 4,
         break_brand_aesthetic: Boolean(this.visForm.break_brand_aesthetic),
         asset_ids: [...this.visForm.asset_ids],
       };
@@ -1307,16 +1445,20 @@ function contentPage() {
         if (res.pack) {
           this.packs = [res.pack, ...this.packs.filter(x => x.id !== res.pack.id)];
           this.activePackId = res.pack.id;
-          this.visForm.title = ''; this.visForm.brief = '';
+          this.visForm.title = ''; this.visForm.brief = ''; this.visForm.idea_id = null;
           emitChange('creative_pack', 'content');
-          app().toast('success', res.pack.kind === 'carousel_visual' ? 'Carrusel visual generado' : 'Pack de Ads generado',
-            `${res.pack.items.length} piezas listas para revisar y mandar al calendario.`);
+          const okTitle = {
+            carousel_visual: 'Carrusel visual generado',
+            post_pack: 'Posts visuales generados',
+            story_pack: 'Secuencia de historias generada',
+            ad_pack: 'Pack de Ads generado',
+          }[res.pack.kind] || 'Pack visual generado';
+          app().toast('success', okTitle, `${res.pack.items.length} piezas listas para generar imágenes y mandar al calendario.`);
         }
       } catch (e) { this.visForm.error = this.msg(e); }
       this.visForm.busy = false;
     },
-    async saveActivePackEdits() {
-      const pack = this.activePack;
+    async savePackEdits(pack) {
       if (!pack || this.packSaveBusy || !this.canManage) return;
       this.packSaveBusy = true;
       try {
@@ -1326,6 +1468,26 @@ function contentPage() {
         app().toast('success', 'Cambios guardados', 'El pack visual quedó actualizado.');
       } catch (e) { app().toast('error', 'No se pudo guardar', this.msg(e)); }
       this.packSaveBusy = false;
+    },
+    saveActivePackEdits() { return this.savePackEdits(this.activePack); },
+    openPackPublish(pack, itemIndex = 0) {
+      if (!pack) return;
+      const fmt = packTargetFormat(pack);
+      const it = (pack.items || [])[itemIndex] || (pack.items || [])[0] || {};
+      if (fmt === 'ad') {
+        return this.openPublishModal({
+          client_id: pack.client_id, title: it.headline || pack.title, copy: it.primary_text || '',
+          channel: 'ads', format: 'ad', asset_url: /^https:\/\//i.test(String(it.image_url || '')) ? it.image_url : '', tab: 'campaign',
+        });
+      }
+      const copy = fmt === 'post'
+        ? [it.caption, it.hashtags].filter(Boolean).join('\n\n')
+        : [it.headline, it.body, it.cta].filter(Boolean).join('\n');
+      const media = /^https:\/\//i.test(String(it.image_url || '')) ? it.image_url : ((pack.items || []).map(x => String(x?.image_url || '')).find(u => /^https:\/\//i.test(u)) || '');
+      return this.openPublishModal({
+        client_id: pack.client_id, title: it.headline || pack.title, copy,
+        channel: it.channel || 'instagram', format: fmt, asset_url: media, tab: 'social',
+      });
     },
     async generateItemImage(pack, idx) {
       if (!pack || !this.canManage || this.imgBusyKey || this.imgBatchBusy) return;
@@ -1374,14 +1536,20 @@ function contentPage() {
       this.imgBusyKey = '';
       this.imgBatchBusy = false;
     },
-    async sendPackToCalendar(itemIndex = null) {
-      const pack = this.activePack;
+    async sendPackToCalendar(itemIndex = null, explicitPack = null) {
+      const pack = explicitPack || this.activePack;
       if (!pack || this.sendBusy || !this.canManage) return;
       this.sendBusy = true;
       let created = 0;
+      const fmt = packTargetFormat(pack);
       try {
-        if (pack.kind === 'carousel_visual' || itemIndex !== null) {
-          const payload = packItemToContentItem(pack, itemIndex ?? 0, { client_id: pack.client_id, publish_on: this.sendDate || null, status: this.sendStatus });
+        if (fmt === 'carousel' || (fmt === 'story' && itemIndex === null)) {
+          const payload = packItemToContentItem(pack, null, { client_id: pack.client_id, publish_on: this.sendDate || null, status: this.sendStatus, wholeSequence: true });
+          const saved = await api().save(app().tenant.id, null, payload);
+          this.items = [...this.items, saved];
+          created = 1;
+        } else if (itemIndex !== null) {
+          const payload = packItemToContentItem(pack, itemIndex, { client_id: pack.client_id, publish_on: this.sendDate || null, status: this.sendStatus });
           const saved = await api().save(app().tenant.id, null, payload);
           this.items = [...this.items, saved];
           created = 1;
@@ -1406,7 +1574,8 @@ function contentPage() {
       try {
         await api().deletePack(app().tenant.id, pack.id);
         this.packs = this.packs.filter(x => x.id !== pack.id);
-        if (this.activePackId === pack.id) this.activePackId = this.packs[0]?.id || null;
+        if (this.activePackId === pack.id) this.activePackId = this.visualPacks[0]?.id || null;
+        if (this.activeClonePackId === pack.id) this.activeClonePackId = this.clonedPacks[0]?.id || null;
         emitChange('creative_pack', 'content');
         app().toast('success', 'Pack eliminado', pack.title);
       } catch (e) { app().toast('error', 'No se pudo eliminar', this.msg(e)); }
@@ -1528,20 +1697,22 @@ function contentPage() {
       }
       this.cloneForm.cloning = true; this.cloneForm.error = '';
       try {
+        const fmt = this.cloneForm.target_format || 'ad';
         const res = await api().cloneAd(app().tenant.id, {
           client_id: this.ideaCid,
           reference_id: this.selectedRefId || null,
           brand_name: this.cloneForm.brand_name || null,
-          title: this.cloneForm.title ? `Clon · ${this.cloneForm.title}` : null,
+          title: this.cloneForm.title ? `Clon (${CLONE_FORMAT_LABEL[fmt] || 'Anuncio'}) · ${this.cloneForm.title}` : null,
           industry: this.cloneForm.industry,
           funnel_stage: this.cloneForm.funnel_stage,
+          target_format: fmt,
           image_data_url: this.cloneForm.image_data_url || null,
           image_url: this.cloneForm.image_url || null,
           ad_copy: this.cloneForm.ad_copy || null,
           analysis: this.cloneForm.analysis || null,
           product_id: this.cloneForm.product_id || null,
           audience_id: this.cloneForm.audience_id || null,
-          aspect_ratio: this.cloneForm.aspect_ratio || '4:5',
+          aspect_ratio: this.cloneForm.aspect_ratio || (fmt === 'story' ? '9:16' : '4:5'),
           break_brand_aesthetic: Boolean(this.cloneForm.break_brand_aesthetic),
           asset_ids: [...this.cloneForm.asset_ids],
         });
@@ -1549,7 +1720,8 @@ function contentPage() {
           this.packs = [res.pack, ...this.packs.filter(x => x.id !== res.pack.id)];
           this.activeClonePackId = res.pack.id;
           emitChange('creative_pack', 'content');
-          app().toast('success', 'Anuncio clonado en 3 variantes', 'Revisá las piezas adaptadas y mandalas directo al calendario.');
+          const lbl = CLONE_FORMAT_LABEL[fmt] || 'Anuncio';
+          app().toast('success', `Adaptación generada (${lbl})`, 'Revisá las piezas adaptadas, generá sus imágenes IA o mandalas al calendario.');
         }
       } catch (e) { this.cloneForm.error = this.msg(e); }
       this.cloneForm.cloning = false;
@@ -1557,17 +1729,18 @@ function contentPage() {
     async sendCloneToCalendar(itemIndex = null) {
       const pack = this.activeClonePack;
       if (!pack || this.sendBusy || !this.canManage) return;
-      const prev = this.activePackId;
-      this.activePackId = pack.id;
-      await this.sendPackToCalendar(itemIndex);
-      this.activePackId = prev;
+      await this.sendPackToCalendar(itemIndex, pack);
     },
     // ---- Fase 4: Publicación directa en redes y Meta Ads
     async openPublishModal({ client_id, content_item_id = null, item_status = '', title = '', copy = '', channel = 'instagram', format = 'post', asset_url = '', tab = null } = {}) {
       if (!this.canManage) return;
       const cid = client_id || this.draft?.client_id || this.ideaCid;
       if (!cid) return;
-      const target = channel === 'facebook' ? 'facebook_post' : format === 'reel' ? 'instagram_reel' : format === 'carousel' ? 'instagram_carousel' : 'instagram_post';
+      const target = channel === 'facebook' ? 'facebook_post'
+        : format === 'reel' ? 'instagram_reel'
+        : format === 'carousel' ? 'instagram_carousel'
+        : format === 'story' ? 'instagram_story'
+        : 'instagram_post';
       const defaultTab = tab || (channel === 'ads' || format === 'ad' ? 'campaign' : 'social');
       this.pub = {
         tab: defaultTab, client_id: cid, content_item_id, item_status, connection_id: '', target,

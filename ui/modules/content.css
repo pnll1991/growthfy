@@ -364,11 +364,14 @@
 .ci-vis-card { display: grid; gap: var(--space-10); align-content: start; border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--background); overflow: hidden; }
 .ci-vis-img { background: var(--muted); border-bottom: 1px solid var(--border); max-height: 22rem; overflow: hidden; }
 .ci-vis-img img { width: 100%; height: 100%; max-height: 22rem; object-fit: cover; display: block; }
+.ci-vis-img.is-story, .ci-vis-img.is-story img { max-height: 28rem; }
 .ci-vis-canvas { display: grid; gap: var(--space-8); align-content: space-between; min-height: 11.5rem; padding: var(--space-14); }
+.ci-vis-canvas.is-story { min-height: 15.5rem; }
 .ci-vis-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .ci-vis-pill { display: inline-flex; align-items: center; padding: var(--space-2) var(--space-8); border-radius: var(--radius-pill); font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.04em; }
 .ci-vis-head { font-size: var(--fs-lg); font-weight: 700; line-height: 1.25; }
 .ci-vis-sub { margin: 0; opacity: 0.9; line-height: 1.4; }
+.ci-vis-sticker { justify-self: start; padding: var(--space-4) var(--space-8); border: 1px dashed currentColor; border-radius: var(--radius-md); font-size: var(--fs-xs); font-weight: 500; opacity: 0.92; }
 .ci-vis-cta { justify-self: start; padding: var(--space-4) var(--space-10); border: 1px solid currentColor; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 600; }
 .ci-vis-fields { display: grid; gap: var(--space-8); padding: 0 var(--space-12) var(--space-12); }
 /* Fase 3: Biblioteca de anuncios ganadores y análisis Vision */

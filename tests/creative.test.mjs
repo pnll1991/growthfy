@@ -246,3 +246,87 @@ test('Generación de imágenes IA: renderVisualCardDataUrl, asset_url en packIte
   assert.equal(ci.asset_url, 'https://kogtwhzpehxtmymbzsah.supabase.co/storage/v1/object/sign/creative-assets/x.png');
   assert.equal(CC.validateItem(ci), '');
 });
+
+test('Estudio Visual ampliado: generar Posts, Carruseles e Historias con IA, clonar en esos formatos y publicar Historia', async () => {
+  assert.deepEqual(CR.VISUAL_PACK_KINDS.map(k => k.key), ['ad_pack', 'post_pack', 'carousel_visual', 'story_pack']);
+  assert.deepEqual(CR.CLONE_FORMATS.map(f => f.key), ['ad', 'post', 'carousel', 'story']);
+  assert.equal(CR.packError({ client_id: 'c1', kind: 'post_pack', title: 'Lanzamiento', aspect_ratio: '4:5' }), '');
+  assert.equal(CR.packError({ client_id: 'c1', kind: 'story_pack', title: 'Detrás de escena', aspect_ratio: '9:16' }), '');
+
+  setDemoPersona('m1');
+
+  // 1. Generar Posts visuales (LinkedIn) + imagen IA + mandar al calendario
+  const postRes = await CC.demoApi.generateVisualPack(null, {
+    client_id: 'c1', kind: 'post_pack', title: '40 años de receta familiar',
+    channel: 'linkedin', post_count: 3, aspect_ratio: '4:5', break_brand_aesthetic: false,
+  });
+  assert.equal(postRes.pack.kind, 'post_pack');
+  assert.equal(postRes.pack.items.length, 3);
+  assert.equal(CR.packTargetFormat(postRes.pack), 'post');
+  const postImg = await CC.demoApi.generateVisualImage(null, { client_id: 'c1', pack_id: postRes.pack.id, item_index: 0 });
+  assert.ok(postImg.image_url.startsWith('data:image/svg+xml;'));
+  const postItem = CR.packItemToContentItem(postRes.pack, 0, { client_id: 'c1', publish_on: '2026-12-23', status: 'idea' });
+  assert.equal(postItem.channel, 'linkedin');
+  assert.equal(postItem.format, 'post');
+  assert.equal(CC.validateItem(postItem), '');
+  const savedPost = await CC.demoApi.save(null, null, postItem);
+  assert.ok(savedPost.id);
+
+  // 2. Generar Secuencia de Historias (9:16 default) + imagen IA + enviar secuencia completa e historia individual
+  const storyRes = await CC.demoApi.generateVisualPack(null, {
+    client_id: 'c1', kind: 'story_pack', title: 'Domingo de medialunas calientes',
+    story_count: 4, break_brand_aesthetic: true,
+  });
+  assert.equal(storyRes.pack.kind, 'story_pack');
+  assert.equal(storyRes.pack.aspect_ratio, '9:16');
+  assert.equal(storyRes.pack.items.length, 4);
+  assert.equal(CR.packTargetFormat(storyRes.pack), 'story');
+  assert.ok(storyRes.pack.items[0].sticker && storyRes.pack.items[0].frame_role);
+  const storyImg = await CC.demoApi.generateVisualImage(null, { client_id: 'c1', pack_id: storyRes.pack.id, item_index: 0 });
+  assert.ok(storyImg.image_url.startsWith('data:image/svg+xml;'));
+  // Secuencia completa en 1 content_item
+  const wholeStory = CR.packItemToContentItem(storyRes.pack, null, { client_id: 'c1', publish_on: '2026-12-24', status: 'idea' });
+  assert.equal(wholeStory.channel, 'instagram');
+  assert.equal(wholeStory.format, 'story');
+  assert.ok(wholeStory.copy.includes('Historia 1') && wholeStory.copy.includes('Historia 4'));
+  assert.equal(CC.validateItem(wholeStory), '');
+  // Historia individual
+  const oneStory = CR.packItemToContentItem(storyRes.pack, 1, { client_id: 'c1', publish_on: '2026-12-24', status: 'in_progress' });
+  assert.equal(oneStory.channel, 'instagram');
+  assert.equal(oneStory.format, 'story');
+  assert.ok(oneStory.title.includes('Historia 2'));
+  assert.equal(CC.validateItem(oneStory), '');
+
+  // 3. Clonar referencia adaptándola como Post, Carrusel e Historias
+  const clonePost = await CC.demoApi.cloneAd(null, {
+    client_id: 'c1', brand_name: 'Ref', title: 'Split', industry: 'gastronomia', ad_copy: 'Promo', target_format: 'post',
+  });
+  assert.equal(CR.packTargetFormat(clonePost.pack), 'post');
+  assert.equal(clonePost.pack.items.length, 3);
+  assert.equal(CR.packItemToContentItem(clonePost.pack, 0, { client_id: 'c1' }).format, 'post');
+
+  const cloneCar = await CC.demoApi.cloneAd(null, {
+    client_id: 'c1', brand_name: 'Ref', title: 'Split', industry: 'gastronomia', ad_copy: 'Promo', target_format: 'carousel',
+  });
+  assert.equal(CR.packTargetFormat(cloneCar.pack), 'carousel');
+  assert.equal(cloneCar.pack.items.length, 5);
+  assert.equal(CR.packItemToContentItem(cloneCar.pack, 0, { client_id: 'c1' }).format, 'carousel');
+
+  const cloneStory = await CC.demoApi.cloneAd(null, {
+    client_id: 'c1', brand_name: 'Ref', title: 'Split', industry: 'gastronomia', ad_copy: 'Promo', target_format: 'story',
+  });
+  assert.equal(CR.packTargetFormat(cloneStory.pack), 'story');
+  assert.equal(cloneStory.pack.aspect_ratio, '9:16');
+  assert.equal(cloneStory.pack.items.length, 4);
+  assert.equal(CR.packItemToContentItem(cloneStory.pack, null, { client_id: 'c1' }).format, 'story');
+
+  // 4. Publicación directa de Historia en Instagram (caption opcional, media_url https obligatorio)
+  assert.equal(CR.publishSocialError({ client_id: 'c1', target: 'instagram_story', caption: '', media_url: '' }), 'Instagram requiere una URL pública https:// de la imagen o video.');
+  assert.equal(CR.publishSocialError({ client_id: 'c1', target: 'instagram_story', caption: '', media_url: 'https://cdn.ejemplo.com/story.png' }), '');
+  const pubStory = await CC.demoApi.publishSocial(null, {
+    client_id: 'c1', target: 'instagram_story', caption: '', media_url: 'https://cdn.ejemplo.com/story.png',
+  });
+  assert.equal(pubStory.job.target, 'instagram_story');
+  assert.equal(pubStory.job.status, 'published');
+  assert.ok(pubStory.job.external_url.includes('/stories/demo/'));
+});
