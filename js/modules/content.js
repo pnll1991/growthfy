@@ -17,7 +17,7 @@ import {
   ASSET_KIND_LABEL, FUNNEL_STAGES, FUNNEL_LABEL, ASPECT_RATIOS,
   AD_INDUSTRIES, AD_INDUSTRY_LABEL, AD_SOURCE_LABEL,
   PUBLISH_TARGETS, PUBLISH_TARGET_LABEL, META_CAMPAIGN_OBJECTIVES, META_OBJECTIVE_LABEL, META_AD_CTAS,
-  ideaError, packError, adReferenceError, metaAdLibraryUrl, publishSocialError, metaCampaignError,
+  ideaError, packError, adReferenceError, metaAdLibraryUrl, pinterestAdSearchUrl, publishSocialError, metaCampaignError,
   formatOutputToContentItem, packItemToContentItem, renderVisualCardDataUrl,
   simulateHeadlines, simulateRepurpose, simulateCarouselVisual, simulateAdPack,
   simulateAdAnalysis, simulateAdClone, simulateMetaPublish,
@@ -1423,6 +1423,10 @@ function contentPage() {
     get metaLibraryLink() {
       const q = this.refFilter.q || (this.refFilter.industry ? AD_INDUSTRY_LABEL[this.refFilter.industry] : this.clientName(this.ideaCid));
       return metaAdLibraryUrl(q, 'AR');
+    },
+    get pinterestLibraryLink() {
+      const q = this.refFilter.q || (this.refFilter.industry ? AD_INDUSTRY_LABEL[this.refFilter.industry] : '');
+      return pinterestAdSearchUrl(q);
     },
     toggleCloneAsset(id) {
       const i = this.cloneForm.asset_ids.indexOf(id);
