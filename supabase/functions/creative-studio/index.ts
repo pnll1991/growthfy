@@ -35,9 +35,14 @@ interface LlmConfig {
 
 const DEFAULT_MODELS: Record<Provider, string> = {
   openai: 'gpt-4o-mini',
-  gemini: 'gemini-2.5-flash',
+  gemini: 'gemini-3.8-flash',
   xai: 'grok-3-mini',
   anthropic: 'claude-3-5-sonnet-latest',
+};
+
+const DEFAULT_IMAGE_MODELS: Partial<Record<Provider, string>> = {
+  gemini: 'gemini-3.1-flash-image',
+  openai: 'gpt-image-1',
 };
 
 function resolveLlmConfig(): LlmConfig | null {
@@ -310,6 +315,77 @@ async function callLlmJson(cfg: LlmConfig, systemPrompt: string, userPrompt: str
   };
 }
 
+function decodeBase64(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+async function generateImageBytes(
+  cfg: LlmConfig,
+  prompt: string,
+  aspectRatio: string,
+  refImages: { mime: string; b64: string }[] = [],
+): Promise<{ bytes: Uint8Array; mime: string; model: string }> {
+  const imgModel = (Deno.env.get('CREATIVE_IMAGE_MODEL') || '').trim() || DEFAULT_IMAGE_MODELS[cfg.provider];
+  if (cfg.provider === 'gemini') {
+    const model = imgModel || 'gemini-3.1-flash-image';
+    const vertexKey = (Deno.env.get('VERTEX_API_KEY') || '').trim();
+    const endpoint = vertexKey
+      ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(vertexKey)}`
+      : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+    const parts: Json[] = [{ text: prompt }];
+    for (const r of refImages.slice(0, 3)) parts.push({ inlineData: { mimeType: r.mime, data: r.b64 } });
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts }],
+        generationConfig: {
+          responseModalities: ['IMAGE'],
+          imageConfig: { aspectRatio: ['1:1', '4:5', '9:16', '16:9'].includes(aspectRatio) ? aspectRatio : '4:5' },
+        },
+      }),
+      signal: AbortSignal.timeout(60000),
+    });
+    const out = await res.json();
+    if (!res.ok) {
+      const msg = String(out?.error?.message || `Error de Gemini Imagen (HTTP ${res.status}).`);
+      if (res.status === 429 && /free.?tier|quota/i.test(msg)) {
+        throw new Error('Tu GEMINI_API_KEY está en el plan gratuito sin cuota de generación de imágenes. Entrá a Google AI Studio (aistudio.google.com) → «Claim your monthly API credits» o vinculá facturación a ese proyecto.');
+      }
+      throw new Error(msg);
+    }
+    const respParts: Json[] = out?.candidates?.[0]?.content?.parts || [];
+    const imgPart = respParts.find(p => p?.inlineData?.data);
+    if (!imgPart) throw new Error('Gemini no devolvió una imagen para ese prompt. Probá ajustando la descripción visual.');
+    return {
+      bytes: decodeBase64(String(imgPart.inlineData.data)),
+      mime: String(imgPart.inlineData.mimeType || 'image/png'),
+      model,
+    };
+  }
+
+  if (cfg.provider === 'openai') {
+    const model = imgModel || 'gpt-image-1';
+    const size = aspectRatio === '1:1' ? '1024x1024' : aspectRatio === '16:9' ? '1536x1024' : '1024x1536';
+    const res = await fetch('https://api.openai.com/v1/images/generations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
+      body: JSON.stringify({ model, prompt, size, n: 1 }),
+      signal: AbortSignal.timeout(60000),
+    });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out?.error?.message || `Error de OpenAI Imágenes (HTTP ${res.status}).`);
+    const b64 = out?.data?.[0]?.b64_json;
+    if (!b64) throw new Error('OpenAI no devolvió los bytes de la imagen.');
+    return { bytes: decodeBase64(b64), mime: 'image/png', model };
+  }
+
+  throw new Error(`El proveedor ${cfg.provider} no soporta generación de imágenes. Usá GEMINI_API_KEY o OPENAI_API_KEY.`);
+}
+
 function brandContextText(client: Json, strategy: Json | null, product: Json | null, audience: Json | null): string {
   const parts = [`Marca/Cliente: ${client.name}${client.industry ? ` (${client.industry})` : ''}`];
   if (strategy) {
@@ -373,7 +449,7 @@ Deno.serve(async (req: Request) => {
 
   const action = String(body.action || '');
   const clientId = String(body.client_id || '');
-  if (!['research_brand', 'research_product', 'suggest_headlines', 'generate_repurpose', 'generate_carousel_visual', 'generate_ad_pack', 'analyze_ad', 'clone_ad'].includes(action)) {
+  if (!['research_brand', 'research_product', 'suggest_headlines', 'generate_repurpose', 'generate_carousel_visual', 'generate_ad_pack', 'analyze_ad', 'clone_ad', 'generate_visual_image'].includes(action)) {
     return json({ error: 'Acción desconocida.' }, 400);
   }
   if (!UUID.test(clientId)) return json({ error: 'Falta elegir el cliente.' }, 400);
@@ -383,7 +459,7 @@ Deno.serve(async (req: Request) => {
   if ((action === 'research_brand' || action === 'research_product') && !canStrategy) {
     return json({ error: 'No tenés permiso para editar la estrategia ni usar la investigación IA.' }, 403);
   }
-  if (['suggest_headlines', 'generate_repurpose', 'generate_carousel_visual', 'generate_ad_pack', 'analyze_ad', 'clone_ad'].includes(action) && !canContent) {
+  if (['suggest_headlines', 'generate_repurpose', 'generate_carousel_visual', 'generate_ad_pack', 'analyze_ad', 'clone_ad', 'generate_visual_image'].includes(action) && !canContent) {
     return json({ error: 'No tenés permiso para generar contenidos con IA.' }, 403);
   }
 
@@ -749,6 +825,89 @@ Generá 3 variantes adaptadas (1 fiel a la estructura ganadora, 1 más directa a
       if (saveErr) throw new Error(saveErr.message);
       await logJob('done', tokensIn, tokensOut);
       return json({ pack: saved, provider: llm.provider, model: llm.model });
+    }
+
+    if (action === 'generate_visual_image') {
+      const packId = String(body.pack_id || '');
+      const itemIndex = Number(body.item_index);
+      if (!UUID.test(packId)) return json({ error: 'Falta el pack visual.' }, 400);
+      if (!Number.isInteger(itemIndex) || itemIndex < 0) return json({ error: 'Índice de lámina/anuncio inválido.' }, 400);
+
+      const { data: pack } = await admin
+        .from('creative_pack')
+        .select('*')
+        .eq('tenant_id', tenant)
+        .eq('client_id', clientId)
+        .eq('id', packId)
+        .maybeSingle();
+      if (!pack) return json({ error: 'El pack visual no existe.' }, 404);
+      const items: Json[] = Array.isArray(pack.items) ? [...pack.items] : [];
+      const item = items[itemIndex];
+      if (!item) return json({ error: 'No se encontró esa lámina o anuncio en el pack.' }, 404);
+
+      // Cargar imágenes de referencia de los activos creativos seleccionados (si tienen storage_path)
+      const refImages: { mime: string; b64: string }[] = [];
+      const assetIds = Array.isArray(pack.asset_ids) ? pack.asset_ids.filter((x: unknown) => UUID.test(String(x))) : [];
+      if (assetIds.length) {
+        const { data: aRows } = await admin.from('creative_asset').select('storage_path').eq('tenant_id', tenant).eq('client_id', clientId).in('id', assetIds);
+        for (const a of (aRows || []).slice(0, 3)) {
+          if (!a.storage_path) continue;
+          try {
+            const { data: blob } = await admin.storage.from('creative-assets').download(a.storage_path);
+            if (blob) {
+              const arr = new Uint8Array(await blob.arrayBuffer());
+              let bin = '';
+              for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+              refImages.push({ mime: blob.type || 'image/png', b64: btoa(bin) });
+            }
+          } catch { /* seguir sin esa referencia */ }
+        }
+      }
+
+      const styleLine = pack.break_brand_aesthetic
+        ? 'Estilo nativo/UGC de alto contraste, auténtico, hecho para frenar el scroll (sin estética corporativa rígida).'
+        : `Respetar la identidad visual de ${client.name}${strategy?.visual_style ? `: ${strategy.visual_style}` : ''}.`;
+      const headline = String(item.headline || item.hook || pack.title || '').trim();
+      const subtext = String(pack.kind === 'carousel_visual' ? (item.body || '') : (item.primary_text || '')).trim();
+      const visualPrompt = String(body.prompt || item.visual_prompt || '').trim();
+      const fullPrompt = [
+        `Creá una pieza gráfica publicitaria lista para redes sociales (${pack.aspect_ratio || '4:5'}) para la marca ${client.name}.`,
+        styleLine,
+        visualPrompt ? `Escena y dirección de arte: ${visualPrompt}` : '',
+        headline ? `Titular principal visible y legible en español: «${headline}»` : '',
+        subtext ? `Subtexto breve de apoyo: «${subtext.slice(0, 140)}»` : '',
+        item.cta ? `Botón/CTA sutil: «${item.cta}»` : '',
+        item.bg_hex ? `Paleta sugerida: fondo ${item.bg_hex}, acento ${item.accent_hex || '#111111'}.` : '',
+        'Composición limpia, tipografía moderna sin errores ortográficos, calidad fotográfica comercial.',
+      ].filter(Boolean).join('\n');
+
+      const generated = await generateImageBytes(llm, fullPrompt, pack.aspect_ratio || '4:5', refImages);
+      const ext = generated.mime.includes('webp') ? 'webp' : generated.mime.includes('jpeg') || generated.mime.includes('jpg') ? 'jpg' : 'png';
+      const storagePath = `${tenant}/${clientId}/packs/${packId}-${itemIndex}-${Date.now()}.${ext}`;
+      const { error: upErr } = await admin.storage.from('creative-assets').upload(storagePath, generated.bytes, {
+        contentType: generated.mime,
+        upsert: true,
+      });
+      if (upErr) throw new Error(`No se pudo guardar la imagen en Storage: ${upErr.message}`);
+
+      const { data: signed, error: signErr } = await admin.storage.from('creative-assets').createSignedUrl(storagePath, 60 * 60 * 24 * 365);
+      if (signErr || !signed?.signedUrl) throw new Error('Se generó la imagen pero no se pudo crear su URL firmada.');
+
+      items[itemIndex] = { ...item, image_url: signed.signedUrl, storage_path: storagePath };
+      const { data: updated, error: updErr } = await admin
+        .from('creative_pack')
+        .update({ items })
+        .eq('tenant_id', tenant)
+        .eq('id', packId)
+        .select('*')
+        .single();
+      if (updErr) throw new Error(updErr.message);
+
+      await admin.from('creative_job').insert({
+        tenant_id: tenant, member_id: memberId, client_id: clientId, kind: 'generate_visual_image',
+        status: 'done', provider: llm.provider, model: generated.model, tokens_in: 0, tokens_out: 0, error: null,
+      });
+      return json({ pack: updated, item_index: itemIndex, image_url: signed.signedUrl, storage_path: storagePath, provider: llm.provider, model: generated.model });
     }
 
     return json({ error: 'Acción desconocida.' }, 400);

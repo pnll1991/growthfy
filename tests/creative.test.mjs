@@ -220,3 +220,27 @@ test('Fase 4 Publicación directa y Meta Ads: scopes escritura, validaciones y f
   assert.equal(campRes.job.status, 'paused');
   assert.ok(campRes.job.external_url.startsWith('https://adsmanager.facebook.com/'));
 });
+
+test('Generación de imágenes IA: renderVisualCardDataUrl, asset_url en packItemToContentItem y generateVisualImage demo', async () => {
+  const svgUrl = CR.renderVisualCardDataUrl({ headline: 'Medialunas de domingo', subtext: 'Recién horneadas', badge: 'TOFU', cta: 'Pedir hoy', brand: 'Panadería López', aspectRatio: '4:5' });
+  assert.ok(svgUrl.startsWith('data:image/svg+xml;charset=utf-8,'));
+  const decoded = decodeURIComponent(svgUrl);
+  assert.ok(decoded.includes('Medialunas de') && decoded.includes('domingo'));
+
+  setDemoPersona('m1');
+  const adRes = await CC.demoApi.generateVisualPack(null, {
+    client_id: 'c1', kind: 'ad_pack', title: 'Pack con imágenes IA',
+    funnel_stage: 'tofu', aspect_ratio: '4:5', break_brand_aesthetic: false,
+  });
+  const imgRes = await CC.demoApi.generateVisualImage(null, {
+    client_id: 'c1', pack_id: adRes.pack.id, item_index: 0, prompt: 'Foto editorial de medialunas con luz natural',
+  });
+  assert.ok(imgRes.image_url.startsWith('data:image/svg+xml;'));
+  assert.equal(imgRes.pack.items[0].image_url, imgRes.image_url);
+
+  // Si la pieza tiene una URL https:// de Storage, packItemToContentItem la propaga a asset_url
+  const withHttps = { ...imgRes.pack, items: [{ ...imgRes.pack.items[0], image_url: 'https://kogtwhzpehxtmymbzsah.supabase.co/storage/v1/object/sign/creative-assets/x.png' }] };
+  const ci = CR.packItemToContentItem(withHttps, 0, { client_id: 'c1', status: 'idea' });
+  assert.equal(ci.asset_url, 'https://kogtwhzpehxtmymbzsah.supabase.co/storage/v1/object/sign/creative-assets/x.png');
+  assert.equal(CC.validateItem(ci), '');
+});
