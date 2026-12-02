@@ -6,7 +6,7 @@ import { inkOn, lines } from '../data/strategy.js';
 import { brandMark, whatsappUrl, clientLineText } from '../data/brand.js';
 import { esc } from '../data/text.js';
 import { serviceDetails, taxBreakdown } from '../data/proposals.js';
-import { simpleMarkdown, groupContent, kpiByChannel, nameKey, safeUrl, GENERIC_ERROR, MAX_NAME, MAX_COMMENT } from './model.js';
+import { simpleMarkdown, groupContent, kpiByChannel, nameKey, safeUrl, portalAssetUrls, isPortalImageUrl, GENERIC_ERROR, MAX_NAME, MAX_COMMENT } from './model.js';
 import { startMotion } from '../motion.js';
 import { startScrollFade } from '../scroll-fade.js';
 import { loadAlpine } from '../alpine.js';
@@ -65,11 +65,18 @@ function portalPage() {
     reject: { reason: '', error: '', busy: false },
     justAccepted: false, justRejected: false, justChanged: false,
     sApprove: { name: '', err: {}, error: '', busy: false }, sComment: { name: '', text: '', err: {}, error: '', busy: false },
+    pLightbox: { open: false, title: '', isStory: false, slides: [], idx: 0 },
 
     init() {
       window.addEventListener('hashchange', () => this.load());
       window.addEventListener('scroll', () => { if (this.scrollTick) return; this.scrollTick = requestAnimationFrame(() => { this.scrollTick = 0; this.trackSection(); }); }, { passive: true });
       window.addEventListener('resize', () => this.measureHeader());
+      window.addEventListener('keydown', e => {
+        if (this.$refs.pLightboxDlg?.open && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+          e.preventDefault();
+          this.stepPortalLightbox(e.key === 'ArrowLeft' ? -1 : 1);
+        }
+      });
       this.load();
     },
     async load() {
@@ -300,7 +307,37 @@ function portalPage() {
       if (d > 2) return '';
       return (d === 0 ? 'Se publica hoy' : d === 1 ? 'Se publica mañana' : 'Se publica pasado mañana') + (i.publish_time ? ' a las ' + i.publish_time + ' h' : '') + ': aprobala antes para que salga a tiempo.';
     },
-    assetLabel(i) { return /\/folders?\//.test(i.asset_url || '') ? 'Abrir carpeta del diseño' : 'Ver diseño'; },
+    assetLabel(i) { return /\/folders?\//.test(i.asset_url || '') ? 'Abrir carpeta del diseño' : (this.itemImages(i).length ? 'Abrir diseño original' : 'Ver diseño'); },
+    itemImages(i) { return portalAssetUrls(i).filter(isPortalImageUrl); },
+    openPortalLightbox(item, idx = 0) {
+      const imgs = this.itemImages(item);
+      if (!imgs.length) return;
+      this.pLightbox = {
+        open: true,
+        title: item.title || 'Diseño',
+        isStory: item.format === 'story',
+        slides: imgs,
+        idx: Math.max(0, Math.min(idx, imgs.length - 1)),
+      };
+      const dlg = this.$refs.pLightboxDlg;
+      if (dlg && !dlg.open) {
+        dlg.showModal();
+        if (!dlg._lightDismissBound && !('closedBy' in HTMLDialogElement.prototype)) {
+          dlg._lightDismissBound = true;
+          dlg.addEventListener('click', ev => {
+            if (ev.target !== dlg) return;
+            const rect = dlg.getBoundingClientRect();
+            const inside = rect.top <= ev.clientY && ev.clientY <= rect.top + rect.height && rect.left <= ev.clientX && ev.clientX <= rect.left + rect.width;
+            if (!inside) dlg.close();
+          });
+        }
+      }
+    },
+    stepPortalLightbox(delta) {
+      const n = (this.pLightbox.slides || []).length;
+      if (n <= 1) return;
+      this.pLightbox.idx = (this.pLightbox.idx + delta + n) % n;
+    },
     commentLabel(c) { return c.kind === 'approval' ? 'aprobó la pieza' : c.kind === 'changes' ? 'pidió cambios' : ''; },
     rememberName(n) { this.signer = n; store.set(nameKey(this.token), n); },
     forgetName() { this.signer = ''; store.set(nameKey(this.token), ''); },
@@ -458,7 +495,24 @@ function portalPage() {
 /** Tarjeta de una pieza (anidada dentro de portalPage: usa sus métodos). */
 function contentCard() {
   return {
-    mode: null, text: '', nameDraft: '', err: {}, cardError: '', busy: false,
+    mode: null, text: '', nameDraft: '', err: {}, cardError: '', busy: false, slideIdx: 0,
+    syncSlide(track) {
+      if (!track || !track.clientWidth) return;
+      const idx = Math.round(track.scrollLeft / track.clientWidth);
+      if (idx !== this.slideIdx) this.slideIdx = idx;
+    },
+    goSlide(track, idx) {
+      if (!track) return;
+      this.slideIdx = idx;
+      const target = track.children[idx];
+      if (target) track.scrollTo({ left: target.offsetLeft, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    },
+    stepSlide(item, delta, track) {
+      const imgs = this.itemImages(item);
+      if (imgs.length <= 1) return;
+      const next = (this.slideIdx + delta + imgs.length) % imgs.length;
+      this.goSlide(track, next);
+    },
     start(mode) {
       this.mode = mode; this.err = {}; this.cardError = ''; this.nameDraft = this.signer || '';
       focusSoon(() => this.$el.querySelector(!this.signer ? 'input' : mode === 'approve' ? '.pc-confirm' : 'textarea')?.focus());

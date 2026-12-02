@@ -18,7 +18,7 @@ import {
   strategyError, validHex, httpsUrl, lines, changedSections, contrastRatio, inkOn, wcagLevel, brandGuide,
 } from '../data/strategy.js';
 import {
-  LOCALE_VARIANTS, LOCALE_LABEL, ASSET_KINDS, ASSET_KIND_LABEL,
+  LOCALE_VARIANTS, LOCALE_LABEL, ASSET_KINDS, ASSET_KIND_LABEL, isLogoAsset, compressImageFile,
   productError, audienceError, assetError, isSafePublicUrl,
   simulateBrandResearch, simulateProductAudiences,
 } from '../data/creative.js';
@@ -216,6 +216,10 @@ const realApi = {
                  : db.from('client_product').insert({ ...values, tenant_id: tid });
     return check(await q.select().single());
   },
+  async saveProductsBulk(tid, rows) {
+    if (!rows.length) return [];
+    return check(await db.from('client_product').insert(rows.map(r => ({ ...r, tenant_id: tid }))).select());
+  },
   async deleteProduct(tid, id) { check(await db.from('client_product').delete().eq('tenant_id', tid).eq('id', id).select('id').single()); },
   async audiences(tid, cid) { return check(await db.from('client_audience').select('*').eq('tenant_id', tid).eq('client_id', cid).order('created_at')); },
   async saveAudience(tid, id, values) {
@@ -223,9 +227,15 @@ const realApi = {
                  : db.from('client_audience').insert({ ...values, tenant_id: tid });
     return check(await q.select().single());
   },
+  async saveAudiencesBulk(tid, rows) {
+    if (!rows.length) return [];
+    return check(await db.from('client_audience').insert(rows.map(r => ({ ...r, tenant_id: tid }))).select());
+  },
   async deleteAudience(tid, id) { check(await db.from('client_audience').delete().eq('tenant_id', tid).eq('id', id).select('id').single()); },
-  async researchBrand(_, cid, url) {
-    const { data, error } = await db.functions.invoke('creative-studio', { body: { action: 'research_brand', client_id: cid, url } });
+  async researchBrand(_, cid, url, screenshots = []) {
+    const { data, error } = await db.functions.invoke('creative-studio', {
+      body: { action: 'research_brand', client_id: cid, ...(url ? { url } : {}), ...(screenshots.length ? { screenshots } : {}) },
+    });
     if (error) throw new Error(await functionError(error, 'No se pudo investigar la marca.'));
     return data;
   },
@@ -235,7 +245,18 @@ const realApi = {
     return data;
   },
   // Estudio Visual (Fase 2): biblioteca de activos creativos + Supabase Storage
-  async creativeAssets(tid, cid) { return check(await db.from('creative_asset').select('*').eq('tenant_id', tid).eq('client_id', cid).order('created_at', { ascending: false })); },
+  async creativeAssets(tid, cid) {
+    const rows = check(await db.from('creative_asset').select('*').eq('tenant_id', tid).eq('client_id', cid).order('created_at', { ascending: false }));
+    const withPath = rows.filter(r => r.storage_path);
+    if (withPath.length) {
+      try {
+        const { data: signedList } = await db.storage.from('creative-assets').createSignedUrls(withPath.map(r => r.storage_path), 60 * 60 * 24 * 365);
+        const byPath = new Map((signedList || []).filter(s => s?.path && s?.signedUrl).map(s => [s.path, s.signedUrl]));
+        for (const r of rows) if (r.storage_path && byPath.has(r.storage_path)) r.image_url = byPath.get(r.storage_path);
+      } catch { /* conservar image_url previo */ }
+    }
+    return rows;
+  },
   async saveCreativeAsset(tid, id, values) {
     const q = id ? db.from('creative_asset').update(values).eq('tenant_id', tid).eq('id', id)
                  : db.from('creative_asset').insert({ ...values, tenant_id: tid });
@@ -247,7 +268,7 @@ const realApi = {
     const path = `${tid}/${cid}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
     const { error } = await db.storage.from('creative-assets').upload(path, file, { contentType: file.type, upsert: false });
     if (error) throw new Error(error.message);
-    const { data: signed } = await db.storage.from('creative-assets').createSignedUrl(path, 60 * 60 * 24 * 30);
+    const { data: signed } = await db.storage.from('creative-assets').createSignedUrl(path, 60 * 60 * 24 * 365);
     return { storage_path: path, image_url: signed?.signedUrl || null };
   },
 };
@@ -377,14 +398,26 @@ export const demoApi = {
     if (!canEditDemo()) deny(NO_EDIT);
     table('client_audience').remove(id);
   },
-  async researchBrand(_, cid, url) {
+  async saveProductsBulk(tid, rows) {
+    const out = [];
+    for (const r of rows) out.push(await this.saveProduct(tid, null, r));
+    return out;
+  },
+  async saveAudiencesBulk(tid, rows) {
+    const out = [];
+    for (const r of rows) out.push(await this.saveAudience(tid, null, r));
+    return out;
+  },
+  async researchBrand(_, cid, url, screenshots = []) {
     await delay(420);
     if (!canEditDemo()) deny(NO_EDIT);
-    if (!isSafePublicUrl(url)) fail('Pegá una URL pública válida con https://.', '22023');
+    const hasShots = Array.isArray(screenshots) && screenshots.length > 0;
+    if (!url && !hasShots) fail('Pegá una URL pública https:// o subí hasta 3 capturas del perfil/feed.', '22023');
+    if (url && !isSafePublicUrl(url)) fail('Pegá una URL pública válida con https://.', '22023');
     const cl = table('client').get(cid); if (!cl) fail('El cliente no existe o no tenés acceso.', 'P0002');
-    const research = simulateBrandResearch(cl, url);
+    const research = simulateBrandResearch(cl, url || 'https://instagram.com');
     table('creative_job').insert({ member_id: demoMeId(), client_id: cid, kind: 'research_brand', status: 'done', provider: 'demo', model: 'demo-sim', tokens_in: 820, tokens_out: 1140, error: null });
-    return { research, source_url: url, provider: 'demo', model: 'demo-sim' };
+    return { research, source_url: url || null, provider: 'demo', model: 'demo-sim' };
   },
   async researchProduct(_, cid, productId) {
     await delay(380);
@@ -864,17 +897,51 @@ function strategyPage() {
     openAiResearch() {
       if (!this.canEdit || !this.cid) return;
       const defaultUrl = this.form?.source_url || (httpsUrl(this.client?.website) ? this.client.website : '') || '';
-      this.aiModal = { url: defaultUrl, busy: false, error: '', preview: null, applyProducts: true, applyAudiences: true };
+      this.aiModal = { url: defaultUrl, screenshots: [], busy: false, error: '', preview: null, applyProducts: true, applyAudiences: true };
       this.$refs.aiResearch?.showModal();
+    },
+    async onResearchShotPick(ev) {
+      const files = [...(ev?.target?.files || [])].slice(0, 3);
+      if (ev?.target) ev.target.value = '';
+      if (!files.length) return;
+      this.aiModal.error = '';
+      for (const file of files) {
+        if ((this.aiModal.screenshots || []).length >= 3) break;
+        if (!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type)) {
+          this.aiModal.error = 'Subí capturas en formato PNG, JPG o WebP.';
+          continue;
+        }
+        if (file.size > 12 * 1024 * 1024) {
+          this.aiModal.error = 'Cada captura puede pesar hasta 12 MB.';
+          continue;
+        }
+        try {
+          const dataUrl = await compressImageFile(file, { maxDim: 1600, quality: 0.85 });
+          this.aiModal.screenshots = [...(this.aiModal.screenshots || []), { name: file.name, dataUrl }];
+        } catch (e) {
+          this.aiModal.error = this.msg(e);
+        }
+      }
+    },
+    removeResearchShot(idx) {
+      this.aiModal.screenshots = (this.aiModal.screenshots || []).filter((_, i) => i !== idx);
     },
     async runAiResearch() {
       if (this.aiModal.busy || !this.cid) return;
       const url = txt(this.aiModal.url);
-      if (!isSafePublicUrl(url)) { this.aiModal.error = 'Pegá una URL pública válida que empiece con https://.'; return; }
+      const shots = (this.aiModal.screenshots || []).map(s => s.dataUrl).filter(Boolean);
+      if (!url && !shots.length) {
+        this.aiModal.error = 'Pegá una URL pública https:// o adjuntá 1 a 3 capturas del perfil/feed (ej. Instagram).';
+        return;
+      }
+      if (url && !isSafePublicUrl(url)) {
+        this.aiModal.error = 'Pegá una URL pública válida que empiece con https://.';
+        return;
+      }
       this.aiModal.busy = true; this.aiModal.error = ''; this.aiModal.preview = null;
       try {
-        const res = await api().researchBrand(app().tenant.id, this.cid, url);
-        this.aiModal.preview = { ...res.research, source_url: res.source_url || url };
+        const res = await api().researchBrand(app().tenant.id, this.cid, url, shots);
+        this.aiModal.preview = { ...res.research, source_url: res.source_url || url || '' };
       } catch (e) {
         this.aiModal.error = this.msg(e);
       }
@@ -908,42 +975,54 @@ function strategyPage() {
       let addedProds = 0, addedAuds = 0;
       if (this.aiModal.applyProducts && Array.isArray(r.products)) {
         const existing = new Set(this.products.map(p => p.name.toLowerCase()));
+        const toInsert = [];
         for (const p of r.products.slice(0, 6)) {
-          if (!txt(p.name) || existing.has(txt(p.name).toLowerCase())) continue;
+          const nm = txt(p.name);
+          if (!nm || existing.has(nm.toLowerCase())) continue;
+          existing.add(nm.toLowerCase());
+          toInsert.push({
+            client_id: this.cid, name: nm, summary: p.summary || '', price_text: p.price_text || '',
+            highlights: Array.isArray(p.highlights) ? p.highlights : [], active: true,
+          });
+        }
+        if (toInsert.length) {
           try {
-            const saved = await api().saveProduct(app().tenant.id, null, {
-              client_id: this.cid, name: p.name, summary: p.summary || '', price_text: p.price_text || '',
-              highlights: Array.isArray(p.highlights) ? p.highlights : [], active: true,
-            });
-            this.products.push(saved); addedProds++;
+            const saved = await api().saveProductsBulk(app().tenant.id, toInsert);
+            this.products.push(...saved); addedProds = saved.length;
+            emitChange('client_product', 'strategy');
           } catch (_) { /* seguir con el resto */ }
         }
-        if (addedProds) emitChange('client_product', 'strategy');
       }
       if (this.aiModal.applyAudiences && Array.isArray(r.audiences)) {
         const existing = new Set(this.audiences.map(a => a.name.toLowerCase()));
+        const toInsert = [];
         for (const a of r.audiences.slice(0, 6)) {
-          if (!txt(a.name) || existing.has(txt(a.name).toLowerCase())) continue;
+          const nm = txt(a.name);
+          if (!nm || existing.has(nm.toLowerCase())) continue;
+          existing.add(nm.toLowerCase());
+          toInsert.push({
+            client_id: this.cid, product_id: null, name: nm, description: a.description || '',
+            pain_points: Array.isArray(a.pain_points) ? a.pain_points : [],
+            desired_outcomes: Array.isArray(a.desired_outcomes) ? a.desired_outcomes : [],
+            objections: Array.isArray(a.objections) ? a.objections : [], approved: true,
+          });
+        }
+        if (toInsert.length) {
           try {
-            const saved = await api().saveAudience(app().tenant.id, null, {
-              client_id: this.cid, product_id: null, name: a.name, description: a.description || '',
-              pain_points: Array.isArray(a.pain_points) ? a.pain_points : [],
-              desired_outcomes: Array.isArray(a.desired_outcomes) ? a.desired_outcomes : [],
-              objections: Array.isArray(a.objections) ? a.objections : [], approved: true,
-            });
-            this.audiences.push(saved); addedAuds++;
+            const saved = await api().saveAudiencesBulk(app().tenant.id, toInsert);
+            this.audiences.push(...saved); addedAuds = saved.length;
+            emitChange('client_audience', 'strategy');
           } catch (_) { /* seguir con el resto */ }
         }
-        if (addedAuds) emitChange('client_audience', 'strategy');
       }
       let addedLogo = 0;
       if (r.logo_url && /^https:\/\//i.test(String(r.logo_url))) {
-        const hasLogo = this.creativeAssets.some(a => a.image_url === r.logo_url || a.name.toLowerCase() === 'logo oficial');
+        const hasLogo = this.creativeAssets.some(a => a.image_url === r.logo_url || isLogoAsset(a));
         if (!hasLogo) {
           try {
             const savedLogo = await api().saveCreativeAsset(app().tenant.id, null, {
-              client_id: this.cid, kind: 'producto', name: 'Logo oficial',
-              description: `Logotipo oficial detectado en ${this.aiModal.source_url || 'el sitio web de la marca'}.`,
+              client_id: this.cid, kind: 'logo', name: 'Logo oficial',
+              description: `Logotipo oficial detectado en ${r.source_url || this.aiModal.url || 'el sitio web de la marca'}.`,
               image_url: r.logo_url, tags: ['logo', 'identidad'], active: true,
             });
             this.creativeAssets.unshift(savedLogo); addedLogo = 1;

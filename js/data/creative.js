@@ -419,8 +419,37 @@ export function simulateRepurpose(client, strategy, { title, brief = '', angle =
   };
 }
 
-// ============================================================================ Fase 2: Estudio Visual (Activos, Carruseles visuales, Packs de Ads TOFU/MOFU/BOFU)
+// ============================================================================ Fase 2: Estudio Visual (Activos, Anuncios, Posts, Carruseles e Historias)
+export const VISUAL_PACK_KINDS = [
+  { key: 'ad_pack', label: 'Anuncios', short: 'Anuncios', defaultRatio: '4:5', description: 'Pack de anuncios TOFU / MOFU / BOFU con gancho, texto principal, titular y CTA.' },
+  { key: 'post_pack', label: 'Post', short: 'Post', defaultRatio: '4:5', description: 'Posts visuales para feed con imagen IA, titular, caption listo y hashtags.' },
+  { key: 'carousel_visual', label: 'Carrusel', short: 'Carrusel', defaultRatio: '4:5', description: 'Carrusel visual lámina por lámina pensado para guardar y compartir.' },
+  { key: 'story_pack', label: 'Historias', short: 'Historias', defaultRatio: '9:16', description: 'Secuencia vertical de historias 9:16 con placas, sticker/interacción y CTA.' },
+];
+export const VISUAL_PACK_LABEL = {
+  ad_pack: 'Pack de Ads',
+  post_pack: 'Post visual',
+  carousel_visual: 'Carrusel visual',
+  story_pack: 'Secuencia de Historias',
+  ad_clone: 'Clon adaptado',
+};
+
+export const POST_CHANNELS = [
+  { key: 'instagram', label: 'Instagram' },
+  { key: 'facebook', label: 'Facebook' },
+  { key: 'linkedin', label: 'LinkedIn' },
+];
+
+export const CLONE_FORMATS = [
+  { key: 'ad', label: 'Anuncio', defaultRatio: '4:5', channel: 'ads', format: 'ad' },
+  { key: 'post', label: 'Post', defaultRatio: '4:5', channel: 'instagram', format: 'post' },
+  { key: 'carousel', label: 'Carrusel', defaultRatio: '4:5', channel: 'instagram', format: 'carousel' },
+  { key: 'story', label: 'Historias', defaultRatio: '9:16', channel: 'instagram', format: 'story' },
+];
+export const CLONE_FORMAT_LABEL = Object.fromEntries(CLONE_FORMATS.map(f => [f.key, f.label]));
+
 export const ASSET_KINDS = [
+  { key: 'logo', label: 'Logo / Identidad' },
   { key: 'persona', label: 'Personas / Avatares' },
   { key: 'place', label: 'Lugares / Escenarios' },
   { key: 'outfit', label: 'Outfits / Vestuario' },
@@ -428,6 +457,79 @@ export const ASSET_KINDS = [
   { key: 'product_ref', label: 'Referencias de producto' },
 ];
 export const ASSET_KIND_LABEL = Object.fromEntries(ASSET_KINDS.map(k => [k.key, k.label]));
+
+/** Detecta si un activo creativo corresponde al logo o identidad principal del cliente. */
+export function isLogoAsset(a) {
+  if (!a || typeof a !== 'object') return false;
+  if (a.kind === 'logo') return true;
+  if (Array.isArray(a.tags) && a.tags.some(t => /^logo$/i.test(String(t || '').trim()))) return true;
+  return /\blogo\b/i.test(txt(a.name));
+}
+
+/** Normaliza una lista de URLs https:// únicas (hasta max = 20) para galerías de contenido. */
+export function normalizeAssetUrls(urls, primaryUrl = null, max = 20) {
+  const out = [];
+  const seen = new Set();
+  const push = raw => {
+    const u = txt(raw);
+    if (!u || seen.has(u) || !/^https:\/\//i.test(u) || u.length > 2000) return;
+    seen.add(u);
+    out.push(u);
+  };
+  if (Array.isArray(urls)) for (const u of urls) { push(u); if (out.length >= max) break; }
+  if (out.length < max && primaryUrl) push(primaryUrl);
+  return out;
+}
+
+/** Determina si una URL apunta directamente a una imagen renderizable en el navegador (Storage, extensión de imagen o data URL). */
+export function isImageAssetUrl(raw) {
+  const s = txt(raw);
+  if (!s) return false;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml)/i.test(s)) return true;
+  if (!/^https:\/\//i.test(s)) return false;
+  if (/\/storage\/v1\/object\/(sign|public)\//i.test(s)) return !/\.(mp4|mov|webm|pdf)(\?|#|$)/i.test(s);
+  return /\.(png|jpe?g|webp|gif|avif|svg)(\?|#|$)/i.test(s);
+}
+
+/** Comprime y redimensiona una imagen en el navegador (máx. maxDim px, WebP/JPEG) para reducir >90 % el peso al subir capturas a IA. */
+export async function compressImageFile(file, { maxDim = 1600, quality = 0.85 } = {}) {
+  if (!file) throw new Error('Elegí una imagen válida.');
+  const rawDataUrl = await new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result || ''));
+    fr.onerror = () => reject(new Error('No se pudo leer el archivo.'));
+    fr.readAsDataURL(file);
+  });
+  if (typeof document === 'undefined' || typeof Image === 'undefined' || /image\/(svg|gif)/i.test(file.type || '')) {
+    return rawDataUrl;
+  }
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('No se pudo decodificar la imagen.'));
+      el.src = rawDataUrl;
+    });
+    const w = img.naturalWidth || img.width || 0;
+    const h = img.naturalHeight || img.height || 0;
+    if (!w || !h) return rawDataUrl;
+    const scale = Math.min(1, maxDim / Math.max(w, h));
+    if (scale === 1 && rawDataUrl.length < 350_000) return rawDataUrl;
+    const cw = Math.max(1, Math.round(w * scale));
+    const ch = Math.max(1, Math.round(h * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return rawDataUrl;
+    ctx.drawImage(img, 0, 0, cw, ch);
+    let out = canvas.toDataURL('image/webp', quality);
+    if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', quality);
+    return out.length < rawDataUrl.length ? out : rawDataUrl;
+  } catch {
+    return rawDataUrl;
+  }
+}
 
 export const FUNNEL_STAGES = [
   { key: 'all', label: 'Embudo completo (TOFU · MOFU · BOFU)' },
@@ -459,7 +561,7 @@ export function assetError(a) {
 export function packError(p) {
   if (!p || typeof p !== 'object') return 'Los datos del pack visual no son válidos.';
   if (!txt(p.client_id)) return 'Elegí el cliente.';
-  if (!['carousel_visual', 'ad_pack', 'ad_clone'].includes(p.kind)) return 'Tipo de pack visual inválido.';
+  if (!['carousel_visual', 'ad_pack', 'ad_clone', 'post_pack', 'story_pack'].includes(p.kind)) return 'Tipo de pack visual inválido.';
   const title = txt(p.title);
   if (!title || title.length > 240) return 'Escribí un título para el pack (hasta 240 caracteres).';
   if (p.funnel_stage && !FUNNEL_LABEL[p.funnel_stage]) return 'Etapa de embudo inválida.';
@@ -467,17 +569,33 @@ export function packError(p) {
   return '';
 }
 
-/** Convierte un carrusel visual o un anuncio individual de un ad_pack en un payload listo para content_item. */
-export function packItemToContentItem(pack, itemIndex = 0, { client_id, publish_on = null, status = 'idea' } = {}) {
+/** Detecta el formato lógico de un pack (para `ad_clone` lee `target_format` de las piezas). */
+export function packTargetFormat(pack) {
+  if (!pack) return 'ad';
+  if (pack.kind === 'carousel_visual') return 'carousel';
+  if (pack.kind === 'post_pack') return 'post';
+  if (pack.kind === 'story_pack') return 'story';
+  if (pack.kind === 'ad_clone') {
+    const first = Array.isArray(pack.items) ? pack.items[0] : null;
+    if (first && ['ad', 'post', 'carousel', 'story'].includes(first.target_format)) return first.target_format;
+  }
+  return 'ad';
+}
+
+/** Convierte un pack visual (anuncio, post, carrusel, historia o clon) en un payload listo para content_item. */
+export function packItemToContentItem(pack, itemIndex = 0, { client_id, publish_on = null, status = 'idea', wholeSequence = false } = {}) {
   if (!pack || !Array.isArray(pack.items) || !pack.items.length) throw new Error('El pack visual no tiene piezas para mandar.');
   const cid = client_id || pack.client_id || '';
   const st = ['idea', 'in_progress'].includes(status) ? status : 'idea';
-  if (pack.kind === 'carousel_visual') {
+  const targetFmt = packTargetFormat(pack);
+  const modeNote = pack.break_brand_aesthetic ? '[Estilo: Romper estética institucional · UGC / Alto contraste]' : '[Estilo: Identidad de marca]';
+
+  if (targetFmt === 'carousel') {
     const slidesTxt = pack.items.map((sl, i) =>
       `Lámina ${i + 1}: ${txt(sl.headline)}${txt(sl.body) ? '\n' + txt(sl.body) : ''}${txt(sl.visual_prompt) ? `\n[Prompt visual: ${txt(sl.visual_prompt)}]` : ''}`
     ).join('\n\n');
-    const modeNote = pack.break_brand_aesthetic ? '[Estilo: Romper estética institucional · UGC / Alto contraste]' : '[Estilo: Identidad de marca]';
-    const firstHttps = pack.items.map(s => txt(s.image_url)).find(u => /^https:\/\//i.test(u)) || null;
+    const allHttps = normalizeAssetUrls(pack.items.map(s => txt(s.image_url)));
+    const firstHttps = allHttps[0] || null;
     return {
       client_id: cid,
       title: txt(pack.title).slice(0, 200),
@@ -486,15 +604,85 @@ export function packItemToContentItem(pack, itemIndex = 0, { client_id, publish_
       publish_on: publish_on || null,
       status: st,
       copy: `${modeNote} · Formato ${pack.aspect_ratio || '4:5'}\n\n${slidesTxt}`.slice(0, 10000),
-      ...(firstHttps ? { asset_url: firstHttps } : {}),
+      ...(firstHttps ? { asset_url: firstHttps, asset_urls: allHttps } : {}),
     };
   }
-  const ad = pack.items[itemIndex];
+
+  if (targetFmt === 'story') {
+    const sendWhole = wholeSequence || itemIndex === null;
+    if (sendWhole) {
+      const framesTxt = pack.items.map((fr, i) => [
+        `Historia ${i + 1}${txt(fr.frame_role) ? ` (${txt(fr.frame_role)})` : ''}: ${txt(fr.headline)}`,
+        txt(fr.body),
+        txt(fr.sticker) ? `Sticker / interacción: ${txt(fr.sticker)}` : '',
+        txt(fr.cta) ? `CTA: ${txt(fr.cta)}` : '',
+        txt(fr.visual_prompt) ? `[Prompt visual: ${txt(fr.visual_prompt)}]` : '',
+      ].filter(Boolean).join('\n')).join('\n\n');
+      const allHttps = normalizeAssetUrls(pack.items.map(s => txt(s.image_url)));
+      const firstHttps = allHttps[0] || null;
+      return {
+        client_id: cid,
+        title: txt(pack.title).slice(0, 200),
+        channel: 'instagram',
+        format: 'story',
+        publish_on: publish_on || null,
+        status: st,
+        copy: `${modeNote} · Historias ${pack.aspect_ratio || '9:16'}\n\n${framesTxt}`.slice(0, 10000),
+        ...(firstHttps ? { asset_url: firstHttps, asset_urls: allHttps } : {}),
+      };
+    }
+    const fr = pack.items[itemIndex];
+    if (!fr) throw new Error('No se encontró esa historia dentro de la secuencia.');
+    const httpsImg = /^https:\/\//i.test(txt(fr.image_url)) ? txt(fr.image_url) : null;
+    const copy = [
+      `${modeNote} · Historia ${itemIndex + 1}/${pack.items.length}${txt(fr.frame_role) ? ` (${txt(fr.frame_role)})` : ''} · ${pack.aspect_ratio || '9:16'}`,
+      txt(fr.headline) ? `Texto en pantalla: ${txt(fr.headline)}` : '',
+      txt(fr.body),
+      txt(fr.sticker) ? `Sticker / interacción: ${txt(fr.sticker)}` : '',
+      txt(fr.cta) ? `CTA: ${txt(fr.cta)}` : '',
+      txt(fr.visual_prompt) ? `[Prompt visual: ${txt(fr.visual_prompt)}]` : '',
+    ].filter(Boolean).join('\n\n').slice(0, 10000);
+    return {
+      client_id: cid,
+      title: `${txt(fr.headline) || txt(pack.title)} (Historia ${itemIndex + 1})`.slice(0, 200),
+      channel: 'instagram',
+      format: 'story',
+      publish_on: publish_on || null,
+      status: st,
+      copy,
+      ...(httpsImg ? { asset_url: httpsImg, asset_urls: [httpsImg] } : {}),
+    };
+  }
+
+  if (targetFmt === 'post') {
+    const post = pack.items[itemIndex ?? 0];
+    if (!post) throw new Error('No se encontró ese post dentro del pack.');
+    const channel = CHANNELS.includes(post.channel) ? post.channel : 'instagram';
+    const httpsImg = /^https:\/\//i.test(txt(post.image_url)) ? txt(post.image_url) : null;
+    const copy = [
+      txt(post.caption || post.primary_text || post.body),
+      txt(post.hashtags),
+      txt(post.cta) ? `CTA: ${txt(post.cta)}` : '',
+      txt(post.visual_prompt) ? `[Prompt visual · ${pack.aspect_ratio || '4:5'}: ${txt(post.visual_prompt)}]` : '',
+    ].filter(Boolean).join('\n\n').slice(0, 10000);
+    return {
+      client_id: cid,
+      title: (txt(post.headline) || txt(pack.title)).slice(0, 200),
+      channel,
+      format: 'post',
+      publish_on: publish_on || null,
+      status: st,
+      copy,
+      ...(httpsImg ? { asset_url: httpsImg, asset_urls: [httpsImg] } : {}),
+    };
+  }
+
+  const ad = pack.items[itemIndex ?? 0];
   if (!ad) throw new Error('No se encontró ese anuncio dentro del pack.');
   const stageTag = (ad.stage || 'tofu').toUpperCase();
-  const modeNote = pack.break_brand_aesthetic ? 'Disruptivo / UGC (rompe estética institucional)' : 'Estética de marca';
+  const adModeNote = pack.break_brand_aesthetic ? 'Disruptivo / UGC (rompe estética institucional)' : 'Estética de marca';
   const copy = [
-    `[${stageTag} · ${ad.format_hint || 'Anuncio'} · ${pack.aspect_ratio || '4:5'} · ${modeNote}]`,
+    `[${stageTag} · ${ad.format_hint || 'Anuncio'} · ${pack.aspect_ratio || '4:5'} · ${adModeNote}]`,
     txt(ad.hook) ? `Gancho: ${txt(ad.hook)}` : '',
     txt(ad.primary_text) ? `Texto principal:\n${txt(ad.primary_text)}` : '',
     txt(ad.headline) ? `Titular: ${txt(ad.headline)}` : '',
@@ -510,7 +698,7 @@ export function packItemToContentItem(pack, itemIndex = 0, { client_id, publish_
     publish_on: publish_on || null,
     status: st,
     copy,
-    ...(httpsImg ? { asset_url: httpsImg } : {}),
+    ...(httpsImg ? { asset_url: httpsImg, asset_urls: [httpsImg] } : {}),
   };
 }
 
@@ -604,6 +792,131 @@ export function simulateCarouselVisual(client, strategy, { title, brief = '', pr
   const n = Math.max(3, Math.min(8, Number(slide_count) || 5));
   return Array.from({ length: n }, (_, i) => {
     const base = baseSlides[i % baseSlides.length];
+    const col = pal[i % pal.length];
+    return { index: i + 1, ...base, bg_hex: col.bg, accent_hex: col.accent, image_url: null };
+  });
+}
+
+export function simulatePostPack(client, strategy, { title, brief = '', product = null, audience = null, assets = [], channel = 'instagram', aspect_ratio = '4:5', break_brand_aesthetic = false, post_count = 3 } = {}) {
+  const brand = client?.name || 'La marca';
+  const offer = product?.name || brand;
+  const ch = CHANNELS.includes(channel) ? channel : 'instagram';
+  const pal = pickPalette(strategy, break_brand_aesthetic);
+  const tags = txt(strategy?.hashtags) || `#${brand.replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]/g, '')} #ContenidoReal`;
+  const pain = audience?.pain_points?.[0] || 'perder tiempo con opciones genéricas';
+  const desire = audience?.desired_outcomes?.[0] || 'lograr resultados concretos sin vueltas';
+  const assetRefs = assets.length ? ` Referencias: ${assets.map(a => `${a.name} (${ASSET_KIND_LABEL[a.kind] || a.kind})`).join(', ')}.` : '';
+  const styleLabel = break_brand_aesthetic
+    ? 'Estética UGC / foto espontánea de alto contraste para destacar en el feed'
+    : `Estética orgánica de marca (${strategy?.visual_style ? strategy.visual_style.slice(0, 80) : 'fotografía natural y composición limpia'})`;
+
+  const templates = [
+    {
+      format_hint: 'Post editorial',
+      headline: title,
+      caption: `${title}\n\nMuchos nos cuentan que les cuesta avanzar por ${pain}. En ${brand} lo resolvemos con foco en ${desire}.${brief ? `\n\n${brief}` : ''}\n\nGuardá este post y contanos en comentarios cuál es tu caso.`,
+      hashtags: tags,
+      cta: 'Guardalo y comentá',
+      visual_prompt: `Post vertical ${aspect_ratio} para ${ch}. ${styleLabel}. Plano protagonista de ${offer} con titular limpio arriba y luz natural.${assetRefs}`,
+      style_note: break_brand_aesthetic ? 'Titular grande con acento llamativo sobre foto real.' : 'Foto limpia con espacio negativo para titular de marca.',
+    },
+    {
+      format_hint: 'Post producto / detalle',
+      headline: `${offer}: el detalle que marca la diferencia`,
+      caption: `Cuando buscás ${desire}, los detalles se notan desde el primer minuto.${product?.summary ? `\n\n${product.summary}` : ''}${product?.price_text ? `\nReferencia: ${product.price_text}.` : ''}\n\nEscribinos por mensaje y te asesoramos en ${brand}.`,
+      hashtags: tags,
+      cta: 'Escribinos por DM',
+      visual_prompt: `Post ${aspect_ratio} para ${ch}. ${styleLabel}. Primer plano cálido mostrando ${offer} en uso real con composición editorial.${assetRefs}`,
+      style_note: 'Foco nítido en el producto y pastilla de beneficio breve.',
+    },
+    {
+      format_hint: 'Post prueba / cercanía',
+      headline: `Por qué eligen ${brand} cada semana`,
+      caption: `Sin letra chica ni promesas vacías: acompañamos a quienes quieren ${desire} sin lidiar con ${pain}.\n\n¿Querés dar el primer paso hoy? Tocá el link de la bio o mandanos un mensaje.`,
+      hashtags: tags,
+      cta: 'Link en bio',
+      visual_prompt: `Post ${aspect_ratio} para ${ch}. ${styleLabel}. Retrato auténtico del equipo o cliente feliz con una frase destacada legible.${assetRefs}`,
+      style_note: 'Composición humana y cercana con contraste alto.',
+    },
+    {
+      format_hint: 'Post tip rápido',
+      headline: `1 hábito simple para ${desire.slice(0, 36)}`,
+      caption: `Si hoy te frena ${pain}, probá cambiar una sola cosa esta semana: ordená el paso inicial con el método de ${brand}.\n\nCompartilo con alguien a quien le sirva.`,
+      hashtags: tags,
+      cta: 'Compartí este tip',
+      visual_prompt: `Post ${aspect_ratio} para ${ch}. ${styleLabel}. Placa tipográfica minimalista con ícono o foto de apoyo y lectura instantánea.${assetRefs}`,
+      style_note: 'Tipografía protagonista y aire visual generoso.',
+    },
+  ];
+  const n = Math.max(1, Math.min(6, Number(post_count) || 3));
+  return Array.from({ length: n }, (_, i) => {
+    const base = templates[i % templates.length];
+    const col = pal[i % pal.length];
+    return { index: i + 1, channel: ch, ...base, bg_hex: col.bg, accent_hex: col.accent, image_url: null };
+  });
+}
+
+export function simulateStoryPack(client, strategy, { title, brief = '', product = null, audience = null, assets = [], aspect_ratio = '9:16', break_brand_aesthetic = false, story_count = 4 } = {}) {
+  const brand = client?.name || 'La marca';
+  const offer = product?.name || brand;
+  const pal = pickPalette(strategy, break_brand_aesthetic);
+  const pain = audience?.pain_points?.[0] || 'quedarte sin tiempo para resolverlo';
+  const desire = audience?.desired_outcomes?.[0] || 'resolverlo hoy en 2 minutos';
+  const assetRefs = assets.length ? ` Referencias: ${assets.map(a => `${a.name} (${ASSET_KIND_LABEL[a.kind] || a.kind})`).join(', ')}.` : '';
+  const styleLabel = break_brand_aesthetic
+    ? 'Estética espontánea de celular (estilo nativo de Stories, alto contraste)'
+    : `Estética vertical limpia de ${brand} respetando zonas seguras superior e inferior de Stories`;
+
+  const frames = [
+    {
+      frame_role: 'Gancho',
+      headline: title,
+      body: `¿Te pasa que terminás lidiando con ${pain}?`,
+      sticker: 'Encuesta: Sí, todo el tiempo / Por suerte no',
+      cta: 'Tocá para seguir →',
+      visual_prompt: `Historia vertical ${aspect_ratio}. ${styleLabel}. Foto cercana al centro dejando margen libre arriba y abajo para la interfaz de Stories.${assetRefs}`,
+      style_note: 'Texto corto en tercio central + espacio inferior para encuesta.',
+    },
+    {
+      frame_role: 'Detrás de escena',
+      headline: `Así lo hacemos en ${brand}`,
+      body: brief || `Paso real mostrando cómo ${offer} te ayuda a ${desire}.`,
+      sticker: 'Slider de emoji: 🔥',
+      cta: 'Mirá el resultado',
+      visual_prompt: `Historia vertical ${aspect_ratio}. ${styleLabel}. Escena real en acción de ${offer} con luz natural y encuadre vertical dinámico.${assetRefs}`,
+      style_note: 'Foto a sangre con bajada corta de 2 líneas máximo.',
+    },
+    {
+      frame_role: 'Interacción',
+      headline: `¿Cuál elegirías hoy?`,
+      body: product?.summary ? product.summary.slice(0, 100) : `Contanos qué necesitás para ${desire} y te respondemos en el momento.`,
+      sticker: `Caja de preguntas: «Preguntanos sobre ${offer}»`,
+      cta: 'Dejanos tu consulta',
+      visual_prompt: `Historia vertical ${aspect_ratio}. ${styleLabel}. Fondo limpio con detalle del producto arriba y espacio amplio al centro para caja de preguntas.${assetRefs}`,
+      style_note: 'Dejar el centro despejado para el sticker nativo de Instagram.',
+    },
+    {
+      frame_role: 'Cierre / CTA',
+      headline: `Pedí ${offer} hoy`,
+      body: `${product?.price_text ? `${product.price_text} · ` : ''}Atención directa por mensaje o link.`,
+      sticker: `Sticker de link: «Quiero ${offer}»`,
+      cta: 'Respondé «INFO» acá abajo',
+      visual_prompt: `Historia vertical ${aspect_ratio}. ${styleLabel}. Producto protagonista con iluminación nítida y flecha sutil hacia el sticker de link abajo.${assetRefs}`,
+      style_note: 'CTA claro en el tercio inferior respetando la barra de respuesta.',
+    },
+    {
+      frame_role: 'Prueba social',
+      headline: `Lo que dicen quienes ya probaron`,
+      body: `«Buscaba ${desire} y en ${brand} lo resolvieron al instante.»`,
+      sticker: 'Reacción rápida: 🙌',
+      cta: 'Ver más casos',
+      visual_prompt: `Historia vertical ${aspect_ratio}. ${styleLabel}. Captura limpia de reseña o cliente feliz con fondo de marca suave.${assetRefs}`,
+      style_note: 'Cita breve en tarjeta centrada de alta legibilidad.',
+    },
+  ];
+  const n = Math.max(3, Math.min(8, Number(story_count) || 4));
+  return Array.from({ length: n }, (_, i) => {
+    const base = frames[i % frames.length];
     const col = pal[i % pal.length];
     return { index: i + 1, ...base, bg_hex: col.bg, accent_hex: col.accent, image_url: null };
   });
@@ -753,7 +1066,8 @@ export function simulateAdAnalysis({ brand_name = '', industry = 'otro', ad_copy
   };
 }
 
-export function simulateAdClone(client, strategy, reference, { product = null, audience = null, assets = [], aspect_ratio = '4:5', break_brand_aesthetic = false } = {}) {
+export function simulateAdClone(client, strategy, reference, { product = null, audience = null, assets = [], aspect_ratio = '4:5', break_brand_aesthetic = false, target_format = 'ad' } = {}) {
+  const fmt = ['ad', 'post', 'carousel', 'story'].includes(target_format) ? target_format : 'ad';
   const brand = client?.name || 'La marca';
   const offer = product?.name || brand;
   const pain = audience?.pain_points?.[0] || 'perder tiempo con opciones que no cumplen';
@@ -765,9 +1079,62 @@ export function simulateAdClone(client, strategy, reference, { product = null, a
   const assetRefs = assets.length ? ` Integrar activos: ${assets.map(a => a.name).join(', ')}.` : '';
   const stage = ['tofu', 'mofu', 'bofu'].includes(reference?.funnel_stage) ? reference.funnel_stage : 'tofu';
   const styleTag = break_brand_aesthetic ? 'Rompe estética institucional (nativo/UGC alto contraste)' : 'Adaptado a la estética visual de la marca';
+  const tags = txt(strategy?.hashtags) || `#${brand.replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]/g, '')}`;
+
+  if (fmt === 'carousel') {
+    return simulateCarouselVisual(client, strategy, {
+      title: `${offer}: ${reference?.title || 'estructura ganadora'}`,
+      brief: `Inspirado en ${refHook}. Estructura: ${refLayout}.`,
+      product, audience, assets, aspect_ratio, break_brand_aesthetic, slide_count: 5,
+    }).map(sl => ({ ...sl, target_format: 'carousel' }));
+  }
+
+  if (fmt === 'story') {
+    return simulateStoryPack(client, strategy, {
+      title: `¿Todavía lidiás con ${pain.slice(0, 42)}?`,
+      brief: `Adaptación a Historias basada en «${reference?.title || 'la referencia'}» (${refHook}).`,
+      product, audience, assets, aspect_ratio: aspect_ratio || '9:16', break_brand_aesthetic, story_count: 4,
+    }).map(fr => ({ ...fr, target_format: 'story' }));
+  }
+
+  if (fmt === 'post') {
+    return [
+      {
+        index: 1, target_format: 'post', channel: 'instagram',
+        format_hint: `Post fiel · ${refHook}`,
+        headline: `${offer}: simple y real`,
+        caption: `¿Todavía lidiás con ${pain}?\n\nAdaptando una estructura probada a ${brand}: con ${offer} lográs ${desire} sin vueltas.\n\nGuardá este post y contanos qué te pareció.`,
+        hashtags: tags,
+        cta: 'Guardalo y comentá',
+        visual_prompt: `Post ${aspect_ratio}. ${styleTag}. Estructura: ${refLayout}. Escena real de ${brand} mostrando ${offer} en primer plano.${assetRefs}`,
+        bg_hex: pal[0].bg, accent_hex: pal[0].accent, image_url: null,
+      },
+      {
+        index: 2, target_format: 'post', channel: 'instagram',
+        format_hint: 'Post anti-objeción',
+        headline: `Sin letra chica · ${brand}`,
+        caption: `${objection}\n\nTe respondemos directo: ${product?.price_text ? `Referencia ${product.price_text}. ` : ''}En ${brand} priorizamos resultados concretos y trato cercano.\n\nEscribinos por mensaje y te ayudamos.`,
+        hashtags: tags,
+        cta: 'Escribinos por DM',
+        visual_prompt: `Post ${aspect_ratio}. ${styleTag}. Pregunta real destacada arriba + foto auténtica de ${offer} al centro.${assetRefs}`,
+        bg_hex: pal[1].bg, accent_hex: pal[1].accent, image_url: null,
+      },
+      {
+        index: 3, target_format: 'post', channel: 'instagram',
+        format_hint: 'Post comparativo',
+        headline: `Lo común vs. hacerlo con ${brand}`,
+        caption: `Dejá atrás ${pain} y enfocá en ${desire}.\n\nMirá la diferencia real cuando trabajás con ${offer} de ${brand}.`,
+        hashtags: tags,
+        cta: 'Link en bio',
+        visual_prompt: `Post ${aspect_ratio}. ${styleTag}. Placa dividida 50/50 comparando la opción habitual vs. la experiencia real con ${brand}.${assetRefs}`,
+        bg_hex: pal[2].bg, accent_hex: pal[2].accent, image_url: null,
+      },
+    ];
+  }
 
   return [
     {
+      target_format: 'ad',
       stage,
       format_hint: `Clon fiel · ${refHook}`,
       hook: `¿Todavía lidiás con ${pain}? Probá ${offer} de ${brand}.`,
@@ -778,6 +1145,7 @@ export function simulateAdClone(client, strategy, reference, { product = null, a
       bg_hex: pal[0].bg, accent_hex: pal[0].accent, image_url: null,
     },
     {
+      target_format: 'ad',
       stage: stage === 'tofu' ? 'mofu' : 'bofu',
       format_hint: 'Clon anti-objeción',
       hook: `${objection} Mirá cómo lo resolvemos en ${brand}.`,
@@ -788,6 +1156,7 @@ export function simulateAdClone(client, strategy, reference, { product = null, a
       bg_hex: pal[1].bg, accent_hex: pal[1].accent, image_url: null,
     },
     {
+      target_format: 'ad',
       stage: 'bofu',
       format_hint: 'Clon comparativo',
       hook: `Lo de siempre vs. hacerlo con ${brand}.`,
@@ -804,6 +1173,7 @@ export function simulateAdClone(client, strategy, reference, { product = null, a
 export const PUBLISH_TARGETS = [
   { key: 'instagram_post', label: 'Instagram · Post' },
   { key: 'instagram_carousel', label: 'Instagram · Carrusel' },
+  { key: 'instagram_story', label: 'Instagram · Historia' },
   { key: 'instagram_reel', label: 'Instagram · Reel' },
   { key: 'facebook_post', label: 'Facebook · Publicación' },
 ];
@@ -835,11 +1205,31 @@ export function publishSocialError(p) {
   if (!txt(p.client_id)) return 'Elegí el cliente.';
   if (!PUBLISH_TARGETS.some(t => t.key === p.target)) return 'Elegí un destino de publicación válido.';
   const cap = txt(p.caption);
-  if (!cap || cap.length > 2200) return 'Escribí el texto de la publicación (hasta 2200 caracteres).';
+  if (p.target !== 'instagram_story' && !cap) return 'Escribí el texto de la publicación (hasta 2200 caracteres).';
+  if (cap.length > 2200) return 'Escribí el texto de la publicación (hasta 2200 caracteres).';
+  const mediaList = Array.isArray(p.media_urls) ? p.media_urls.map(txt).filter(Boolean) : [];
+  if (p.target === 'instagram_carousel' && mediaList.length > 0) {
+    if (mediaList.length > 10) return 'Un carrusel de Instagram admite hasta 10 imágenes.';
+    if (mediaList.some(u => !isSafePublicUrl(u))) return 'Todas las láminas del carrusel requieren una URL pública https://.';
+    return '';
+  }
   const media = txt(p.media_url);
   if (p.target.startsWith('instagram_') && !isSafePublicUrl(media)) return 'Instagram requiere una URL pública https:// de la imagen o video.';
   if (media && !isSafePublicUrl(media)) return 'La URL del archivo multimedia tiene que ser pública y empezar con https://.';
   return '';
+}
+
+/** Simula las Páginas de Facebook y cuentas de Instagram Business vinculadas a una conexión Meta en modo ?demo. */
+export function simulateMetaTargets(client = null) {
+  const name = txt(client?.name) || 'Cliente Oficial';
+  const slug = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '').slice(0, 22) || 'marcaoficial';
+  const seed = [...slug].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const pageId = `10452${String(100000 + (seed * 7919) % 899999)}`;
+  const igId = `17841${String(400000 + (seed * 6151) % 599999)}`;
+  return {
+    pages: [{ id: pageId, name: `${name} · Página Oficial` }],
+    ig_accounts: [{ id: igId, username: slug, name, page_id: pageId }],
+  };
 }
 
 export function metaCampaignError(p) {
@@ -869,11 +1259,16 @@ export function simulateMetaPublish(kind, payload) {
     };
   }
   const isFb = payload.target === 'facebook_post';
+  const isStory = payload.target === 'instagram_story';
   return {
     target: payload.target,
     status: 'published',
     external_id: randId,
-    external_url: isFb ? `https://www.facebook.com/permalink.php?story_fbid=${randId}` : `https://www.instagram.com/p/demo_${randId.slice(-6)}/`,
+    external_url: isFb
+      ? `https://www.facebook.com/permalink.php?story_fbid=${randId}`
+      : isStory
+        ? `https://www.instagram.com/stories/demo/${randId.slice(-6)}/`
+        : `https://www.instagram.com/p/demo_${randId.slice(-6)}/`,
     published_at: new Date().toISOString(),
   };
 }

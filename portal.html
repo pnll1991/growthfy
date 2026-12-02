@@ -231,8 +231,27 @@
                 <p class="pt-when"><svg class="i"><use href="/ui/icons.svg#calendar"/></svg><span x-text="publishText(item)"></span></p>
                 <p class="pt-validity warn" x-show="urgentText(item)"><svg class="i"><use href="/ui/icons.svg#clock"/></svg><span x-text="urgentText(item)"></span></p>
                 <blockquote class="pt-copy" x-show="item.copy" x-text="item.copy"></blockquote>
+                <div class="pt-media" :class="{ 'is-story': item.format === 'story' }" x-show="itemImages(item).length" role="region" aria-roledescription="carousel" :aria-label="'Diseño de ' + item.title">
+                  <button type="button" class="pt-media-nav prev" x-show="itemImages(item).length > 1" @click="stepSlide(item, -1, $refs.track)" aria-label="Lámina anterior">‹</button>
+                  <button type="button" class="pt-media-nav next" x-show="itemImages(item).length > 1" @click="stepSlide(item, 1, $refs.track)" aria-label="Siguiente lámina">›</button>
+                  <div class="pt-media-track" x-ref="track" @scroll.passive="syncSlide($refs.track)">
+                    <template x-for="(imgUrl, mIdx) in itemImages(item)" :key="mIdx">
+                      <div class="pt-media-slide" role="group" aria-roledescription="slide" :aria-label="(mIdx + 1) + ' de ' + itemImages(item).length">
+                        <img :src="imgUrl" :alt="item.title + (itemImages(item).length > 1 ? ' · lámina ' + (mIdx + 1) : '')" :loading="mIdx === 0 ? null : 'lazy'" decoding="async" @click="openPortalLightbox(item, mIdx)">
+                      </div>
+                    </template>
+                  </div>
+                  <div class="pt-media-foot">
+                    <div class="pt-media-dots" x-show="itemImages(item).length > 1" role="group" aria-label="Elegir lámina">
+                      <template x-for="(_, dIdx) in itemImages(item)" :key="dIdx">
+                        <button type="button" class="pt-media-dot" :aria-current="slideIdx === dIdx ? 'true' : null" :aria-label="'Ir a lámina ' + (dIdx + 1)" @click="goSlide($refs.track, dIdx)"></button>
+                      </template>
+                    </div>
+                    <button type="button" class="pt-link pt-small" @click="openPortalLightbox(item, slideIdx)">Ver en pantalla completa</button>
+                  </div>
+                </div>
                 <a class="pt-link pt-asset" x-show="item.asset_url" :href="item.asset_url" target="_blank" rel="noopener noreferrer"><span x-text="assetLabel(item)"></span><svg class="i sm" aria-hidden="true"><use href="/ui/icons.svg#external"/></svg><span class="sr-only">(se abre en otra pestaña)</span></a>
-                <p class="pt-small pt-muted" x-show="!item.asset_url && item.status === 'client_review'">Esta pieza todavía no tiene un diseño adjunto: pedile a la agencia que te lo pase antes de aprobar.</p>
+                <p class="pt-small pt-muted" x-show="!item.asset_url && !itemImages(item).length && item.status === 'client_review'">Esta pieza todavía no tiene un diseño adjunto: pedile a la agencia que te lo pase antes de aprobar.</p>
                 <p class="pt-small pt-ok" x-show="item.approved_by_name && ['approved','scheduled','published'].includes(item.status)"><svg class="i"><use href="/ui/icons.svg#check"/></svg><span x-text="'Aprobada por ' + item.approved_by_name + (item.approved_at ? ' · ' + when(item.approved_at) : '')"></span></p>
 
                 <ol class="pt-thread" x-show="item.comments.length" :aria-label="'Comentarios de ' + item.title">
@@ -366,8 +385,27 @@
                 <p class="pt-when"><svg class="i"><use href="/ui/icons.svg#calendar"/></svg><span x-text="publishText(item)"></span></p>
                 <p class="pt-validity warn" x-show="urgentText(item)"><svg class="i"><use href="/ui/icons.svg#clock"/></svg><span x-text="urgentText(item)"></span></p>
                 <blockquote class="pt-copy" x-show="item.copy" x-text="item.copy"></blockquote>
+                <div class="pt-media" :class="{ 'is-story': item.format === 'story' }" x-show="itemImages(item).length" role="region" aria-roledescription="carousel" :aria-label="'Diseño de ' + item.title">
+                  <button type="button" class="pt-media-nav prev" x-show="itemImages(item).length > 1" @click="stepSlide(item, -1, $refs.track)" aria-label="Lámina anterior">‹</button>
+                  <button type="button" class="pt-media-nav next" x-show="itemImages(item).length > 1" @click="stepSlide(item, 1, $refs.track)" aria-label="Siguiente lámina">›</button>
+                  <div class="pt-media-track" x-ref="track" @scroll.passive="syncSlide($refs.track)">
+                    <template x-for="(imgUrl, mIdx) in itemImages(item)" :key="mIdx">
+                      <div class="pt-media-slide" role="group" aria-roledescription="slide" :aria-label="(mIdx + 1) + ' de ' + itemImages(item).length">
+                        <img :src="imgUrl" :alt="item.title + (itemImages(item).length > 1 ? ' · lámina ' + (mIdx + 1) : '')" :loading="mIdx === 0 ? null : 'lazy'" decoding="async" @click="openPortalLightbox(item, mIdx)">
+                      </div>
+                    </template>
+                  </div>
+                  <div class="pt-media-foot">
+                    <div class="pt-media-dots" x-show="itemImages(item).length > 1" role="group" aria-label="Elegir lámina">
+                      <template x-for="(_, dIdx) in itemImages(item)" :key="dIdx">
+                        <button type="button" class="pt-media-dot" :aria-current="slideIdx === dIdx ? 'true' : null" :aria-label="'Ir a lámina ' + (dIdx + 1)" @click="goSlide($refs.track, dIdx)"></button>
+                      </template>
+                    </div>
+                    <button type="button" class="pt-link pt-small" @click="openPortalLightbox(item, slideIdx)">Ver en pantalla completa</button>
+                  </div>
+                </div>
                 <a class="pt-link pt-asset" x-show="item.asset_url" :href="item.asset_url" target="_blank" rel="noopener noreferrer"><span x-text="assetLabel(item)"></span><svg class="i sm" aria-hidden="true"><use href="/ui/icons.svg#external"/></svg><span class="sr-only">(se abre en otra pestaña)</span></a>
-                <p class="pt-small pt-muted" x-show="!item.asset_url && item.status === 'client_review'">Esta pieza todavía no tiene un diseño adjunto: pedile a la agencia que te lo pase antes de aprobar.</p>
+                <p class="pt-small pt-muted" x-show="!item.asset_url && !itemImages(item).length && item.status === 'client_review'">Esta pieza todavía no tiene un diseño adjunto: pedile a la agencia que te lo pase antes de aprobar.</p>
                 <p class="pt-small pt-ok" x-show="item.approved_by_name && ['approved','scheduled','published'].includes(item.status)"><svg class="i"><use href="/ui/icons.svg#check"/></svg><span x-text="'Aprobada por ' + item.approved_by_name + (item.approved_at ? ' · ' + when(item.approved_at) : '')"></span></p>
 
                 <ol class="pt-thread" x-show="item.comments.length" :aria-label="'Comentarios de ' + item.title">
@@ -546,8 +584,27 @@
                 <p class="pt-when"><svg class="i"><use href="/ui/icons.svg#calendar"/></svg><span x-text="publishText(item)"></span></p>
                 <p class="pt-validity warn" x-show="urgentText(item)"><svg class="i"><use href="/ui/icons.svg#clock"/></svg><span x-text="urgentText(item)"></span></p>
                 <blockquote class="pt-copy" x-show="item.copy" x-text="item.copy"></blockquote>
+                <div class="pt-media" :class="{ 'is-story': item.format === 'story' }" x-show="itemImages(item).length" role="region" aria-roledescription="carousel" :aria-label="'Diseño de ' + item.title">
+                  <button type="button" class="pt-media-nav prev" x-show="itemImages(item).length > 1" @click="stepSlide(item, -1, $refs.track)" aria-label="Lámina anterior">‹</button>
+                  <button type="button" class="pt-media-nav next" x-show="itemImages(item).length > 1" @click="stepSlide(item, 1, $refs.track)" aria-label="Siguiente lámina">›</button>
+                  <div class="pt-media-track" x-ref="track" @scroll.passive="syncSlide($refs.track)">
+                    <template x-for="(imgUrl, mIdx) in itemImages(item)" :key="mIdx">
+                      <div class="pt-media-slide" role="group" aria-roledescription="slide" :aria-label="(mIdx + 1) + ' de ' + itemImages(item).length">
+                        <img :src="imgUrl" :alt="item.title + (itemImages(item).length > 1 ? ' · lámina ' + (mIdx + 1) : '')" :loading="mIdx === 0 ? null : 'lazy'" decoding="async" @click="openPortalLightbox(item, mIdx)">
+                      </div>
+                    </template>
+                  </div>
+                  <div class="pt-media-foot">
+                    <div class="pt-media-dots" x-show="itemImages(item).length > 1" role="group" aria-label="Elegir lámina">
+                      <template x-for="(_, dIdx) in itemImages(item)" :key="dIdx">
+                        <button type="button" class="pt-media-dot" :aria-current="slideIdx === dIdx ? 'true' : null" :aria-label="'Ir a lámina ' + (dIdx + 1)" @click="goSlide($refs.track, dIdx)"></button>
+                      </template>
+                    </div>
+                    <button type="button" class="pt-link pt-small" @click="openPortalLightbox(item, slideIdx)">Ver en pantalla completa</button>
+                  </div>
+                </div>
                 <a class="pt-link pt-asset" x-show="item.asset_url" :href="item.asset_url" target="_blank" rel="noopener noreferrer"><span x-text="assetLabel(item)"></span><svg class="i sm" aria-hidden="true"><use href="/ui/icons.svg#external"/></svg><span class="sr-only">(se abre en otra pestaña)</span></a>
-                <p class="pt-small pt-muted" x-show="!item.asset_url && item.status === 'client_review'">Esta pieza todavía no tiene un diseño adjunto: pedile a la agencia que te lo pase antes de aprobar.</p>
+                <p class="pt-small pt-muted" x-show="!item.asset_url && !itemImages(item).length && item.status === 'client_review'">Esta pieza todavía no tiene un diseño adjunto: pedile a la agencia que te lo pase antes de aprobar.</p>
                 <p class="pt-small pt-ok" x-show="item.approved_by_name && ['approved','scheduled','published'].includes(item.status)"><svg class="i"><use href="/ui/icons.svg#check"/></svg><span x-text="'Aprobada por ' + item.approved_by_name + (item.approved_at ? ' · ' + when(item.approved_at) : '')"></span></p>
 
                 <ol class="pt-thread" x-show="item.comments.length" :aria-label="'Comentarios de ' + item.title">
@@ -752,6 +809,30 @@
         <button type="submit" form="sc-form" class="btn" :disabled="sComment.busy" x-text="sComment.busy ? 'Enviando…' : 'Enviar comentario'"></button>
       </footer>
     </article>
+  </dialog>
+
+  <dialog class="pt-lightbox" x-ref="pLightboxDlg" closedby="any" aria-labelledby="pt-lb-title" @close="pLightbox.open = false">
+    <div class="pt-lb-shell" x-show="pLightbox.slides.length">
+      <header class="pt-lb-head">
+        <div class="grow">
+          <h1 id="pt-lb-title" class="pt-lb-title" x-text="pLightbox.title"></h1>
+          <p class="pt-small pt-muted" x-show="pLightbox.slides.length > 1" x-text="'Lámina ' + (pLightbox.idx + 1) + ' de ' + pLightbox.slides.length"></p>
+        </div>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" autofocus @click="$refs.pLightboxDlg.close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </header>
+      <div class="pt-lb-stage">
+        <button type="button" class="pt-media-nav prev" x-show="pLightbox.slides.length > 1" @click="stepPortalLightbox(-1)" aria-label="Lámina anterior">‹</button>
+        <img :src="pLightbox.slides[pLightbox.idx]" :alt="pLightbox.title">
+        <button type="button" class="pt-media-nav next" x-show="pLightbox.slides.length > 1" @click="stepPortalLightbox(1)" aria-label="Siguiente lámina">›</button>
+      </div>
+      <footer class="pt-lb-foot" x-show="pLightbox.slides.length > 1">
+        <div class="pt-media-dots" role="group" aria-label="Elegir lámina">
+          <template x-for="(_, lIdx) in pLightbox.slides" :key="lIdx">
+            <button type="button" class="pt-media-dot" :aria-current="pLightbox.idx === lIdx ? 'true' : null" :aria-label="'Ir a lámina ' + (lIdx + 1)" @click="pLightbox.idx = lIdx"></button>
+          </template>
+        </div>
+      </footer>
+    </div>
   </dialog>
 
   <div class="pt-toast pt-noprint" role="status" aria-live="polite" x-show="toastText" x-transition.opacity><svg class="i"><use href="/ui/icons.svg#check"/></svg><span x-text="toastText"></span></div>

@@ -36,6 +36,20 @@ async function graphPost(baseUrl: string, path: string, params: Record<string, s
   return body;
 }
 
+async function graphGet(baseUrl: string, path: string, params: Record<string, string>, token: string, appSecret?: string | null) {
+  const qs = new URLSearchParams(params);
+  if (appSecret) qs.set('appsecret_proof', await appSecretProof(token, appSecret));
+  const res = await fetch(`${baseUrl}${path}?${qs.toString()}`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(15000),
+  });
+  let body: Json = {};
+  try { body = await res.json(); } catch { /* noop */ }
+  if (!res.ok || body?.error) throw metaFailure(res.status, body?.error);
+  return body;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'Método no permitido.' }, 405);
@@ -47,12 +61,6 @@ Deno.serve(async (req: Request) => {
   const metaSecret = Deno.env.get('META_APP_SECRET');
   const metaVersion = Deno.env.get('META_API_VERSION');
   if (!url || !anon || !service || !secret) return json({ error: 'El servidor no está configurado.' }, 500);
-
-  if (Deno.env.get('META_ENABLE_PUBLISH') !== 'true' || !metaSecret) {
-    return json({
-      error: 'La publicación directa en Meta todavía no está habilitada en este servidor: falta aprobar los permisos de escritura en Meta App Review y activar META_ENABLE_PUBLISH=true.',
-    }, 409);
-  }
 
   const authH = req.headers.get('Authorization');
   if (!authH) return json({ error: 'No autorizado.' }, 401);
@@ -70,8 +78,8 @@ Deno.serve(async (req: Request) => {
   const action = String(body.action || '');
   const clientId = String(body.client_id || '');
   const connectionId = String(body.connection_id || '');
-  if (!['publish_social', 'create_campaign'].includes(action)) return json({ error: 'Acción desconocida.' }, 400);
-  if (!UUID.test(clientId)) return json({ error: 'Falta elegir el cliente.' }, 400);
+  if (!['list_targets', 'publish_social', 'create_campaign'].includes(action)) return json({ error: 'Acción desconocida.' }, 400);
+  if (action !== 'list_targets' && !UUID.test(clientId)) return json({ error: 'Falta elegir el cliente.' }, 400);
   if (!UUID.test(connectionId)) return json({ error: 'Elegí una conexión de Meta activa.' }, 400);
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -84,17 +92,55 @@ Deno.serve(async (req: Request) => {
 
   const token = await decrypt(got.token_enc, secret);
   const apiBase = metaApi(metaVersion);
+
+  if (action === 'list_targets') {
+    try {
+      const out = await graphGet(
+        apiBase,
+        '/me/accounts',
+        { fields: 'id,name,instagram_business_account{id,username,name}', limit: '50' },
+        token,
+        metaSecret,
+      );
+      const rawPages: Json[] = Array.isArray(out?.data) ? out.data : [];
+      const pages = rawPages
+        .filter(p => p?.id)
+        .map(p => ({ id: String(p.id), name: String(p.name || p.id) }));
+      const ig_accounts = rawPages
+        .filter(p => p?.instagram_business_account?.id)
+        .map(p => ({
+          id: String(p.instagram_business_account.id),
+          username: String(p.instagram_business_account.username || ''),
+          name: String(p.instagram_business_account.name || p.name || ''),
+          page_id: String(p.id),
+        }));
+      return json({ pages, ig_accounts });
+    } catch {
+      // Si el token solo tiene permisos de Ads y no de Pages/IG, devolvemos listas vacías para permitir carga manual
+      return json({ pages: [], ig_accounts: [] });
+    }
+  }
+
+  if (Deno.env.get('META_ENABLE_PUBLISH') !== 'true' || !metaSecret) {
+    return json({
+      error: 'La publicación directa en Meta todavía no está habilitada en este servidor: falta aprobar los permisos de escritura en Meta App Review y activar META_ENABLE_PUBLISH=true.',
+    }, 409);
+  }
+
   const contentItemId = body.content_item_id && UUID.test(String(body.content_item_id)) ? String(body.content_item_id) : null;
 
   try {
     if (action === 'publish_social') {
       const target = String(body.target || 'instagram_post');
-      if (!['instagram_post', 'instagram_carousel', 'instagram_reel', 'facebook_post'].includes(target)) {
+      if (!['instagram_post', 'instagram_carousel', 'instagram_story', 'instagram_reel', 'facebook_post'].includes(target)) {
         return json({ error: 'Destino de publicación inválido.' }, 400);
       }
       const caption = String(body.caption || '').trim();
-      if (!caption) return json({ error: 'Escribí el texto de la publicación.' }, 400);
+      if (target !== 'instagram_story' && !caption) return json({ error: 'Escribí el texto de la publicación.' }, 400);
       const mediaUrl = String(body.media_url || '').trim();
+      const mediaUrls: string[] = Array.isArray(body.media_urls)
+        ? body.media_urls.map((u: unknown) => String(u || '').trim()).filter((u: string) => /^https:\/\//i.test(u)).slice(0, 10)
+        : [];
       if (mediaUrl && !/^https:\/\//i.test(mediaUrl)) return json({ error: 'El link del archivo multimedia tiene que empezar con https://.' }, 400);
 
       let externalId = '';
@@ -110,20 +156,47 @@ Deno.serve(async (req: Request) => {
       } else {
         const igUserId = String(body.ig_user_id || '').trim();
         if (!igUserId) return json({ error: 'Falta el ID de la cuenta de Instagram Business.' }, 400);
-        if (!mediaUrl) return json({ error: 'Instagram requiere una URL https:// de imagen o video para publicar.' }, 400);
-        const createParams: Record<string, string> = target === 'instagram_reel'
-          ? { media_type: 'REELS', video_url: mediaUrl, caption }
-          : { image_url: mediaUrl, caption };
-        const container = await graphPost(apiBase, `/${encodeURIComponent(igUserId)}/media`, createParams, token, metaSecret);
-        const published = await graphPost(apiBase, `/${encodeURIComponent(igUserId)}/media_publish`, { creation_id: String(container.id) }, token, metaSecret);
-        externalId = String(published.id || '');
-        externalUrl = externalId ? `https://www.instagram.com/` : '';
+        if (target === 'instagram_carousel' && mediaUrls.length >= 2) {
+          const childContainers = await Promise.all(mediaUrls.map(u =>
+            graphPost(apiBase, `/${encodeURIComponent(igUserId)}/media`, { image_url: u, is_carousel_item: 'true' }, token, metaSecret),
+          ));
+          const childIds = childContainers.map(c => String(c.id || '')).filter(Boolean);
+          if (childIds.length < 2) throw new Error('Meta no pudo crear las láminas del carrusel.');
+          const parentContainer = await graphPost(
+            apiBase,
+            `/${encodeURIComponent(igUserId)}/media`,
+            { media_type: 'CAROUSEL', children: childIds.join(','), caption },
+            token,
+            metaSecret,
+          );
+          const published = await graphPost(apiBase, `/${encodeURIComponent(igUserId)}/media_publish`, { creation_id: String(parentContainer.id) }, token, metaSecret);
+          externalId = String(published.id || '');
+        } else {
+          const singleMedia = mediaUrls[0] || mediaUrl;
+          if (!singleMedia) return json({ error: 'Instagram requiere una URL https:// de imagen o video para publicar.' }, 400);
+          const createParams: Record<string, string> = target === 'instagram_reel'
+            ? { media_type: 'REELS', video_url: singleMedia, caption }
+            : target === 'instagram_story'
+              ? { media_type: 'STORIES', image_url: singleMedia }
+              : { image_url: singleMedia, caption };
+          const container = await graphPost(apiBase, `/${encodeURIComponent(igUserId)}/media`, createParams, token, metaSecret);
+          const published = await graphPost(apiBase, `/${encodeURIComponent(igUserId)}/media_publish`, { creation_id: String(container.id) }, token, metaSecret);
+          externalId = String(published.id || '');
+        }
+        if (externalId) {
+          try {
+            const info = await graphGet(apiBase, `/${encodeURIComponent(externalId)}`, { fields: 'permalink' }, token, metaSecret);
+            externalUrl = typeof info?.permalink === 'string' && info.permalink.startsWith('https://') ? info.permalink : 'https://www.instagram.com/';
+          } catch {
+            externalUrl = 'https://www.instagram.com/';
+          }
+        }
       }
 
       const { data: job, error: jobErr } = await admin.from('publish_job').insert({
         tenant_id: tenant, client_id: clientId, content_item_id: contentItemId, connection_id: connectionId,
         target, status: 'published', external_id: externalId || null, external_url: externalUrl || null,
-        payload: { caption: caption.slice(0, 500), media_url: mediaUrl || null },
+        payload: { caption: caption.slice(0, 500), media_url: mediaUrl || mediaUrls[0] || null, ...(mediaUrls.length ? { media_urls: mediaUrls } : {}) },
         created_by: memberId, published_at: new Date().toISOString(),
       }).select('*').single();
       if (jobErr) throw new Error(jobErr.message);

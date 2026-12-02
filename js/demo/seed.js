@@ -656,6 +656,17 @@ export function buildSeed(today) {
         ],
         created_by: 'm5', created_at: ts(ago(1)), updated_at: ts(ago(1)),
       },
+      {
+        ...base, id: 'cpk-2', client_id: 'c1', product_id: 'cp1', audience_id: 'aud1', idea_id: 'ci-idea-1',
+        kind: 'story_pack', title: 'Historias de domingo: del horno a tu mesa', funnel_stage: 'all',
+        break_brand_aesthetic: false, aspect_ratio: '9:16', asset_ids: ['ca-asset-1', 'ca-asset-2'],
+        items: [
+          { index: 1, frame_role: 'Gancho', headline: '7:00 AM en Villa Urquiza', body: 'Acaba de salir la primera tanda de medialunas de manteca.', sticker: 'Encuesta: ¿Manteca o grasa?', cta: 'Tocá para seguir →', visual_prompt: 'Historia vertical 9:16 con luz cálida de la mañana sobre bandejas recién horneadas, aire limpio arriba y abajo.', style_note: 'Zonas seguras limpias', bg_hex: '#18181B', accent_hex: '#15803D', image_url: null },
+          { index: 2, frame_role: 'Detrás de escena', headline: '40 años de receta familiar', body: 'Manteca 100 % real y almíbar tibio antes de abrir la persiana.', sticker: 'Slider de emoji: 🥐', cta: 'Mirá el detalle', visual_prompt: 'Primer plano vertical 9:16 de Ana pincelando medialunas con almíbar en el mostrador.', style_note: 'Foto natural a sangre', bg_hex: '#F4F4F5', accent_hex: '#18181B', image_url: null },
+          { index: 3, frame_role: 'Cierre / CTA', headline: 'Retirala sin hacer fila', body: 'Docena $8.400 · Dejanos tu pedido y la guardamos con tu nombre.', sticker: 'Sticker de link: Pedir por WhatsApp', cta: 'Respondé «DOCENA»', visual_prompt: 'Caja abierta lista para llevar con margen inferior despejado para sticker de link.', style_note: 'CTA en tercio inferior', bg_hex: '#15803D', accent_hex: '#FFFFFF', image_url: null },
+        ],
+        created_by: 'm5', created_at: ts(ago(1)), updated_at: ts(ago(1)),
+      },
     ],
     ad_reference: [
       {
