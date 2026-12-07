@@ -46,7 +46,7 @@ export async function buildRequest(event, env, now = Date.now()) {
     'X-Growthfy-Event': String(event?.event_type || event?.payload?.event_type || ''),
     'X-Growthfy-Event-Id': String(event?.id || event?.payload?.id || ''),
   };
-  if (env.WATCH_WEBHOOK_HMAC_SECRET) {
+  if (!dest?.url && !event?.dest?.url && env.WATCH_WEBHOOK_HMAC_SECRET) {
     const t = Math.floor(now / 1000);
     headers['X-Growthfy-Signature'] = `t=${t},v1=${await sign(env.WATCH_WEBHOOK_HMAC_SECRET, t, body)}`;
   }
@@ -111,12 +111,15 @@ export async function processBatch(items, deps) {
   const out = { delivered: 0, retried: 0, dead: 0, aborted: false, results: [] };
   const list = Array.isArray(items) ? items : [];
   const secrets = [deps.env?.WATCH_WEBHOOK_AUTH, deps.env?.WATCH_WEBHOOK_HMAC_SECRET, ...list.map(ev => ev?.dest?.auth)];
+  const hasGlobal = configured(deps.env);
   let tried = 0, netFails = 0;
   for (const ev of list) {
     let status = null, error = null;
-    const toAgent = !!ev?.dest;
+    const toAgent = Boolean(ev?.dest?.error || (ev?.dest?.url && ev?.dest?.auth));
     if (ev?.dest?.error) {
       error = ev.dest.error;
+    } else if (!toAgent && !hasGlobal) {
+      error = 'Growthfy Watch no está configurado';
     } else if (out.aborted && !toAgent) {
       error = 'Sin respuesta del receptor (corrida cortada)';
     } else {

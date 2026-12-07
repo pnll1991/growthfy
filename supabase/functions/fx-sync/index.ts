@@ -8,6 +8,20 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const API = 'https://dolarapi.com/v1';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
+async function safeEqualBearer(authHeader: string | null, secret: string | undefined): Promise<boolean> {
+    const s = (secret ?? '').trim();
+    if (!s || !authHeader) return false;
+    const enc = new TextEncoder();
+    const [ha, hb] = await Promise.all([
+        crypto.subtle.digest('SHA-256', enc.encode(authHeader)),
+        crypto.subtle.digest('SHA-256', enc.encode(`Bearer ${s}`)),
+    ]);
+    const a = new Uint8Array(ha), b = new Uint8Array(hb);
+    let diff = a.length ^ b.length;
+    for (let i = 0; i < a.length; i++) diff |= a[i] ^ (b[i] ?? 0);
+    return diff === 0;
+}
+
 async function venta(path: string): Promise<number | null> {
     try {
         const r = await fetch(`${API}/${path}`, { signal: AbortSignal.timeout(10_000) });
@@ -23,8 +37,7 @@ Deno.serve(async (req: Request) => {
     const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     if (!url || !service) return json({ error: 'El servidor no está configurado.' }, 500);
     // Solo el cron, con el secreto propio FX_SYNC_SECRET: un JWT de usuario no alcanza.
-    const secret = Deno.env.get('FX_SYNC_SECRET');
-    if (!secret || req.headers.get('Authorization') !== `Bearer ${secret}`) return json({ error: 'No autorizado.' }, 401);
+    if (!(await safeEqualBearer(req.headers.get('Authorization'), Deno.env.get('FX_SYNC_SECRET')))) return json({ error: 'No autorizado.' }, 401);
 
     const [usdBna, usdMep, eur, brl] = await Promise.all([
         venta('dolares/oficial'), venta('dolares/bolsa'), venta('cotizaciones/eur'), venta('cotizaciones/brl'),

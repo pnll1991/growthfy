@@ -8,6 +8,7 @@
 // las mismas reglas de rbac.js) y que el rol sea de esa agencia.
 // Respuestas: 200 { member, invited: true } · reenvío: 200 { resent: true, email } · 400/401/403/409/500 { error } (textos en español para mostrar tal cual).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { returnAllowed } from '../connections/search-console.js';
 
 const cors = {
     'Access-Control-Allow-Origin': '*',
@@ -37,7 +38,14 @@ Deno.serve(async (req: Request) => {
 
     let body: { email?: string; name?: string; role_id?: string; title?: string | null; redirect_to?: string; resend_member_id?: string };
     try { body = await req.json(); } catch { return json({ error: 'El cuerpo no es un JSON válido.' }, 400); }
-    const redirectTo = typeof body.redirect_to === 'string' && /^https?:\/\//.test(body.redirect_to) ? body.redirect_to : undefined;
+    const rawRedirect = body.redirect_to == null ? '' : String(body.redirect_to).trim();
+    let redirectTo: string | undefined;
+    if (rawRedirect) {
+        if (!returnAllowed(rawRedirect, Deno.env.get('APP_URLS'))) {
+            return json({ error: 'Esta dirección de la app no está autorizada para invitar (APP_URLS).' }, 409);
+        }
+        redirectTo = `${new URL(rawRedirect).origin}/`;
+    }
     const resendId = body.resend_member_id == null ? '' : String(body.resend_member_id);
     if (resendId && !UUID.test(resendId)) return json({ error: 'La persona no es válida.' }, 400);
     const email = String(body.email ?? '').trim().toLowerCase();

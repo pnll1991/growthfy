@@ -25,7 +25,12 @@ test('isSafePublicUrl: permite https público y bloquea http, localhost, IPs pri
   assert.equal(CR.isSafePublicUrl('https://10.0.0.5/'), false);
   assert.equal(CR.isSafePublicUrl('https://169.254.169.254/latest/meta-data'), false);
   assert.equal(CR.isSafePublicUrl('https://192.168.1.1/'), false);
+  assert.equal(CR.isSafePublicUrl('https://100.64.0.1/'), false);
+  assert.equal(CR.isSafePublicUrl('https://100.127.255.254/'), false);
   assert.equal(CR.isSafePublicUrl('https://[::1]/'), false);
+  assert.equal(CR.isSafePublicUrl('https://[::ffff:127.0.0.1]/'), false);
+  assert.equal(CR.isSafePublicUrl('https://[::ffff:100.64.0.1]/'), false);
+  assert.equal(CR.isSafePublicUrl('https://[0:0:0:0:0:ffff:7f00:1]/'), false);
   assert.equal(CR.isSafePublicUrl('https://user:pass@ejemplo.com'), false);
   assert.equal(CR.isSafePublicUrl('https://ejemplo.com:8443/'), false);
   assert.equal(CR.isSafePublicUrl('no-es-url'), false);

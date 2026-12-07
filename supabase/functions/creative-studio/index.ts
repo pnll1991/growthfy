@@ -72,24 +72,32 @@ function isPrivateIpv4(ip: string): boolean {
   if (a === 169 && b === 254) return true;
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 168) return true;
-  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10
+  if (a === 198 && (b === 18 || b === 19)) return true; // benchmark 198.18.0.0/15
   if (a >= 224) return true; // multicast / reserved
   return false;
 }
 
 function isPrivateIpv6(ip: string): boolean {
-  const s = ip.toLowerCase().replace(/^\[|\]$/g, '');
-  if (s === '::1' || s === '::' || s.startsWith('fc') || s.startsWith('fd') || s.startsWith('fe80:') || s.startsWith('ff')) return true;
-  const v4 = s.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
-  if (v4) return isPrivateIpv4(v4[1]);
+  const s = ip.toLowerCase().replace(/^\[|\]$/g, '').split('%')[0];
+  if (!s || s === '::1' || s === '::') return true;
+  if (s.startsWith('fc') || s.startsWith('fd') || /^fe[89ab][0-9a-f]?:/i.test(s) || s.startsWith('ff')) return true;
+  if (s.startsWith('100:') || s.startsWith('2001:db8:')) return true;
+  // Block all IPv6-mapped IPv4 forms (dotted ::ffff:127.0.0.1 and WHATWG-normalized hex ::ffff:7f00:1 or expanded 0:0:0:0:0:ffff:...)
+  if (s.startsWith('::ffff:') || /^(?:0{1,4}:){5}ffff:/i.test(s)) return true;
   return false;
+}
+
+function isPrivateIp(ip: string): boolean {
+  return ip.includes(':') ? isPrivateIpv6(ip) : isPrivateIpv4(ip);
 }
 
 function isBlockedHostname(host: string): boolean {
   const h = host.toLowerCase().replace(/\.$/, '');
   if (!h || h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal') || h.endsWith('.arpa')) return true;
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) return isPrivateIpv4(h);
-  if (h.includes(':')) return isPrivateIpv6(h);
+  if (h.startsWith('[') || h.includes(':')) return isPrivateIpv6(h);
+  if (/^\d+$/.test(h.replace(/\./g, ''))) return true;
   return !h.includes('.');
 }
 
@@ -110,7 +118,7 @@ async function assertSafePublicUrl(raw: string): Promise<URL> {
     try {
       const ips = await Deno.resolveDns(u.hostname, type);
       for (const ip of ips) {
-        if (type === 'A' ? isPrivateIpv4(ip) : isPrivateIpv6(ip)) {
+        if (isPrivateIp(ip)) {
           throw new Error('La URL resuelve a una dirección privada y fue bloqueada por seguridad.');
         }
       }
@@ -122,6 +130,69 @@ async function assertSafePublicUrl(raw: string): Promise<URL> {
   }));
   if (!dnsChecks.some(Boolean)) throw new Error('No se pudo resolver el dominio de esa URL.');
   return u;
+}
+
+async function fetchSafePublicImage(rawUrl: string, maxBytes = 4 * 1024 * 1024): Promise<{ mime: string; bytes: Uint8Array } | null> {
+  let current = await assertSafePublicUrl(rawUrl);
+  let res: Response | null = null;
+  for (let hop = 0; hop <= 3; hop++) {
+    res = await fetch(current.toString(), {
+      method: 'GET',
+      redirect: 'manual',
+      headers: {
+        'User-Agent': 'GrowthfyCreativeBot/1.0 (+https://growthfy.app)',
+        'Accept': 'image/png,image/jpeg,image/webp;q=0.9',
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+    if ([301, 302, 303, 307, 308].includes(res.status)) {
+      await res.body?.cancel().catch(() => {});
+      if (hop === 3) return null;
+      const loc = res.headers.get('location');
+      if (!loc) return null;
+      current = await assertSafePublicUrl(new URL(loc, current).toString());
+      continue;
+    }
+    break;
+  }
+  if (!res || !res.ok) {
+    await res?.body?.cancel().catch(() => {});
+    return null;
+  }
+  const ctype = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!/^image\/(png|jpeg|jpg|webp)$/.test(ctype)) {
+    await res.body?.cancel().catch(() => {});
+    return null;
+  }
+  const reader = res.body?.getReader();
+  if (!reader) return null;
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          return null;
+        }
+        chunks.push(value);
+      }
+    }
+  } catch {
+    await reader.cancel().catch(() => {});
+    return null;
+  }
+  if (total <= 0) return null;
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.byteLength;
+  }
+  return { mime: ctype === 'image/jpg' ? 'image/jpeg' : ctype, bytes: out };
 }
 
 async function fetchPublicHtml(rawUrl: string): Promise<{ finalUrl: string; title: string; description: string; colors: string[]; logoUrl: string | null; text: string }> {
@@ -536,6 +607,16 @@ Deno.serve(async (req: Request) => {
     .maybeSingle();
   if (clErr || !client) return json({ error: 'El cliente no existe o no tenés acceso.' }, 404);
   if (client.is_internal) return json({ error: 'El cliente interno no usa el Estudio Creativo.' }, 400);
+
+  // GF-08: Cuota IA por agencia antes de invocar proveedores pagos
+  const maxJobsPerHour = Math.max(1, Number(Deno.env.get('CREATIVE_MAX_JOBS_PER_HOUR')) || 120);
+  const { error: rateErr } = await admin.rpc('check_creative_rate_limit', {
+    p_tenant_id: tenant,
+    p_max_per_hour: maxJobsPerHour,
+  });
+  if (rateErr) {
+    return json({ error: rateErr.message || 'Alcanzaste el límite de generaciones de IA por hora en tu agencia.' }, 429);
+  }
 
   const logJob = async (status: 'done' | 'error', tokensIn = 0, tokensOut = 0, errMsg: string | null = null) => {
     await admin.from('creative_job').insert({
@@ -1054,25 +1135,27 @@ Generá exactamente 4 historias adaptadas en formato ${ratio}.`,
           }
           return btoa(bin);
         };
+        const expectedPrefix = `${tenant}/${clientId}/`;
         const fetched = await Promise.all((aRows || []).slice(0, 3).map(async (a: Json) => {
           try {
             if (a.storage_path) {
-              const { data: blob } = await admin.storage.from('creative-assets').download(a.storage_path);
+              const sp = String(a.storage_path).trim();
+              if (!sp.startsWith(expectedPrefix) || /(^|\/)\.\.(\/|$)/.test(sp) || sp.includes('\\')) {
+                return null;
+              }
+              const { data: blob } = await caller.storage.from('creative-assets').download(sp);
               if (blob) {
+                const mime = (blob.type || 'image/png').split(';')[0].trim().toLowerCase();
+                if (!/^image\/(png|jpeg|jpg|webp)$/.test(mime)) return null;
                 const arr = new Uint8Array(await blob.arrayBuffer());
                 if (arr.byteLength > 0 && arr.byteLength <= 4 * 1024 * 1024) {
-                  return { mime: blob.type || 'image/png', b64: bytesToB64(arr) };
+                  return { mime: mime === 'image/jpg' ? 'image/jpeg' : mime, b64: bytesToB64(arr) };
                 }
               }
             } else if (a.image_url && /^https:\/\//i.test(String(a.image_url))) {
-              const safeUrl = await assertSafePublicUrl(String(a.image_url));
-              const imgRes = await fetch(safeUrl.toString(), { signal: AbortSignal.timeout(10000) });
-              const ctype = (imgRes.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-              if (imgRes.ok && /^image\/(png|jpeg|jpg|webp)$/.test(ctype)) {
-                const arr = new Uint8Array(await imgRes.arrayBuffer());
-                if (arr.byteLength > 0 && arr.byteLength <= 4 * 1024 * 1024) {
-                  return { mime: ctype === 'image/jpg' ? 'image/jpeg' : ctype, b64: bytesToB64(arr) };
-                }
+              const safeImg = await fetchSafePublicImage(String(a.image_url), 4 * 1024 * 1024);
+              if (safeImg) {
+                return { mime: safeImg.mime, b64: bytesToB64(safeImg.bytes) };
               }
             }
           } catch { /* seguir sin esa referencia */ }
