@@ -25,6 +25,20 @@ const BATCH = 50;
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
+async function safeEqualBearer(authHeader: string | null, secret: string | undefined): Promise<boolean> {
+    const s = (secret ?? '').trim();
+    if (!s || !authHeader) return false;
+    const enc = new TextEncoder();
+    const [ha, hb] = await Promise.all([
+        crypto.subtle.digest('SHA-256', enc.encode(authHeader)),
+        crypto.subtle.digest('SHA-256', enc.encode(`Bearer ${s}`)),
+    ]);
+    const a = new Uint8Array(ha), b = new Uint8Array(hb);
+    let diff = a.length ^ b.length;
+    for (let i = 0; i < a.length; i++) diff |= a[i] ^ (b[i] ?? 0);
+    return diff === 0;
+}
+
 async function rpc(name: string, args: Record<string, unknown>, auth: string, key = SERVICE): Promise<unknown> {
     const r = await fetch(`${URL_}/rest/v1/rpc/${name}`, {
         method: 'POST', signal: AbortSignal.timeout(TIMEOUT),
@@ -86,7 +100,7 @@ Deno.serve(async (req: Request) => {
 
     try {
         // 1) El cron: lo programado y la cola.
-        if (secret && auth === `Bearer ${secret}`) {
+        if (await safeEqualBearer(auth || null, secret)) {
             // Si encolar lo programado falla, igual se vacía la cola (respuestas del cliente, menciones…).
             let due: unknown;
             try { due = await service('notify_enqueue_due', {}); } catch (e) { due = { error: (e as Error).message }; }

@@ -30,7 +30,7 @@ SELECT t.eq('funciones de public que puede llamar authenticated = las RPC del co
     'accept_proposal,agency_metrics,agency_reports,ai_agent_test_status,apply_fee_adjustment,assistant_call,assistant_external_tools,assistant_tools,assistant_tools_for,bo_add_admin,bo_admins,bo_agencies,bo_agency,bo_overview,bo_remove_admin,bo_set_note,bo_traffic,bo_users,cancel_task_ai,client_delete_preview,correct_project_fee,create_agency,create_ai_agent,create_ai_agent_token,'
     'create_assistant_token,create_share_link,current_alerts,current_context,deal_delete_preview,delete_client,delete_deal,delete_payment,delete_proposal,dev_clear_logs,dev_update_bug_report,'
     'duplicate_proposal,effective_permissions,import_begin,import_rows,invoice_from_period,is_app_developer,issue_invoice,list_ai_agents,'
-    'load_sample_data,log_client_event,move_deal,portal_act,portal_get,project_money,project_usage,proposal_delete_preview,record_payment,reject_proposal,remove_sample_data,reopen_timesheet,request_task_ai,'
+    'load_sample_data,log_client_event,move_deal,patch_creative_pack_item,portal_act,portal_get,project_money,project_usage,proposal_delete_preview,record_payment,reject_proposal,remove_sample_data,reopen_timesheet,request_task_ai,'
     'restore_strategy,retainer_periods,review_timesheet,revoke_ai_agent_tokens,revoke_assistant_token,revoke_share_link,save_strategy,send_proposal,'
     'send_test_notification,set_alert_state,set_content_status,set_deliverable_done,set_strategy_status,set_ui_pref,submit_bug_report,submit_timesheet,team_pending_invites,test_ai_agent,track_visit,'
     'undo_import,update_ai_agent,void_invoice,win_deal');
@@ -64,6 +64,10 @@ SELECT t.eq('quien reporta no lee reportes', t.cnt('SELECT 1 FROM public.bug_rep
 SELECT t.eq('ni logs', t.cnt('SELECT 1 FROM public.app_log'), 0);
 SELECT t.fails('INSERT INTO public.bug_report (message) VALUES (''directo'')', 'permission denied', 'no se inserta un reporte directo');
 SELECT t.fails($$SELECT public.dev_update_bug_report('$$ || t.id('bug') || $$', 'resolved')$$, 'Solo los desarrolladores', 'no-dev no cambia reportes');
+SELECT t.as_m('a1');
+SELECT t.eq('sin email confirmado todavía no es desarrolladora', public.is_app_developer(), false);
+SELECT t.as_postgres();
+UPDATE auth.users SET email_confirmed_at = now() WHERE id = t.u(101);
 SELECT t.as_m('a1');
 SELECT t.eq('la desarrolladora es desarrolladora', public.is_app_developer(), true);
 SELECT t.eq('la desarrolladora lee el reporte con persona y agencia', t.val('SELECT reporter_name || ''/'' || reporter_email || ''/'' || tenant_name || ''/'' || page FROM public.bug_report'),

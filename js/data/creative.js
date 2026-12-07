@@ -61,10 +61,12 @@ function isPrivateIpv4(ip) {
 }
 
 function isPrivateIpv6(ip) {
-  const s = ip.toLowerCase().replace(/^\[|\]$/g, '');
-  if (s === '::1' || s === '::' || s.startsWith('fc') || s.startsWith('fd') || s.startsWith('fe80:') || s.startsWith('ff')) return true;
-  const v4 = s.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
-  return v4 ? isPrivateIpv4(v4[1]) : false;
+  const s = ip.toLowerCase().replace(/^\[|\]$/g, '').split('%')[0];
+  if (!s || s === '::1' || s === '::') return true;
+  if (s.startsWith('fc') || s.startsWith('fd') || /^fe[89ab][0-9a-f]?:/i.test(s) || s.startsWith('ff')) return true;
+  if (s.startsWith('100:') || s.startsWith('2001:db8:')) return true;
+  if (s.startsWith('::ffff:') || /^(?:0{1,4}:){5}ffff:/i.test(s)) return true;
+  return false;
 }
 
 /** Valida que una URL sea pública, https:// y sin hosts locales o IPs privadas. */

@@ -236,12 +236,18 @@ const realApi = {
     const { data, error } = await db.functions.invoke('creative-studio', {
       body: { action: 'research_brand', client_id: cid, ...(url ? { url } : {}), ...(screenshots.length ? { screenshots } : {}) },
     });
-    if (error) throw new Error(await functionError(error, 'No se pudo investigar la marca.'));
+    if (error) {
+      const e = await functionError(error, 'creative-studio');
+      throw new Error(e.message || 'No se pudo investigar la marca.');
+    }
     return data;
   },
   async researchProduct(_, cid, productId) {
     const { data, error } = await db.functions.invoke('creative-studio', { body: { action: 'research_product', client_id: cid, product_id: productId } });
-    if (error) throw new Error(await functionError(error, 'No se pudieron investigar públicos para el producto.'));
+    if (error) {
+      const e = await functionError(error, 'creative-studio');
+      throw new Error(e.message || 'No se pudieron investigar públicos para el producto.');
+    }
     return data;
   },
   // Estudio Visual (Fase 2): biblioteca de activos creativos + Supabase Storage
@@ -264,7 +270,9 @@ const realApi = {
   },
   async deleteCreativeAsset(tid, id) { check(await db.from('creative_asset').delete().eq('tenant_id', tid).eq('id', id).select('id').single()); },
   async uploadAssetImage(tid, cid, file) {
-    const ext = (file.name.split('.').pop() || 'png').replace(/[^a-z0-9]/gi, '').slice(0, 6) || 'png';
+    const mimeToExt = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+    const ext = mimeToExt[String(file?.type || '').toLowerCase()];
+    if (!ext) throw new Error('Subí una imagen PNG, JPG o WebP (no se permiten archivos SVG).');
     const path = `${tid}/${cid}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
     const { error } = await db.storage.from('creative-assets').upload(path, file, { contentType: file.type, upsert: false });
     if (error) throw new Error(error.message);

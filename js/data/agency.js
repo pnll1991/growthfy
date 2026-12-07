@@ -35,14 +35,53 @@ export function workdays(from, to) {
 }
 
 // ---------------------------------------------------------------- dinero
-/** '1.234,56' o '1234.56' o 1234.56 → 123456 centavos. Devuelve null si no es un número. */
+function expandDecimalNumber(n) {
+  const raw = String(n);
+  if (!/[eE]/.test(raw)) return raw;
+  const neg = raw.startsWith('-') ? '-' : '';
+  const unsigned = raw.replace(/^[+-]/, '');
+  const [mantissa, expPart] = unsigned.split(/[eE]/);
+  const exp = Number(expPart);
+  const [intDigits, fracDigits = ''] = mantissa.split('.');
+  const digits = intDigits + fracDigits;
+  const pointPos = intDigits.length + exp;
+  if (pointPos <= 0) return `${neg}0.${'0'.repeat(-pointPos)}${digits}`;
+  if (pointPos >= digits.length) return `${neg}${digits}${'0'.repeat(pointPos - digits.length)}`;
+  return `${neg}${digits.slice(0, pointPos)}.${digits.slice(pointPos)}`;
+}
+
+function parseNormalizedDecimalToCents(s) {
+  const m = s.match(/^([+-])?(?:(\d+)(?:\.(\d*))?|\.(\d+))$/);
+  if (!m) return null;
+  const neg = m[1] === '-';
+  const intPart = m[2] ?? '0';
+  const fracPart = m[3] ?? m[4] ?? '';
+  const cents2 = fracPart.padEnd(2, '0').slice(0, 2);
+  const rest = fracPart.slice(2);
+  let total = BigInt(intPart) * 100n + BigInt(cents2);
+  if (rest.length > 0) {
+    const first = rest[0];
+    const hasMore = /[1-9]/.test(rest.slice(1));
+    if (!neg) {
+      if (first >= '5') total += 1n;
+    } else if (first > '5' || (first === '5' && hasMore)) {
+      total += 1n;
+    }
+  }
+  const signed = neg ? -total : total;
+  const out = Number(signed);
+  if (!Number.isSafeInteger(out)) return null;
+  return out === 0 ? 0 : out;
+}
+
+/** '1.234,56' o '1234.56' o 1234.56 → 123456 centavos (sin error binario IEEE-754 en bordes tipo 1.005). Devuelve null si no es un número. */
 export function toCents(v) {
-  if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 100) : null;
+  if (typeof v === 'number') return Number.isFinite(v) ? parseNormalizedDecimalToCents(expandDecimalNumber(v)) : null;
   let s = String(v ?? '').trim().replace(/[^\d,.-]/g, '');
   if (!s) return null;
   // formato es-AR: «1.234,56», y también «9.000» o «1.250.000» (puntos de miles sin decimales)
-  if (s.includes(',') || /^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
-  const n = Number(s); return Number.isFinite(n) ? Math.round(n * 100) : null;
+  if (s.includes(',') || /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  return parseNormalizedDecimalToCents(s);
 }
 /** Centavos → texto para un campo editable, en el formato que lee toCents: «1.400.000», «1.500,5»; con minDecimals = 2, «9.000,00». */
 const inputFmts = new Map();

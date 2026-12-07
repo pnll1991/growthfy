@@ -2,7 +2,7 @@
 // Toda la lógica de negocio vive en Supabase (RLS, triggers y funciones). Acá solo se lee,
 // se envía y se muestran los mensajes de error de la base. En la demo (?demo) no hay base: cada módulo usa js/demo/.
 import { PERM } from './rbac.js';
-import { fmtDuration, dayNum, addDays } from './data/agency.js';
+import { fmtDuration, dayNum, addDays, toCents } from './data/agency.js';
 import { MISSING_CODES, isMissing } from './data/errors.js';
 export { PERM };
 
@@ -63,7 +63,7 @@ export const store = {
   get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (_) { return d; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
 };
-export { dayNum, addDays };   // las fechas viven en data/agency.js; se reexportan porque casi todos los módulos ya importan core.js
+export { dayNum, addDays, toCents };   // las fechas y centavos viven en data/agency.js; se reexportan porque casi todos los módulos ya importan core.js
 export const todayIn = tz => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date()); } catch (_) { return new Date().toISOString().slice(0, 10); } };
 /** Día calendario (AAAA-MM-DD) de un instante, en la zona horaria de la agencia: así un registro de las 22:00 no cae en el día siguiente (UTC). */
 export const dayIn = (ts, tz) => { if (!ts) return ''; try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(ts)); } catch (_) { return String(ts).slice(0, 10); } };

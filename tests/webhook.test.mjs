@@ -234,14 +234,36 @@ test('las rutas de task.approved son las pantallas que ya abren los links direct
 
 
 // ---------------------------------------------------------------- agentes de IA con rutina propia (20261214000100_ai_agents)
-test('buildRequest: un evento para un agente con rutina va a su URL con su key (no a Growthfy Watch)', async () => {
-  const req = await W.buildRequest(ev({ id: 'a1', dest: { agent_id: 'g1', url: 'https://hooks.grok.example/sol', auth: 'sk-sol-1234' } }), ENV);
+test('buildRequest: un evento para un agente con rutina va a su URL con su key (no a Growthfy Watch) y NUNCA expone X-Growthfy-Signature', async () => {
+  const envWithHmac = { ...ENV, WATCH_WEBHOOK_HMAC_SECRET: 'secreto-global-watch' };
+  const req = await W.buildRequest(ev({ id: 'a1', dest: { agent_id: 'g1', url: 'https://hooks.grok.example/sol', auth: 'sk-sol-1234' } }), envWithHmac);
   assert.equal(req.url, 'https://hooks.grok.example/sol');
   assert.equal(req.headers.Authorization, 'sk-sol-1234');
-  const watch = await W.buildRequest(ev({ id: 'w1' }), ENV);
+  assert.equal(req.headers['X-Growthfy-Signature'], undefined, 'nunca firmar hacia URLs configuradas por agencias');
+  const watch = await W.buildRequest(ev({ id: 'w1' }), envWithHmac);
   assert.equal(watch.headers.Authorization, KEY, 'los demás, a Growthfy Watch');
+  assert.ok(watch.headers['X-Growthfy-Signature'], 'el destino global sí recibe la firma HMAC');
   const half = await W.buildRequest(ev({ id: 'h1', dest: { agent_id: 'g1', url: 'https://x.example' } }), ENV);
   assert.equal(half.headers.Authorization, KEY, 'sin key descifrada no se usa la rutina');
+});
+
+test('processBatch: sin globalCfg igual entrega los eventos con dest.url propio sin abortar la cola', async () => {
+  const calls = [], sent = [];
+  const noGlobalEnv = { WATCH_WEBHOOK_URL: '', WATCH_WEBHOOK_AUTH: '', APP_URL: 'https://app.test/' };
+  const items = [
+    ev({ id: 'global1' }),
+    ev({ id: 'agent1', dest: { agent_id: 'g1', url: 'https://hooks.grok.example/a1', auth: 'sk-a1' } }),
+    ev({ id: 'agent2', dest: { agent_id: 'g2', url: 'https://hooks.grok.example/a2', auth: 'sk-a2' } }),
+  ];
+  const r = await W.processBatch(items, {
+    env: noGlobalEnv,
+    send: async (req) => { sent.push(req); return { status: 200 }; },
+    mark: fakeMark(calls),
+  });
+  assert.equal(r.aborted, false);
+  assert.equal(r.delivered, 2);
+  assert.equal(r.retried, 1);
+  assert.deepEqual(sent.map(s => s.url), ['https://hooks.grok.example/a1', 'https://hooks.grok.example/a2']);
 });
 
 test('resolveDests: descifra la key; si no puede, el evento no sale a ningún lado (dest.error)', async () => {

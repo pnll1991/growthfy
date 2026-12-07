@@ -221,12 +221,18 @@ const realApi = {
   },
   async suggestHeadlines(_, cid, { product_id, topic, count = 25 }) {
     const { data, error } = await db.functions.invoke('creative-studio', { body: { action: 'suggest_headlines', client_id: cid, product_id: product_id || null, topic, count } });
-    if (error) throw new Error(await functionError(error, 'No se pudieron proponer titulares.'));
+    if (error) {
+      const e = await functionError(error, 'creative-studio');
+      throw new Error(e.message || 'No se pudieron proponer titulares.');
+    }
     return data;
   },
   async generateRepurpose(_, payload) {
     const { data, error } = await db.functions.invoke('creative-studio', { body: { action: 'generate_repurpose', ...payload } });
-    if (error) throw new Error(await functionError(error, 'No se pudo generar la idea en 7 formatos.'));
+    if (error) {
+      const e = await functionError(error, 'creative-studio');
+      throw new Error(e.message || 'No se pudo generar la idea en 7 formatos.');
+    }
     return data;
   },
   async updateIdea(tid, id, patch) {
@@ -244,12 +250,18 @@ const realApi = {
     };
     const action = actionByKind[payload.kind] || 'generate_ad_pack';
     const { data, error } = await db.functions.invoke('creative-studio', { body: { action, ...payload } });
-    if (error) throw new Error(await functionError(error, 'No se pudo generar el pack visual.'));
+    if (error) {
+      const e = await functionError(error, 'creative-studio');
+      throw new Error(e.message || 'No se pudo generar el pack visual.');
+    }
     return data;
   },
   async generateVisualImage(_, payload) {
     const { data, error } = await db.functions.invoke('creative-studio', { body: { action: 'generate_visual_image', ...payload } });
-    if (error) throw new Error(await functionError(error, 'No se pudo generar la imagen con IA.'));
+    if (error) {
+      const e = await functionError(error, 'creative-studio');
+      throw new Error(e.message || 'No se pudo generar la imagen con IA.');
+    }
     return data;
   },
   async updatePack(tid, id, patch) {
@@ -269,12 +281,18 @@ const realApi = {
   },
   async analyzeAd(_, payload) {
     const { data, error } = await db.functions.invoke('creative-studio', { body: { action: 'analyze_ad', ...payload } });
-    if (error) throw new Error(await functionError(error, 'No se pudo analizar el anuncio.'));
+    if (error) {
+      const e = await functionError(error, 'creative-studio');
+      throw new Error(e.message || 'No se pudo analizar el anuncio.');
+    }
     return data;
   },
   async cloneAd(_, payload) {
     const { data, error } = await db.functions.invoke('creative-studio', { body: { action: 'clone_ad', ...payload } });
-    if (error) throw new Error(await functionError(error, 'No se pudo clonar el anuncio.'));
+    if (error) {
+      const e = await functionError(error, 'creative-studio');
+      throw new Error(e.message || 'No se pudo clonar el anuncio.');
+    }
     return data;
   },
   // Fase 4: Publicación directa en redes y Meta Ads
@@ -296,12 +314,18 @@ const realApi = {
   },
   async publishSocial(_, payload) {
     const { data, error } = await db.functions.invoke('meta-publish', { body: { action: 'publish_social', ...payload } });
-    if (error) throw new Error(await functionError(error, 'No se pudo publicar en Meta.'));
+    if (error) {
+      const e = await functionError(error, 'meta-publish');
+      throw new Error(e.message || 'No se pudo publicar en Meta.');
+    }
     return data;
   },
   async createMetaCampaign(_, payload) {
     const { data, error } = await db.functions.invoke('meta-publish', { body: { action: 'create_campaign', ...payload } });
-    if (error) throw new Error(await functionError(error, 'No se pudo crear la campaña en Meta Ads.'));
+    if (error) {
+      const e = await functionError(error, 'meta-publish');
+      throw new Error(e.message || 'No se pudo crear la campaña en Meta Ads.');
+    }
     return data;
   },
 };

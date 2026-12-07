@@ -44,3 +44,27 @@ test('tabFromKey: flechas con vuelta, Inicio y Fin', () => {
   assert.equal(C.tabFromKey('End', ids, 'a'), 'c');
   assert.equal(C.tabFromKey('x', ids, 'a'), null);
 });
+
+test('toCents: parseo decimal exacto sin error binario IEEE-754 (1.005 → 101) y formato es-AR', () => {
+  assert.equal(C.toCents(1.005), 101);
+  assert.equal(C.toCents('1,005'), 101);
+  assert.equal(C.toCents(35.855), 3586);
+  assert.equal(C.toCents(2.675), 268);
+  assert.equal(C.toCents('0.005'), 1);
+  assert.equal(C.toCents(5e-3), 1);
+  assert.equal(C.toCents('9.000'), 900000);
+  assert.equal(C.toCents('1.234,56'), 123456);
+  assert.equal(C.toCents(-1.0051), -101);
+  assert.equal(C.toCents(''), null);
+  assert.equal(C.toCents('abc'), null);
+});
+
+test('functionError: ningún módulo lanza new Error(await functionError(...)) con [object Object]', async () => {
+  const { readdirSync, readFileSync, statSync } = await import('node:fs');
+  const walk = d => readdirSync(d).flatMap(f => { const p = d + '/' + f; return statSync(p).isDirectory() ? walk(p) : p.endsWith('.js') ? [p] : []; });
+  const root = new URL('../js', import.meta.url).pathname;
+  for (const file of walk(root)) {
+    const src = readFileSync(file, 'utf8');
+    assert.doesNotMatch(src, /new\s+Error\(\s*await\s+functionError\b/, `${file} no debe pasar el objeto de functionError directo a Error()`);
+  }
+});

@@ -30,6 +30,19 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type Json = Record<string, any>;
 const remote = createMcpClient({ fetch, resolveDns: (host: string, type: 'A' | 'AAAA') => Deno.resolveDns(host, type) });
 
+function isPrivateIp(ip: string): boolean {
+  const s = String(ip || '').toLowerCase().replace(/^\[|\]$/g, '').split('%')[0];
+  if (!s) return true;
+  if (s.includes(':')) {
+    if (s === '::1' || s === '::') return true;
+    if (s.startsWith('fc') || s.startsWith('fd') || /^fe[89ab][0-9a-f]?:/i.test(s) || s.startsWith('ff')) return true;
+    if (s.startsWith('100:') || s.startsWith('2001:db8:')) return true;
+    if (s.startsWith('::ffff:') || /^(?:0{1,4}:){5}ffff:/i.test(s)) return true;
+    return false;
+  }
+  return C.isPrivateHost(s);
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'Método no permitido' }, 405);
@@ -67,6 +80,14 @@ Deno.serve(async (req: Request) => {
       // el valor del header aunque se pegue la línea entera («Authorization: Bearer …» → «Bearer …»), como authValue de js/data/agents.js
       const hook = String(body.url || '').trim(), key = String(body.auth || '').trim().replace(/^["']|["']$/g, '').replace(/^authorization\s*:\s*/i, '').trim();
       if (!/^https:\/\/\S+$/.test(hook) || hook.length > 500) return json({ error: 'La dirección del webhook tiene que empezar con https://.' }, 400);
+      const endpointErr = C.endpointError(hook);
+      if (endpointErr) return json({ error: endpointErr }, 400);
+      const hookHost = new URL(hook).hostname;
+      for (const type of ['A', 'AAAA'] as const) {
+        let ips: string[] = [];
+        try { ips = await Deno.resolveDns(hookHost, type); } catch { /* sin registros de ese tipo */ }
+        if (ips.some(isPrivateIp)) return json({ error: 'La dirección tiene que ser un servidor público de internet.' }, 400);
+      }
       if (key.length < 8 || key.length > 2000 || /\s/.test(key.replace(/^Bearer /, ''))) return json({ error: 'Pegá la key del webhook completa, tal cual la da el panel de la rutina.' }, 400);
       await call('check', {});
       return json(await call('set_endpoint', { url: hook, auth_enc: await encrypt(key, secret), hint: '…' + key.slice(-4) }));

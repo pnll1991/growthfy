@@ -20,6 +20,20 @@ const page = (text: string, status = 400) => new Response(
   { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
 const back = (returnTo: string, result: Record<string, string>) => new Response(null, { status: 302, headers: { Location: G.returnUrl(returnTo, result), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
 
+async function safeEqualBearer(authHeader: string | null, secret: string | undefined): Promise<boolean> {
+  const s = (secret ?? '').trim();
+  if (!s || !authHeader) return false;
+  const enc = new TextEncoder();
+  const [ha, hb] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(authHeader)),
+    crypto.subtle.digest('SHA-256', enc.encode(`Bearer ${s}`)),
+  ]);
+  const a = new Uint8Array(ha), b = new Uint8Array(hb);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ (b[i] ?? 0);
+  return diff === 0;
+}
+
 Deno.serve(async (req: Request) => {
   const url = Deno.env.get('SUPABASE_URL'), service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'), secret = Deno.env.get('CONNECTIONS_SECRET_KEY');
   const googleId = Deno.env.get('GOOGLE_OAUTH_CLIENT_ID'), googleSecret = Deno.env.get('GOOGLE_OAUTH_CLIENT_SECRET');
@@ -68,8 +82,7 @@ Deno.serve(async (req: Request) => {
 
   // ------------------------------------------------------------ sincronización diaria
   if (req.method !== 'POST') return json({ error: 'Método no permitido' }, 405);
-  const cron = Deno.env.get('CONNECTIONS_SYNC_SECRET');
-  if (!cron || req.headers.get('Authorization') !== `Bearer ${cron}`) return json({ error: 'No autorizado.' }, 401);
+  if (!(await safeEqualBearer(req.headers.get('Authorization'), Deno.env.get('CONNECTIONS_SYNC_SECRET')))) return json({ error: 'No autorizado.' }, 401);
   const { data: list, error } = await admin.rpc('connection_sync_list');
   if (error) return json({ error: 'No se pudo leer la lista de conexiones.' }, 500);
   const today = new Date().toISOString().slice(0, 10); let ok = 0, failed = 0;
