@@ -14,6 +14,38 @@ It is a multi-agency SaaS: each agency is a tenant, isolated by RLS in Supabase.
 - ARCA electronic invoicing (issue with CAE, credit notes, QR): [docs/ARCA.md](docs/ARCA.md)
 - Style guide: [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md)
 
+## Screenshots
+
+### Executive Dashboard & Retainer Pacing
+MRR, revenue, margin, team utilization, overdue collections, and monthly retainer burn rate at a glance.
+
+![Executive Dashboard](docs/screenshots/dashboard.png)
+
+### External Connections (MCP Servers, Google Ads, GA4, Search Console & Meta Ads)
+Connect remote MCP servers (Meta Ads official, Windsor.ai, Porter Metrics, Supermetrics, or custom) and read-only OAuth integrations for Google Ads, GA4, Search Console, and Meta Ads.
+
+![External Connections](docs/screenshots/connections.png)
+
+### Connect with AI (Personal MCP Server)
+Generate scoped personal MCP tokens (inheriting each user's RBAC permissions) so Claude, Grok, or ChatGPT can query and draft agency data with full auditability.
+
+![Connect with AI](docs/screenshots/mcp-assistant.png)
+
+### Projects & Retainers
+Track monthly retainers (included hours, rollover, CPI/USD adjustments) alongside agreed deliverables and pacing.
+
+![Projects and Retainers](docs/screenshots/projects.png)
+
+### Invoicing & ARCA
+"To invoice" queue for unbilled retainer months and billable expenses, A/B/C/E invoices, overdue balances, and ARCA CAE/QR support.
+
+![Invoicing](docs/screenshots/invoices.png)
+
+### Public Client Portal
+Shareable no-login portal (`portal.html`) for clients to approve content, review deliverables, check invoices, and monitor ad performance KPIs.
+
+![Client Portal](docs/screenshots/portal.png)
+
 ## Modules
 
 | Module | What it does |
