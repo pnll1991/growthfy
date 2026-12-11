@@ -320,8 +320,11 @@ const realApi = {
   async listMetaTargets(_, { connection_id, client_id }) {
     if (!connection_id) return { pages: [], ig_accounts: [] };
     const { data, error } = await db.functions.invoke('meta-publish', { body: { action: 'list_targets', connection_id, client_id } });
-    if (error) return { pages: [], ig_accounts: [] };
-    return { pages: data?.pages || [], ig_accounts: data?.ig_accounts || [] };
+    if (error) {
+      const e = await functionError(error, 'meta-publish');
+      throw new Error(e.message || 'No se pudieron consultar los destinos autorizados en Meta.');
+    }
+    return { pages: data?.pages || [], ig_accounts: data?.ig_accounts || [], campaigns_enabled: data?.campaigns_enabled === true };
   },
   async publishSocial(_, payload) {
     const { data, error } = await db.functions.invoke('meta-publish', { body: { action: 'publish_social', ...payload } });
@@ -786,8 +789,8 @@ function contentPage() {
     // Fase 4: Publicación directa en redes y Meta Ads
     pub: {
       tab: 'social', client_id: '', content_item_id: null, item_status: '', connection_id: '', target: 'instagram_post',
-      caption: '', media_url: '', media_urls: [], page_id: '', ig_user_id: '', manualIds: false,
-      pages: [], igAccounts: [], targetsLoading: false,
+      caption: '', media_url: '', media_urls: [], page_id: '', ig_user_id: '',
+      pages: [], igAccounts: [], targetsLoading: false, targetsError: '', campaignsEnabled: demo,
       ad_account_id: '', campaign_name: '', objective: 'OUTCOME_LEADS',
       daily_budget: '15', currency: 'USD', destination_url: '', cta: 'LEARN_MORE', initial_status: 'PAUSED',
       busy: false, loading: false, error: '', connections: [], accounts: [], jobs: [],
@@ -2067,6 +2070,12 @@ function contentPage() {
     },
     // ---- Fase 4: Publicación directa en redes y Meta Ads
     get metaAccounts() { return this.pub.accounts.filter(a => a.connection_id === this.pub.connection_id); },
+    get metaDestination() {
+      const p = this.pub;
+      if (p.loading || p.targetsLoading || !p.connection_id || p.targetsError) return null;
+      return p.target === 'facebook_post' ? p.pages.find(x => x.id === p.page_id)
+        : p.igAccounts.find(x => x.id === p.ig_user_id);
+    },
     get pendingMetaItem() {
       return this.pub.content_item_id && this.pub.jobs.some(j => j.content_item_id === this.pub.content_item_id
         && j.target !== 'meta_ad_campaign' && ['sending', 'uncertain'].includes(j.status));
@@ -2125,33 +2134,31 @@ function contentPage() {
       finally { pub.busy = false; }
     },
     changeMetaConnection(id) {
-      Object.assign(this.pub, { connection_id: id, pages: [], igAccounts: [], page_id: '', ig_user_id: '', manualIds: false });
-      this.pub.ad_account_id = this.metaAccounts[0]?.external_id || '';
+      Object.assign(this.pub, { connection_id: id, error: '', ad_account_id: '' });
+      if (demo) this.pub.ad_account_id = this.metaAccounts[0]?.external_id || '';
       return this.loadMetaTargets();
     },
     async loadMetaTargets() {
       const pub = this.pub, connection = pub.connection_id;
-      if (!pub.connection_id) { pub.pages = []; pub.igAccounts = []; return; }
-      pub.targetsLoading = true;
+      const request = pub.targetsRequest = (pub.targetsRequest || 0) + 1;
+      Object.assign(pub, { pages: [], igAccounts: [], page_id: '', ig_user_id: '',
+        targetsLoading: !!connection, targetsError: '', campaignsEnabled: demo });
+      if (!connection) return;
       try {
-        const res = await api().listMetaTargets(app().tenant.id, { connection_id: pub.connection_id, client_id: pub.client_id });
-        if (connection !== pub.connection_id) return;
+        const res = await api().listMetaTargets(app().tenant.id, { connection_id: connection, client_id: pub.client_id });
+        if (request !== pub.targetsRequest) return;
         pub.pages = res.pages || [];
         pub.igAccounts = res.ig_accounts || [];
-        const clName = String(this.clientName(pub.client_id) || '').toLowerCase();
-        if (pub.pages.length && !pub.page_id) {
-          const bestPage = pub.pages.find(p => clName && p.name.toLowerCase().includes(clName)) || pub.pages[0];
-          pub.page_id = bestPage?.id || '';
+        pub.campaignsEnabled = demo || res.campaigns_enabled === true;
+        if (demo) {
+          pub.page_id = pub.pages[0]?.id || '';
+          pub.ig_user_id = pub.igAccounts[0]?.id || '';
         }
-        if (pub.igAccounts.length && !pub.ig_user_id) {
-          const bestIg = pub.igAccounts.find(a => clName && (a.name.toLowerCase().includes(clName) || a.username.toLowerCase().includes(clName.replace(/\s+/g, '')))) || pub.igAccounts[0];
-          pub.ig_user_id = bestIg?.id || '';
-        }
-      } catch {
-        if (connection !== pub.connection_id) return;
-        pub.pages = []; pub.igAccounts = [];
+      } catch (e) {
+        if (request === pub.targetsRequest) pub.targetsError = this.msg(e);
+      } finally {
+        if (request === pub.targetsRequest) pub.targetsLoading = false;
       }
-      pub.targetsLoading = false;
     },
     async openPublishModal({ client_id, content_item_id = null, item_status = '', title = '', copy = '', channel = 'instagram', format = 'post', asset_url = '', asset_urls = [], tab = null } = {}) {
       if (!this.canManage) return;
@@ -2167,7 +2174,7 @@ function contentPage() {
       this.pub = {
         tab: defaultTab, client_id: cid, content_item_id, item_status, connection_id: '', target,
         caption: copy || title || '', media_url: asset_url || normalizedUrls[0] || '', media_urls: normalizedUrls,
-        page_id: '', ig_user_id: '', manualIds: false, pages: [], igAccounts: [], targetsLoading: false,
+        page_id: '', ig_user_id: '', pages: [], igAccounts: [], targetsLoading: false, targetsError: '', campaignsEnabled: demo,
         ad_account_id: '', campaign_name: title || `Campaña · ${this.clientName(cid)}`, objective: 'OUTCOME_LEADS',
         daily_budget: '15', currency: 'USD', destination_url: '', cta: 'LEARN_MORE', initial_status: 'PAUSED',
         busy: false, loading: true, error: '', connections: [], accounts: [], jobs: [],
@@ -2180,14 +2187,15 @@ function contentPage() {
         this.pub.connections = res.connections || [];
         this.pub.accounts = res.accounts || [];
         this.pub.jobs = res.jobs || [];
-        this.pub.connection_id = this.pub.connections[0]?.id || '';
-        this.pub.ad_account_id = this.metaAccounts[0]?.external_id || '';
-        if (this.pub.connection_id) await this.loadMetaTargets();
+        if (demo || pub.connections.length === 1) await this.changeMetaConnection(pub.connections[0]?.id || '');
       } catch (e) { pub.error = this.msg(e); }
       pub.loading = false;
     },
     async runPublishSocial() {
       if (this.pub.busy || !this.pub.client_id || this.metaSocialBlocked) return;
+      const destination = this.metaDestination;
+      if (!destination) return;
+      const facebook = this.pub.target === 'facebook_post';
       const mediaList = this.pub.target === 'instagram_carousel' && (this.pub.media_urls || []).length >= 2
         ? normalizeAssetUrls(this.pub.media_urls, this.pub.media_url).slice(0, 10)
         : [];
@@ -2199,8 +2207,8 @@ function contentPage() {
         caption: String(this.pub.caption || '').trim(),
         media_url: String(this.pub.media_url || mediaList[0] || '').trim() || null,
         ...(mediaList.length ? { media_urls: mediaList } : {}),
-        page_id: String(this.pub.page_id || '').trim() || null,
-        ig_user_id: String(this.pub.ig_user_id || '').trim() || null,
+        page_id: facebook ? destination.id : destination.page_id || null,
+        ig_user_id: facebook ? null : destination.id,
       };
       const err = publishSocialError(payload);
       if (err) { this.pub.error = err; return; }
@@ -2213,7 +2221,11 @@ function contentPage() {
       finally { pub.busy = false; }
     },
     async runCreateMetaCampaign() {
-      if (this.pub.busy || !this.pub.client_id) return;
+      if (this.pub.busy || this.pub.loading || this.pub.targetsLoading || !this.pub.client_id || !this.pub.campaignsEnabled) return;
+      if (!this.metaAccounts.some(a => a.external_id === this.pub.ad_account_id)) {
+        this.pub.error = 'Elegí una cuenta publicitaria asignada a este cliente.';
+        return;
+      }
       const cents = Math.round((Number(String(this.pub.daily_budget || '').replace(',', '.')) || 0) * 100);
       const payload = {
         client_id: this.pub.client_id,

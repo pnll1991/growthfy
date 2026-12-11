@@ -201,7 +201,7 @@ test('Fase 3 Clonador de Ads + Biblioteca por rubro: validaciones, Meta Ad Libra
 test('Fase 4 Publicación directa y Meta Ads: scopes escritura, validaciones y flujo demo', async () => {
   // Scopes de escritura opcionales (sin romper el default ads_read)
   assert.deepEqual(MA.META_SCOPES, ['ads_read']);
-  assert.ok(MA.META_PUBLISH_SCOPES.includes('ads_management') && MA.META_PUBLISH_SCOPES.includes('instagram_content_publish') && MA.META_PUBLISH_SCOPES.includes('pages_manage_posts'));
+  assert.deepEqual(MA.META_PUBLISH_SCOPES, ['ads_read', 'pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'instagram_basic', 'instagram_content_publish']);
   const uWrite = new URL(MA.metaAuthUrl({ appId: '123', redirectUri: 'https://x.supabase.co/functions/v1/connections-hook', state: 's'.repeat(43), write: true }));
   assert.ok(uWrite.searchParams.get('scope').includes('instagram_content_publish'));
 

@@ -1347,7 +1347,7 @@ Tercer conector de Google, con el mismo inicio de sesión, `state`, `connections
 
 Primer conector que no es de Google. Usa el mismo `state` de un solo uso, la misma función `connections-hook` y las mismas orquestaciones (`refreshSites` / `syncConnection`), con su driver (`META_DRIVER` en `js/data/meta-ads.js`, `brand: 'Meta'` para que los mensajes nombren a Meta).
 
-- **Conectar**: `oauth_start { provider: 'meta_ads' }` → diálogo de Facebook (`https://www.facebook.com/v27.0/dialog/oauth`), permiso **`ads_read`** (solo lectura). El flujo manual de Facebook no tiene PKCE: protegen el `state` y el secreto de la app. La vuelta suma `via=meta` a la ruta para que la app nombre a Meta. La conexión se llama «Meta Ads · nombre de la persona» (Meta no da el email sin otro permiso).
+- **Conectar**: `oauth_start { provider: 'meta_ads' }` → diálogo de Facebook (`https://www.facebook.com/v27.0/dialog/oauth`), permiso **`ads_read`** para métricas y los permisos opcionales de publicación descritos en la sección de Meta. El flujo manual de Facebook no tiene PKCE: protegen el `state` y el secreto de la app. La vuelta suma `via=meta` a la ruta para que la app nombre a Meta. La conexión se llama «Meta Ads · nombre de la persona» (Meta no da el email sin otro permiso).
 - **Acceso**: el código se cambia por un acceso corto y este por uno de larga duración (**unos 60 días; Meta no entrega refresh token**). Se guarda cifrado y su vencimiento queda en **`connection.secret_expires_at`** (columna nueva; solo la escribe el servidor). La sincronización diaria intenta renovarlo cuando faltan 30 días o menos (`renewAccess` → acción `renew_secret`, que no toca la última prueba); si Meta no lo renueva, la app avisa y hay que «Volver a conectar». Cada pedido lleva `appsecret_proof`.
 - **Cuentas**: `/me/adaccounts` (paginado por cursor). `connection_account.external_id` = `act_<id>`; las cerradas lo dicen en el nombre.
 - **Datos**: `/act_<id>/insights` con `level=account` por cuenta y mes. Se guardan en `kpi_snapshot` canal **`meta`** con `source = 'meta_ads'`: `spend_cents`, `impressions`, `clicks` (**clics en el enlace**, `inline_link_clicks`, no «todos los clics»), `leads`, `conversions` (compras), `revenue_cents` (valor de las compras) y `currency` (la de la cuenta). Meta informa la misma compra o lead bajo varios tipos de acción: se toma uno solo, el primero que venga de `PURCHASE_TYPES` / `LEAD_TYPES`. Monedas distintas en un mismo cliente: inversión y valor en null.
@@ -1846,7 +1846,9 @@ RLS: lectura con `contenidos:view`; escritura con `contenidos:manage`.
 
 # Publicación directa en redes y Meta Ads — Fase 4 (migración 20261224000400)
 
-Amplía el conector de Meta con los scopes de escritura opcionales (`META_PUBLISH_SCOPES`: `ads_management`, `instagram_content_publish`, `pages_manage_posts`, `pages_read_engagement`, activables tras App Review mediante `META_ENABLE_PUBLISH=true`) y agrega la Edge Function `meta-publish` + historial de publicaciones `publish_job`.
+La función `meta-publish` separa los permisos de Facebook e Instagram de la creación de campañas pagas. Con `META_ENABLE_PUBLISH=true`, Facebook Login pide `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `instagram_basic` e `instagram_content_publish` además de `ads_read`. Solo si también se configura `META_ENABLE_CAMPAIGNS=true` se pide `ads_management` y el servidor permite crear campañas.
+
+`list_targets` consulta los permisos y las páginas administradas en Meta. Expone `pages`, `ig_accounts` con su `page_id` y `campaigns_enabled`. El usuario elige un destino y el servidor vuelve a comprobarlo antes del envío. Los accesos de página se usan dentro de la función y quedan fuera de la respuesta y del historial. Las conexiones previas necesitan una nueva autorización en Facebook para adquirir los permisos adicionales.
 
 ### publish_job — publicaciones directas y campañas creadas en Meta
 | columna | tipo | notas |

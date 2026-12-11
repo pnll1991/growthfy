@@ -816,6 +816,8 @@ test('Meta Ads en la pantalla: textos con Meta, vuelta del inicio de sesión y v
   assert.deepEqual([t.brand, t.accountTitle, t.connectWith, t.opening, t.title, t.a], ['Meta', 'Cuenta de Meta', 'Conectar con Meta', 'Abriendo Meta…', 'Cuentas publicitarias', 'una cuenta publicitaria']);
   assert.equal(t.checkMessage(2), 'Conectó con Meta: 2 cuentas publicitarias.');
   assert.match(t.reconnectHelp, /vence cada 60 días/);
+  assert.match(t.reconnectHelp, /publicar en Facebook e Instagram/);
+  assert.doesNotMatch(t.reconnectHelp, /solo lectura/);
   assert.ok(!/Google/.test(JSON.stringify([t.listEmpty, t.listOff, t.connectToRead, t.reconnectHelp, t.deleteText(1), t.dataHelp])), 'nada dice Google');
   assert.deepEqual([M.providerText('ga4').brand, M.providerText('ga4').connectWith, M.providerText('mcp').brand], ['Google', 'Conectar con Google', 'Google']);
   assert.deepEqual(M.googleReturn('#/conexiones?google=ok&id=abc&via=meta'), { result: 'ok', id: 'abc', via: 'meta' });

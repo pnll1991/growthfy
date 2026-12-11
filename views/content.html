@@ -838,7 +838,7 @@
                       <span x-text="'Descargar todas (' + packGeneratedImages(activePack).length + ')'"></span>
                     </button>
                     <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="activePack.kind === 'ad_pack'" @click="openPackPublish(activePack, 0)">
-                      <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#megaphone"/></svg>Crear campaña Meta Ads
+                      <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#megaphone"/></svg><span x-text="$store.app.demo ? 'Crear campaña Meta Ads' : 'Opciones de Meta'"></span>
                     </button>
                     <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="activePack.kind !== 'ad_pack'" @click="openPackPublish(activePack, 0)">
                       <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#send"/></svg>Publicar en IG / FB
@@ -1198,7 +1198,7 @@
                       <span x-text="'Descargar todas (' + packGeneratedImages(activeClonePack).length + ')'"></span>
                     </button>
                     <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="packTargetFormat(activeClonePack) === 'ad'" @click="openPackPublish(activeClonePack, 0)">
-                      <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#megaphone"/></svg>Crear campaña Meta Ads
+                      <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#megaphone"/></svg><span x-text="$store.app.demo ? 'Crear campaña Meta Ads' : 'Opciones de Meta'"></span>
                     </button>
                     <button type="button" class="btn" data-variant="outline" data-size="xs" x-show="packTargetFormat(activeClonePack) !== 'ad'" @click="openPackPublish(activeClonePack, 0)">
                       <svg class="i xs" aria-hidden="true"><use href="/ui/icons.svg#send"/></svg>Publicar en IG / FB
@@ -1333,7 +1333,7 @@
             <svg class="i"><use :href="'/ui/icons.svg#' + actionIcon(to)"/></svg><span x-text="actionLabel(to)"></span></button>
         </template>
         <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="canManage" @click="openPublishModal({ client_id: draft.client_id, content_item_id: draft.id, item_status: original.status, title: draft.title, copy: draft.copy, channel: draft.channel, format: draft.format, asset_url: draft.asset_url, asset_urls: draft.asset_urls })">
-          <svg class="i"><use href="/ui/icons.svg#send"/></svg>Publicar / Meta Ads
+          <svg class="i"><use href="/ui/icons.svg#send"/></svg>Publicar en Meta
         </button>
       </div>
       <p class="muted xs" x-show="draft.id && readOnly && isAssignee && draftTargets.length">Sos responsable: podés pasarla a producción o a revisión interna.</p>
@@ -1669,10 +1669,10 @@
     <section class="drawer-body stack-md">
       <div class="cl-tabs" role="tablist" aria-label="Destino de publicación">
         <button type="button" role="tab" :aria-selected="pub.tab === 'social'" @click="pub.tab = 'social'; pub.error = ''">Publicar en IG / Facebook</button>
-        <button type="button" role="tab" :aria-selected="pub.tab === 'campaign'" @click="pub.tab = 'campaign'; pub.error = ''">Crear campaña Meta Ads</button>
+        <button type="button" role="tab" x-show="pub.campaignsEnabled || pub.tab === 'campaign'" :aria-selected="pub.tab === 'campaign'" :disabled="!pub.campaignsEnabled || pub.busy" @click="pub.tab = 'campaign'; pub.error = ''">Crear campaña Meta Ads</button>
       </div>
 
-      <p class="small muted" role="status" x-show="!pub.loading && !pub.connection_id">No hay una conexión de Meta disponible para tu usuario. Revisá Conexiones o pedí acceso a quien administra la agencia.</p>
+      <p class="small muted" role="status" x-show="!pub.loading && !pub.connections.length">No hay una conexión de Meta disponible para tu usuario. Revisá Conexiones o pedí acceso a quien administra la agencia.</p>
       <p class="small muted" role="status" x-show="pub.tab === 'social' && metaSocialBlocked"
         x-text="pendingMetaItem ? 'Revisá el envío pendiente en el historial antes de publicar.' : pub.item_status === 'published' ? 'Esta pieza ya se publicó.' : 'Para publicar esta pieza primero debe estar aprobada o programada.'"></p>
 
@@ -1684,15 +1684,25 @@
       <label class="ci-field" x-show="pub.connections.length > 1">
         <span class="ci-k">Conexión de Meta</span>
         <select class="select sm" x-model="pub.connection_id" :disabled="pub.busy" @change="changeMetaConnection($event.target.value)" aria-label="Conexión de Meta">
+          <option value="">Elegí una conexión</option>
           <template x-for="cn in pub.connections" :key="cn.id"><option :value="cn.id" x-text="cn.name"></option></template>
         </select>
       </label>
+
+      <p class="small muted" role="status" x-show="pub.targetsLoading">Consultando destinos autorizados en Meta…</p>
+      <div class="alert" data-variant="destructive" role="alert" x-show="pub.targetsError">
+        <section>
+          <p x-text="pub.targetsError"></p>
+          <p>Si cambió el acceso, usá «Volver a conectar» en Conexiones y autorizá las páginas que administrás.</p>
+          <button type="button" class="link-btn link-u xs" @click="loadMetaTargets()">Reintentar</button>
+        </section>
+      </div>
 
       <!-- Tab 1: Publicar en Instagram / Facebook -->
       <div class="stack-sm" x-show="pub.tab === 'social'">
         <label class="ci-field">
           <span class="ci-k">Destino *</span>
-          <select class="select sm" x-model="pub.target" aria-label="Destino en redes">
+          <select class="select sm" x-model="pub.target" :disabled="pub.busy" aria-label="Destino en redes">
             <template x-for="t in PUBLISH_TARGETS" :key="t.key"><option :value="t.key" x-text="t.label"></option></template>
           </select>
         </label>
@@ -1708,39 +1718,29 @@
           <span class="ci-k" x-text="pub.target.startsWith('instagram_') ? 'URL de imagen o video principal (https://) *' : 'URL de imagen o link adjunto (opcional)'"></span>
           <input class="input sm" type="url" inputmode="url" placeholder="https://…" x-model.trim="pub.media_url">
         </label>
-        <div class="stack-xs" x-show="!pub.loading">
-          <div class="ci-gen-grid">
-            <div class="ci-field" x-show="pub.target === 'facebook_post'">
-              <span class="ci-k">Página de Facebook</span>
-              <template x-if="pub.pages.length && !pub.manualIds">
-                <select class="select sm" x-model="pub.page_id" aria-label="Página de Facebook">
-                  <template x-for="pg in pub.pages" :key="pg.id"><option :value="pg.id" x-text="pg.name + ' (' + pg.id + ')'"></option></template>
-                </select>
-              </template>
-              <template x-if="!pub.pages.length || pub.manualIds">
-                <input class="input sm tnum" placeholder="Ej. 104829103847" x-model.trim="pub.page_id" aria-label="ID de página de Facebook">
-              </template>
-            </div>
-            <div class="ci-field" x-show="pub.target.startsWith('instagram_')">
-              <span class="ci-k">Cuenta de Instagram Business</span>
-              <template x-if="pub.igAccounts.length && !pub.manualIds">
-                <select class="select sm" x-model="pub.ig_user_id" aria-label="Cuenta de Instagram Business">
-                  <template x-for="ig in pub.igAccounts" :key="ig.id"><option :value="ig.id" x-text="(ig.username ? '@' + ig.username + ' · ' : '') + ig.name"></option></template>
-                </select>
-              </template>
-              <template x-if="!pub.igAccounts.length || pub.manualIds">
-                <input class="input sm tnum" placeholder="Ej. 17841400123456" x-model.trim="pub.ig_user_id" aria-label="ID de Instagram Business">
-              </template>
-            </div>
-          </div>
-          <div class="row" x-show="pub.pages.length || pub.igAccounts.length">
-            <button type="button" class="link-btn link-u xs" @click="pub.manualIds = !pub.manualIds" x-text="pub.manualIds ? 'Elegir de la lista detectada' : 'Ingresar ID numérico manualmente'"></button>
-          </div>
+        <div class="stack-xs" x-show="pub.connection_id && !pub.loading && !pub.targetsLoading && !pub.targetsError">
+          <label class="ci-field" x-show="pub.target === 'facebook_post' && pub.pages.length">
+            <span class="ci-k">Página de Facebook *</span>
+            <select class="select sm" x-model="pub.page_id" :disabled="pub.busy" aria-label="Página de Facebook">
+              <option value="">Elegí una página</option>
+              <template x-for="pg in pub.pages" :key="pg.id"><option :value="pg.id" x-text="pg.name + ' (' + pg.id + ')'"></option></template>
+            </select>
+          </label>
+          <label class="ci-field" x-show="pub.target.startsWith('instagram_') && pub.igAccounts.length">
+            <span class="ci-k">Cuenta profesional de Instagram *</span>
+            <select class="select sm" x-model="pub.ig_user_id" :disabled="pub.busy" aria-label="Cuenta profesional de Instagram">
+              <option value="">Elegí una cuenta</option>
+              <template x-for="ig in pub.igAccounts" :key="ig.id"><option :value="ig.id" x-text="(ig.username ? '@' + ig.username + ' · ' : '') + ig.name"></option></template>
+            </select>
+          </label>
+          <p class="small muted" role="status" x-show="pub.target === 'facebook_post' ? !pub.pages.length : !pub.igAccounts.length"
+            x-text="pub.target === 'facebook_post' ? 'No hay páginas autorizadas para publicar. En Conexiones, volvé a conectar Meta y autorizá tu página de Facebook.' : 'No hay cuentas de Instagram autorizadas. Vinculá una cuenta profesional a tu página de Facebook y volvé a conectar Meta en Conexiones.'"></p>
         </div>
       </div>
 
       <!-- Tab 2: Crear campaña Meta Ads -->
-      <div class="stack-sm" x-show="pub.tab === 'campaign'">
+      <p class="small muted" role="status" x-show="pub.tab === 'campaign' && pub.connection_id && !pub.loading && !pub.targetsLoading && !pub.targetsError && !pub.campaignsEnabled">La creación de campañas pagas está desactivada. Podés elegir una publicación en Instagram o Facebook.</p>
+      <div class="stack-sm" x-show="pub.tab === 'campaign' && pub.campaignsEnabled">
         <label class="ci-field">
           <span class="ci-k">Cuenta publicitaria *</span>
           <select class="select sm" x-model="pub.ad_account_id" aria-label="Cuenta publicitaria de Meta">
@@ -1834,8 +1834,8 @@
     <footer>
       <button type="button" class="btn" data-variant="outline" data-size="sm" @click="$el.closest('dialog').close()">Cerrar</button>
       <span class="grow"></span>
-      <button type="button" class="btn" data-size="sm" x-show="pub.tab === 'social'" :disabled="pub.busy || pub.loading || pub.targetsLoading || !pub.connection_id || metaSocialBlocked" @click="runPublishSocial()" x-text="pub.busy ? 'Publicando…' : 'Publicar ahora'"></button>
-      <button type="button" class="btn" data-size="sm" x-show="pub.tab === 'campaign'" :disabled="pub.busy || pub.loading || !pub.connection_id" @click="runCreateMetaCampaign()" x-text="pub.busy ? 'Creando campaña…' : 'Crear campaña en Meta Ads'"></button>
+      <button type="button" class="btn" data-size="sm" x-show="pub.tab === 'social'" :disabled="pub.busy || pub.loading || !metaDestination || metaSocialBlocked" @click="runPublishSocial()" x-text="pub.busy ? 'Publicando…' : 'Publicar ahora'"></button>
+      <button type="button" class="btn" data-size="sm" x-show="pub.tab === 'campaign' && pub.campaignsEnabled" :disabled="pub.busy || pub.loading || pub.targetsLoading || !pub.connection_id || !pub.ad_account_id" @click="runCreateMetaCampaign()" x-text="pub.busy ? 'Creando campaña…' : 'Crear campaña en Meta Ads'"></button>
     </footer>
   </article>
 </dialog>

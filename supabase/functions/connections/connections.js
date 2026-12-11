@@ -25,7 +25,7 @@ export const PROVIDERS = [
     hint: 'Iniciás sesión con Google, asignás cada cuenta publicitaria a un cliente y Growthfy guarda su inversión, impresiones, clics y conversiones de cada mes en los KPIs del cliente (canal Google Ads). Growthfy solo lee: nunca cambia campañas.',
     accountLabel: 'Cuenta', accountHint: 'Las cuentas se leen solas de la cuenta de Google que conectaste.' },
   { id: 'meta_ads', label: 'Meta Ads', auth: 'oauth', available: true, icon: 'megaphone', syncs: true,
-    hint: 'Iniciás sesión con Facebook (solo lectura), asignás cada cuenta publicitaria a un cliente y Growthfy guarda su inversión, impresiones, clics, leads y compras de cada mes en los KPIs del cliente (canal Meta Ads).',
+    hint: 'Conectá Facebook para traer métricas de anuncios al canal Meta Ads. Si autorizás la publicación, también podés compartir contenido en las páginas de Facebook y cuentas de Instagram que elijas.',
     accountLabel: 'Cuenta publicitaria', accountHint: 'Las cuentas publicitarias se leen solas de la cuenta de Meta que conectaste.' },
 ];
 export const PROVIDER_IDS = PROVIDERS.map(p => p.id);

@@ -6,7 +6,9 @@
 //
 // Acciones:
 //   reconcile       { client_id, job_id, confirmed: true, outcome: 'verified' | 'absent', external_id? }
+//   list_targets     { client_id, connection_id }
 //   publish_social   { client_id, content_item_id?, connection_id, target, caption, media_url?, page_id?, ig_user_id? }
+//   Las campañas requieren además META_ENABLE_CAMPAIGNS=true.
 //   create_campaign  { client_id, content_item_id?, connection_id, ad_account_id, campaign_name, objective, daily_budget_cents, currency, destination_url, cta, initial_status? }
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { dispatchPublish, reconcilePublish } from './dispatch.js';
@@ -41,10 +43,11 @@ async function graphPost(baseUrl: string, path: string, params: Record<string, s
   form.set('appsecret_proof', await appSecretProof(token, appSecret));
   const res = await fetch(`${baseUrl}${path}`, {
     method: 'POST',
+    redirect: 'error',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: form.toString(),
     signal: AbortSignal.timeout(20000),
-  });
+  }).catch(() => { throw new Error('No se pudo confirmar la comunicación con Meta.'); });
   let body: Json = {};
   try { body = await res.json(); } catch { /* noop */ }
   if (!res.ok || body?.error) {
@@ -55,18 +58,71 @@ async function graphPost(baseUrl: string, path: string, params: Record<string, s
   return body;
 }
 
-async function graphGet(baseUrl: string, path: string, params: Record<string, string>, token: string, appSecret?: string | null) {
+async function graphGet(baseUrl: string, path: string, params: Record<string, string>, token: string, appSecret: string) {
   const qs = new URLSearchParams(params);
-  if (appSecret) qs.set('appsecret_proof', await appSecretProof(token, appSecret));
+  qs.set('appsecret_proof', await appSecretProof(token, appSecret));
   const res = await fetch(`${baseUrl}${path}?${qs.toString()}`, {
     method: 'GET',
+    redirect: 'error',
     headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(15000),
-  });
+  }).catch(() => { throw new Error('No se pudo consultar a Meta. Probá de nuevo.'); });
   let body: Json = {};
   try { body = await res.json(); } catch { /* noop */ }
   if (!res.ok || body?.error) throw metaFailure(res.status, body?.error);
   return body;
+}
+
+// No seguir paging.next. La URL de Meta puede contener credenciales. Solo
+// reutilizamos el cursor sobre la misma ruta y reconstruimos la prueba.
+async function graphList(base: string, path: string, fields: string, token: string, secret: string) {
+  const rows: Json[] = [], cursors = new Set<string>();
+  let after = '';
+  for (let page = 0; page < 10; page++) {
+    const result = await graphGet(base, path, { fields, limit: '100', ...(after ? { after } : {}) }, token, secret);
+    if (!Array.isArray(result?.data)) throw new Error('Meta devolvió una lista inválida. Volvé a consultar la conexión.');
+    rows.push(...result.data);
+    if (!result.paging?.next) return rows;
+    after = result.paging.cursors?.after;
+    if (typeof after !== 'string' || !after || cursors.has(after)) break;
+    cursors.add(after);
+  }
+  throw new Error('No se pudo completar la lista de Meta. Revisá las páginas autorizadas y volvé a intentar.');
+}
+
+type PageTarget = { id: string; name: string; accessToken: string };
+type InstagramTarget = { id: string; name: string; username: string; page_id: string; accessToken: string };
+const CREATE_TASKS = new Set(['CREATE_CONTENT', 'PROFILE_PLUS_CREATE_CONTENT', 'PROFILE_PLUS_FULL_CONTROL']);
+
+// Facebook Login entrega un acceso de usuario. Pedimos a Meta las páginas que
+// ese usuario puede administrar y el acceso de cada página. La vista y el
+// envío usan la misma verificación, sin confiar en una elección anterior.
+async function socialTargets(base: string, token: string, secret: string, mapped: Map<string, string | null>, clientId: string) {
+  const permissions = await graphList(base, '/me/permissions', 'permission,status', token, secret);
+  const granted = new Set(permissions.filter(p => p.status === 'granted').map(p => p.permission));
+  const facebook = granted.has('pages_manage_posts');
+  const instagram = granted.has('instagram_basic') && granted.has('instagram_content_publish');
+  if (!granted.has('pages_show_list') || !granted.has('pages_read_engagement') || (!facebook && !instagram)) {
+    throw new Error('Faltan permisos de publicación. Volvé a conectar Meta y autorizá las páginas que vas a usar.');
+  }
+  const fields = 'id,name,tasks,access_token' + (instagram ? ',instagram_business_account{id,username,name}' : '');
+  const rows = await graphList(base, '/me/accounts', fields, token, secret);
+  const pages = new Map<string, PageTarget>(), igAccounts = new Map<string, InstagramTarget>();
+  const available = (kind: 'page' | 'ig', id: string) => [id, `${kind}_${id}`, `${kind}:${id}`]
+    .every(key => !mapped.has(key) || mapped.get(key) === clientId);
+  for (const row of rows) {
+    const id = String(row?.id || '');
+    if (!META_ENTITY_ID.test(id) || !available('page', id)) continue;
+    if (!Array.isArray(row.tasks) || !row.tasks.some((task: string) => CREATE_TASKS.has(task))) continue;
+    if (typeof row.access_token !== 'string' || !row.access_token.trim()) continue;
+    const accessToken = row.access_token, name = String(row.name || id);
+    if (facebook) pages.set(id, { id, name, accessToken });
+    const ig = row.instagram_business_account, igId = String(ig?.id || '');
+    if (instagram && META_ENTITY_ID.test(igId) && available('ig', igId)) {
+      igAccounts.set(igId, { id: igId, name: String(ig.name || name), username: String(ig.username || ''), page_id: id, accessToken });
+    }
+  }
+  return { pages, igAccounts };
 }
 
 Deno.serve(async (req: Request) => {
@@ -98,7 +154,7 @@ Deno.serve(async (req: Request) => {
   const clientId = String(body.client_id || '');
   const connectionId = String(body.connection_id || '');
   if (!['list_targets', 'publish_social', 'create_campaign', 'reconcile'].includes(action)) return json({ error: 'Acción desconocida.' }, 400);
-  if (action !== 'list_targets' && !UUID.test(clientId)) return json({ error: 'Falta elegir el cliente.' }, 400);
+  if (!UUID.test(clientId)) return json({ error: 'Falta elegir el cliente.' }, 400);
   if (action !== 'reconcile' && !UUID.test(connectionId)) return json({ error: 'Elegí una conexión de Meta activa.' }, 400);
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -117,37 +173,6 @@ Deno.serve(async (req: Request) => {
   });
   if (connErr || !got?.token_enc || got?.connection?.provider !== 'meta_ads') {
     return json({ error: 'La conexión de Meta no existe o necesita volver a iniciar sesión.' }, 409);
-  }
-
-  const token = await decrypt(got.token_enc, secret);
-  const apiBase = metaApi(metaVersion);
-
-  if (action === 'list_targets') {
-    try {
-      const out = await graphGet(
-        apiBase,
-        '/me/accounts',
-        { fields: 'id,name,instagram_business_account{id,username,name}', limit: '50' },
-        token,
-        metaSecret,
-      );
-      const rawPages: Json[] = Array.isArray(out?.data) ? out.data : [];
-      const pages = rawPages
-        .filter(p => p?.id)
-        .map(p => ({ id: String(p.id), name: String(p.name || p.id) }));
-      const ig_accounts = rawPages
-        .filter(p => p?.instagram_business_account?.id)
-        .map(p => ({
-          id: String(p.instagram_business_account.id),
-          username: String(p.instagram_business_account.username || ''),
-          name: String(p.instagram_business_account.name || p.name || ''),
-          page_id: String(p.id),
-        }));
-      return json({ pages, ig_accounts });
-    } catch {
-      // Si el token solo tiene permisos de Ads y no de Pages/IG, devolvemos listas vacías para permitir carga manual
-      return json({ pages: [], ig_accounts: [] });
-    }
   }
 
   // Verificar que el cliente pertenezca al tenant y no sea el cliente interno (usando userClient)
@@ -199,7 +224,25 @@ Deno.serve(async (req: Request) => {
     }, 409);
   }
 
+  const campaignsEnabled = Deno.env.get('META_ENABLE_CAMPAIGNS') === 'true';
+  if (action === 'create_campaign' && !campaignsEnabled) {
+    return json({ error: 'La creación de campañas de Meta Ads está desactivada.' }, 403);
+  }
+  const apiBase = metaApi(metaVersion);
+  let token: string;
+  try { token = await decrypt(got.token_enc, secret); }
+  catch { return json({ error: 'Volvé a conectar Meta para renovar el acceso.' }, 409); }
+  const targets = () => socialTargets(apiBase, token, metaSecret, accountByExtId, clientId);
   try {
+    if (action === 'list_targets') {
+      const { pages, igAccounts } = await targets();
+      // Lista explícita de campos públicos. Nunca enviar credenciales ni el objeto de Graph al cliente.
+      return json({
+        pages: [...pages.values()].map(({ id, name }) => ({ id, name })),
+        ig_accounts: [...igAccounts.values()].map(({ id, name, username, page_id }) => ({ id, name, username, page_id })),
+        campaigns_enabled: campaignsEnabled,
+      });
+    }
     if (action === 'publish_social') {
       const target = String(body.target || 'instagram_post');
       if (!['instagram_post', 'instagram_carousel', 'instagram_story', 'instagram_reel', 'facebook_post'].includes(target)) {
@@ -220,29 +263,18 @@ Deno.serve(async (req: Request) => {
       }
       const mediaUrls = rawMediaList;
 
-      const checkMappedTarget = (candidates: string[], label: string) => {
-        for (const ext of candidates) {
-          if (!ext) continue;
-          if (accountByExtId.has(ext) && accountByExtId.get(ext) !== clientId) {
-            return `Esa ${label} está asignada a otro cliente en Conexiones.`;
-          }
-        }
-        return '';
-      };
-
-      const post = (path: string, params: Record<string, string>) => graphPost(apiBase, path, params, token, metaSecret);
       const request = { p_item: contentItemId, p_connection: connectionId, p_target: target };
       if (target === 'facebook_post') {
         const pageId = String(body.page_id || '').trim();
         if (!META_ENTITY_ID.test(pageId)) return json({ error: 'Elegí un ID de página de Facebook válido.' }, 400);
-        const mapErr = checkMappedTarget([pageId, `page_${pageId}`, `page:${pageId}`], 'página de Facebook');
-        if (mapErr) return json({ error: mapErr }, 403);
+        const page = (await targets()).pages.get(pageId);
+        if (!page) return json({ error: 'Esta conexión no permite publicar en esa página para este cliente. Revisá los permisos de Meta.' }, 403);
         const params: Record<string, string> = { message: caption };
         if (mediaUrl) params.link = mediaUrl;
         return json(await dispatchPublish(admin, scope, {
           ...request, p_payload: { page_id: pageId, caption, media_url: mediaUrl || null },
         }, {
-          send: () => post(`/${pageId}/feed`, params),
+          send: () => graphPost(apiBase, `/${pageId}/feed`, params, page.accessToken, metaSecret),
           link: (id: string) => `https://www.facebook.com/${id}`,
         }));
       }
@@ -250,13 +282,13 @@ Deno.serve(async (req: Request) => {
       const igUserId = String(body.ig_user_id || '').trim();
       if (!META_ENTITY_ID.test(igUserId)) return json({ error: 'Elegí un ID de cuenta de Instagram Business válido.' }, 400);
       const optPageId = String(body.page_id || '').trim();
-      const mapErr = checkMappedTarget(
-        [igUserId, `ig_${igUserId}`, `ig:${igUserId}`, ...(optPageId ? [optPageId, `page_${optPageId}`, `page:${optPageId}`] : [])],
-        'cuenta de Instagram',
-      );
-      if (mapErr) return json({ error: mapErr }, 403);
       const singleMedia = mediaUrls[0] || mediaUrl;
       if (!singleMedia) return json({ error: 'Instagram requiere una URL https:// de imagen o video para publicar.' }, 400);
+      const ig = (await targets()).igAccounts.get(igUserId);
+      if (!ig || (optPageId && ig.page_id !== optPageId)) {
+        return json({ error: 'Revisá la cuenta de Instagram y su página vinculada. Este destino no está autorizado para el cliente.' }, 403);
+      }
+      const post = (path: string, params: Record<string, string>) => graphPost(apiBase, path, params, ig.accessToken, metaSecret);
       const carousel = target === 'instagram_carousel' && mediaUrls.length >= 2;
       const container = async (params: Record<string, string>) => {
         const created = await post(`/${igUserId}/media`, params);
@@ -278,8 +310,9 @@ Deno.serve(async (req: Request) => {
         },
         send: (creation_id: string) => post(`/${igUserId}/media_publish`, { creation_id }),
         link: async (id: string) => {
-          const info = await graphGet(apiBase, `/${id}`, { fields: 'permalink' }, token, metaSecret);
-          return typeof info?.permalink === 'string' && info.permalink.startsWith('https://') ? info.permalink : null;
+          const info = await graphGet(apiBase, `/${id}`, { fields: 'permalink' }, ig.accessToken, metaSecret);
+          const link = new URL(info.permalink);
+          return link.protocol === 'https:' && /(^|\.)instagram\.com$/.test(link.hostname) ? link.origin + link.pathname : null;
         },
       }));
     }

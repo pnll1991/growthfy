@@ -311,3 +311,12 @@ supabase functions deploy connections-hook --project-ref <ref> --use-api --no-ve
 
 - Pruebas: `node --test tests/meta-ads.test.mjs` y `supabase/tests/46_meta_ads.test.sql`; `node --test tests/search-console.test.mjs tests/ga4.test.mjs tests/google-ads.test.mjs`, `supabase/tests/43_search_console.test.sql`, `44_ga4.test.sql` y `45_google_ads.test.sql`.
 
+#### Publicación en Facebook e Instagram
+
+Las métricas usan `ads_read`. Para habilitar la publicación orgánica, desplegar `connections` y `meta-publish` con verificación de sesión y `connections-hook` con la configuración del callback de arriba. Establecer `META_ENABLE_PUBLISH=true` y mantener `META_ENABLE_CAMPAIGNS=false` para impedir crear campañas pagas. Para suspender la publicación, cambiar `META_ENABLE_PUBLISH` a `false`. El historial y la conciliación permanecen disponibles.
+
+En **Conexiones → Meta Ads → Volver a conectar**, usar la misma cuenta de Facebook y autorizar las páginas y las cuentas profesionales de Instagram vinculadas. Los permisos anteriores no se amplían al cambiar la configuración de Growthfy. Verificar en **Contenidos → Publicar en Meta** que se ofrezcan los destinos esperados antes de elegir uno. Consultar la lista no publica nada.
+
+El servidor verifica los permisos y las tareas de página al listar y al enviar. La cuenta elegida debe pertenecer a la página autorizada. Para las cuentas ajenas al equipo de la app, comprobar en Meta que se hayan aprobado los permisos de publicación. Ver las referencias de [Facebook](https://developers.facebook.com/docs/graph-api/reference/page/feed/) e [Instagram con Facebook Login](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/content-publishing/).
+
+Las pruebas de `node supabase/tests/local/meta-publish-e2e.mjs` usan una API de Meta simulada y PostgreSQL local.

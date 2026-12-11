@@ -27,6 +27,22 @@ test('copias idénticas en las Edge Functions, catálogo e inicio de sesión', (
   assert.ok(migration.includes("ARRAY['search_console', 'ga4', 'google_ads', 'meta_ads']"));
 });
 
+test('publicar en Facebook e Instagram no concede acceso a campañas y la configuración solo la elige el servidor', () => {
+  const args = { appId: '123', redirectUri: 'https://x.supabase.co/functions/v1/connections-hook', state: 's'.repeat(43) };
+  const params = flags => new URL(M.metaAuthUrl({ ...args, ...flags })).searchParams;
+  const organic = params({ write: true });
+  assert.deepEqual(organic.get('scope').split(','), M.META_PUBLISH_SCOPES);
+  assert.equal(organic.get('auth_type'), 'rerequest');
+  assert.equal(organic.get('scope').includes('ads_management'), false);
+  assert.equal(params({ campaigns: true }).get('scope'), 'ads_read');
+  assert.deepEqual(params({ write: true, campaigns: true }).get('scope').split(','), [...M.META_PUBLISH_SCOPES, 'ads_management']);
+  assert.equal(params({ write: true }).get('scope'), organic.get('scope'));
+  const server = readFileSync(new URL('../supabase/functions/connections/index.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(server, /body\.(write|campaigns)\b/);
+  assert.match(server, /META_ENABLE_PUBLISH/);
+  assert.match(server, /META_ENABLE_CAMPAIGNS/);
+});
+
 test('vencimiento y prueba del secreto de la app', async () => {
   assert.equal(M.expiryOf(5183944, Date.parse('2026-11-13T00:00:00Z')), '2027-01-11T23:59:04.000Z');
   for (const bad of [0, -1, 'x', null, undefined]) assert.equal(M.expiryOf(bad), null, String(bad));

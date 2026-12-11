@@ -2,15 +2,15 @@
 // Usa las orquestaciones de search-console.js (refreshSites / syncConnection) con su propio «driver».
 // Copias idénticas en las Edge Functions `connections` y `connections-hook`. Tests: tests/meta-ads.test.mjs.
 //
-// Flujo: la agencia inicia sesión en Facebook (permiso `ads_read`, solo lectura) → Growthfy cambia el código por un acceso de larga duración
+// Flujo: la agencia inicia sesión en Facebook (lectura de anuncios y, si se habilita, publicación orgánica) → Growthfy cambia el código por un acceso de larga duración
 // (unos 60 días; Meta no entrega refresh token) y lo guarda CIFRADO → lista las cuentas publicitarias → la agencia asigna cada una a un cliente →
 // se guardan por mes inversión, impresiones, clics en el enlace, leads, compras y su valor en kpi_snapshot (canal `meta`, source `meta_ads`).
 // Nunca pisa un mes cargado a mano. Cuando el acceso está por vencer, la sincronización diaria intenta renovarlo; si no puede, hay que volver a conectar.
 import { GoogleError } from './search-console.js';
 
 export const META_SCOPES = ['ads_read'];
-/** Scopes ampliados con escritura para publicar en Instagram/Facebook y crear campañas en Meta Ads (requieren App Review y META_ENABLE_PUBLISH=true). */
-export const META_PUBLISH_SCOPES = ['ads_read', 'ads_management', 'instagram_content_publish', 'pages_manage_posts', 'pages_read_engagement'];
+/** La publicación orgánica y la creación de campañas se habilitan por separado. */
+export const META_PUBLISH_SCOPES = [...META_SCOPES, 'pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'instagram_basic', 'instagram_content_publish'];
 /** Versión de la Graph API. Meta retira cada versión a los dos años aprox.: se cambia con META_API_VERSION. */
 export const META_API_VERSION = 'v27.0';
 const versionOf = v => (/^v\d{1,3}\.\d$/.test(String(v ?? '')) ? v : META_API_VERSION);
@@ -21,9 +21,10 @@ export const META_REAUTH_TEXT = 'Meta ya no reconoce el acceso de esta conexión
 
 // ---------------------------------------------------------------- inicio de sesión
 /** Dirección de Facebook donde la persona autoriza. Sin PKCE (el flujo manual de Facebook no lo tiene): protegen el `state` de un solo uso y el secreto de la app. */
-export function metaAuthUrl({ appId, redirectUri, state, version, write = false }) {
-  const scopes = write ? META_PUBLISH_SCOPES : META_SCOPES;
-  return `https://www.facebook.com/${versionOf(version)}/dialog/oauth?` + new URLSearchParams({ client_id: appId, redirect_uri: redirectUri, state, response_type: 'code', scope: scopes.join(',') });
+export function metaAuthUrl({ appId, redirectUri, state, version, write = false, campaigns = false }) {
+  const scopes = write ? [...META_PUBLISH_SCOPES] : [...META_SCOPES];
+  if (write && campaigns) scopes.push('ads_management');
+  return `https://www.facebook.com/${versionOf(version)}/dialog/oauth?` + new URLSearchParams({ client_id: appId, redirect_uri: redirectUri, state, response_type: 'code', scope: scopes.join(','), ...(write ? { auth_type: 'rerequest' } : {}) });
 }
 /** `expires_in` (segundos) → fecha ISO de vencimiento; null si Meta no dice cuándo vence. */
 export function expiryOf(expiresIn, now = Date.now()) {
