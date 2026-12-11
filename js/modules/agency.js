@@ -470,7 +470,6 @@ function agencyPage() {
 }
 
 register({
-  id: 'agency', path: 'agencia', label: 'Configuración', icon: 'settings', group: 'Agencia', order: 90,
-  permission: ['agencia:manage'], template: '/views/agency.html', component: agencyPage,
+  id: 'agency', component: agencyPage,
   commands: () => instanceOf('agency')?.commands() || [],
 });

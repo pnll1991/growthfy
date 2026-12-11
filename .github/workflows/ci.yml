@@ -42,3 +42,9 @@ jobs:
           sudo locale-gen en_US.UTF-8
           npm ci
           npm test
+
+      - name: Check publishing and image generation with simulated providers
+        working-directory: supabase/tests/local
+        run: |
+          node meta-publish-e2e.mjs
+          node creative-image-e2e.mjs

@@ -578,12 +578,12 @@
       <!-- Rentabilidad -->
       <div class="stack-md" role="tabpanel" id="cl-panel-rentabilidad" aria-labelledby="cl-tab-rentabilidad" x-show="mode === 'view' && tab === 'rentabilidad' && canFinance">
         <div class="stack-xs" x-show="workLoading && !profit"><div class="skeleton h5"></div><div class="skeleton row"></div><div class="skeleton row"></div></div>
-        <div class="alert" data-variant="destructive" role="alert" x-show="workError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-          <section><p><span x-text="'No se pudo calcular la rentabilidad: ' + workError"></span> <button type="button" class="link-btn link-u" @click="loadWork(true)">Reintentar</button></p></section></div>
+        <div class="alert" data-variant="destructive" role="alert" x-show="profitError"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+          <section><p><span x-text="'No se pudo calcular la rentabilidad. ' + profitError"></span> <button type="button" class="link-btn link-u" @click="loadWork(true)">Reintentar</button></p></section></div>
         <template x-if="profit">
           <div class="stack-md">
-            <div class="alert" data-variant="warning" role="alert" x-show="profit.rows.some(r => r.missing_fx) || profit.closed.missing_fx"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-              <section><p x-text="profit.missing.length ? 'Falta el tipo de cambio de ' + profit.missing.join(', ') + ' en algún mes: esos montos no se suman. Cargalo en Configuración → Tipos de cambio.' : 'Falta algún tipo de cambio: hay montos que no se pudieron convertir.'"></p></section></div>
+            <div class="alert" data-variant="warning" role="alert" x-show="profit.missing.length"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+              <section><p x-text="missingRateText(profit.missing)"></p><p>Cargá las cotizaciones en Configuración → Tipos de cambio.</p></section></div>
             <div class="stack-xs">
               <strong class="small">Últimos 3 meses cerrados <span class="muted" x-text="'· en ' + (profit.currency === 'USD' ? 'dólares (US$)' : profit.currency)"></span></strong>
               <div class="drawer-stats" :class="hoursOn ? 'cl-dstats4' : 'cl-dstats'">
@@ -611,8 +611,8 @@
                 </tbody>
               </table>
             </div>
-            <p class="muted xs" x-show="profit.rows.some(r => r.current)">El mes en curso se mide «a la fecha»: prorratea el fee por lo que pasó del mes y no es comparable con los meses cerrados. <span x-show="profit.converted">Los montos con «≈» están convertidos a <span x-text="profit.currency"></span> con la cotización de cada mes (</span><a class="link-u" href="#/agencia" x-show="profit.converted">Tipos de cambio</a><span x-show="profit.converted">).</span></p>
-            <p class="muted xs" x-text="'Ingreso: fee de los proyectos mensuales y la parte del mes de los puntuales. Costo: ' + (hoursOn ? 'horas cargadas × costo por hora de cada persona, más gastos del cliente' : 'los gastos del cliente') + ' (sin la pauta que se le re-factura).'"></p>
+            <p class="muted xs" x-show="profit.rows.some(r => r.current)">El mes en curso se mide «a la fecha»: prorratea el fee por lo que pasó del mes y no es comparable con los meses cerrados. <span x-show="profit.converted">Los montos con «≈» están convertidos a <span x-text="profit.currency"></span> con la cotización de cada carga o gasto y la del cierre para el ingreso (</span><a class="link-u" href="#/agencia" x-show="profit.converted">Tipos de cambio</a><span x-show="profit.converted">).</span></p>
+            <p class="muted xs" x-text="'Ingreso: fee de los proyectos mensuales y la parte del mes de los puntuales. Costo: ' + (hoursOn ? 'horas cargadas × costo por hora de cada persona, más gastos del cliente' : 'los gastos del cliente y el costo de las horas que ya estaban registradas') + ' (sin la pauta que se le re-factura).'"></p>
             <div class="empty-state compact" x-show="!profit.any"><span class="ic"><svg class="i"><use href="/ui/icons.svg#chart"/></svg></span><strong>Sin ingresos ni costos en estos meses</strong></div>
           </div>
         </template>

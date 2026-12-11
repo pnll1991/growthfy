@@ -1672,10 +1672,9 @@
         <button type="button" role="tab" :aria-selected="pub.tab === 'campaign'" @click="pub.tab = 'campaign'; pub.error = ''">Crear campaña Meta Ads</button>
       </div>
 
-      <div class="alert" data-variant="warning" x-show="pub.content_item_id && pub.item_status && !['approved', 'scheduled', 'published'].includes(pub.item_status)">
-        <svg class="i"><use href="/ui/icons.svg#info"/></svg>
-        <section><p>Esta pieza todavía no está aprobada por el cliente. Podés publicarla igual si ya tienen el visto bueno.</p></section>
-      </div>
+      <p class="small muted" role="status" x-show="!pub.loading && !pub.connection_id">No hay una conexión de Meta disponible para tu usuario. Revisá Conexiones o pedí acceso a quien administra la agencia.</p>
+      <p class="small muted" role="status" x-show="pub.tab === 'social' && metaSocialBlocked"
+        x-text="pendingMetaItem ? 'Revisá el envío pendiente en el historial antes de publicar.' : pub.item_status === 'published' ? 'Esta pieza ya se publicó.' : 'Para publicar esta pieza primero debe estar aprobada o programada.'"></p>
 
       <div class="alert" data-variant="destructive" role="alert" x-show="pub.error">
         <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
@@ -1684,7 +1683,7 @@
 
       <label class="ci-field" x-show="pub.connections.length > 1">
         <span class="ci-k">Conexión de Meta</span>
-        <select class="select sm" x-model="pub.connection_id" @change="loadMetaTargets()" aria-label="Conexión de Meta">
+        <select class="select sm" x-model="pub.connection_id" :disabled="pub.busy" @change="changeMetaConnection($event.target.value)" aria-label="Conexión de Meta">
           <template x-for="cn in pub.connections" :key="cn.id"><option :value="cn.id" x-text="cn.name"></option></template>
         </select>
       </label>
@@ -1746,7 +1745,7 @@
           <span class="ci-k">Cuenta publicitaria *</span>
           <select class="select sm" x-model="pub.ad_account_id" aria-label="Cuenta publicitaria de Meta">
             <option value="">Elegí una cuenta</option>
-            <template x-for="ac in pub.accounts" :key="ac.external_id"><option :value="ac.external_id" x-text="ac.name"></option></template>
+            <template x-for="ac in metaAccounts" :key="ac.external_id"><option :value="ac.external_id" x-text="ac.name"></option></template>
           </select>
         </label>
         <label class="ci-field">
@@ -1793,17 +1792,41 @@
       </div>
 
       <!-- Historial reciente de publicaciones del cliente -->
-      <div class="stack-xs" x-show="pub.jobs.length">
-        <span class="ci-k">Publicaciones y campañas recientes</span>
-        <template x-for="j in pub.jobs.slice(0, 5)" :key="j.id">
+      <div class="stack-xs">
+        <div class="row wrap">
+          <span class="ci-k grow">Historial de Meta</span>
+          <button type="button" class="link-btn link-u xs" :disabled="pub.busy || pub.loading" @click="refreshMetaHistory()">Actualizar historial</button>
+        </div>
+        <template x-for="j in pub.jobs" :key="j.id">
           <div class="cc-pub-job">
             <div class="row gap-xs wrap">
               <strong class="xs" x-text="PUBLISH_TARGET_LABEL[j.target] || j.target"></strong>
-              <span class="badge xs" :class="j.status === 'published' ? 'ok' : j.status === 'error' ? 'danger' : 'warn'" data-variant="outline" x-text="j.status === 'published' ? 'Publicada' : j.status === 'paused' ? 'Pausada' : j.status === 'error' ? 'Error' : j.status"></span>
+              <span class="badge xs" :class="j.status === 'published' ? 'ok' : j.status === 'error' ? 'danger' : 'warn'" data-variant="outline" x-text="j.status === 'published' ? 'Publicada' : j.status === 'paused' ? 'Pausada' : j.status === 'error' ? 'Sin publicar' : j.status === 'uncertain' ? 'Por verificar' : j.status === 'sending' ? 'En curso' : j.status"></span>
               <span class="grow"></span>
               <a class="xs link-u" x-show="j.external_url" :href="j.external_url" target="_blank" rel="noopener noreferrer">Abrir en Meta</a>
             </div>
-            <span class="xs muted" x-text="j.payload?.campaign_name || j.payload?.caption || j.error || 'Enviada'"></span>
+            <span class="xs muted" x-text="j.payload?.campaign_name || j.payload?.caption || ''"></span>
+            <span class="xs muted" x-text="[j.payload?.ad_account_id || j.payload?.page_id || j.payload?.ig_user_id, new Date(j.created_at).toLocaleString('es-AR')].filter(Boolean).join(' · ')"></span>
+            <p class="xs" x-show="j.external_id && !j.external_url" x-text="'ID en Meta · ' + j.external_id"></p>
+            <p class="xs" x-show="j.error" x-text="j.error"></p>
+            <template x-if="['sending','uncertain'].includes(j.status)">
+              <details class="small" x-data="{ external: '', checked: false }">
+                <summary>Verificar envío</summary>
+                <div class="stack-xs">
+                  <p class="xs muted">Buscá esta publicación o campaña en Meta. Si el envío sigue en curso, esperá tres minutos y actualizá el historial. Verificar no vuelve a enviar.</p>
+                  <p class="xs" x-show="j.external_id && j.external_url" x-text="'ID en Meta · ' + j.external_id"></p>
+                  <label class="ci-field" x-show="!j.external_id">
+                    <span class="ci-k">ID en Meta si ya se publicó o creó</span>
+                    <input class="input sm" x-model.trim="external" placeholder="Ej. 123456_789012">
+                  </label>
+                  <label class="row xs"><input type="checkbox" x-model="checked">Revisé la cuenta y confirmé el resultado en Meta</label>
+                  <button type="button" class="btn" data-size="sm" :disabled="pub.busy || !checked || !(j.external_id || external)"
+                    @click="reconcileMeta(j, 'verified', j.external_id || external, checked)">Registrar envío existente</button>
+                  <button type="button" class="btn" data-variant="outline" data-size="sm" x-show="!j.external_id && !external" :disabled="pub.busy || !checked"
+                    @click="reconcileMeta(j, 'absent', null, checked)">Confirmar que no se envió</button>
+                </div>
+              </details>
+            </template>
           </div>
         </template>
       </div>
@@ -1811,8 +1834,8 @@
     <footer>
       <button type="button" class="btn" data-variant="outline" data-size="sm" @click="$el.closest('dialog').close()">Cerrar</button>
       <span class="grow"></span>
-      <button type="button" class="btn" data-size="sm" x-show="pub.tab === 'social'" :disabled="pub.busy" @click="runPublishSocial()" x-text="pub.busy ? 'Publicando…' : 'Publicar ahora'"></button>
-      <button type="button" class="btn" data-size="sm" x-show="pub.tab === 'campaign'" :disabled="pub.busy" @click="runCreateMetaCampaign()" x-text="pub.busy ? 'Creando campaña…' : 'Crear campaña en Meta Ads'"></button>
+      <button type="button" class="btn" data-size="sm" x-show="pub.tab === 'social'" :disabled="pub.busy || pub.loading || pub.targetsLoading || !pub.connection_id || metaSocialBlocked" @click="runPublishSocial()" x-text="pub.busy ? 'Publicando…' : 'Publicar ahora'"></button>
+      <button type="button" class="btn" data-size="sm" x-show="pub.tab === 'campaign'" :disabled="pub.busy || pub.loading || !pub.connection_id" @click="runCreateMetaCampaign()" x-text="pub.busy ? 'Creando campaña…' : 'Crear campaña en Meta Ads'"></button>
     </footer>
   </article>
 </dialog>

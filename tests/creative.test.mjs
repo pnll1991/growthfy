@@ -242,7 +242,7 @@ test('Generación de imágenes IA: renderVisualCardDataUrl, asset_url en packIte
     funnel_stage: 'tofu', aspect_ratio: '4:5', break_brand_aesthetic: false,
   });
   const imgRes = await CC.demoApi.generateVisualImage(null, {
-    client_id: 'c1', pack_id: adRes.pack.id, item_index: 0, prompt: 'Foto editorial de medialunas con luz natural',
+    client_id: 'c1', pack_id: adRes.pack.id, item_id: adRes.pack.items[0].item_id, edit_version: 0,
   });
   assert.ok(imgRes.image_url.startsWith('data:image/svg+xml;'));
   assert.equal(imgRes.pack.items[0].image_url, imgRes.image_url);
@@ -270,7 +270,7 @@ test('Estudio Visual ampliado: generar Posts, Carruseles e Historias con IA, clo
   assert.equal(postRes.pack.kind, 'post_pack');
   assert.equal(postRes.pack.items.length, 3);
   assert.equal(CR.packTargetFormat(postRes.pack), 'post');
-  const postImg = await CC.demoApi.generateVisualImage(null, { client_id: 'c1', pack_id: postRes.pack.id, item_index: 0 });
+  const postImg = await CC.demoApi.generateVisualImage(null, { client_id: 'c1', pack_id: postRes.pack.id, item_id: postRes.pack.items[0].item_id, edit_version: 0 });
   assert.ok(postImg.image_url.startsWith('data:image/svg+xml;'));
   const postItem = CR.packItemToContentItem(postRes.pack, 0, { client_id: 'c1', publish_on: '2026-12-23', status: 'idea' });
   assert.equal(postItem.channel, 'linkedin');
@@ -289,7 +289,7 @@ test('Estudio Visual ampliado: generar Posts, Carruseles e Historias con IA, clo
   assert.equal(storyRes.pack.items.length, 4);
   assert.equal(CR.packTargetFormat(storyRes.pack), 'story');
   assert.ok(storyRes.pack.items[0].sticker && storyRes.pack.items[0].frame_role);
-  const storyImg = await CC.demoApi.generateVisualImage(null, { client_id: 'c1', pack_id: storyRes.pack.id, item_index: 0 });
+  const storyImg = await CC.demoApi.generateVisualImage(null, { client_id: 'c1', pack_id: storyRes.pack.id, item_id: storyRes.pack.items[0].item_id, edit_version: 0 });
   assert.ok(storyImg.image_url.startsWith('data:image/svg+xml;'));
   // Secuencia completa en 1 content_item
   const wholeStory = CR.packItemToContentItem(storyRes.pack, null, { client_id: 'c1', publish_on: '2026-12-24', status: 'idea' });
@@ -355,15 +355,16 @@ test('Fase 6: activo tipo logo, galería multi-lámina asset_urls, generación p
   assert.ok(igRes.research.summary);
   assert.ok(Array.isArray(igRes.research.brand_colors));
 
-  // 3. Generación concurrente de imágenes con item_patch + refinement sin pisar otras láminas
+  // 3. Generación concurrente de imágenes tras guardar las ediciones, con refinement sin pisar otras láminas
   const storyPackRes = await CC.demoApi.generateVisualPack(null, {
     client_id: 'c1', kind: 'story_pack', title: 'Secuencia taller', story_count: 3, aspect_ratio: '9:16',
   });
   const pkId = storyPackRes.pack.id;
-  await Promise.all([0, 1, 2].map(idx =>
+  const edited = await CC.demoApi.updatePack(null, pkId, { items: storyPackRes.pack.items.map((it, idx) =>
+    ({ ...it, headline: `Historia editada ${idx + 1}` })) });
+  await Promise.all(edited.items.map((it, idx) =>
     CC.demoApi.generateVisualImage(null, {
-      client_id: 'c1', pack_id: pkId, item_index: idx,
-      item_patch: { headline: `Historia editada ${idx + 1}` },
+      client_id: 'c1', pack_id: pkId, item_id: it.item_id, edit_version: it.edit_version,
       refinement: idx === 1 ? 'luz más cálida' : '',
     }),
   ));
@@ -406,4 +407,30 @@ test('Fase 6: activo tipo logo, galería multi-lámina asset_urls, generación p
     client_id: 'c1', target: 'instagram_carousel', caption: 'Carrusel roto',
     media_urls: ['http://inseguro.com/1.png', 'https://ok.com/2.png'],
   }).includes('https://'));
+});
+
+test('una imagen tardía conserva las correcciones y se descarta si existe una generación posterior', async () => {
+  const { pack } = await CC.demoApi.generateVisualPack(null, { client_id: 'c1', kind: 'story_pack', title: 'Corrección en paralelo', story_count: 3 });
+  const it = pack.items[0];
+  const args = { client_id: pack.client_id, pack_id: pack.id, item_id: it.item_id, edit_version: it.edit_version };
+  const generating = CC.demoApi.generateVisualImage(null, args);
+  it.headline = 'Titular actualizado';
+  await CC.demoApi.updatePack(null, pack.id, { items: pack.items });
+  const result = await generating;
+  assert.equal(result.pack.items[0].headline, it.headline);
+  await assert.rejects(CC.demoApi.generateVisualImage(null, args), /cambió/);
+  args.edit_version = result.pack.items[0].edit_version;
+  const older = CC.demoApi.generateVisualImage(null, args);
+  const newer = CC.demoApi.generateVisualImage(null, args);
+  await assert.rejects(older, /más reciente/);
+  const latest = await newer;
+  assert.equal(latest.pack.items[0].image_committed, 3);
+  const { applyGeneratedImage, acceptEdits } = await import('../js/data/creative-images.js');
+  const draft = structuredClone(latest.pack);
+  draft.items[0].headline = 'Texto todavía sin guardar';
+  applyGeneratedImage(draft, result.pack, it.item_id);
+  assert.equal(draft.items[0].image_committed, 3);
+  const merged = acceptEdits(draft, result.pack, true);
+  assert.equal(merged.items[0].headline, draft.items[0].headline);
+  assert.equal(merged.items[0].image_committed, 3);
 });

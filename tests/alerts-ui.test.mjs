@@ -67,7 +67,7 @@ test('refresco automático: el shell avisa con gf:refresh y los page-head no tie
 });
 
 test('menú: Estrategia sale del menú (vive en la ficha del cliente) y «Reportar un error» va en el menú de la persona', () => {
-  assert.match(read('js/modules/strategy.js'), /menu: false, parent: 'clients'/);
+  assert.match(read('js/routes.js'), /menu: false, parent: 'clients'/);
   assert.match(read('js/shell.js'), /x\.menu !== false/);
   assert.match(read('js/modules/clients.js'), /id: 'estrategia', label: 'Estrategia'/);
   const html = read('index.html');

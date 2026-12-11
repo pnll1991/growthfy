@@ -1,0 +1,34 @@
+BEGIN;
+\ir _setup.sql
+GRANT USAGE ON SCHEMA t TO service_role;
+GRANT SELECT ON t.ids TO service_role;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA t TO service_role;
+SELECT t.as_m('a1');
+INSERT INTO public.creative_pack (id, client_id, kind, title, items, created_by)
+VALUES (t.set_id('pk',gen_random_uuid()),t.id('c1'),'post_pack','Piezas','[{"headline":"Antes"},{"headline":"Otra"}]',t.id('a1'));
+SELECT t.set_id('it',(SELECT (items->0->>'item_id')::uuid FROM public.creative_pack WHERE id=t.id('pk')));
+SELECT t.set_id('other',(SELECT (items->1->>'item_id')::uuid FROM public.creative_pack WHERE id=t.id('pk')));
+SELECT t.eq('identidades distintas', t.id('it') <> t.id('other'), true);
+SELECT t.fails($$SELECT public.creative_image(t.id('A'),t.id('c1'),t.id('pk'),t.id('it'),0)$$,'permission denied','el editor no puede adjuntar archivos arbitrarios');
+SELECT t.as_postgres();
+SET LOCAL ROLE service_role;
+SELECT t.fails($$SELECT public.creative_image(t.id('B'),t.id('c1'),t.id('pk'),t.id('it'),0)$$,'No encontramos','límite de agencia');
+SELECT t.eq('reserva versión actual',(public.creative_image(t.id('A'),t.id('c1'),t.id('pk'),t.id('it'),0)).items->0->>'image_generation','1');
+SELECT t.as_m('a1');
+SELECT public.patch_creative_pack_item(t.id('pk'),0,'{"headline":"Corregido"}');
+UPDATE public.creative_pack SET items=jsonb_build_array(items->1,items->0) WHERE id=t.id('pk');
+SELECT t.fails($$SELECT public.patch_creative_pack_item(t.id('pk'),1,'{"edit_version":0,"headline":"Antes"}')$$,'lámina cambió','rechaza la copia anterior');
+SELECT t.as_postgres();
+SET LOCAL ROLE service_role;
+SELECT t.fails($$SELECT public.creative_image(t.id('A'),t.id('c1'),t.id('pk'),t.id('it'),0)$$,'lámina cambió','no se genera con una edición desactualizada');
+SELECT public.creative_image(t.id('A'),t.id('c1'),t.id('pk'),t.id('it'),0,1,'https://ejemplo.test/1',t.id('A') || '/' || t.id('c1') || '/packs/1');
+SELECT t.eq('conserva la corrección y sigue el id al reordenar', (SELECT (items->1->>'headline')||'/'||(items->1->>'image_url') FROM public.creative_pack WHERE id=t.id('pk')),'Corregido/https://ejemplo.test/1');
+SELECT t.eq('otra lámina intacta',(SELECT items->0->>'image_url' FROM public.creative_pack WHERE id=t.id('pk')),NULL::text);
+SELECT public.creative_image(t.id('A'),t.id('c1'),t.id('pk'),t.id('it'),1);
+SELECT public.creative_image(t.id('A'),t.id('c1'),t.id('pk'),t.id('it'),1);
+SELECT public.creative_image(t.id('A'),t.id('c1'),t.id('pk'),t.id('it'),1,3,'https://ejemplo.test/3',t.id('A') || '/' || t.id('c1') || '/packs/3');
+SELECT t.fails($$SELECT public.creative_image(t.id('A'),t.id('c1'),t.id('pk'),t.id('it'),1,2,'https://ejemplo.test/2',t.id('A') || '/' || t.id('c1') || '/packs/2')$$,'más reciente','no pisa con una generación anterior');
+SELECT t.as_m('a1');
+SELECT public.patch_creative_pack_item(t.id('pk'),1,'{"image_url":"https://ejemplo.test/1","headline":"Final"}');
+SELECT t.eq('guardar luego de generar conserva el archivo nuevo',(SELECT items->1->>'image_url' FROM public.creative_pack WHERE id=t.id('pk')),'https://ejemplo.test/3');
+ROLLBACK;

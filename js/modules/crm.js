@@ -857,9 +857,7 @@ function crmPage() {
 }
 
 register({
-  id: 'crm', path: 'comercial', label: 'Oportunidades', icon: 'funnel', group: 'Comercial', order: 12,
-  permission: ['crm:view'], template: '/views/crm.html', component: crmPage,
-  badge: () => Alpine.store('counts').deals,
+  id: 'crm', component: crmPage,
   search: q => instanceOf('crm')?.search(q) || [],
   commands: () => instanceOf('crm')?.commands() || [],
 });

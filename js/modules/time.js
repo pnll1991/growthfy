@@ -1077,7 +1077,6 @@ function timePage() {
 }
 
 register({
-  id: 'time', path: 'horas', label: 'Horas', icon: 'timer', group: 'Operación', order: 50,
-  permission: ['horas:own', 'horas:view_all'], template: '/views/time.html', component: timePage,
+  id: 'time', component: timePage,
   commands: () => instanceOf('time')?.commands() || [],
 });

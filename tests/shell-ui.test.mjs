@@ -24,8 +24,8 @@ test('menú: los inventarios no llevan número y cada número dice qué cuenta',
   assert.match(sh, /invoices: \{ tone: 'alert'/);
   assert.match(read('index.html'), /:title="m\.countTitle"/);
 });
-test('pestañas de pantalla: un solo componente (.cl-tabs) en Equipo, Configuración y Consola', () => {
-  for (const f of ['views/team.html', 'views/agency.html', 'views/dev.html']) {
+test('pestañas de pantalla: un solo componente (.cl-tabs) en Bots, Equipo, Configuración y Consola', () => {
+  for (const f of ['views/bots.html', 'views/team.html', 'views/agency.html', 'views/dev.html']) {
     const html = read(f);
     assert.match(html, /class="cl-tabs page-tabs" role="tablist"/, f);
     assert.doesNotMatch(html, /class="tabbar"/, f);

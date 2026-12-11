@@ -2,7 +2,8 @@
 // módulo y limpie el hash, y que cada ruta que arma la base exista como pantalla.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { routes } from '../js/routes.js';
 import { deepLink } from '../js/data/deeplink.js';
 
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
@@ -19,17 +20,14 @@ test('el shell abre la entidad con el método del módulo (TARGETS de alerts.js)
   const sh = read('js/shell.js');
   assert.match(read('js/alerts.js'), /export const TARGETS = \{/);
   assert.match(sh, /import \{ TARGETS \} from '\.\/alerts\.js';/);
-  assert.match(sh, /this\.page = next;\s+this\.openDeepLink\(\);/, 'en cada fixRoute (al entrar y en hashchange)');
-  assert.match(sh, /history\.replaceState\(null, '', '#\/' \+ \(modules\.find\(x => x\.id === this\.page\)\?\.path \|\| link\.path\)\)/);
-  assert.match(sh, /instanceOf\(m\.id\)\?\.\[t\.method\]\?\.\(link\.id\)/);
+  assert.match(sh, /this\.page = next;\s+if \(this\.view === 'app'\) this\.openPage\(\);/);
+  assert.match(sh, /await this\.readyView\(id\).*location\.hash !== hash/);
+  assert.match(sh, /history\.replaceState\(null, '', '#\/' \+ m\.path\)/);
+  assert.match(sh, /instanceOf\(id\)\?\.\[target\.method\]\?\.\(link\.id\)/);
 });
 
 test('cada ruta que arman los webhooks es una pantalla de la app con su método para abrir la entidad', () => {
-  const paths = new Map();
-  for (const f of readdirSync(new URL('../js/modules/', import.meta.url))) {
-    const m = read('js/modules/' + f).match(/id: '([a-z]+)',(?: dataName: '[A-Za-z]+',)? path: '([a-z-]+)'/);
-    if (m) paths.set(m[2], m[1]);
-  }
+  const paths = new Map(routes.map(r => [r.path, r.id]));
   const sql = read('supabase/migrations/20261207000100_webhooks.sql');
   const used = [...new Set([...sql.matchAll(/'#\/([a-z-]+)/g)].map(x => x[1]))].sort();
   assert.deepEqual(used, ['conexiones', 'contenidos', 'dev', 'facturacion', 'tareas']);

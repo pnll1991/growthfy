@@ -145,6 +145,7 @@ moneda, también desde Datos o la API); se lee con `proyectos:fees`. Sin INSERT/
 | title | text | 1–200 |
 | description | text null | |
 | status | text | `pending`, `approved` (desde 20261210000100), `in_progress`, `review`, `done` (Pendiente → Aprobada → En curso → En revisión → Terminada) |
+| review_version | bigint | se inicia en 0 y la base la incrementa en cada edición. Para pedir cambios se usa la versión con la que se abrió la revisión |
 | priority | text | `urgent`, `high`, `normal`, `low` |
 | assigned_to | uuid null | → member |
 | start_date, end_date | date | end ≥ start |
@@ -231,6 +232,7 @@ factura con CAE de producción sin nota de crédito autorizada, ni una con la em
 ### invoice_line
 `invoice_id`, `description`, `quantity numeric(12,2)`, `unit_cents bigint`, `amount_cents bigint` (= round(quantity × unit)),
 `project_id null`, `period date null` (retainer: mes facturado), `expense_id null` (re-facturación), `kind` ∈ `fee`, `hours`, `expense`, `other`.
+`line_no integer null` indica el orden del editor desde 1. Los documentos anteriores y los creados por otros flujos pueden no tener posición.
 Un mismo `(project_id, period)` de tipo `fee` no puede estar en dos facturas no anuladas (índice único parcial).
 
 ### payment — cobro de una factura
@@ -255,6 +257,9 @@ Todas validan tenant y permisos adentro. Ninguna se le concede a `anon`.
 | `create_agency(p_name text, p_member_name text, p_profile jsonb default null) → uuid` | usuario autenticado sin agencia | crea tenant, tenant_settings, los 5 roles de fábrica y el member dueño (`is_owner`); con perfil guarda `agency_profile` y fija `enabled_modules` (migración 20261117000100) |
 | `effective_permissions() → text[]` | autenticado | permisos efectivos de quien llama |
 | `current_context() → jsonb` | autenticado | `{ member: {...}, tenant: {...}, settings: {...}, permissions: [...] }` |
+| `request_task_changes(p_task_id uuid, p_version bigint, p_message text, p_position double precision) → task` | tareas:manage | bloquea la revisión vigente, guarda el comentario con la mención y devuelve la tarea a En curso para una persona o Pendiente para un agente. Los agentes no pueden aprobar ni terminar tareas |
+| `agency_profitability(p_from date, p_to date, p_client_id uuid default null, p_project_id uuid default null) → jsonb` | finanzas:view | hasta 36 meses completos de la agencia, de un cliente (requiere clientes:view) o de un proyecto (requiere proyectos:view y proyectos:fees). Devuelve `currency` y `months` con montos del mes, estimación a la fecha y cotizaciones faltantes por fecha y moneda. Usa la misma función de conversión por registro que Inicio y Reportes |
+| `save_invoice_draft(p_invoice_id uuid, p_header jsonb, p_lines jsonb, p_expected_line_ids uuid[]) → uuid` | facturacion:manage | con id nulo crea el borrador. Para editar, bloquea y compara los ids de las líneas que se abrieron. Guarda la cabecera y reemplaza el detalle en orden, con gastos, períodos y totales en la misma transacción. Devuelve el id del borrador |
 | `issue_invoice(p_invoice_id uuid) → invoice` | facturacion:manage | borrador → `issued`, asigna `number` (secuencia por tenant, segura con concurrencia), fija `issue_date` (hoy si es null), `due_date` (default +15 días) y `fx_rate` |
 | `void_invoice(p_invoice_id uuid, p_reason text) → invoice` | facturacion:manage | `issued` sin cobros → `void` (libera períodos y gastos) |
 | `invoice_from_period(p_project_id uuid, p_period date, p_include_expenses boolean default false) → uuid` | facturacion:manage | crea un borrador con la línea `fee` del retainer para ese mes (fee vigente del período) y, si se pide, gastos re-facturables pendientes del cliente |
@@ -448,7 +453,11 @@ Reglas: `client_review` → `approved` o `changes_requested` (desde el link del 
 URL pública: `<origen>/portal.html#t=<token>` (el token va en el `#`: no viaja en logs del servidor ni en el Referer).
 Permisos para crear/revocar: proposal → `crm:manage`; content → `contenidos:manage`; portal → `clientes:manage`. El portal además se ve, copia y crea (si no hay uno activo) con `clientes:portal`: ver «Compartir el portal del cliente».
 
-### kpi_snapshot — KPIs de performance por cliente y mes (carga manual en Fase 2)
+### kpi_snapshot — KPIs de performance por cliente y mes
+
+Las cargas manuales tienen prioridad. Desde `20261224001100`, `connection_service` entrega una revisión al iniciar cada sincronización de Search Console, GA4, Google Ads y Meta Ads. Recibe observaciones por cuenta y mes. La tabla `private.kpi_observation` se identifica por `tenant_id, provider, external_id, period`. Se normaliza la cuenta externa para deduplicar accesos desde distintas conexiones. La moneda es un atributo de la observación y puede corregirse. Una respuesta vieja no reemplaza una más reciente.
+
+El agregado por cliente, canal y período espera a tener datos de todas las cuentas asignadas. Si las monedas son incompatibles o falta la moneda de un importe, conserva las métricas sin dinero y deja en `null` los importes afectados. Una reasignación recalcula ambos clientes. Al desconectar se conserva la historia.
 `client_id`, `period date` (día 1), `channel` ∈ `meta`, `google`, `tiktok`, `linkedin`, `seo`, `email`, `other`, `spend_cents bigint null`, `currency`, `impressions bigint null`, `clicks bigint null`,
 `leads int null`, `conversions int null`, `revenue_cents bigint null` (ventas atribuidas), `notes null`. Único `(client_id, period, channel)`. Permisos: ver con `clientes:view`, cargar con `clientes:manage`.
 Derivados (`js/data/agency.js` → `kpiDerived`): CTR = clicks ÷ impressions; CPC = spend ÷ clicks; CPL = spend ÷ leads; CPA = spend ÷ conversions; ROAS = revenue ÷ spend (null si el divisor es 0 o null).
@@ -1798,7 +1807,9 @@ Migración `20261224000500`: extiende `creative_job.kind` con `'generate_visual_
 
 Migración `20261224000600`: amplía el Estudio Visual IA y el Clonador para generar además de anuncios (`ad_pack`), **Posts visuales** (`post_pack`, `creative_job.kind = 'generate_post_pack'`), **Carruseles** (`carousel_visual`) e **Historias 9:16** (`story_pack`, `creative_job.kind = 'generate_story_pack'`), y suma `'instagram_story'` a `publish_job.target`.
 
-Migración `20261224000700`: suma `'logo'` a `creative_asset.kind`, agrega `content_item.asset_urls` (`jsonb` array de hasta 20 URLs `https://` expuesto también en `private.portal_payload`), y crea `public.patch_creative_pack_item(uuid, integer, jsonb)` con bloqueo por fila (`FOR UPDATE`) para generación paralela de imágenes sin condiciones de carrera.
+Migración `20261224000700`: suma `'logo'` a `creative_asset.kind`, agrega `content_item.asset_urls` (`jsonb` array de hasta 20 URLs `https://` expuesto también en `private.portal_payload`), y crea `public.patch_creative_pack_item(uuid, integer, jsonb)` con bloqueo por fila (`FOR UPDATE`) para ediciones por posición.
+
+Desde `20261224001300`, cada lámina de `creative_pack.items` lleva `item_id` (UUID estable), `edit_version`, `image_generation` e `image_committed`. La edición de texto verifica la versión y conserva los campos del archivo. Para generar una imagen, `creative-studio` usa `public.creative_image` con `service_role`. Primero reserva una generación contra el id y la versión guardados. Después adjunta el archivo solo si sigue siendo la última solicitud para esa lámina. El orden y el texto pueden haber cambiado mientras tanto.
 | created_by | uuid null | → member (`ON DELETE SET NULL`) |
 | updated_at | timestamptz | |
 
@@ -1844,7 +1855,11 @@ Amplía el conector de Meta con los scopes de escritura opcionales (`META_PUBLIS
 | content_item_id | uuid null | → `content_item` (`ON DELETE SET NULL`) |
 | connection_id | uuid null | → `connection` (`ON DELETE SET NULL`) |
 | target | text | `instagram_post`, `instagram_carousel`, `instagram_story`, `instagram_reel`, `facebook_post`, `meta_ad_campaign` |
-| status | text | `queued`, `published`, `scheduled`, `paused`, `error` |
+| status | text | `queued`, `scheduled`, `sending`, `uncertain`, `published`, `paused`, `error` |
+| intent_hash | text null | una intención vigente por agencia, salvo errores confirmados. Los registros históricos pueden no tenerla |
+| item_revision | text null | huella del contenido al reservar el envío |
+| reconciled_by | uuid null | integrante que verificó el resultado en Meta |
+| reconciled_at | timestamptz null | momento de la conciliación |
 | external_id | text null | ID devuelto por Meta (post o campaña) |
 | external_url | text null | `https://` link a la publicación o a Meta Ads Manager |
 | payload | jsonb | parámetros enviados (objetivo, presupuesto diario, destino, CTA, cuenta, estado inicial) |
@@ -1853,4 +1868,4 @@ Amplía el conector de Meta con los scopes de escritura opcionales (`META_PUBLIS
 | published_at | timestamptz null | |
 | updated_at | timestamptz | |
 
-RLS: lectura con `contenidos:view`; escritura con `contenidos:manage`.
+El navegador lee con `contenidos:view`. La función `meta-publish` usa `reserve_meta_publish` y `resolve_meta_publish` (solo `service_role`). Reservar y conciliar requieren `contenidos:manage`. La respuesta incluye `job` e `item`. Los estados `sending` y `uncertain` impiden reenviar automáticamente. Ver [procedimiento de conciliación](AUDITORIA.md#despliegue-y-recuperación).

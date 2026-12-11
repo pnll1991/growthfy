@@ -653,7 +653,7 @@ function strategyPage() {
       if (!id) return this.closeEditor(force);
       if (!force && this.dirty && this.canEdit) return this.confirm('¿Descartar los cambios?', 'Los cambios que no guardaste se pierden.', 'Descartar cambios', () => this.back(true), true);
       this.fromClient = null; this.closeEditor(true);
-      if (await app().go('clients')) setTimeout(() => instanceOf('clients')?.openClient(id, { tab: 'estrategia' }), 50);
+      if (await app().go('clients')) instanceOf('clients')?.openClient(id, { tab: 'estrategia' });
     },
     closeEditor(force = false) {
       if (!force && this.dirty && this.canEdit) return this.confirm('¿Descartar los cambios?', 'Los cambios que no guardaste se pierden.', 'Descartar cambios', () => this.closeEditor(true), true);
@@ -1248,9 +1248,7 @@ function strategyPage() {
 }
 
 register({
-  // Vive en la ficha del cliente (pestaña «Estrategia»): fuera del menú lateral; la ruta #/estrategia, ⌘K y openStrategy(client_id) siguen andando.
-  id: 'strategy', path: 'estrategia', label: 'Estrategia', icon: 'target', group: 'Clientes', order: 25, menu: false, parent: 'clients',
-  permission: ['clientes:view', 'contenidos:view'], template: '/views/strategy.html', component: strategyPage,
+  id: 'strategy', component: strategyPage,
   search: q => instanceOf('strategy')?.search(q) || [],
   commands: () => instanceOf('strategy')?.commands() || [],
 });

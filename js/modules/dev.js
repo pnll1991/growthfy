@@ -145,8 +145,6 @@ function devPage() {
 }
 
 register({
-  id: 'dev', path: 'dev', label: 'Consola de desarrollo', icon: 'terminal', group: 'Desarrollo', order: 99, devOnly: true,
-  template: '/views/dev.html', component: devPage,
-  badge: () => Alpine.store('counts').devNew,
+  id: 'dev', component: devPage,
   commands: () => app().isDev ? [{ label: 'Consola de desarrollo: reportes nuevos', icon: 'bug', run: () => app().go('dev') }] : [],
 });

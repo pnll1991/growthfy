@@ -1095,31 +1095,18 @@ Generá exactamente 4 historias adaptadas en formato ${ratio}.`,
 
     if (action === 'generate_visual_image') {
       const packId = String(body.pack_id || '');
-      const itemIndex = Number(body.item_index);
-      if (!UUID.test(packId)) return json({ error: 'Falta el pack visual.' }, 400);
-      if (!Number.isInteger(itemIndex) || itemIndex < 0) return json({ error: 'Índice de lámina/anuncio inválido.' }, 400);
-
-      const { data: pack } = await admin
-        .from('creative_pack')
-        .select('*')
-        .eq('tenant_id', tenant)
-        .eq('client_id', clientId)
-        .eq('id', packId)
-        .maybeSingle();
-      if (!pack) return json({ error: 'El pack visual no existe.' }, 404);
-      const items: Json[] = Array.isArray(pack.items) ? [...pack.items] : [];
-      const rawItem = items[itemIndex];
-      if (!rawItem) return json({ error: 'No se encontró esa lámina o anuncio en el pack.' }, 404);
-
-      // Aplicar parches locales editados antes de generar para no perder ni pisar textos sin guardar
-      const rawPatch = body.item_patch && typeof body.item_patch === 'object' ? body.item_patch as Json : {};
-      const editableKeys = ['headline', 'body', 'primary_text', 'caption', 'hashtags', 'hook', 'cta', 'sticker', 'visual_prompt'] as const;
-      const mergedItem: Json = { ...rawItem };
-      for (const k of editableKeys) {
-        if (typeof rawPatch[k] === 'string') mergedItem[k] = rawPatch[k].slice(0, 2200);
-      }
-      if (typeof body.prompt === 'string' && body.prompt.trim()) mergedItem.visual_prompt = body.prompt.trim().slice(0, 2000);
-      const item = mergedItem;
+      const itemId = String(body.item_id || '');
+      const editVersion = body.edit_version;
+      if (!UUID.test(packId) || !UUID.test(itemId) || !Number.isSafeInteger(editVersion) || editVersion < 0)
+        return json({ error: 'Guardá la lámina y actualizá el editor antes de generar.' }, 400);
+      const target = { p_tenant: tenant, p_client: clientId, p_pack: packId, p_item: itemId, p_edit_version: editVersion };
+      // Se genera a partir del texto ya guardado. La reserva no mantiene bloqueos durante la llamada externa.
+      const { data: pack, error: reserveError } = await admin.rpc('creative_image', target);
+      if (reserveError || !pack) return json({ error: reserveError?.message || 'No se pudo reservar la lámina.' }, 409);
+      const items: Json[] = pack.items;
+      const itemIndex = items.findIndex(it => it.item_id === itemId);
+      const item = items[itemIndex];
+      if (!item) return json({ error: 'La lámina ya no está disponible.' }, 409);
       const refinement = String(body.refinement || '').trim().slice(0, 500);
 
       // Cargar imágenes de referencia en paralelo (Storage o URL pública https:// como logo auto-detectado)
@@ -1177,7 +1164,7 @@ Generá exactamente 4 historias adaptadas en formato ${ratio}.`,
           : logicalFmt === 'post' ? (item.style_note || '')
           : (item.primary_text || ''),
       ).trim();
-      const visualPrompt = String(body.prompt || item.visual_prompt || '').trim();
+      const visualPrompt = String(item.visual_prompt || '').trim().slice(0, 2200);
       const openingLine = logicalFmt === 'story'
         ? `Creá una placa vertical original de Historia para Instagram/Facebook Stories (${pack.aspect_ratio || '9:16'}) para la marca ${client.name}. Usá las imágenes de referencia solo para identidad/logo y proponé una composición fotográfica fresca y nativa de Stories (sin copiar layouts de posts de feed). Dejá margen limpio en el 15 % superior y el 20 % inferior para respetar las zonas seguras de Stories (sin dibujar stickers falsos ni interfaz del teléfono).`
         : logicalFmt === 'carousel'
@@ -1199,43 +1186,33 @@ Generá exactamente 4 historias adaptadas en formato ${ratio}.`,
 
       const generated = await generateImageBytes(llm, fullPrompt, pack.aspect_ratio || '4:5', refImages);
       const ext = generated.mime.includes('webp') ? 'webp' : generated.mime.includes('jpeg') || generated.mime.includes('jpg') ? 'jpg' : 'png';
-      const storagePath = `${tenant}/${clientId}/packs/${packId}-${itemIndex}-${Date.now()}.${ext}`;
+      const storagePath = `${tenant}/${clientId}/packs/${packId}-${itemId}-${crypto.randomUUID()}.${ext}`;
       const { error: upErr } = await admin.storage.from('creative-assets').upload(storagePath, generated.bytes, {
         contentType: generated.mime,
-        upsert: true,
+        upsert: false,
       });
       if (upErr) throw new Error(`No se pudo guardar la imagen en Storage: ${upErr.message}`);
 
       const { data: signed, error: signErr } = await admin.storage.from('creative-assets').createSignedUrl(storagePath, 60 * 60 * 24 * 365);
-      if (signErr || !signed?.signedUrl) throw new Error('Se generó la imagen pero no se pudo crear su URL firmada.');
-
-      const patchedItem = { ...item, image_url: signed.signedUrl, storage_path: storagePath };
-      let updated: Json | null = null;
-      const { data: rpcUpdated, error: rpcErr } = await admin.rpc('patch_creative_pack_item', {
-        p_pack_id: packId,
-        p_index: itemIndex,
-        p_patch: patchedItem,
+      if (signErr || !signed?.signedUrl) {
+        await admin.storage.from('creative-assets').remove([storagePath]);
+        throw new Error('Se generó la imagen pero no se pudo crear su URL firmada.');
+      }
+      const { data: updated, error: commitError } = await admin.rpc('creative_image', {
+        ...target, p_generation: item.image_generation, p_url: signed.signedUrl, p_path: storagePath,
       });
-      if (!rpcErr && rpcUpdated) {
-        updated = rpcUpdated;
-      } else {
-        items[itemIndex] = patchedItem;
-        const { data: fallbackUpdated, error: updErr } = await admin
-          .from('creative_pack')
-          .update({ items })
-          .eq('tenant_id', tenant)
-          .eq('id', packId)
-          .select('*')
-          .single();
-        if (updErr) throw new Error(updErr.message);
-        updated = fallbackUpdated;
+      if (commitError || !updated) {
+        // Con error de transporte no sabemos si se guardó. Nunca borrar un archivo que podría estar en uso.
+        if (['23514', 'P0002', '22023'].includes(commitError?.code || ''))
+          await admin.storage.from('creative-assets').remove([storagePath]);
+        return json({ error: commitError?.message || 'No se pudo confirmar la imagen. Actualizá el pack.' }, 409);
       }
 
       await admin.from('creative_job').insert({
         tenant_id: tenant, member_id: memberId, client_id: clientId, kind: 'generate_visual_image',
         status: 'done', provider: llm.provider, model: generated.model, tokens_in: 0, tokens_out: 0, error: null,
       });
-      return json({ pack: updated, item_index: itemIndex, image_url: signed.signedUrl, storage_path: storagePath, provider: llm.provider, model: generated.model });
+      return json({ pack: updated, item_id: itemId, item_index: itemIndex, image_url: signed.signedUrl, storage_path: storagePath, provider: llm.provider, model: generated.model });
     }
 
     return json({ error: 'Acción desconocida.' }, 400);

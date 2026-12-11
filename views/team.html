@@ -190,7 +190,7 @@
     <button type="button" aria-label="Cerrar" @click="closeInvite()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
     <header><h2 id="tm-inv-title" x-text="canManage ? 'Invitar' : 'Sumar una IA'">Invitar</h2><p id="tm-inv-desc" x-text="inv.kind === 'ai' ? 'Una IA (por ejemplo, tu Grok) es un integrante más: entra por el MCP con su token en vez de por email, comenta y mueve tareas con su nombre y puede lo que su rol le permite.' : 'Le llega un email para elegir su contraseña y entrar a la agencia con el rol que elijas.'"></p></header>
     <section class="stack">
-      <div class="tm-kind" role="radiogroup" aria-label="Qué vas a invitar" x-show="canManage">
+      <div class="tm-kind" role="radiogroup" aria-label="Qué vas a invitar" x-show="canManage && canManageAI">
         <button type="button" role="radio" class="btn" data-size="sm" :data-variant="inv.kind === 'ai' ? 'outline' : null" :aria-checked="inv.kind !== 'ai'" @click="setInvKind('human')"><svg class="i"><use href="/ui/icons.svg#user"/></svg>Persona <span class="muted xs">· entra por email</span></button>
         <button type="button" role="radio" class="btn" data-size="sm" :data-variant="inv.kind === 'ai' ? null : 'outline'" :aria-checked="inv.kind === 'ai'" @click="setInvKind('ai')"><svg class="i"><use href="/ui/icons.svg#sparkles"/></svg>IA <span class="muted xs">· entra por MCP</span></button>
       </div>

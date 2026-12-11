@@ -75,9 +75,9 @@ test('latestRun / latestByTask / averageTotal', () => {
   assert.equal(AI.latestRun(tie, 't9').id, 'a', 'a igual horario, manda el activo (como en la base)');
 });
 
-test('la vista (20261215000100): «Dársela a mi Grok», lo que está haciendo, cronómetro desde el tablero, escribirle e insignia', () => {
-  assert.match(HTML, /@click="giveToMyGrok\(\)"/);
-  assert.match(HTML, /'Dársela a ' \+/);
+test('la vista: bots compartidos de la agencia, lo que está haciendo, cronómetro desde el tablero, escribirle e insignia', () => {
+  assert.match(HTML, /@click="giveToBot\(b\.id\)"/);
+  assert.match(HTML, /Bots de la agencia/);
   assert.match(HTML, /x-text="aiLine"/);
   assert.match(HTML, /Hasta «En revisión»/);
   assert.match(HTML, /Hasta «Terminada»/);

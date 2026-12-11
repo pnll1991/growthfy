@@ -4,7 +4,7 @@
 // Modo real:
 //  * Horas: nunca se lee time_entry directo (las tarifas no se pueden leer y RLS deja ver solo las propias sin horas:view_all). Se usa la RPC
 //    project_usage(p_from, p_to, p_project_ids) y A.usageToEntries: tarjetas (mes anterior y actual; todo el historial de los puntuales),
-//    horas por persona del mes y rentabilidad (labor_cents, solo con finanzas:view).
+//    horas por persona del mes. Rentabilidad usa agency_profitability con la fecha real de cada carga.
 //  * Meses del retainer: RPC retainer_periods(p_project_id, p_from, p_to). La demo los calcula con computePeriods (las mismas reglas).
 //  * Ajustes: RPC apply_fee_adjustment. El primer project_fee de un retainer lo crea un trigger de la base (acá no se inserta).
 //  * Montos (20261218000100_no_money): project.fee_cents y hourly_rate_cents no se leen directo (se piden las columnas de PROJECT_COLS); con
@@ -12,8 +12,9 @@
 //  * Editar sin montos (20261223000300_project_edit): con proyectos:edit y sin proyectos:manage el panel edita solo EDIT_FIELDS (nombre,
 //    responsables, fechas y estado) y marca entregables; fee, moneda, horas y ajustes quedan en solo lectura (la base lo cierra igual).
 import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT, tid, shortcutBlocked, tabFromKey } from '../core.js';
-import { table, requirePerm, delay, clone, fail, deny, demoHas, demoMeId, demoToday } from '../demo/db.js';
+import { table, requirePerm, delay, clone, fail, deny, demoHas, demoMeId, demoToday, demoSettings } from '../demo/db.js';
 import * as A from '../data/agency.js';
+import { agencyProfitability, fetchAll, usage } from '../queries.js';
 import { adjustApplied } from '../data/alerts.js';
 
 export { adjustApplied };
@@ -299,16 +300,6 @@ export function moneyPatch(patch, cur) {
 }
 
 // ================================================================ API real (Supabase)
-/** PostgREST devuelve hasta 1000 filas por pedido: pide de a páginas. */
-async function fetchAll(build) {
-  const out = []; for (let i = 0; ; i += 1000) { const rows = check(await build().range(i, i + 999)); out.push(...rows); if (rows.length < 1000) return out; }
-}
-/** Horas agregadas de todo el equipo (RPC project_usage: sin columnas de tarifas; labor_cents solo con finanzas:view) → «entradas» de agency.js. */
-async function usage(from, to, ids = null) {
-  const rows = check(await db.rpc('project_usage', { p_from: from, p_to: to, p_project_ids: ids })) || [];
-  return A.usageToEntries(rows.map(r => (typeof r === 'string' ? JSON.parse(r) : r)));
-}
-
 const realApi = {
   async list(today) {
     const t = tid(), prev = A.addMonths(A.periodOf(today), -1);
@@ -317,7 +308,7 @@ const realApi = {
       db.from('project').select(PROJECT_COLS).eq('tenant_id', t).order('name').then(check),
       db.from('client').select('id, name, currency, is_internal, status, archived_at').eq('tenant_id', t).order('name').then(check),
       db.from(app().memberTable).select('id, name, active').eq('tenant_id', t).eq('kind', 'human').order('name').then(check),   // sin los agentes de IA
-      money ? fetchAll(() => db.from('project_fee').select('id, project_id, effective_on, fee_cents, reason').eq('tenant_id', t).order('effective_on')) : [],
+      money ? fetchAll(() => db.from('project_fee').select('id, project_id, effective_on, fee_cents, reason').eq('tenant_id', t).order('effective_on').order('id')) : [],
       usage(prev, A.periodEnd(A.periodOf(today))),
       money ? db.rpc('project_money').then(check) : null,
     ]);
@@ -382,13 +373,7 @@ const realApi = {
     return check(await db.from('task').select('id, title, status, priority, end_date, assigned_to').eq('tenant_id', tid()).eq('project_id', id).neq('status', 'done').order('end_date').limit(100));
   },
   async finance(p, from) {
-    const t = tid();
-    const [entries, expenses, rates] = await Promise.all([
-      usage(A.periodOf(p.start_on), A.periodEnd(A.periodOf(app().today)), [p.id]),   // todo el historial: «capped» reconoce ingreso acumulado
-      db.from('expense').select('*').eq('tenant_id', t).eq('project_id', p.id).gte('date', from).then(check),
-      db.from('fx_rate').select('currency, on_date, rate').eq('tenant_id', t).order('on_date').then(check),
-    ]);
-    return { entries, expenses, rates };
+    return agencyProfitability(from, app().today, { projectId: p.id });
   },
 };
 
@@ -549,20 +534,25 @@ export const demoApi = {
   },
   async monthEntries(id, period) { await delay(120); const end = A.periodEnd(period); return table('time_entry').list(e => e.project_id === id && e.date >= period && e.date <= end).map(light); },
   async openTasks(id) { await delay(120); return table('task').list(t => t.project_id === id && t.status !== 'done').sort((a, b) => (a.end_date || '').localeCompare(b.end_date || '')); },
-  async finance(p, from) {
+  async finance(p, from, fees) {
     await delay(160);
-    if (!demoHas('finanzas:view')) fail('No tenés permiso para ver la rentabilidad.', '42501');
-    return { entries: table('time_entry').list(e => e.project_id === p.id), expenses: table('expense').list(x => x.project_id === p.id && x.date >= from), rates: table('fx_rate').list() };
+    if (!demoHas('finanzas:view') || !demoHas(FEES)) fail('No tenés permiso para ver la rentabilidad.', '42501');
+    const today = app().today, { currency: base, report_currency } = demoSettings(), currency = cfg.REPORT_CURRENCY || report_currency;
+    const ctx = { today, base, projectOnly: true, fees, rates: table('fx_rate').list(),
+      entries: table('time_entry').list(e => e.project_id === p.id),
+      expenses: table('expense').list(x => x.project_id === p.id && x.date >= from) };
+    const months = A.periodsBetween(from, A.periodOf(today)).map(period => ({ period, ...A.profitabilityToDate([p], period, currency, ctx) }));
+    return A.profitWindow({ currency, months });
   },
 };
 const api = () => (demo ? demoApi : realApi);
 
 // ================================================================ componente
-const EMPTY_DET = () => ({ loading: false, error: '', periods: [], fees: [], corrections: [], scope: null, month: [], tasks: [], profit: [], profitTotal: null, missingFx: false, financeError: '' });
+const EMPTY_DET = () => ({ loading: false, error: '', periods: [], fees: [], corrections: [], scope: null, month: [], tasks: [], profit: [], profitTotal: null, missingRates: [], currency: cfg.REPORT_CURRENCY, financeError: '' });
 
 function projectsPage() {
   return {
-    ...helpers, isMonthly: x => x?.kind === 'retainer', LABELS, CURRENCIES, cfg, pctChange, A_toCents: A.toCents, A_parse: A.parseDuration,
+    ...helpers, missingRateText: A.missingRateText, isMonthly: x => x?.kind === 'retainer', LABELS, CURRENCIES, cfg, pctChange, A_toCents: A.toCents, A_parse: A.parseDuration,
     loaded: false, loading: false, loadError: '',
     projects: [], clients: [], members: [], fees: [], entries: [], deliverables: [], dlogs: [],
     dlForm: { id: null, name: '', quantity: '', error: '', busy: false }, dlBusy: '',
@@ -585,7 +575,7 @@ function projectsPage() {
       });
       window.addEventListener('gf:data-changed', e => {
         const t = e.detail?.table;
-        if (e.detail?.source === 'projects' || !['project', 'project_fee', 'project_deliverable', 'deliverable_log', 'time_entry', 'task', 'client', 'member', 'invoice', 'invoice_line', 'expense', 'fx_rate'].includes(t)) return;
+        if (e.detail?.source === 'projects' || !['project', 'project_fee', 'project_deliverable', 'deliverable_log', 'time_entry', 'task', 'client', 'member', 'invoice', 'invoice_line', 'expense', 'fx_rate', 'tenant_settings'].includes(t)) return;
         if (this.loaded) this.load(true); else this.refreshCount();
         if (this.$refs.drawer?.open && this.current) this.loadDetail();
       });
@@ -601,7 +591,7 @@ function projectsPage() {
     get limited() { return this.canEdit && !this.canManage; },
     /** Ve fees, precios, tarifas por hora y ajustes (proyectos:fees). Sin él, ningún monto del proyecto. */
     get canFees() { return app().has(FEES); },
-    get canFinance() { return app().has('finanzas:view'); },
+    get canFinance() { return this.canFees && app().has('finanzas:view'); },
     get isMac() { return app().isMac; },
     get today() { return app().today; },
     get cur() { return A.periodOf(this.today); },
@@ -1097,7 +1087,7 @@ function projectsPage() {
         const [rows, month, tasks, fin, corrections, scope] = await Promise.all([
           c.kind === 'retainer' ? api().periods(c, periods, fees) : [],
           api().monthEntries(c.id, this.cur), api().openTasks(c.id).catch(() => null),
-          this.canFinance ? api().finance(c, finFrom).catch(e => ({ error: this.msg(e) })) : null,
+          this.canFinance && !this.isInt ? api().finance(c, finFrom, fees).catch(e => ({ error: this.msg(e) })) : null,
           this.canFees ? api().corrections(c.id).catch(() => []) : [],   // sin la migración 20261221000100, sin registro
           this.canFix && this.canFees ? api().correctFee(c.id, 0, null, '', true).catch(() => null) : null,   // desde cuándo rige y facturas hechas
         ]);
@@ -1106,11 +1096,11 @@ function projectsPage() {
         const det = { ...EMPTY_DET(), fees, corrections: corrections || [], scope, periods: rows.map(r => periodView(c, r, opts)), month, tasks };
         if (fin?.error) det.financeError = fin.error;
         else if (fin) {
-          const currency = cfg.REPORT_CURRENCY || 'USD', ctx = { rates: fin.rates, base: cfg.CURRENCY || 'ARS', fees, entries: fin.entries, expenses: fin.expenses };
-          const pers = A.periodsBetween(finFrom, this.cur).reverse();
-          det.profit = pers.map(per => ({ period: per, ...A.profitability([c], [per], currency, ctx) }));
-          det.profitTotal = A.profitability([c], pers, currency, ctx);
-          det.missingFx = det.profitTotal.missing_fx;
+          det.currency = fin.currency;
+          det.profit = fin.rows.map(r => r.current ? { ...r, revenue: r.revenue_to_date, margin: r.margin_to_date,
+            margin_pct: r.margin_to_date_pct, effective_rate: r.rate_to_date } : r);
+          det.profitTotal = A.profitTotal(det.profit);
+          det.missingRates = fin.missing;
         }
         this.det = det;
         if (c.kind === 'retainer') this.resetAdj(fees);
@@ -1129,8 +1119,8 @@ function projectsPage() {
     async goTasks() { const c = this.current; if (!c) return; if (await app().go('tasks')) this.$nextTick(() => instanceOf('tasks')?.filterBy?.({ project_id: c.id })); },
     /** Crear tareas del proyecto (tareas:manage) y abrir una de la lista: en Tareas, como desde Contenidos. */
     get canTasks() { return app().has('tareas:manage') && app().isEnabled('tasks'); },
-    async newTask() { const c = this.current; if (!c || !this.canTasks) return; if (await app().go('tasks')) setTimeout(() => instanceOf('tasks')?.openCreate({ project_id: c.id }), 50); },
-    async openTask(id) { if (await app().go('tasks')) setTimeout(() => instanceOf('tasks')?.openTask(id), 50); },
+    async newTask() { const c = this.current; if (!c || !this.canTasks) return; if (await app().go('tasks')) instanceOf('tasks')?.openCreate({ project_id: c.id }); },
+    async openTask(id) { if (await app().go('tasks')) instanceOf('tasks')?.openTask(id); },
     get canBill() { return app().has('facturacion:manage'); },
     /** El estado de facturación de cada mes (Facturado / Sin facturar) es de quien ve la facturación. */
     get canSeeBilling() { return app().has('facturacion:view'); },
@@ -1219,9 +1209,7 @@ function projectsPage() {
 }
 
 register({
-  id: 'projects', path: 'proyectos', label: 'Proyectos', icon: 'briefcase', group: 'Clientes', order: 30,
-  permission: ['proyectos:view'], template: '/views/projects.html', component: projectsPage,
-  badge: () => Alpine.store('counts').projects,
+  id: 'projects', component: projectsPage,
   search: q => instanceOf('projects')?.search(q) || [],
   commands: () => instanceOf('projects')?.commands() || [],
 });

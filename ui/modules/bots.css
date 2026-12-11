@@ -1,0 +1,637 @@
+/* Módulo Bots: chat estilo Grok Bot + flujos persistentes + microVM /workspace + métricas operativas. */
+
+.bots-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-10);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.bots-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--pace-ok);
+  flex: none;
+}
+
+/* ── Grilla maestra: barra de bots a la izquierda + espacio del bot a la derecha ── */
+.bots-layout {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  gap: var(--space-20);
+  align-items: start;
+}
+
+.bots-rail {
+  display: grid;
+  gap: var(--space-16);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--card-radius);
+  padding: var(--space-12);
+  box-shadow: var(--shadow-card);
+}
+
+.bots-group {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.bots-group-label {
+  padding: var(--space-4) var(--space-8);
+  color: var(--muted-foreground);
+  font-size: var(--eyebrow-size);
+  font-weight: 600;
+  letter-spacing: var(--eyebrow-track);
+  text-transform: uppercase;
+}
+
+.bots-rail-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  width: 100%;
+  padding: var(--space-8) var(--space-10);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+
+.bots-rail-btn:hover {
+  background: var(--muted);
+}
+
+.bots-rail-btn[aria-current="true"] {
+  background: var(--brand-tint);
+  border-color: var(--brand-edge);
+}
+
+.bots-rail-btn.is-off .bots-rail-name {
+  color: var(--muted-foreground);
+}
+
+.bots-rail-meta {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.bots-rail-name {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.bots-rail-sub {
+  font-size: var(--fs-xs);
+  color: var(--muted-foreground);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Avatar geométrico de dos ojos ── */
+.bot-glyph {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bot-glyph.lg {
+  width: 44px;
+  height: 44px;
+}
+
+.bot-glyph.sm {
+  width: 22px;
+  height: 22px;
+}
+
+.bot-glyph svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.bot-glyph.is-off {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+/* ── Espacio principal del bot elegido ── */
+.bots-detail {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--card-radius);
+  padding: var(--space-24);
+  box-shadow: var(--shadow-card);
+  display: grid;
+  gap: var(--space-16);
+  min-width: 0;
+}
+
+.bots-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-16);
+  flex-wrap: wrap;
+}
+
+.bots-detail-id {
+  display: flex;
+  align-items: center;
+  gap: var(--space-14);
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.bots-detail-title {
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.bots-detail-desc {
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted-foreground);
+}
+
+.bots-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+}
+
+.bots-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+  padding-bottom: var(--space-12);
+  border-bottom: 1px solid var(--border);
+}
+
+.bots-stack-tags {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  flex-wrap: wrap;
+}
+
+.bots-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-10);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.bots-status-pill.is-on {
+  background: var(--success-soft);
+  color: var(--success-on-soft);
+}
+
+.bots-status-pill.is-wait {
+  background: var(--warning-soft);
+  color: var(--warning-on-soft);
+}
+
+.bots-status-pill.is-run {
+  background: var(--info-soft);
+  color: var(--info-on-soft);
+}
+
+.bots-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+}
+
+/* ── Vista CHAT del bot (estilo Grok Bot compartido por el equipo) ── */
+.bots-chat-shell {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.bots-chat-stream {
+  display: grid;
+  gap: var(--space-12);
+  max-height: 460px;
+  overflow-y: auto;
+  padding: var(--space-14);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+}
+
+.bots-msg {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: var(--space-10);
+  align-items: start;
+}
+
+.bots-msg-bubble {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-12) var(--space-14);
+  display: grid;
+  gap: var(--space-8);
+}
+
+.bots-msg.is-user .bots-msg-bubble {
+  background: var(--canvas);
+}
+
+.bots-msg-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+  font-size: var(--fs-xs);
+}
+
+.bots-msg-body {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.bots-msg-artifacts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  flex-wrap: wrap;
+  padding-top: var(--space-4);
+}
+
+.bots-file-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-sunken);
+  color: var(--foreground);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.bots-file-link:hover {
+  background: var(--muted);
+}
+
+.bots-prompts-strip {
+  display: flex;
+  gap: var(--space-6);
+  flex-wrap: wrap;
+}
+
+.bots-prompt-pill {
+  padding: var(--space-6) var(--space-10);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+  color: var(--foreground);
+  font-size: var(--fs-xs);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+
+.bots-prompt-pill:hover {
+  background: var(--muted);
+  border-color: var(--border-strong);
+}
+
+.bots-composer {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--input);
+  background: var(--canvas);
+}
+
+.bots-composer:focus-within {
+  border-color: var(--ring);
+}
+
+.bots-chat-input {
+  field-sizing: content;
+  width: 100%;
+  height: auto;
+  min-block-size: 2.4lh;
+  max-block-size: 8lh;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  resize: none;
+  outline: none;
+}
+
+.bots-composer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+}
+
+/* ── Vista FLUJOS (rutinas persistentes del bot) ── */
+.bots-flows-list {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.bots-flow-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--canvas);
+  padding: var(--space-14) var(--space-16);
+  display: grid;
+  gap: var(--space-8);
+}
+
+.bots-flow-card.is-paused {
+  opacity: 0.72;
+}
+
+.bots-flow-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+}
+
+.bots-flow-title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  margin: 0;
+}
+
+.bots-flow-instr {
+  margin: 0;
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--foreground);
+}
+
+/* ── Herramientas, memoria y corridas ── */
+.bots-section {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.bots-sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+}
+
+.bots-sec-title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  margin: 0;
+}
+
+.bots-tools-list {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.bots-tool-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 210px) minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.bots-tool-code {
+  font-size: var(--fs-xs);
+  color: var(--foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bots-tool-track {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--burn-track);
+  overflow: hidden;
+}
+
+.bots-tool-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--transfer);
+}
+
+.bots-tool-num {
+  text-align: right;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.bots-rejected-note {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--muted-foreground);
+}
+
+.bots-chain {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.bots-chain-arrow {
+  color: var(--muted-foreground);
+  font-size: var(--fs-xs);
+}
+
+.bots-memory-box {
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-12) var(--space-14);
+  display: grid;
+  gap: var(--space-10);
+}
+
+.bots-memory-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-8);
+}
+
+.bots-memory-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-10);
+  font-size: var(--fs-xs);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--border);
+}
+
+.bots-memory-item:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.bots-memory-form {
+  display: flex;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.bots-surface {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--card-radius);
+  padding: var(--space-20);
+  box-shadow: var(--shadow-card);
+  display: grid;
+  gap: var(--space-14);
+}
+
+.bots-now-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-16);
+  align-items: start;
+}
+
+.bots-live-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-14);
+  display: grid;
+  gap: var(--space-10);
+  background: var(--canvas);
+}
+
+.bots-step-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-10);
+}
+
+.bots-step-item {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: var(--space-10);
+  align-items: start;
+  padding: var(--space-10);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  font-size: var(--fs-sm);
+}
+
+.bots-vm-pre {
+  margin: 0;
+  padding: var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+
+.bots-shape-picker {
+  display: flex;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+}
+
+.bots-shape-opt {
+  padding: var(--space-6);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--canvas);
+  cursor: pointer;
+}
+
+.bots-shape-opt[aria-checked="true"] {
+  border-color: var(--foreground);
+  background: var(--brand-tint);
+}
+
+@media (max-width: 60rem) {
+  .bots-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .bots-now-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .bots-rail {
+    padding: var(--space-10);
+  }
+}
+
+@media (max-width: 40rem) {
+  .bots-detail {
+    padding: var(--space-16);
+  }
+
+  .bots-tool-row {
+    grid-template-columns: minmax(110px, 145px) minmax(0, 1fr) 40px;
+    gap: var(--space-8);
+  }
+}

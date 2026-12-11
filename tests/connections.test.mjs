@@ -15,6 +15,9 @@ globalThis.window ??= globalThis;
 globalThis.location ??= { search: '?demo', hash: '', pathname: '/' };
 const M = await import('../js/modules/connections.js');
 const { table } = await import('../js/demo/db.js');
+// Los escenarios de una sola conexión requieren clientes sin otras cuentas del mismo proveedor.
+const unassigned = (client, provider) => !table('connection_account').rows().some(a =>
+  a.client_id === client && table('connection').get(a.connection_id)?.provider === provider);
 
 // ---------------------------------------------------------------- js/data/connections.js
 test('la Edge Function usa una copia idéntica de las reglas', () => {
@@ -598,7 +601,7 @@ test('demo: sincronizar guarda los KPIs de SEO de los sitios asignados y no pisa
   assert.deepEqual([none.connection.last_sync_ok, none.connection.last_sync_message, !!none.connection.last_sync_at], [false, none.message, true]);
   assert.equal(kpi.rows().length, kpisBefore);
 
-  const clients = (await api.load()).clients.filter(x => !x.is_internal && !x.archived_at && !seo(x.id).length).slice(0, 2);
+  const clients = (await api.load()).clients.filter(x => !x.is_internal && !x.archived_at && !seo(x.id).length && unassigned(x.id, 'search_console')).slice(0, 2);
   const sites = (await api.load()).accounts.filter(a => a.connection_id === c.id);
   await api.setAccountClient(sites[0].id, clients[0].id); await api.setAccountClient(sites[1].id, clients[1].id);
 
@@ -704,7 +707,7 @@ test('demo: sincronizar GA4 guarda sesiones, eventos clave e ingresos en el cana
   assert.deepEqual([none.connection.last_sync_ok, none.connection.last_sync_message, !!none.connection.last_sync_at], [false, none.message, true]);
   assert.equal(kpi.rows().length, kpisBefore);
 
-  const clients = (await api.load()).clients.filter(x => !x.is_internal && !x.archived_at && !of(x.id).length).slice(0, 2);
+  const clients = (await api.load()).clients.filter(x => !x.is_internal && !x.archived_at && !of(x.id).length && unassigned(x.id, 'ga4')).slice(0, 2);
   const props = (await api.load()).accounts.filter(a => a.connection_id === c.id);
   await api.setAccountClient(props[0].id, clients[0].id); await api.setAccountClient(props[1].id, clients[1].id);
   const seoBefore = clients.map(cl => JSON.stringify(of(cl.id, 'seo')));
@@ -772,7 +775,7 @@ test('demo: los mensajes de sincronizar son los de syncConnection con el driver 
     const server = async accounts => G.syncConnection({ decrypt: async x => x, google: { accessToken: async () => 'a', totals: async () => ({ clicks: 1, impressions: 2 }), report: async () => ({ sessions: 1, conversions: 1, revenue_cents: 1, currency: 'USD' }) },
       svc: async (action, args) => (action === 'sync_targets' ? { token_enc: 'x', accounts } : action === 'put_kpis' ? { written: args.rows.length, skipped_manual: 0 } : { connection: {} }) }, { today: '2026-11-12', months: G.SYNC_MONTHS_MANUAL }, driver);
     const c = (await api.oauthStart(provider)).connection, accounts = (await api.load()).accounts.filter(a => a.connection_id === c.id);
-    const free = clients.filter(cl => !kpi.rows().some(k => k.client_id === cl.id && ['seo', 'web'].includes(k.channel)));
+    const free = clients.filter(cl => unassigned(cl.id, provider) && !kpi.rows().some(k => k.client_id === cl.id && ['seo', 'web'].includes(k.channel)));
     assert.equal((await api.sync(c.id)).message, (await server([])).message, provider);
     await api.setAccountClient(accounts[0].id, free[0].id);
     assert.equal((await api.sync(c.id)).message, (await server([{ external_id: accounts[0].external_id, client_id: free[0].id }])).message, provider);

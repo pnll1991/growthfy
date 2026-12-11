@@ -13,7 +13,7 @@ const today = demoToday(), month = A.periodOf(today);
 const opts = { today, base: demoDb.settings.currency, currency: demoDb.settings.report_currency, config: demoDb.settings.alert_config };
 const m = buildAgencyMetrics(demoDb, month, opts);
 
-const KEYS = ['month', 'currency', 'missing_fx', 'as_of', 'in_progress', 'elapsed_pct', 'revenue_to_date_cents', 'margin_to_date_cents', 'margin_to_date_pct', 'mrr_cents', 'mrr_prev_cents', 'active_retainers', 'active_clients', 'revenue_cents', 'cost_cents', 'margin_cents',
+const KEYS = ['month', 'currency', 'missing_fx', 'missing_rates', 'as_of', 'in_progress', 'elapsed_pct', 'revenue_to_date_cents', 'margin_to_date_cents', 'margin_to_date_pct', 'mrr_cents', 'mrr_prev_cents', 'active_retainers', 'active_clients', 'revenue_cents', 'cost_cents', 'margin_cents',
   'margin_pct', 'receivable_cents', 'overdue_cents', 'collected_cents', 'utilization_pct', 'billable_pct', 'churn_pct', 'mrr_series', 'clients', 'retainers', 'team'];
 const keys = o => Object.keys(o).sort();
 const isInt = v => Number.isInteger(v);
@@ -207,6 +207,36 @@ test('primeros pasos: qué falta según lo cargado y los permisos', () => {
   for (const s of vacio.steps) assert.ok(s.module && s.method && s.cta && s.title);
 });
 
+test('Primeros pasos solo cuenta los destinos disponibles en la navegación', async t => {
+  const { modules } = await import('../js/core.js');
+  const enabled = new Set(['home', 'clients', 'projects', 'team']);
+  const destinations = [];
+  const app = { hoursOn: false, has: () => true, canGo: id => enabled.has(id), go(id) { destinations.push(id); return false; } };
+  const previous = window.Alpine;
+  t.after(() => { if (previous) window.Alpine = previous; else delete window.Alpine; });
+  window.Alpine = { store: () => app };
+  const home = modules.find(m => m.id === 'home').component();
+  home.counts = { clients: 1, projects: 1, members: 2, entries: 0, invoices: 0 };
+
+  const done = home.guide;
+  assert.deepEqual(done.steps.map(s => s.key), ['clients', 'projects', 'team']);
+  assert.deepEqual([done.done, done.total, done.pct, done.next], [3, 3, 100, '']);
+  assert.equal(home.showGuide, false);
+
+  enabled.add('invoices');
+  assert.equal(home.showGuide, true);
+  assert.equal(home.guide.next, 'invoices');
+  assert.equal(home.guide.pct, 75);
+  const invoiceStep = home.guide.steps.find(s => s.key === 'invoices');
+  await home.runStep(invoiceStep);
+  enabled.delete('projects');
+  assert.deepEqual(home.guide.steps.map(s => s.key), ['clients', 'team', 'invoices']);
+  assert.equal(home.guide.done, 2);
+  enabled.delete('invoices');
+  await home.runStep(invoiceStep);
+  assert.deepEqual(destinations, ['invoices']);
+});
+
 test('setupSteps: datos de ejemplo e importación son opcionales y no cuentan para el progreso', () => {
   const base = { clients: 0, projects: 0, members: 1, entries: 0, invoices: 0 };
   const g = setupSteps(base, () => true, { sample: 'available', hasImport: true });
@@ -215,6 +245,7 @@ test('setupSteps: datos de ejemplo e importación son opcionales y no cuentan pa
   assert.ok(g.steps.filter(s => s.optional).every(s => ['sample', 'import'].includes(s.key)));
   // sin módulo de importación el paso no aparece; con clientes cargados tampoco
   assert.ok(!setupSteps(base, () => true, { sample: 'available' }).steps.some(s => s.key === 'import'));
+  assert.ok(!setupSteps(base, () => true, { hasImport: true, canOpen: id => id !== 'import' }).steps.some(s => s.key === 'import'));
   assert.ok(!setupSteps({ ...base, clients: 2 }, () => true, { hasImport: true }).steps.some(s => s.key === 'import'));
   // datos de ejemplo: solo con agencia:manage; cargados = hecho; sin la base (false) no se ofrece
   assert.ok(!setupSteps(base, p => p !== 'agencia:manage', { sample: 'available' }).steps.some(s => s.key === 'sample'));

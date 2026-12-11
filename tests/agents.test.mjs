@@ -62,33 +62,39 @@ test('la app no muestra a los agentes como personas (selectores, capacidad, hora
   assert.match(SQL, /m\.kind = 'human'\s+AND \(m\.auth_user_id IS NULL/, 'no son invitaciones pendientes');
 });
 
-test('una IA es un integrante más (Equipo): se invita como IA, aparece en la lista y su panel tiene «Acceso por MCP»; un solo lugar', () => {
-  const v = read('views/team.html'), t = read('views/tasks.html'), j = read('js/modules/team.js');
-  assert.match(v, /setInvKind\('ai'\)/, 'Invitar → IA');
-  assert.match(v, /entra por MCP/);
-  assert.match(v, /x-for="a in filteredAgents"/, 'en la misma lista del equipo');
-  assert.match(v, /Acceso por MCP/); assert.match(v, /x-text="mcpUrl"/, 'la dirección del servidor MCP, para Grok Bot'); assert.match(v, /Copiar instrucciones/); assert.match(v, /Se muestra una sola vez/);
-  assert.match(j, /agentsApi\(\)\.createToken\(a\.id\)/, 'alta en un paso: el token al sumarla');
-  assert.doesNotMatch(v, /openAgents\(\)/, 'sin el panel aparte «Agentes de IA»');
+test('Bots queda en la demo y Equipo mantiene la administración real de agentes', () => {
+  const v = read('views/team.html'), t = read('views/tasks.html'), b = read('views/bots.html');
+  const mod = read('js/modules/bots.js');
+  assert.match(mod, /if \(demo\) register/);
+  assert.doesNotMatch(mod, /db\.rpc|\/api\/bots/);
+  assert.match(v, /setInvKind\('ai'\)/);
+  assert.match(v, /x-for="a in filteredAgents"/);
+  assert.match(v, /Acceso por MCP/);
+  assert.match(v, /revokeAgentTokens/);
+  assert.match(v, /testAgent\(\)/);
+  assert.match(read('js/modules/team.js'), /agentsApi\(\)\.createToken\(a\.id\)/);
+  assert.match(b, /Prendidos · /);
+  assert.match(b, /Todavía apagados · /);
+  assert.match(b, /Máquina virtual de la agencia/);
   assert.doesNotMatch(read('index.html'), />Conectar con IA</, 'sin «Conectar con IA» en el menú');
-  assert.doesNotMatch(read('js/main.js'), /modules\/agents\.js/);
+  assert.match(read('js/routes.js'), /id: 'bots'.*demoOnly: true/);
   assert.doesNotMatch(t, /id="task-ai-agent"|id="task-ai-msg"/);
   assert.match(t, /replyAi\(\)/); assert.match(t, /isAgent\(c\.author_id\)/); assert.match(t, /u\.kind === 'ai' \? ' · IA'/);
 });
 
-test('authValue: la app, connections y webhook-dispatch limpian «Authorization:» igual', () => {
+test('authValue: helpers y funciones de servidor limpian «Authorization:» igual', () => {
   assert.equal(G.authValue('Authorization: Bearer abc'), 'Bearer abc');
   assert.equal(G.endpointProblem({ url: 'https://h.example/x', auth: 'Authorization: Bearer abcdefgh' }), '');
   assert.match(read('supabase/functions/connections/index.ts'), /replace\(\/\^authorization\\s\*:\\s\*\/i, ''\)/);
-  assert.match(read('js/modules/team.js'), /auth: authValue\(this\.agHook\.auth\)/);
 });
 
-test('cerrar el circuito (20261217000100): aprobar / pedir cambios, «terminó: revisala», probar avisos e instrucciones que preguntan todo junto', async () => {
-  const t = read('views/tasks.html'), j = read('js/modules/tasks.js'), v = read('views/team.html');
+test('cerrar el circuito (20261217000100): aprobar / pedir cambios, «terminó: revisala» e instrucciones que preguntan todo junto', async () => {
+  const t = read('views/tasks.html'), j = read('js/modules/tasks.js');
   assert.match(t, /@click="approveTask\(\)"/); assert.match(t, /@click="requestChanges\(\)"/);
   assert.match(j, /const status = this\.isAgent\(prev\.assigned_to\) \? 'pending' : 'in_progress';/, 'a la IA se la devuelve a Pendiente (la retoma ella)');
-  assert.ok(j.indexOf("await api().move(app().tenant.id, prev.id, { status,") < j.indexOf("await api().addComment(app().tenant.id, { task_id: prev.id, body,"), 'primero se mueve y después se comenta');
-  assert.match(v, /@click="testAgent\(\)"/); assert.match(read('js/modules/agents.js'), /db\.rpc\('test_ai_agent'/);
+  assert.match(j, /db\.rpc\('request_task_changes'/);
+  assert.match(t, /id="task-review-error" role="alert"/);
+  assert.match(read('js/modules/agents.js'), /db\.rpc\('test_ai_agent'/);
   assert.match(read('js/alerts.js'), /member: \{ module: 'team', method: 'openPerson'/);
   const ins = G.routineInstructions('Grok de Ana');
   for (const k of ['preguntá TODO JUNTO', 'mencionando a quien te la dio (qué hiciste y los links)', '«Pendiente» o «En revisión», retomala', 'agent.test'])

@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="/ui/responsive.css">
   <!-- CSS propio de cada módulo (docs/MODULES.md) -->
   <link rel="stylesheet" href="/ui/modules/home.css">
+  <link rel="stylesheet" href="/ui/modules/bots.css">
   <link rel="stylesheet" href="/ui/modules/clients.css">
   <link rel="stylesheet" href="/ui/modules/strategy.css">
   <link rel="stylesheet" href="/ui/modules/projects.css">
@@ -392,7 +393,13 @@
         <button type="button" class="btn alert-close" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar aviso" title="Cerrar" @click="routeNotice = null"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
       </div>
     </div>
-    <div id="views"></div>
+    <div class="route-notice" x-show="pageError" x-cloak>
+      <div class="alert" role="alert"><section><p x-text="pageError"></p></section>
+        <button type="button" class="btn" data-size="sm" @click="openPage()">Reintentar</button>
+      </div>
+    </div>
+    <p class="muted small" role="status" x-show="pageLoading" x-cloak x-text="pageLoading ? 'Cargando ' + pageLabel + '…' : ''"></p>
+    <div id="views" :aria-busy="pageLoading"></div>
   </main>
 
   <!-- ============ Accesos del teléfono (≤ 40rem): cuatro pantallas y «Más», que abre el menú entero ============ -->

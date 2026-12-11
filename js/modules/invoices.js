@@ -1,11 +1,12 @@
 // Módulo Facturación: facturas internas (borrador → emitida → cobrada / anulada), «por facturar» (meses de retainer y gastos
 // re-facturables), cobros con tipo de cambio y vista para imprimir. Contrato: docs/DATA-MODEL.md (invoice, invoice_line, payment,
-// expense, fx_rate y las RPC issue_invoice, void_invoice, invoice_from_period, record_payment, delete_payment).
+// expense, fx_rate y las RPC save_invoice_draft, issue_invoice, void_invoice, invoice_from_period, record_payment, delete_payment).
 // Factura electrónica de ARCA (docs/ARCA.md): «Emitir en ARCA» pide el CAE con la Edge Function `arca`; la carga manual del CAE sigue
 // disponible como alternativa.
 import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, tid, pickCols, shortcutBlocked, downloadFile, functionError, isDenied } from '../core.js';
 import { table, requirePerm, delay, fail, demoToday, demoSettings } from '../demo/db.js';
 import * as A from '../data/agency.js';
+import { fetchAll } from '../queries.js';
 import { docAgency, pageFooterCss, preloadImage } from '../data/proposals.js';
 import { brandMark, contactLines, clientLineText } from '../data/brand.js';
 import * as ARCA from '../data/arca.js';
@@ -97,7 +98,7 @@ export function paymentFieldErrors({ status, amount_cents, balance_cents, date, 
 export const paymentError = args => Object.values(paymentFieldErrors(args))[0] || '';
 
 /**
- * Validación de un borrador por campo. Devuelve { client, currency, tax, due, lines, total, l<i>_description, l<i>_qty, l<i>_unit, l<i>_project }
+ * Validación de un borrador por campo. Devuelve { client, currency, tax, due, lines, total, l<i>_description, l<i>_qty, l<i>_unit, l<i>_project, l<i>_month }
  * (solo las claves con error, en el orden en que se muestran). `draftError` devuelve el primer mensaje.
  */
 export function draftFieldErrors(f, { issuing = false } = {}) {
@@ -112,7 +113,8 @@ export function draftFieldErrors(f, { issuing = false } = {}) {
     if (!String(l.description || '').trim()) e[`l${i}_description`] = n + 'escribí la descripción.';
     if (l.quantity == null || !(l.quantity > 0)) e[`l${i}_qty`] = n + 'la cantidad tiene que ser mayor a cero.';
     if (l.unit_cents == null || l.unit_cents < 0) e[`l${i}_unit`] = n + 'revisá el precio unitario.';
-    if (l.kind === 'fee' && l.period && !l.project_id) e[`l${i}_project`] = n + 'elegí el proyecto del mes facturado.';
+    if (l.kind === 'fee' && !l.project_id) e[`l${i}_project`] = n + 'elegí el proyecto del mes facturado.';
+    if (l.kind === 'fee' && !l.period) e[`l${i}_month`] = n + 'elegí el mes facturado.';
   }
   if (issuing) {
     if (!(f.lines || []).length) e.lines = 'Agregá al menos una línea antes de emitir.';
@@ -315,28 +317,30 @@ async function arcaCall(action, body) {
   }
   return data;
 }
-const LINE_COLS = ['description', 'quantity', 'unit_cents', 'amount_cents', 'project_id', 'period', 'expense_id', 'kind'];
+const LINE_COLS = ['description', 'quantity', 'unit_cents', 'project_id', 'period', 'expense_id', 'kind'];
 const headOf = f => ({ client_id: f.client_id, billing_entity_id: f.billing_entity_id || null, currency: f.currency, fiscal_type: f.fiscal_type, tax_pct: Number(f.tax_pct) || 0, issue_date: f.issue_date || null,
-  due_date: f.due_date || null, notes: f.notes?.trim() || null, fiscal_number: f.fiscal_number?.trim() || null, cae: f.cae?.trim() || null, ...A.invoiceTotals(f.lines, f.tax_pct) });
+  due_date: f.due_date || null, notes: f.notes?.trim() || null, fiscal_number: f.fiscal_number?.trim() || null, cae: f.cae?.trim() || null });
 
 const CLIENT_COLS = 'id, name, legal_name, cuit, tax_condition, country, currency, is_internal, archived_at, status';
-const realApi = {
+export const realApi = {
   async load() {
     const t = tid(), q = (name, cols = '*') => db.from(name).select(cols).eq('tenant_id', t);
     // Domicilio e identificación tributaria (Factura E): si la migración 20261206000100_factura_e.sql no está aplicada, se lee sin esas columnas.
     const clientsQ = async () => { const r = await q('client', CLIENT_COLS + ', address, foreign_tax_id').order('name'); return isMissingColumn(r.error) ? q('client', CLIENT_COLS).order('name') : r; };
     const money = app().has('proyectos:fees');   // los fees de los proyectos (para lo que falta facturar): project_money, 20261218000100_no_money
+    const history = (name, sort, ascending = true) => fetchAll(() => db.from(name).select('*', { count: 'exact' })
+      .eq('tenant_id', t).order(sort, { ascending }).order('id'));
     const [invoices, lines, payments, clients, rawProjects, fees, rates, expenses, amounts] = await Promise.all([
-      q('invoice').order('created_at', { ascending: false }),
-      q('invoice_line').order('created_at'),
-      q('payment').order('date'),
-      clientsQ(),
-      q('project', 'id, client_id, name, kind, status, currency, start_on, end_on, archived_at').order('name'),
-      money ? q('project_fee', 'project_id, effective_on, fee_cents') : Promise.resolve({ data: [], error: null }),
-      q('fx_rate', 'currency, on_date, rate').order('on_date'),
-      app().has('gastos:view') ? q('expense').eq('rebillable', true) : Promise.resolve({ data: [], error: null }),
-      money ? db.rpc('project_money') : Promise.resolve({ data: null, error: null }),
-    ]).then(r => r.map(check));
+      history('invoice', 'created_at', false),
+      history('invoice_line', 'created_at'),
+      history('payment', 'date'),
+      clientsQ().then(check),
+      q('project', 'id, client_id, name, kind, status, currency, start_on, end_on, archived_at').order('name').then(check),
+      money ? q('project_fee', 'project_id, effective_on, fee_cents').then(check) : [],
+      q('fx_rate', 'currency, on_date, rate').order('on_date').then(check),
+      app().has('gastos:view') ? q('expense').eq('rebillable', true).then(check) : [],
+      money ? db.rpc('project_money').then(check) : null,
+    ]);
     const projects = A.withMoney(rawProjects, amounts);
     // Si la migración de entidades todavía no se aplicó, se factura como siempre (sin entidades).
     const ents = await q('billing_entity').order('name');
@@ -357,27 +361,19 @@ const realApi = {
       : check(await db.from('billing_entity').insert({ ...row, tenant_id: t }).select().single());
   },
   async removeEntity(id) { check(await db.from('billing_entity').delete().eq('tenant_id', tid()).eq('id', id)); },
-  /** Guarda un borrador: cabecera, líneas (se reemplazan) y el vínculo de los gastos re-facturados. */
-  async saveDraft(f, prevExpenseIds = []) {
-    const t = tid(), head = headOf(f);
-    let id = f.id;
-    if (id) check(await db.from('invoice').update(head).eq('tenant_id', t).eq('id', id).eq('status', 'draft').select('id').single());
-    else id = check(await db.from('invoice').insert({ ...head, tenant_id: t, status: 'draft', fx_rate: 1 }).select('id').single()).id;
-    check(await db.from('invoice_line').delete().eq('tenant_id', t).eq('invoice_id', id));
-    if (f.lines.length) check(await db.from('invoice_line').insert(f.lines.map(l => ({ ...pickCols(l, LINE_COLS), tenant_id: t, invoice_id: id }))));
-    const now = f.lines.map(l => l.expense_id).filter(Boolean), freed = prevExpenseIds.filter(x => !now.includes(x));
-    if (freed.length) check(await db.from('expense').update({ invoice_id: null }).eq('tenant_id', t).in('id', freed).eq('invoice_id', id));
-    if (now.length) check(await db.from('expense').update({ invoice_id: id }).eq('tenant_id', t).in('id', now));
-    return id;
+  /** Los triggers de las líneas mantienen los gastos y los totales dentro de la transacción. */
+  async saveDraft(f, originalLines = []) {
+    return check(await db.rpc('save_invoice_draft', {
+      p_invoice_id: f.id || null, p_header: headOf(f), p_lines: f.lines.map(l => pickCols(l, LINE_COLS)),
+      p_expected_line_ids: originalLines.map(l => l.id),
+    }));
   },
   async saveFiscal(id, v) { check(await db.from('invoice').update(v).eq('tenant_id', tid()).eq('id', id).select('id').single()); },
   async fromPeriod(projectId, period) { return check(await db.rpc('invoice_from_period', { p_project_id: projectId, p_period: period })); },
   async issue(id) { return check(await db.rpc('issue_invoice', { p_invoice_id: id })); },
   async void(id, reason) { return check(await db.rpc('void_invoice', { p_invoice_id: id, p_reason: reason })); },
   async removeDraft(id) {
-    const t = tid();
-    check(await db.from('expense').update({ invoice_id: null }).eq('tenant_id', t).eq('invoice_id', id));
-    check(await db.from('invoice').delete().eq('tenant_id', t).eq('id', id).eq('status', 'draft').select('id').single());
+    check(await db.from('invoice').delete().eq('tenant_id', tid()).eq('id', id).eq('status', 'draft').select('id').single());
   },
   async recordPayment(p) {
     return check(await db.rpc('record_payment', { p_invoice_id: p.invoice_id, p_date: p.date, p_amount_cents: p.amount_cents, p_fx_rate: p.fx_rate,
@@ -494,8 +490,9 @@ export const demoApi = {
     if (table('invoice').list(i => i.billing_entity_id === id).length) fail('Tiene facturas asociadas', '23503');
     table('billing_entity').remove(id);
   },
-  _checkLines(lines, invoiceId) {
+  _checkLines(lines, invoiceId, header) {
     const invs = table('invoice').rows(), all = table('invoice_line').rows().filter(l => l.invoice_id !== invoiceId);
+    const used = new Set();
     const dup = duplicatedPeriod(lines);
     if (dup) fail(`«${dup.description}»: ese mes está dos veces en la factura.`);
     for (const l of lines) {
@@ -505,20 +502,30 @@ export const demoApi = {
         const x = table('expense').get(l.expense_id);
         if (!x) fail('Uno de los gastos ya no existe. Quitalo de la factura.', 'P0002');
         if (x.invoice_id && x.invoice_id !== invoiceId) fail(`El gasto «${x.description}» ya está en otra factura.`);
+        if (used.has(x.id) || !x.rebillable || x.client_id !== header.client_id || x.currency !== header.currency
+            || l.kind !== 'expense' || Number(l.quantity) !== 1 || Number(l.unit_cents) !== Number(x.amount_cents))
+          fail('Revisá los gastos. Cada uno debe corresponder al cliente, la moneda y el importe original y aparecer una sola vez.');
+        used.add(x.id);
       }
     }
   },
-  async saveDraft(f) {
+  async saveDraft(f, originalLines) {
     await delay(); requirePerm(MANAGE, NO_PERM);
     const err = draftError(f); if (err) fail(err);
     if (f.id && table('invoice').get(f.id)?.status !== 'draft') fail('Solo se pueden editar borradores. Para corregir una factura emitida, anulala y hacé una nueva.');
-    this._checkLines(f.lines, f.id);
-    const head = headOf(f);
+    if (f.id && originalLines) {
+      const ids = table('invoice_line').list(l => l.invoice_id === f.id).map(l => l.id).sort();
+      if (JSON.stringify(ids) !== JSON.stringify(originalLines.map(l => l.id).sort()))
+        fail('El detalle cambió o se cargó incompleto. Actualizá Facturación y volvé a abrir el borrador.');
+    }
+    this._checkLines(f.lines, f.id, f);
+    const detail = f.lines.map((l, i) => ({ ...pickCols(l, LINE_COLS), line_no: i + 1, amount_cents: A.lineAmount(l.quantity, l.unit_cents) }));
+    const head = { ...headOf(f), ...A.invoiceTotals(detail, f.tax_pct) };
     const inv = f.id ? table('invoice').update(f.id, head)
-      : table('invoice').insert({ ...head, number: null, status: 'draft', fx_rate: 1, paid_cents: 0, paid_at: null });
+      : table('invoice').insert({ ...head, number: null, status: 'draft', fx_rate: null, paid_cents: 0, paid_at: null });
     const lines = table('invoice_line').rows();
     for (let i = lines.length - 1; i >= 0; i--) if (lines[i].invoice_id === inv.id) lines.splice(i, 1);
-    for (const l of f.lines) table('invoice_line').insert({ ...pickCols(l, LINE_COLS), invoice_id: inv.id });
+    for (const l of detail) table('invoice_line').insert({ ...l, invoice_id: inv.id });
     const now = new Set(f.lines.map(l => l.expense_id).filter(Boolean));
     for (const x of table('expense').rows()) { if (x.invoice_id === inv.id && !now.has(x.id)) x.invoice_id = null; if (now.has(x.id)) x.invoice_id = inv.id; }
     return inv.id;
@@ -553,7 +560,7 @@ export const demoApi = {
     if (inv.status !== 'draft') fail('La factura ya fue emitida.');
     const lines = table('invoice_line').list(l => l.invoice_id === id);
     const err = draftError({ ...inv, lines }, { issuing: true }); if (err) fail(err);
-    this._checkLines(lines, id);
+    this._checkLines(lines, id, inv);
     const issue_date = inv.issue_date || demoToday(), due_date = inv.due_date || A.addDays(issue_date, 15);
     const fx = A.rateOn(table('fx_rate').rows(), inv.currency, issue_date, demoSettings().currency);
     if (fx == null) fail(`Falta el tipo de cambio de ${inv.currency} al ${issue_date}. Cargalo en Agencia → Tipos de cambio.`);
@@ -677,6 +684,10 @@ function invoicesPage() {
     updateCount() { const n = this.rows.filter(r => r.st === 'overdue').length; Alpine.store('counts').invoices = n || null; },
 
     // ---- lectura
+    linesOf(id) {
+      // Las líneas anteriores al editor transaccional conservan el orden de carga.
+      return this.lines.filter(l => l.invoice_id === id).sort((a, b) => (a.line_no ?? Number.MAX_SAFE_INTEGER) - (b.line_no ?? Number.MAX_SAFE_INTEGER));
+    },
     client(id) { return this.clients.find(c => c.id === id); },
     clientName(id) { return this.client(id)?.name || '—'; },
     project(id) { return this.projects.find(p => p.id === id); },
@@ -854,7 +865,7 @@ function invoicesPage() {
     },
     get errCount() { return Object.keys(this.errs).length; },
     get errSummary() { const v = Object.values(this.errs); return v[0] + (v.length > 1 ? ` (y ${v.length - 1} más para revisar)` : ''); },
-    lineErr(i) { return Object.entries(this.errs).find(([k]) => k.startsWith('l' + i + '_'))?.[1] || ''; },
+    lineErr(i) { return Object.entries(this.errs).filter(([k]) => k.startsWith('l' + i + '_')).map(([, message]) => message).join(' '); },
     showError() { focusFirstError(this.$refs.drawer); },
     /** Marca los campos con error, lleva la vista al primero y devuelve false; true si no hay nada que corregir. */
     validate(issuing = false) {
@@ -920,7 +931,7 @@ function invoicesPage() {
       if (!inv) return app().toast('error', 'No se encontró la factura', 'Puede que se haya eliminado o que no tengas acceso.');
       this.form = { id: inv.id, client_id: inv.client_id, billing_entity_id: inv.billing_entity_id || '', currency: inv.currency, fiscal_type: inv.fiscal_type, tax_pct: Number(inv.tax_pct) || 0,
         issue_date: inv.issue_date || '', due_date: inv.due_date || '', notes: inv.notes || '', fiscal_number: inv.fiscal_number || '', cae: inv.cae || '',
-        lines: this.lines.filter(l => l.invoice_id === inv.id).map(l => this.toFormLine(l)) };
+        lines: this.linesOf(inv.id).map(l => this.toFormLine(l)) };
       this.snap = JSON.stringify(this.form); this.formError = ''; this.tried = false; this.caeTried = false;
       this.openDrawer();
     },
@@ -944,6 +955,8 @@ function invoicesPage() {
 
     explain(e) {
       if (isDenied(e)) return NO_PERM;
+      if (e?.code === 'PGRST202' && /save_invoice_draft/.test(e.message || ''))
+        return 'El servidor necesita una actualización para guardar borradores. Tu edición sigue abierta.';
       if (e?.code === '23505' && /period|invoice_line/i.test(e?.message || '')) return 'Ese mes ya está facturado en otra factura.';
       if (e?.code === '23505' && /idempotency/i.test(e?.message || '')) return 'Ese cobro ya se registró.';
       if (/gross_income|activity_start/.test(e?.message || '') && (e?.code === 'PGRST204' || e?.code === '42703')) {
@@ -965,11 +978,18 @@ function invoicesPage() {
       if (!this.validate(false)) return null;
       this.busy = true; this.formError = '';
       try {
-        const prev = this.form.id ? this.lines.filter(l => l.invoice_id === this.form.id).map(l => l.expense_id).filter(Boolean) : [];
+        // El detalle que se abrió, incluso si otra pantalla refrescó los datos mientras se editaba.
+        const prev = f.id ? JSON.parse(this.snap).lines : [];
         const id = await api().saveDraft(f, prev);
         this.form.id = id;
-        emitChange('invoice', 'invoices', { expenses: f.lines.some(l => l.expense_id) || prev.length > 0 });
+        emitChange('invoice', 'invoices', { expenses: f.lines.some(l => l.expense_id) || prev.some(l => l.expense_id) });
         await this.load();
+        if (this.loadError || this.loading || !this.invoices.some(inv => inv.id === id)) {
+          // No reconstruir el formulario con datos viejos ni seguir con la emisión.
+          this.formError = 'El borrador se guardó. Actualizá Facturación y volvé a abrirlo para comprobar el detalle antes de emitir.';
+          app().toast('error', 'No se pudo verificar el borrador', this.formError);
+          this.busy = false; return null;
+        }
         this.reopen(id);
         if (!quiet) app().toast('success', 'Borrador guardado', this.clientName(f.client_id));
         this.busy = false; return id;
@@ -981,7 +1001,7 @@ function invoicesPage() {
     reopen(id) {
       const inv = this.invoices.find(i => i.id === id); if (!inv) return;
       const keepError = this.formError;
-      this.form = { ...this.form, id, lines: this.lines.filter(l => l.invoice_id === id).map(l => this.toFormLine(l)), issue_date: inv.issue_date || this.form.issue_date || '',
+      this.form = { ...this.form, id, lines: this.linesOf(id).map(l => this.toFormLine(l)), issue_date: inv.issue_date || this.form.issue_date || '',
         due_date: inv.due_date || this.form.due_date || '', fiscal_number: inv.fiscal_number || '', cae: inv.cae || '', notes: inv.notes || '' };
       this.snap = JSON.stringify(this.form); this.formError = keepError;
     },
@@ -1117,7 +1137,7 @@ function invoicesPage() {
       const inv = this.current; if (!inv) return;
       const payment = paymentId ? this.payments.find(p => p.id === paymentId) : null;
       const ag = this.issuerFor(inv), label = docLabel(inv);
-      this.print = { issuerLines: issuerLines(ag), clientLines: clientPrintLines(this.client(inv.client_id)), fx: payment ? '' : fxLine(inv, base()), inv, client: this.client(inv.client_id) || {}, lines: printLines(this.lines.filter(l => l.invoice_id === inv.id), inv),
+      this.print = { issuerLines: issuerLines(ag), clientLines: clientPrintLines(this.client(inv.client_id)), fx: payment ? '' : fxLine(inv, base()), inv, client: this.client(inv.client_id) || {}, lines: printLines(this.linesOf(inv.id), inv),
         payments: this.formPayments, payment, agency: ag, layout: printLayout(inv, payment ? null : this.arcaOf(inv).doc), mark: brandMark(ag), contacts: contactLines(ag), label, qr: '',
         pay: payment ? null : howToPay(inv, ag),
         pageCss: pageFooterCss(`${ag.name} · ${payment ? 'Recibo de ' : ''}${label}`, '14mm 14mm 18mm') };
@@ -1313,8 +1333,6 @@ function invoicesPage() {
 }
 
 register({
-  id: 'invoices', path: 'facturacion', label: 'Facturación', icon: 'receipt', group: 'Finanzas', order: 60,
-  permission: ['facturacion:view'], template: '/views/invoices.html', component: invoicesPage,
-  badge: () => Alpine.store('counts').invoices,
+  id: 'invoices', component: invoicesPage,
   search: q => instanceOf('invoices')?.search(q) || [], commands: () => instanceOf('invoices')?.commands() || [],
 });

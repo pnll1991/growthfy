@@ -14,12 +14,14 @@
 // Las @menciones generan un aviso en la campana (alerta task_mention). Al terminar una tarea sin horas de la persona asignada,
 // pregunta «¿Cuánto te llevó?» (tenant_settings.ask_hours_on_done) y carga la hora con Horas (instanceOf('time').quickLog).
 import { app, emitChange, cfg, demo, db, check, store, dayNum, dayIn, addDays, helpers, register, instanceOf, LABELS, guardDialog, closeGuarded, focusFirstError, pick, shortcutBlocked } from '../core.js';
-import { table, requirePerm, delay, fail, deny, demoMeId, demoHas, nowIso, demoDb } from '../demo/db.js';
+import { table, requirePerm, delay, fail, deny, demoMeId, demoHas, demoToday, nowIso, demoDb } from '../demo/db.js';
 import * as A from '../data/agency.js';
+import { usage } from '../queries.js';
 import { dragCard, trackPointer } from '../drag.js';
 import { mentionQuery, mentionMatches, insertMention, mentionsIn, splitMentions } from '../data/timesheets.js';
 import { cap } from '../data/text.js';
 import * as AI from '../data/task-ai.js';
+import { ensureDemoBots, recordTaskBotRun, finishTaskBotRun } from '../data/bots.js';
 
 const VIEW = 'tareas:view', MANAGE = 'tareas:manage';
 const NO_EDIT = 'No tenés permiso para editar esta tarea.';
@@ -94,6 +96,11 @@ const realApi = {
   async move(tid, id, { status, position }, prev) {
     return check(await db.from('task').update({ status, position, done_at: doneAtFor(status, prev) }).eq('tenant_id', tid).eq('id', id).select().single());
   },
+  async requestChanges(task, message, position) {
+    return check(await db.rpc('request_task_changes', {
+      p_task_id: task.id, p_version: task.review_version, p_message: message, p_position: position,
+    }));
+  },
   async remove(tid, id) { check(await db.from('task').delete().eq('tenant_id', tid).eq('id', id).select('id').single()); },
   // ---- pedidos a la IA (solo lectura directa; pedir y cancelar van por RPC, que validan y avisan con el webhook)
   async aiRuns(tid) {
@@ -125,7 +132,7 @@ const realApi = {
   async assigneeMinutes(tid, task) {
     if (!task.project_id || !task.assigned_to) return null;
     if (app().hasAny(VIEW, 'proyectos:view')) {
-      const rows = check(await db.rpc('project_usage', { p_from: '2000-01-01', p_to: addDays(app().today, 366), p_project_ids: [task.project_id] })) || [];
+      const rows = await usage('2000-01-01', addDays(app().today, 366), [task.project_id]);
       return A.sum(rows.filter(r => r.task_id === task.id && r.member_id === task.assigned_to), r => r.minutes);
     }
     if (task.assigned_to !== app().me.id) return null;
@@ -134,7 +141,7 @@ const realApi = {
   async logged(tid, task) {
     if (!task.project_id) return 0;   // toda hora cuelga de un proyecto: sin proyecto no puede haber horas
     if (app().hasAny(VIEW, 'proyectos:view')) {
-      const rows = check(await db.rpc('project_usage', { p_from: '2000-01-01', p_to: addDays(app().today, 366), p_project_ids: [task.project_id] })) || [];
+      const rows = await usage('2000-01-01', addDays(app().today, 366), [task.project_id]);
       return A.sum(rows.filter(r => r.task_id === task.id), r => r.minutes);
     }
     const rows = check(await db.from('time_entry').select('id, minutes').eq('tenant_id', tid).eq('task_id', task.id).eq('member_id', app().me.id));
@@ -177,6 +184,10 @@ function demoOnAssign(t, prevAssignee) {
   if (isAgentId(t.assigned_to) && t.status !== 'done' && !activeRun(t.id)) {
     table('task_ai_run').insert({ task_id: t.id, status: 'queued', source: 'button', requested_by: demoMeId(), requested_at: runAt(), agent_id: t.assigned_to,
       message: null, started_at: null, finished_at: null, canceled_by: null, note: null, moved_from: null });
+    const actor = demoDb.members.find(m => m.id === demoMeId())?.name || 'Equipo';
+    const clientName = demoDb.clients.find(c => c.id === t.client_id)?.name || 'Agencia';
+    recordTaskBotRun(demoDb, { task: t, botId: t.assigned_to, actorName: actor, clientName, today: demoToday() });
+    emitChange('bot_run', 'demo');
     demoAgentWorks(t.id, t.assigned_to);
   }
 }
@@ -209,15 +220,20 @@ function demoAgentWorks(taskId, agentId, { first = 4000, then = 25000 } = {}) {
   setTimeout(() => { const t = mine(); if (t && ['pending', 'approved'].includes(t.status)) move('in_progress', 'Leyendo el brief (simulado en la demo).'); }, first);
   setTimeout(() => {
     const t = mine(); if (!t || t.status !== 'in_progress') return;
-    table('task_comment').insert({ task_id: taskId, author_id: agentId, body: 'Listo: dejé el borrador en la carpeta del cliente para que lo revises (simulado en la demo; en Growthfy real lo escribe tu Grok).', mentions: [], edited_at: null });
+    const botName = demoDb.members.find(m => m.id === agentId)?.name || 'El bot';
+    const summary = `Listo: ${botName} dejó el borrador en la carpeta del cliente y pasó la tarea a revisión (corrida registrada en Bots).`;
+    table('task_comment').insert({ task_id: taskId, author_id: agentId, body: summary, mentions: [], edited_at: null });
     emitChange('task_comment', 'demo');
-    move('review', 'Borrador listo para revisar (simulado en la demo).');
+    finishTaskBotRun(demoDb, taskId, summary);
+    emitChange('bot_run', 'demo');
+    move('review', 'Borrador listo para revisar por el equipo.');
   }, then);
 }
 
 const demoApi = {
   async board() {
     await delay(320);
+    ensureDemoBots(demoDb, demoToday());
     return {
       tasks: T().list(demoVisible),
       members: table('member').list().map(({ id, name, title, active, kind, ai_owner_id }) => ({ id, name, title, active, kind: kind || 'human', ai_owner_id: ai_owner_id || null })),
@@ -255,6 +271,23 @@ const demoApi = {
     if (approves(status, t) && !demoHas(MANAGE)) deny(NO_APPROVE);
     const row = T().update(id, { status, position, done_at: doneAtFor(status, t), ...approvalFor(status, t, demoMeId()) });
     demoOnStatus(row, t.status);
+    return row;
+  },
+  async requestChanges(task, message, position) {
+    await delay();
+    requirePerm(MANAGE, NO_EDIT);
+    const current = demoGet(task.id);
+    if (current.status !== 'review' || current.review_version !== task.review_version)
+      fail('La revisión cambió. Volvé a abrir la tarea antes de pedir cambios.');
+    if (!message.trim() || message.length > 2000) fail('Escribí los cambios en hasta 2000 caracteres.');
+    const who = current.assigned_to && table('member').get(current.assigned_to);
+    const body = who && !message.startsWith('@' + who.name) ? '@' + who.name + ' ' + message : message;
+    const fields = demoCommentFields({ body, mentions: who ? [who.id] : [] });
+    const status = who?.kind === 'ai' ? 'pending' : 'in_progress';
+    const row = T().update(task.id, { status, position, done_at: null, ...approvalFor(status, current, demoMeId()) });
+    table('task_comment').insert({ task_id: task.id, author_id: demoMeId(), ...fields, edited_at: null });
+    demoOnStatus(row, current.status);
+    if (status === 'pending') demoAgentWorks(row.id, row.assigned_to, { first: 3000, then: 20000 });
     return row;
   },
   async remove(_, id) {
@@ -330,7 +363,7 @@ function tasksPage() {
     doneAsk: null,
     // pedidos a la IA: todos los de la agencia que la persona ve (para las tarjetas) y el reloj del panel
     aiRuns: [], aiBusy: false, aiError: '', nowTick: Date.now(), aiTick: null, aiStatus: AI.AI_STATUS,
-    aiReply: '', rt: null, rtBoard: null, rtWait: {}, changesText: '', changesOpen: false,
+    aiReply: '', rt: null, rtBoard: null, rtWait: {}, changesText: '', changesOpen: false, reviewError: '', reviewStart: null,
 
     init() {
       const active = () => app().view === 'app' && app().page === 'tasks';
@@ -544,11 +577,12 @@ function tasksPage() {
         if (!this.loaded && app().view === 'app') this.load(); else if (this.loaded && !this.loading) this.openPending();
         return;
       }
+      this.cancelChanges();
       this.original = { ...t }; this.draft = { ...t, assigned_to: t.assigned_to || '', project_id: t.project_id || '', description: t.description || '' };
       this.estimateText = this.estimateOrig; this.draftError = ''; this.tried = false;
       this.loadLogged(t.id); this.loadComments(t.id); this.startAiClock(); this.watchTask(t.id);
       if (!this.$refs.drawer.open) this.$refs.drawer.showModal();
-      guardDialog(this.$refs.drawer, () => (this.dirty && this.canSaveDraft) || !!this.cm.body.trim() || (!!this.cmEdit.id && this.cmEdit.body.trim() !== (this.comments.find(c => c.id === this.cmEdit.id)?.body || '')));
+      guardDialog(this.$refs.drawer, () => (this.dirty && this.canSaveDraft) || !!this.changesText.trim() || !!this.cm.body.trim() || (!!this.cmEdit.id && this.cmEdit.body.trim() !== (this.comments.find(c => c.id === this.cmEdit.id)?.body || '')));
     },
     /** Abre el panel para crear una tarea, con el proyecto (y estado) elegidos si vienen. */
     async openCreate({ project_id = '', status = 'pending' } = {}) {
@@ -559,6 +593,7 @@ function tasksPage() {
       const today = app().today;
       const pid = project_id || (this.filters.projects.length === 1 ? this.filters.projects[0] : '');
       const t = { ...EMPTY_TASK, status: LABELS.taskStatus[status] ? status : 'pending', start_date: today, end_date: addDays(today, 7), project_id: pid || '' };
+      this.cancelChanges();
       this.original = { ...t }; this.draft = { ...t }; this.draftError = ''; this.tried = false; this.estimateText = ''; this.logged = null; this.loggedFor = null;
       this.resetComments(null);
       if (!this.$refs.drawer.open) this.$refs.drawer.showModal();
@@ -587,10 +622,12 @@ function tasksPage() {
     },
     async logHours() {
       const t = this.original;
-      if (await app().go('time')) setTimeout(() => instanceOf('time')?.openLog?.({ project_id: t.project_id, task_id: t.id }), 50);   // go() pregunta si hay cambios sin guardar
+      if (await app().go('time')) instanceOf('time')?.openLog?.({ project_id: t.project_id, task_id: t.id });   // go() pregunta si hay cambios sin guardar
     },
-    startTimer() {
-      const t = this.original, time = instanceOf('time');
+    async startTimer() {
+      const t = this.original;
+      if (!await app().readyView('time', true)) return;
+      const time = instanceOf('time');
       if (!time?.startTimer) return app().toast('error', 'No se pudo iniciar el cronómetro', 'El módulo Horas no está disponible.');
       time.startTimer({ project_id: t.project_id, task_id: t.id });
     },
@@ -667,24 +704,28 @@ function tasksPage() {
     /** Insignia de la tarjeta: lo que está haciendo el agente con la tarea, mientras siga abierta. */
     aiBadge(t) {
       const r = this.aiByTask[t.id];
-      if (!r || t.status === 'done' || r.status === 'canceled' || !this.isAgent(t.assigned_to)) return null;
+      if (!r || r.agent_id !== t.assigned_to || t.status === 'done' || r.status === 'canceled' || !this.isAgent(t.assigned_to)) return null;
       return { status: r.status, text: 'IA · ' + AI.aiLabel(r.status) };
     },
     get aiRunsOpen() { return this.aiRuns.filter(r => r.task_id === this.original.id); },
-    get aiRun() { return this.original.id ? AI.latestRun(this.aiRuns, this.original.id) : null; },
+    get aiRun() {
+      const run = this.original.id && this.aiByTask[this.original.id];
+      return run && run.agent_id === this.original.assigned_to && run.status !== 'canceled' ? run : null;
+    },
     get aiT() { return AI.aiTimes(this.aiRun, this.original.done_at, this.nowTick); },
     get aiActive() { return AI.isActive(this.aiRun); },
-    /** El agente responsable de la tarea abierta (o null). */
+    /** El bot responsable de la tarea abierta (o null). */
     get taskAgent() { return this.isAgent(this.original.assigned_to) ? this.members.find(m => m.id === this.original.assigned_to) : null; },
-    /** Mi agente (del que soy dueño), para «Dársela a mi Grok». */
-    get myAgent() { return this.agents.find(a => a.ai_owner_id === this.me?.id) || null; },
-    get canGiveToMyGrok() { return !!this.myAgent && this.canManage && !!this.original.id && this.original.status !== 'done' && this.original.assigned_to !== this.myAgent.id; },
+    /** Bots prendidos de la agencia: compartidos por todo el equipo. */
+    get myAgent() { return this.agents[0] || null; },
+    get canGiveToMyGrok() { return this.agents.length > 0 && this.canManage && !!this.original.id && this.original.status !== 'done' && !this.isAgent(this.original.assigned_to); },
     /** Qué está pasando, en una línea (lo que hace el agente en el tablero). */
     get aiLine() {
       const a = this.taskAgent, r = this.aiRun; if (!a) return '';
       const st = (this.tasks.find(x => x.id === this.original.id) || this.original).status;   // lo último del tablero (el agente la pudo mover)
-      if (st === 'done') return a.name + ' la terminó y ya está aprobada.';
-      if (st === 'review') return a.name + ' la dejó en revisión: revisala y pasala a Terminada.';
+      if (!r) return 'Asignada a ' + a.name + '. Todavía no hay una ejecución registrada.';
+      if (st === 'done') return 'La tarea está terminada y aprobada.';
+      if (st === 'review') return 'La tarea está en revisión. Revisala antes de pasarla a Terminada.';
       if (r?.status === 'working') return a.name + ' la está trabajando.';
       if (r?.status === 'failed' || (st === 'pending' && r && !this.aiActive)) return a.name + ' te pidió algo: respondele abajo o en los comentarios.';
       return 'Le llegó a ' + a.name + ': todavía no la empezó.';
@@ -722,16 +763,22 @@ function tasksPage() {
         this.refreshComments(t.id);
       }
     },
-    /** «Dársela a mi Grok»: la asigna a mi agente (eso se la da: le llega a su rutina). Guarda también lo que haya sin guardar. */
-    async giveToMyGrok() {
-      const a = this.myAgent; if (!a || this.aiBusy) return;
+    /** «Pasársela a un bot»: la asigna al bot compartido elegido por cualquiera del equipo. */
+    async giveToBot(botId) {
+      const a = this.agents.find(x => x.id === botId) || this.myAgent; if (!a || this.aiBusy) return;
       this.aiBusy = true; this.aiError = '';
       this.draft.assigned_to = a.id;
       const ok = await this.saveDraft({ keepOpen: true });
-      if (ok) { app().toast('success', 'Se la diste a ' + a.name, 'Le llegó con el brief: la va a pasar a «En curso» cuando arranque.'); await this.loadAiRuns(); this.startAiClock(); }
+      if (ok) { app().toast('success', 'Asignada a ' + a.name, 'La tarea quedó asignada. El estado se actualiza cuando haya actividad.'); await this.loadAiRuns(); this.startAiClock(); }
       else this.aiError = this.draftError || 'No se pudo asignar.';
       this.aiBusy = false;
     },
+    async openAssignedBot() {
+      const id = this.taskAgent?.id;
+      if (!id || !demo || !(await app().go('bots'))) return;
+      instanceOf('bots')?.openBot(id);
+    },
+    giveToMyGrok() { return this.giveToBot(this.myAgent?.id); },
     // ---- revisar lo que hizo (20261217000100): «Aprobar» la pasa a Terminada; «Pedir cambios» se la devuelve con un comentario que menciona a
     //      quien la tenía (si es una IA, le llega y la retoma sola)
     get canReview() { return this.canManage && !!this.original.id && (this.tasks.find(x => x.id === this.original.id) || this.original).status === 'review'; },
@@ -739,32 +786,42 @@ function tasksPage() {
     addBrief(key) { this.draft.description = AI.withBrief(this.draft.description, key); },
     async approveTask() {
       if (this.aiBusy || !this.canReview) return;
-      this.aiBusy = true; this.aiError = '';
+      this.aiBusy = true; this.reviewError = '';
       try {
         const prev = this.tasks.find(x => x.id === this.original.id) || this.original;
         const row = await api().move(app().tenant.id, prev.id, { status: 'done', position: this.endPosition('done', prev.id) }, prev);
         if (row) { const i = this.tasks.findIndex(x => x.id === row.id); if (i >= 0) this.tasks[i] = row; this.original = { ...row }; this.draft = { ...this.draft, status: row.status, position: row.position }; }
         app().toast('success', 'Aprobada', prev.title + ' pasó a Terminada.'); emitChange('task', 'tasks'); this.loadAiRuns();
-      } catch (e) { this.aiError = this.msg(e); }
+      } catch (e) { this.reviewError = this.msg(e); }
       this.aiBusy = false;
     },
+    startChanges() {
+      this.reviewError = ''; this.reviewStart = { ...this.original }; this.changesOpen = true;
+      this.$nextTick(() => this.$refs.changes?.focus());
+    },
+    cancelChanges() { this.changesOpen = false; this.changesText = ''; this.reviewError = ''; this.reviewStart = null; },
     async requestChanges() {
-      const msg = this.changesText.trim(); if (!msg || this.aiBusy || !this.canReview) return;
-      this.aiBusy = true; this.aiError = '';
+      const msg = this.changesText.trim(), prev = this.reviewStart || this.original;
+      if (!msg || this.aiBusy || !this.canManage || prev.id !== this.original.id) return;
+      this.aiBusy = true; this.reviewError = '';
       try {
-        const prev = this.tasks.find(x => x.id === this.original.id) || this.original;
         const who = this.members.find(m => m.id === prev.assigned_to);
-        const body = who && !msg.startsWith('@' + who.name) ? '@' + who.name + ' ' + msg : msg;
-        // primero se la devuelve (a una IA, a «Pendiente»: la retoma ella y el cronómetro abre otro tramo; a una persona, a «En curso») y
-        // después el comentario, así el aviso le llega con el estado nuevo
         const status = this.isAgent(prev.assigned_to) ? 'pending' : 'in_progress';
-        const row = await api().move(app().tenant.id, prev.id, { status, position: this.endPosition(status, prev.id) }, prev);
-        await api().addComment(app().tenant.id, { task_id: prev.id, body, mentions: who ? [who.id] : [] });
-        if (row) { const i = this.tasks.findIndex(x => x.id === row.id); if (i >= 0) this.tasks[i] = row; this.original = { ...row }; this.draft = { ...this.draft, status: row.status, position: row.position }; }
-        this.changesText = ''; this.changesOpen = false; this.refreshComments(prev.id);
-        app().toast('success', 'Le pediste cambios' + (who ? ' a ' + who.name : ''), 'Le llegó tu comentario.'); emitChange('task', 'tasks');
-      } catch (e) { this.aiError = this.msg(e); }
-      this.aiBusy = false;
+        const row = await api().requestChanges(prev, msg, this.endPosition(status, prev.id));
+        const i = this.tasks.findIndex(x => x.id === row.id);
+        if (i >= 0) this.tasks[i] = row;
+        if (this.original.id === row.id) {
+          this.original = { ...row }; this.draft = { ...this.draft, status: row.status, position: row.position };
+          this.cancelChanges(); this.refreshComments(row.id);
+        }
+        app().toast('success', 'Cambios solicitados' + (who ? ' a ' + who.name : ''), 'El comentario quedó en la tarea.');
+        emitChange('task', 'tasks'); emitChange('task_comment', 'tasks');
+      } catch (e) {
+        if (this.original.id === prev.id) {
+          this.reviewError = this.msg(e);
+          this.$nextTick(() => this.$refs.changes?.focus());
+        }
+      } finally { this.aiBusy = false; }
     },
     /** «Responder a <agente>»: un comentario que lo menciona (le llega al momento). */
     async replyAi() {
@@ -923,6 +980,7 @@ function tasksPage() {
     async logDone(minutes) {
       const a = this.doneAsk; if (!a || a.busy) return;
       if (!(Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440)) return (a.error = 'Escribí una duración de 1 minuto a 24 horas: 1:30, 1,5, 90m o 2h.');
+      if (!await app().readyView('time', true)) return (a.error = 'No se pudo abrir Horas.');
       const time = instanceOf('time');
       if (!time?.quickLog) return (a.error = 'El módulo Horas no está disponible.');
       a.busy = true; a.error = '';
@@ -1176,9 +1234,7 @@ function tasksPage() {
 }
 
 register({
-  id: 'tasks', path: 'tareas', label: 'Tareas', icon: 'tasks', group: 'Operación', order: 40,
-  permission: ['tareas:view', 'tareas:manage', 'horas:own'], template: '/views/tasks.html', component: tasksPage,
-  badge: () => Alpine.store('counts').tasks,
+  id: 'tasks', component: tasksPage,
   search: q => instanceOf('tasks')?.search(q) || [],
   commands: () => instanceOf('tasks')?.commands() || [],
 });

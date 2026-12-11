@@ -80,7 +80,7 @@ export function buildAgencyReports(data, from, to, { today, base = 'ARS', curren
     const mine = clientEntries.filter(e => A.periodOf(e.date) === period);
     for (const cur of new Set(mine.map(e => e.rate_currency || base))) if (A.convert(100, cur, currency, { rates, date: A.periodEnd(period), base }) == null) missing_fx = true;
     return {
-      period, revenue_cents: pr.revenue, cost_cents: pr.cost, margin_cents: pr.margin, margin_pct: r1(pr.margin_pct),
+      period, missing_rates: pr.missing_rates, revenue_cents: pr.revenue, cost_cents: pr.cost, margin_cents: pr.margin, margin_pct: r1(pr.margin_pct),
       in_progress: !!pr.in_progress, revenue_to_date_cents: pr.revenue_to_date, margin_to_date_cents: pr.margin_to_date, margin_to_date_pct: r1(pr.margin_to_date_pct),
       mrr_cents: now.mrr, mrr_new_cents: mv.new, mrr_expansion_cents: mv.expansion, mrr_contraction_cents: mv.contraction, mrr_churned_cents: mv.churned,
       clients_start: ch.at_start, clients_lost: ch.lost, churn_pct: ch.at_start ? r1(ch.churn_pct) : null,
@@ -101,6 +101,8 @@ export function buildAgencyReports(data, from, to, { today, base = 'ARS', curren
     const endLife = A.periodOf(c.churned_on && c.churned_on < today ? c.churned_on : today);
     const life = start && start <= endLife ? A.periodsBetween(start, endLife) : [];
     const pr = flag(A.profitability(mine, periods, currency, ctx));
+    const live = inRange.has(nowPeriod) ? A.profitabilityToDate(mine, nowPeriod, currency, ctx) : null;
+    const deferred = live ? live.revenue - live.revenue_to_date : 0;
     const ltv = life.length ? flag(A.profitability(mine, life, currency, ctx)).margin : 0;
     const mrrSum = A.sum(life, p => A.mrrByClient(mine, p, currency, mctx).get(c.id) || 0);
     let over = 0;
@@ -112,6 +114,7 @@ export function buildAgencyReports(data, from, to, { today, base = 'ARS', curren
     over += A.sum(clientEntries.filter(e => ids.has(e.project_id) && e.task_id && oosTasks.has(e.task_id) && inRange.has(A.periodOf(e.date))), e => e.minutes);
     clientRows.push({ client_id: c.id, name: c.name, status: c.status, started_on: c.started_on || null, months_active: life.length,
       revenue_cents: pr.revenue, margin_cents: pr.margin, margin_pct: r1(pr.margin_pct), ltv_cents: ltv,
+      revenue_to_date_cents: pr.revenue - deferred, margin_to_date_cents: pr.margin - deferred,
       avg_mrr_cents: life.length ? Math.round(mrrSum / life.length) : 0, overservice_minutes: over });
   }
   clientRows.sort((a, b) => b.revenue_cents - a.revenue_cents || a.name.localeCompare(b.name, 'es'));
@@ -649,6 +652,7 @@ function reportsPage() {
 
     // ---- formato
     get d() { return this.rep.data; },
+    get missingRateText() { return A.missingRateText(this.months.flatMap(m => m.missing_rates || [])); },
     get cur() { return this.d?.currency || reportCurrency(); },
     get months() { return this.d?.months || []; },
     money(c, cur = this.cur) { return c == null ? '—' : this.fmtCentsShort(c, cur); },
@@ -756,7 +760,12 @@ function reportsPage() {
 
     // ---- Clientes
     get clientRows() {
-      const rows = this.d?.clients || [], hours = this.hoursOn, maxOver = hours ? Math.max(0, ...rows.map(r => r.overservice_minutes || 0)) : 0;
+      const rows = (this.d?.clients || []).map(r => {
+        if (r.revenue_to_date_cents == null) return r;
+        const revenue_cents = r.revenue_to_date_cents, margin_cents = r.margin_to_date_cents;
+        return { ...r, revenue_cents, margin_cents, margin_pct: revenue_cents ? r1(margin_cents / revenue_cents * 100) : null };
+      });
+      const hours = this.hoursOn, maxOver = hours ? Math.max(0, ...rows.map(r => r.overservice_minutes || 0)) : 0;
       const key = !hours && this.sortC.key === 'overservice_minutes' ? 'revenue_cents' : this.sortC.key;   // sin Horas no hay sobreservicio por el que ordenar
       return sortBy(rows, key, this.sortC.dir).map(r => ({ ...r, topOver: maxOver > 0 && r.overservice_minutes === maxOver }));
     },
@@ -776,7 +785,7 @@ function reportsPage() {
     ariaSort(which, key) { const s = which === 'c' ? this.sortC : this.sortM; return s.key === key ? (s.dir > 0 ? 'ascending' : 'descending') : 'none'; },
     sortIcon(which, key) { const s = which === 'c' ? this.sortC : this.sortM; return s.key === key ? (s.dir > 0 ? '↑' : '↓') : ''; },
     canOpenModule(id) { const m = modules.find(x => x.id === id); return !!m && !m.soon && app().isEnabled(id) && (!m.permission || app().hasAny(...[].concat(m.permission))); },
-    async openClient(id) { if (!this.canOpenModule('clients')) return; if (await app().go('clients')) setTimeout(() => instanceOf('clients')?.openClient?.(id), 50); },
+    async openClient(id) { if (!this.canOpenModule('clients')) return; if (await app().go('clients')) instanceOf('clients')?.openClient?.(id); },
     statusVariant(s) { return s === 'churned' ? 'destructive' : s === 'active' ? 'secondary' : 'outline'; },
     drawChurn(el) {
       const s = this.months;
@@ -1017,8 +1026,6 @@ function reportsPage() {
 }
 
 register({
-  // sin finanzas:view solo ve los KPIs de marketing de los clientes: va con Clientes, no con Finanzas
-  id: 'reports', path: 'reportes', label: 'Reportes', icon: 'bar-chart', group: a => (a.has('finanzas:view') ? 'Finanzas' : 'Clientes'), order: 75,
-  permission: ['finanzas:view', 'reportes:view'], template: '/views/reports.html', component: reportsPage,
+  id: 'reports', component: reportsPage,
   commands: () => instanceOf('reports')?.commands?.() || [],
 });

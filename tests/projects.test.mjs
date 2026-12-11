@@ -194,6 +194,22 @@ test('meses cerrados: sin semáforo de ritmo; el mes en curso sí', () => {
   assert.equal(cur.closed, false); assert.equal(cur.pace, 'warn'); assert.equal(cur.result, null);
 });
 
+test('la rentabilidad de un proyecto en pausa conserva el ingreso de los meses cerrados', async t => {
+  const { modules } = await import('../js/core.js');
+  const previous = window.Alpine;
+  t.after(() => { if (previous) window.Alpine = previous; else delete window.Alpine; });
+  const app = { today: '2026-12-11', hoursOn: true, has: perm => ['proyectos:view', 'finanzas:view', 'proyectos:fees'].includes(perm) };
+  window.Alpine = { store: () => app };
+  const page = modules.find(m => m.id === 'projects').component();
+  const p = retainer({ id: 'mensual-pausado', currency: 'USD', fee_cents: 100000, status: 'paused' });
+  page.projects = [p];
+  page.draft = P.draftFrom(p);
+  await page.loadDetail();
+  assert.equal(page.det.error || page.det.financeError, '');
+  assert.deepEqual(page.det.profit.map(r => r.revenue), [0, 100000, 100000, 100000]);
+  assert.equal(page.det.profitTotal.revenue, 300000);
+});
+
 // ---------------------------------------------------------------- corregir el fee (public.correct_project_fee)
 const { table, setDemoPersona } = await import('../js/demo/db.js');
 const fails = async (fn, re) => assert.rejects(fn, e => { assert.match(e.message, re); return true; });

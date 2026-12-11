@@ -13,6 +13,7 @@ Supabase con RLS y un modo demo (`?demo`) que funciona sin backend. Antes de esc
 
 | archivo | qué va |
 |---|---|
+| `js/routes.js` | catálogo de rutas, permisos, orden, etiquetas, insignias y nombre de Alpine si difiere del id |
 | `js/modules/<id>.js` | `realApi`, `demoApi`, el componente de Alpine y `register({...})` |
 | `views/<id>.html` | la vista (se monta dentro de `<div data-module="<id>" x-data="<id>">`) |
 | `ui/modules/<archivo>.css` | estilos propios (ya enlazado en `index.html`; ver la lista) |
@@ -51,13 +52,12 @@ function clientsPage() {
     // …
   };
 }
-register({ id: 'clients', path: 'clientes', label: 'Clientes', icon: 'building', group: 'Clientes', order: 20,
-  permission: ['clientes:view'], template: '/views/clients.html', component: clientsPage,
-  badge: () => Alpine.store('counts').clients, search: q => instanceOf('clients')?.search(q) || [], commands: () => instanceOf('clients')?.commands() || [] });
+register({ id: 'clients', component: clientsPage,
+  search: q => instanceOf('clients')?.search(q) || [], commands: () => instanceOf('clients')?.commands() || [] });
 ```
 
-- **Mantené el `id`, `path`, `label`, `icon`, `group`, `order` y `permission`** que ya tiene el stub de tu módulo (los usan el menú, las alertas y otros módulos).
-- Si el `id` es una palabra reservada de JS (p. ej. `import`), registrá también `dataName` (`importPage`): es el nombre del componente en `x-data` (`main.js`).
+- Declarar `id`, `path`, `label`, `icon`, `group`, `order` y `permission` en `js/routes.js`. Para un id reservado como `import`, usar también `dataName: 'importPage'`. El id identifica los archivos `js/modules/<id>.js` y `views/<id>.html`.
+- `js/views.js` puede iniciar un controlador para contadores o búsquedas antes de montar su HTML. Durante `init` los elementos de `$refs` pueden faltar. Para un panel sin navegación, usar `await app().readyView(id, true)`.
 - `realApi` habla con Supabase (tablas y RPC de `DATA-MODEL.md`; filtrá siempre por `tenant_id = app().tenant.id`). Las personas se leen de
   `db.from(app().memberTable)`: la vista `member_public` (sin costos) o `member` si la persona ve tarifas (`app().canSeeRates`).
 - `demoApi` tiene **la misma interfaz** y aplica las **mismas reglas y mensajes** que la base (permisos con `requirePerm`, validaciones con `fail('…')`).
@@ -79,7 +79,7 @@ register({ id: 'clients', path: 'clientes', label: 'Clientes', icon: 'building',
 
 ## Comunicación entre módulos
 
-Nunca importes otro módulo. Usá `instanceOf('<id>')?.metodo(...)` después de `app().go('<id>')` (el módulo ya está montado). Métodos públicos que **cada módulo tiene que exponer**:
+Para abrir otra pantalla usá `if (await app().go(id)) instanceOf(id)?.metodo(...)`. La promesa espera a que se monte la vista y devuelve `false` si se cancela la navegación, falla la descarga o ya cambió la pantalla. Cada método del módulo sigue siendo responsable de esperar sus datos. Métodos públicos que **cada módulo tiene que exponer**:
 
 | módulo | métodos |
 |---|---|

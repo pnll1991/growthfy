@@ -1,31 +1,12 @@
-// Punto de entrada: registra los módulos, monta sus vistas y arranca Alpine.
+// La sesión arranca con el catálogo de rutas. Cada vista se monta cuando se abre.
 import { modules } from './core.js';
+import { createViews } from './views.js';
 import './devlog.js';   // primero: así registra también los errores del arranque
 import { createShell, watchPageTitle, keepPopoversOnScreen } from './shell.js';
 import { createAlerts } from './alerts.js';
 import { trackVisit, screenOf } from './track.js';
 import { startMotion } from './motion.js';
 import { startScrollFade } from './scroll-fade.js';
-import './modules/home.js';
-import './modules/crm.js';
-import './modules/proposals.js';
-import './modules/clients.js';
-import './modules/strategy.js';
-import './modules/projects.js';
-import './modules/tasks.js';
-import './modules/content.js';
-import './modules/time.js';
-import './modules/capacity.js';
-import './modules/invoices.js';
-import './modules/expenses.js';
-import './modules/reports.js';
-import './modules/team.js';
-import './modules/agency.js';
-import './modules/assistant.js';
-import './modules/notifications.js';
-import './modules/import.js';
-import './modules/connections.js';
-import './modules/dev.js';
 import { loadAlpine } from './alpine.js';
 
 const Alpine = await loadAlpine();
@@ -37,20 +18,10 @@ Alpine.directive('progress', (el, { expression }, { evaluateLater, effect }) => 
   effect(() => get(v => el.setAttribute('aria-valuenow', String(Math.round(Math.max(0, Math.min(100, Number(v) || 0)))))));
 });
 
-Alpine.store('app', createShell());
+Alpine.store('app', createShell(createViews(Alpine, modules)));
 Alpine.store('alerts', createAlerts());
 // Contadores del menú lateral: cada módulo pone el suyo (null = no mostrar).
-Alpine.store('counts', { clients: null, projects: null, tasks: null, invoices: null, deals: null, proposals: null, content: null, devNew: null });
-
-// Las vistas son archivos HTML en /views: se descargan juntas y se montan en #views.
-const live = modules.filter(m => m.template);
-const html = await Promise.all(live.map(m => fetch(m.template).then(r => r.text())));
-const views = document.getElementById('views');
-live.forEach((m, i) => {
-  const name = m.dataName || m.id;   // dataName: cuando el id es una palabra reservada de JS (p. ej. «import»)
-  Alpine.data(name, m.component);
-  views.insertAdjacentHTML('beforeend', `<div data-module="${m.id}" x-data="${name}">${html[i]}</div>`);
-});
+Alpine.store('counts', { clients: null, projects: null, tasks: null, invoices: null, deals: null, proposals: null, content: null, bots: null, devNew: null });
 
 Alpine.start();
 watchPageTitle();   // teléfono: la miga no repite el h1 mientras se ve (js/shell.js)

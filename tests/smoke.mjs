@@ -5,6 +5,7 @@ import { createServer, request as httpRequest } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { routes } from '../js/routes.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const freePort = () => new Promise((resolve, reject) => {
@@ -68,9 +69,9 @@ try {
       assert.ok([400, 403, 404].includes(status) || (status === 200 && body.includes('<title>Growthfy</title>')), `${p} devolvió ${status}`);
     }
   });
-  await check('módulos y vistas registrados en main.js existen', async () => {
-    const main = await (await fetch(base + '/js/main.js')).text();
-    for (const [, mod] of main.matchAll(/import '\.\/modules\/([a-z]+)\.js'/g)) {
+  await check('cada ruta tiene un controlador y una vista', async () => {
+    assert.equal(new Set(routes.map(m => m.id)).size, routes.length);
+    for (const { id: mod } of routes) {
       assert.equal((await fetch(`${base}/js/modules/${mod}.js`)).status, 200, mod);
       assert.equal((await fetch(`${base}/views/${mod}.html`)).status, 200, mod + '.html');
     }

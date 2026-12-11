@@ -44,7 +44,7 @@
     <template x-if="activeTab !== 'kpis' && d?.missing_fx">
       <div class="alert" data-variant="warning" role="status">
         <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-        <section><p>Falta el tipo de cambio de alguna moneda en el período: esos montos no se suman en <span x-text="cur"></span>.</p>
+        <section><p><span x-text="missingRateText"></span></p>
           <template x-if="canOpenModule('agency')"><button type="button" class="link-btn" @click="$store.app.go('agency')">Cargalo en Agencia</button></template></section>
       </div>
     </template>
@@ -166,7 +166,7 @@
         </template>
         <template x-if="clientRows.length">
           <section class="viz-panel" aria-labelledby="rp-cl-t">
-            <div class="viz-head"><div><h2 id="rp-cl-t">Rentabilidad por cliente</h2><p class="muted xs">Ingreso y margen del período; LTV y MRR promedio desde que empezó. Tocá un cliente para abrir su ficha.</p></div>
+            <div class="viz-head"><div><h2 id="rp-cl-t">Rentabilidad por cliente</h2><p class="muted xs">Ingreso y margen del período. <span x-show="liveMonth">El mes en curso se mide a la fecha. </span>LTV y MRR promedio desde que empezó. Tocá un cliente para abrir su ficha.</p></div>
               <button type="button" class="btn" data-variant="outline" data-size="sm" @click="csvClients()"><svg class="i"><use href="/ui/icons.svg#download"/></svg>CSV</button></div>
           <label class="rp-msort show-sm-flex"><span class="muted xs">Ordenar por</span>
             <select class="select sm" :value="sortValue('c')" @change="setSort('c', $event.target.value)" aria-label="Ordenar clientes por">

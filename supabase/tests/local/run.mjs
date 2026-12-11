@@ -139,7 +139,7 @@ async function legacyCheck(c) {
 }
 
 // Dos sesiones a la vez sobre datos confirmados (no se pueden probar dentro de una sola transacción): numeración de facturas,
-// cobros con la misma clave de idempotencia y dos cobros que juntos pasan el saldo. Limpia lo que crea.
+// cobros, propuestas, gastos en borradores y credenciales que alimentan el mismo KPI. Limpia lo que crea.
 async function concurrency() {
   const a = conn(), b = conn(), s = conn();
   await Promise.all([a.connect(), b.connect(), s.connect()]);
@@ -206,7 +206,55 @@ async function concurrency() {
     const q2 = (await pq).rows[0].number; await b.query('COMMIT');
     if (!(q1 === 1 && q2 === 2)) throw new Error(`numeración concurrente de propuestas: esperaba 1 y 2, fue ${q1} y ${q2}`);
     console.log('    ok  propuestas simultáneas: N° 1 y N° 2, la segunda esperó el bloqueo');
-    summary.checks += 4;
+    // Dos borradores distintos toman el mismo gasto antes de que se confirme el primero.
+    await a.query('BEGIN'); await as(a); await b.query('BEGIN'); await as(b);
+    const expense = (await s.query(`INSERT INTO public.expense (tenant_id, client_id, description, amount_cents, rebillable)
+      VALUES ($1, $2, 'Pauta del mes', 4000, true) RETURNING id`, [tenant, client])).rows[0].id;
+    const draft = cl => cl.query("SELECT public.save_invoice_draft(NULL, $1, $2, '{}') AS id", [
+      { client_id: client, currency: 'ARS', tax_pct: 0, fiscal_type: 'none' },
+      JSON.stringify([{ description: 'Pauta', kind: 'expense', expense_id: expense, quantity: 1, unit_cents: 4000 }]),
+    ]);
+    const first = (await draft(a)).rows[0].id;
+    const other = draft(b).then(() => null, e => e);
+    const waitsForFirst = async () => {
+      for (let i = 0; i < 100; i++) {
+        if ((await s.query('SELECT $1::int = ANY(pg_blocking_pids($2)) AS waiting', [a.processID, b.processID])).rows[0].waiting) return true;
+        await new Promise(r => setTimeout(r, 20));
+      }
+      return false;
+    };
+    const blocked = await waitsForFirst();
+    await a.query('COMMIT');
+    const conflict = await other; await b.query('ROLLBACK');
+    if (!blocked || conflict?.code !== '23505' || !/otra factura/.test(conflict.message)) throw new Error('el segundo borrador no esperó o no detectó el gasto ocupado');
+    const linked = (await s.query('SELECT invoice_id FROM public.invoice_line WHERE expense_id = $1', [expense])).rows;
+    if (linked.length !== 1 || linked[0].invoice_id !== first) throw new Error('el gasto quedó duplicado o cambió de factura');
+    console.log('    ok  un solo borrador pudo tomar el mismo gasto');
+
+    // Dos credenciales distintas de la misma agencia sincronizan el mismo cliente y mes.
+    const credentials = (await s.query(`INSERT INTO public.connection (tenant_id, provider, name)
+      VALUES ($1, 'meta_ads', 'Meta A'), ($1, 'meta_ads', 'Meta B') RETURNING id`, [tenant])).rows;
+    for (const [i, c] of credentials.entries()) {
+      await s.query(`INSERT INTO public.connection_account (tenant_id, connection_id, external_id, client_id)
+        VALUES ($1, $2, $3, $4)`, [tenant, c.id, 'act_' + i, client]);
+    }
+    const sync = (cl, i) => cl.query("SELECT public.connection_service('put_kpis', $1, $2) AS result",
+      [tenant, { connection_id: credentials[i].id, rows: [{ client_id: client, external_id: 'act_' + i,
+        period: '2026-11-01', spend_cents: (i + 1) * 10000, currency: 'USD' }] }]);
+    for (const cl of [a, b]) await cl.query('BEGIN; SET LOCAL ROLE service_role');
+    await sync(a, 0);
+    const next = sync(b, 1).then(() => null, e => e);
+    const kpiWait = await waitsForFirst();
+    await a.query('COMMIT');
+    const kpiError = await next;
+    if (kpiError) throw kpiError;
+    await b.query('COMMIT');
+    const ads = (await s.query(`SELECT spend_cents, currency FROM public.kpi_snapshot
+      WHERE client_id = $1 AND channel = 'meta' AND period = '2026-11-01'`, [client])).rows;
+    if (!kpiWait || ads.length !== 1 || ads[0].currency !== 'USD' || Number(ads[0].spend_cents) !== 30000)
+      throw new Error('el KPI concurrente perdió una cuenta o se duplicó: ' + JSON.stringify(ads));
+    console.log('    ok  dos sincronizaciones simultáneas conservaron las dos cuentas en el mismo total');
+    summary.checks += 6;
   } finally {
     for (const cl of [a, b]) await cl.query('ROLLBACK').catch(() => {});
     if (tenant) await s.query('DELETE FROM public.tenant WHERE id = $1', [tenant]);

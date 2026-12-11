@@ -148,6 +148,8 @@ export function createGoogleClient({ fetch, clientId, clientSecret, timeoutMs = 
 //   google              cliente de Google (createGoogleClient y, además, createGa4Client y createAdsClient)
 // `driver` dice cómo es cada servicio (`brand`: con quién se conecta, «Google» si no lo dice): cómo se llaman sus cuentas, cómo se listan, qué se lee de cada una por mes y cómo se suma por cliente.
 const plural = (n, [one, many]) => (n === 1 ? '1 ' + one : n + ' ' + many);
+export const PENDING_KPIS = 'Hay meses pendientes. Sincronizá las demás conexiones de este servicio para completar los totales.';
+export const ASSIGNMENT_CONFLICT = 'Cambió la asignación o una cuenta figura en dos clientes. Revisá las conexiones y volvé a sincronizar.';
 export const SC_DRIVER = {
   noun: ['sitio', 'sitios'],
   list: (google, access) => google.sites(access),
@@ -184,7 +186,7 @@ export async function syncConnection({ svc, decrypt, google }, { today, months }
   for (const a of targets) {
     try {
       const mine = [];   // una cuenta que falla a mitad de camino no deja meses a medias: sus filas se suman solo si llegó al final
-      for (const r of ranges) mine.push({ client_id: a.client_id, period: r.period, ...(await driver.read(google, access, a, r)) });
+      for (const r of ranges) mine.push({ ...(await driver.read(google, access, a, r)), client_id: a.client_id, external_id: a.external_id, period: r.period });
       rows.push(...mine);
     }
     catch (e) {
@@ -194,10 +196,16 @@ export async function syncConnection({ svc, decrypt, google }, { today, months }
     }
   }
   const good = rows.filter(r => !broken.has(r.client_id));
-  const put = good.length ? await svc('put_kpis', { rows: driver.merge(good) }) : { written: 0, skipped_manual: 0 };
+  // Al abrir la sincronización, la base emite una revisión antes de hablar con el proveedor.
+  // El contrato anterior solo admite el agregado de una conexión.
+  const batch = t.sync_revision ? { sync_revision: t.sync_revision, rows: good } : { rows: driver.merge(good) };
+  const put = good.length ? await svc('put_kpis', batch) : { written: 0, skipped_manual: 0 };
+  if (put?.assignment_conflict) return done(false, ASSIGNMENT_CONFLICT);
   const written = Number(put?.written) || 0, skipped = Number(put?.skipped_manual) || 0, okN = targets.length - failed;
   const parts = [`${plural(okN, driver.noun)} · ${written === 1 ? '1 mes guardado' : written + ' meses guardados'}`];
   if (skipped) parts.push(`${skipped === 1 ? '1 mes cargado a mano no se tocó' : skipped + ' meses cargados a mano no se tocaron'}`);
+  if (put?.pending) parts.push(PENDING_KPIS);
+  if (put?.mixed_currency) parts.push('Se omitieron importes de cuentas con monedas distintas o desconocidas.');
   if (failed) parts.push(`${failed === 1 ? (driver.noun[0] === 'sitio' ? '1 sitio falló' : '1 ' + driver.noun[0] + ' falló') : failed + ' ' + driver.noun[1] + ' fallaron'}: ${lastError}`);
   return done(failed < targets.length, parts.join(' · '), { written, skipped });
 }

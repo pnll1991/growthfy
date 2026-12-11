@@ -55,8 +55,9 @@ SELECT t.eq('un entregable de otro proyecto no vale', t.err(t.c('a1', 'set_deliv
 SELECT t.eq('mes futuro', t.err(t.c('a1', 'set_deliverable_done', '{"project":"Retainer Uno","deliverable":"Posteos","done":1,"month":"2026-12"}'), 'invalid_args', 'mes futuro'), 'ok');
 SELECT t.eq('negativo', t.err(t.c('a1', 'set_deliverable_done', '{"project":"Retainer Uno","deliverable":"Posteos","done":-1}'), 'invalid_args'), 'ok');
 SELECT t.as_postgres();
-SELECT t.eq('los rechazos no escribieron nada', (SELECT string_agg(l.period || '=' || l.done, ',' ORDER BY d.name, l.period) FROM public.deliverable_log l JOIN public.project_deliverable d ON d.id = l.deliverable_id),
-    '2026-10-01=2,2026-10-01=14,2026-11-01=6');
+SELECT t.eq('los rechazos no escribieron nada', (SELECT jsonb_object_agg(d.name || '/' || l.period, l.done)
+    FROM public.deliverable_log l JOIN public.project_deliverable d ON d.id = l.deliverable_id),
+    '{"Páginas/2026-10-01":2,"Posteos/2026-10-01":14,"Posteos/2026-11-01":6}'::jsonb);
 SELECT t.as_anon();
 
 -- ---------------------------------------------------------------- list_deliverables (mismos números que la app: 37_deliverables / tests/deliverables.test.mjs)

@@ -644,33 +644,33 @@
 
       <!-- ---------- Rentabilidad ---------- -->
       <div role="tabpanel" id="pj-panel-rentabilidad" aria-labelledby="pj-tab-rentabilidad" x-show="tab === 'rentabilidad'" class="stack-md">
-        <p class="muted xs" x-text="'En ' + (cfg.REPORT_CURRENCY || 'USD') + '. ' + (hoursOn ? 'Ingreso reconocido menos horas (a costo de cada persona) y gastos del proyecto.' : 'Ingreso reconocido menos los gastos del proyecto.') + ' La pauta que se re-factura no cuenta.'"></p>
+        <p class="muted xs" x-text="'En ' + (det.currency || 'USD') + '. ' + (hoursOn ? 'Ingreso reconocido menos horas (a costo de cada persona) y gastos del proyecto.' : 'Ingreso reconocido menos los gastos del proyecto y el costo de las horas que ya estaban registradas.') + ' Se excluyen la pauta refacturada y los gastos del cliente sin proyecto. El mes en curso prorratea el ingreso fijo a la fecha.'"></p>
         <template x-if="det.loading"><div class="skeleton panel"></div></template>
-        <div class="alert" data-variant="warning" x-show="det.missingFx" role="status"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
-          <section><p>Falta el tipo de cambio de algún mes: esos montos no se sumaron. Cargalo en Agencia → Tipos de cambio.</p></section></div>
+        <div class="alert" data-variant="warning" x-show="det.missingRates.length" role="status"><svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+          <section><p><span x-text="missingRateText(det.missingRates)"></span> Cargá las cotizaciones en Agencia → Tipos de cambio.</p></section></div>
         <div class="alert" data-variant="destructive" x-show="det.financeError" role="alert"><svg class="i"><use href="/ui/icons.svg#alert"/></svg><section><p x-text="det.financeError"></p></section></div>
         <table class="tbl static pj-tbl" x-show="det.profit.length">
           <thead><tr><th>Mes</th><th class="num">Ingreso</th><th class="num">Costo</th><th class="num">Margen</th><th class="num" x-show="hoursOn">Tarifa efectiva</th></tr></thead>
           <tbody>
             <template x-for="r in det.profit" :key="r.period">
               <tr>
-                <td class="c-main"><strong x-text="shortMonth(r.period)"></strong><span class="muted xs" x-show="r.period === cur"> en curso</span></td>
-                <td class="num money" data-label="Ingreso" x-text="fmtCentsShort(r.revenue, cfg.REPORT_CURRENCY)"></td>
-                <td class="num money" data-label="Costo" x-text="fmtCentsShort(r.cost, cfg.REPORT_CURRENCY)"></td>
-                <td class="num money" data-label="Margen"><span :class="marginClass(r.margin)" x-text="fmtCentsShort(r.margin, cfg.REPORT_CURRENCY)"></span>
+                <td class="c-main"><strong x-text="shortMonth(r.period)"></strong><span class="muted xs" x-show="r.current"> a la fecha</span></td>
+                <td class="num money" data-label="Ingreso" x-text="fmtCentsShort(r.revenue, det.currency)"></td>
+                <td class="num money" data-label="Costo" x-text="fmtCentsShort(r.cost, det.currency)"></td>
+                <td class="num money" data-label="Margen"><span :class="marginClass(r.margin)" x-text="fmtCentsShort(r.margin, det.currency)"></span>
                   <span class="muted xs" x-show="r.margin_pct != null" x-text="' ' + pctText(r.margin_pct, 0)"></span></td>
-                <td class="num money" data-label="Tarifa efectiva" x-show="hoursOn" x-text="r.effective_rate == null ? '—' : fmtCentsShort(r.effective_rate, cfg.REPORT_CURRENCY) + '/h'"></td>
+                <td class="num money" data-label="Tarifa efectiva" x-show="hoursOn" x-text="r.effective_rate == null ? '—' : fmtCentsShort(r.effective_rate, det.currency) + '/h'"></td>
               </tr>
             </template>
           </tbody>
           <tfoot x-show="det.profitTotal">
             <tr>
               <td class="c-main"><strong>Total</strong></td>
-              <td class="num money" data-label="Ingreso" x-text="fmtCentsShort(det.profitTotal?.revenue, cfg.REPORT_CURRENCY)"></td>
-              <td class="num money" data-label="Costo" x-text="fmtCentsShort(det.profitTotal?.cost, cfg.REPORT_CURRENCY)"></td>
-              <td class="num money" data-label="Margen"><span :class="marginClass(det.profitTotal?.margin)" x-text="fmtCentsShort(det.profitTotal?.margin, cfg.REPORT_CURRENCY)"></span>
+              <td class="num money" data-label="Ingreso" x-text="fmtCentsShort(det.profitTotal?.revenue, det.currency)"></td>
+              <td class="num money" data-label="Costo" x-text="fmtCentsShort(det.profitTotal?.cost, det.currency)"></td>
+              <td class="num money" data-label="Margen"><span :class="marginClass(det.profitTotal?.margin)" x-text="fmtCentsShort(det.profitTotal?.margin, det.currency)"></span>
                 <span class="muted xs" x-show="det.profitTotal?.margin_pct != null" x-text="' ' + pctText(det.profitTotal?.margin_pct, 0)"></span></td>
-              <td class="num money" data-label="Tarifa efectiva" x-show="hoursOn" x-text="det.profitTotal?.effective_rate == null ? '—' : fmtCentsShort(det.profitTotal?.effective_rate, cfg.REPORT_CURRENCY) + '/h'"></td>
+              <td class="num money" data-label="Tarifa efectiva" x-show="hoursOn" x-text="det.profitTotal?.effective_rate == null ? '—' : fmtCentsShort(det.profitTotal?.effective_rate, det.currency) + '/h'"></td>
             </tr>
           </tfoot>
         </table>

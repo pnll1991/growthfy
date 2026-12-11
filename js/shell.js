@@ -14,7 +14,7 @@ const ALWAYS_ON = ['home', 'team', 'agency'];
 let enabledIds = null;
 // Módulos de desarrollo (devOnly): solo para las cuentas de app_developer, en cualquier agencia. La base vuelve a validarlo.
 let devMode = false;
-const isOn = m => m.devOnly ? devMode : (!enabledIds || ALWAYS_ON.includes(m.id) || enabledIds.includes(m.id));
+const isOn = m => m.devOnly ? devMode : (!enabledIds || ALWAYS_ON.includes(m.id) || m.alwaysOn || enabledIds.includes(m.id));
 const BASE_CFG = { ...cfg };   // lo que dice el servidor: lo que se usa si la agencia no configuró nada
 const hashSlug = () => (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]) || '';
 /** Módulo de la URL si la persona puede verlo; si no, el primero que sí puede (siempre está Inicio). `can(m)` = tiene el permiso. */
@@ -34,6 +34,7 @@ const TAB_PRIORITY = ['home', 'tasks', 'time', 'clients', 'projects', 'content',
 
 const BADGE_META = {
   clients: { hide: true }, projects: { hide: true },
+  bots: { tone: 'info', title: n => pl(n, 'corrida en curso o esperando al equipo', 'corridas en curso o esperando al equipo') },
   tasks: { tone: 'mine', title: n => pl(n, 'tarea abierta asignada a vos', 'tareas abiertas asignadas a vos') },
   crm: { tone: 'mine', title: n => pl(n, 'oportunidad abierta a tu cargo', 'oportunidades abiertas a tu cargo') },
   content: { tone: 'mine', title: n => pl(n, 'contenido que espera tu acción', 'contenidos que esperan tu acción') },
@@ -87,11 +88,11 @@ export function keepPopoversOnScreen(root = document.body, pad = 8) {
   }).observe(root, { subtree: true, attributes: true, attributeFilter: ['aria-hidden'] });
 }
 
-export function createShell() {
+export function createShell(views) {
   return {
     ...helpers,
     cfg, demo,
-    view: 'loading', page: null, busy: false,
+    view: 'loading', page: null, busy: false, pageLoading: false, pageError: '', controllerVersion: 0,
     isMac: /Mac|iPhone|iPad/.test(navigator.platform),
     theme: store.get('theme', 'system'),
     login: { email: '', password: '', error: '', info: '' }, pw: { a: '', b: '', error: '', kind: '' },
@@ -109,6 +110,9 @@ export function createShell() {
       this.page = this.resolvePage();
       addEventListener('hashchange', () => this.fixRoute());
       matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
+      window.addEventListener('gf:import', async e => {
+        if (await this.go('import')) instanceOf('import')?.openImport(e.detail?.kind);
+      });
       window.addEventListener('gf:context-refresh', () => this.refreshMe());
       // Cronómetro global: lo lee de localStorage (lo escribe Horas), se actualiza al arrancar/parar y entre pestañas.
       window.addEventListener('gf:timer', () => this.syncTimer());
@@ -135,18 +139,36 @@ export function createShell() {
         this.routeNotice = { title: 'No tenés acceso a ' + want.label, text: 'Te llevamos a ' + (to?.label || 'Inicio') + '. Si lo necesitás, pedile permiso a quien administra la agencia.' };
       } else if (next !== this.page) this.routeNotice = null;   // al cambiar de pantalla, el aviso ya no aplica
       this.page = next;
-      this.openDeepLink();
+      if (this.view === 'app') this.openPage();
     },
     /** «#/tareas/<id>» (links de los avisos): abre esa entidad con el método del módulo (como la campana) y deja el hash en «#/tareas»,
      *  para que recargar no la vuelva a abrir. Sin acceso a la pantalla, fixRoute ya corrigió la URL y mostró el aviso. */
-    openDeepLink() {
-      const link = this.view === 'app' && deepLink(location.hash);
-      if (!link) return;
-      const m = modules.find(x => x.path === link.path);
-      history.replaceState(null, '', '#/' + (modules.find(x => x.id === this.page)?.path || link.path));
-      if (!m || m.id !== this.page) return;
-      const t = Object.values(TARGETS).find(x => x.module === m.id && x.method);
-      if (t) setTimeout(() => instanceOf(m.id)?.[t.method]?.(link.id), 50);
+    async openPage() {
+      const id = this.page, hash = location.hash, link = deepLink(hash);
+      if (!await this.readyView(id) || location.hash !== hash || !link) return;
+      const m = modules.find(x => x.path === link.path && x.id === id);
+      if (!m) return;
+      const target = Object.values(TARGETS).find(x => x.module === id && x.method);
+      history.replaceState(null, '', '#/' + m.path);
+      if (target) instanceOf(id)?.[target.method]?.(link.id);
+    },
+    async readyView(id, panel = false) {
+      const m = modules.find(x => x.id === id);
+      if (this.view !== 'app' || !m?.template || !(m.hidden || this.canOpen(m))) return false;
+      const me = this.me?.id;
+      const current = () => this.view === 'app' && this.me?.id === me && (panel || id === this.page);
+      if (!panel) { this.pageError = ''; this.pageLoading = true; }
+      try {
+        await views.load(m);
+        return current();
+      } catch (err) {
+        if (current()) {
+          const text = 'No se pudo abrir ' + m.label + '. Revisá la conexión y volvé a intentar.';
+          if (panel) this.toast('error', text);
+          else this.pageError = text;
+        }
+        return false;
+      } finally { if (current() && !panel) this.pageLoading = false; }
     },
 
     async enter(authId) {
@@ -208,11 +230,11 @@ export function createShell() {
     /** Pastilla → Horas con el diálogo del cronómetro abierto. */
     async openTimer() { if (!(await this.go('time'))) return; instanceOf('time')?.openTimerDialog(true); },
     /** Pastilla → Parar: el mismo flujo de Horas (incluye «¿Guardar 11:05 h?»). */
-    stopTimerGlobal() { return instanceOf('time')?.stopTimer(); },
+    async stopTimerGlobal() { if (await this.readyView('time', true)) return instanceOf('time')?.stopTimer(); },
     /** «Conectar con IA»: abre el diálogo del módulo assistant (token personal para Grok, Claude o ChatGPT). */
-    openAssistant() { return instanceOf('assistant')?.openConnect(); },
+    async openAssistant() { if (await this.readyView('assistant', true)) return instanceOf('assistant')?.openConnect(); },
     /** «Notificaciones»: el panel de avisos por email y WhatsApp de la persona (módulo notifications). */
-    openNotifications() { return instanceOf('notifications')?.openPanel(); },
+    async openNotifications() { if (await this.readyView('notifications', true)) return instanceOf('notifications')?.openPanel(); },
 
     /** Persona, agencia, configuración y permisos en una sola llamada (current_context, docs/DATA-MODEL.md). */
     async loadContext() {
@@ -240,7 +262,7 @@ export function createShell() {
     applySettings(row) {
       for (const [k, col] of [['LOCALE', 'locale'], ['CURRENCY', 'currency'], ['REPORT_CURRENCY', 'report_currency'], ['TIMEZONE', 'timezone']]) this.cfg[k] = row?.[col] || BASE_CFG[k];
       applyLocale(); enabledIds = row?.enabled_modules || null; this.settings = row;
-      this.page = this.resolvePage();
+      if (this.view === 'app') this.fixRoute(); else this.page = this.resolvePage();
     },
     isEnabled(id) { return isOn({ id }); },
     /** ¿La agencia carga horas? Con el módulo Horas apagado los proyectos se miden por fee y entregables, y no se muestran consumo, utilización ni tarifas por hora (docs/MODULES.md → «Sin horas»). */
@@ -254,7 +276,7 @@ export function createShell() {
      * con el mismo período que muestran (por defecto, los últimos 30 días). Ver docs/MODULES.md → «Utilización».
      */
     get canSeeUtilization() { return this.canGo('time') && this.has('horas:view_all'); },
-    async openUtilization(range = 'last30') { if (this.canSeeUtilization && (await this.go('time'))) setTimeout(() => instanceOf('time')?.openTeam(range), 50); },
+    async openUtilization(range = 'last30') { if (this.canSeeUtilization && (await this.go('time'))) instanceOf('time')?.openTeam(range); },
 
     /** ¿La cuenta es de un desarrollador? (is_app_developer en la base). Si la migración no está, nadie lo es. */
     async loadDev() {
@@ -266,7 +288,13 @@ export function createShell() {
     get serverDefaults() { return BASE_CFG; },
 
     /** Avisa a los módulos que cambió la sesión o la agencia, para que recarguen sus datos. */
-    announce() { window.dispatchEvent(new CustomEvent('gf:context')); },
+    announce() {
+      window.dispatchEvent(new CustomEvent('gf:context'));
+      if (this.view === 'app') {
+        const badges = modules.filter(m => m.badge && !BADGE_META[m.id]?.hide && this.canOpen(m));
+        views.warm(badges, () => this.controllerVersion++);
+      }
+    },
 
     /** Mensaje para quien lee, no el del error técnico (sin conexión, credenciales). */
     authMsg(e) {
@@ -414,7 +442,7 @@ export function createShell() {
       if (id !== this.page && pageGuards.get(this.page)?.() && !(await this.confirmDiscard())) return false;
       if (!(await this.leaveOpenDialogs())) return false;
       if (id !== this.page) this.routeNotice = null;
-      location.hash = '#/' + m.path; this.page = id; return true;
+      location.hash = '#/' + m.path; this.page = id; return this.readyView(id);
     },
     /** Cierra los paneles abiertos; si alguno tiene cambios sin guardar (`guardDialog`), pregunta. Devuelve false si se decide quedarse. */
     async leaveOpenDialogs() {
@@ -461,17 +489,22 @@ export function createShell() {
      * Con texto: primero los resultados de cada módulo (clientes, proyectos, tareas…) y después lo que coincida de esos mismos grupos.
      */
     get cmdGroups() {
+      if (this.view !== 'app') return [];
+      void this.controllerVersion;  // comandos de los controladores que terminaron de cargar
+      const action = (m, item) => ({ ...item, run: async () => {
+        if (await this.readyView(m.id, true)) return item.run();
+      } });
       const q = this.cmdQ.trim().toLowerCase();
       const groups = [];
       const dev = this.isDev;
       if (q) for (const m of modules.filter(x => x.search && !x.soon && isOn(x) && (!x.devOnly || dev))) {
-        const items = (m.search(q) || []).slice(0, 7);
+        const items = (m.search(q) || []).slice(0, 7).map(item => action(m, item));
         if (items.length) groups.push({ label: this.modLabel(m), items });
       }
       const act = it => ({ ...it, act: true });
       const goTo = modules.filter(m => !m.soon && !m.hidden && isOn(m) && (!m.devOnly || dev) && (!m.permission || this.hasAny(...[].concat(m.permission))))
         .map(m => act({ label: 'Ir a ' + this.modLabel(m), icon: m.icon, run: () => this.go(m.id) }));
-      const doing = modules.filter(m => m.commands && !m.soon && isOn(m)).flatMap(m => m.commands() || []).map(act);
+      const doing = modules.filter(m => m.commands && !m.soon && isOn(m)).flatMap(m => (m.commands() || []).map(item => action(m, item))).map(act);
       const system = [
         { label: 'Ver alertas', icon: 'bell', run: () => Alpine.store('alerts').openPanel?.() },
         { label: 'Reportar un error', icon: 'bug', run: () => this.openReport() },
@@ -494,6 +527,7 @@ export function createShell() {
       return groups;
     },
     openCommand() {
+      views.warm(modules.filter(m => m.hidden || this.canOpen(m)), () => this.controllerVersion++);
       this.cmdQ = ''; const d = document.getElementById('command'); d.showModal();
       requestAnimationFrame(() => { document.getElementById('command-box')?.refresh?.(); document.getElementById('command-input')?.focus(); });
     },
@@ -508,7 +542,7 @@ export function createShell() {
       if (this.view !== 'app') return;
       const cmd = document.getElementById('command');
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return cmd.open ? cmd.close() : this.openCommand(); }
-      window.dispatchEvent(new CustomEvent('gf:key', { detail: e }));
+      if (!this.pageLoading && !this.pageError) window.dispatchEvent(new CustomEvent('gf:key', { detail: e }));
     },
 
     toast(category, title, description, duration) {

@@ -18,10 +18,10 @@ const keys = o => Object.keys(o).sort();
 const isInt = v => Number.isInteger(v);
 const isPct = v => v === null || (typeof v === 'number' && Number.isFinite(v));
 
-const MONTH_KEYS = ['period', 'revenue_cents', 'cost_cents', 'margin_cents', 'margin_pct', 'mrr_cents', 'mrr_new_cents', 'mrr_expansion_cents', 'mrr_contraction_cents',
+const MONTH_KEYS = ['period', 'missing_rates', 'revenue_cents', 'cost_cents', 'margin_cents', 'margin_pct', 'mrr_cents', 'mrr_new_cents', 'mrr_expansion_cents', 'mrr_contraction_cents',
   'mrr_churned_cents', 'clients_start', 'clients_lost', 'churn_pct', 'logged_minutes', 'billable_minutes', 'realization_pct',
   'in_progress', 'revenue_to_date_cents', 'margin_to_date_cents', 'margin_to_date_pct'];
-const CLIENT_KEYS = ['client_id', 'name', 'status', 'started_on', 'months_active', 'revenue_cents', 'margin_cents', 'margin_pct', 'ltv_cents', 'avg_mrr_cents', 'overservice_minutes'];
+const CLIENT_KEYS = ['client_id', 'name', 'status', 'started_on', 'months_active', 'revenue_cents', 'margin_cents', 'revenue_to_date_cents', 'margin_to_date_cents', 'margin_pct', 'ltv_cents', 'avg_mrr_cents', 'overservice_minutes'];
 // realized_cents: campo extra (pedido en el reporte para docs/DATA-MODEL.md) con el ingreso atribuido a cada persona.
 const MEMBER_KEYS = ['member_id', 'name', 'logged_minutes', 'billable_minutes', 'cost_cents', 'billable_value_cents', 'realized_cents'];
 // Mensual y puntual separados: open_cents, weighted_cents y won_cents ya no existen.

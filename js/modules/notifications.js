@@ -101,13 +101,13 @@ function notificationsPanel() {
 
     init() {
       window.addEventListener('gf:context', () => { this.open = false; this.$refs.dlg?.open && this.$refs.dlg.close(); });
-      guardDialog(this.$refs.dlg, () => this.dirty);
     },
     get me() { return app().me; },
     get agencyName() { return app().tenant?.name || 'la agencia'; },
     get pending() { return this.me?.auth_user_id === null; },
 
     async openPanel() {
+      guardDialog(this.$refs.dlg, () => this.dirty);
       if (app().view !== 'app') return;
       Object.assign(this, { tried: false, error: '', loadError: '', f: null, orig: '' });
       this.open = true; this.$refs.dlg.showModal();
@@ -247,10 +247,9 @@ function notifyAgency() {
     },
   };
 }
-document.addEventListener('alpine:init', () => window.Alpine.data('notifyAgency', notifyAgency));
+export { notifyAgency };
 
 register({
-  id: 'notifications', label: 'Notificaciones', icon: 'bell', group: 'Agencia', order: 96, hidden: true,
-  template: '/views/notifications.html', component: notificationsPanel,
+  id: 'notifications', component: notificationsPanel,
   commands: () => instanceOf('notifications')?.commands() || [],
 });

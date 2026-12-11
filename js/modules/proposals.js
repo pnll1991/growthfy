@@ -805,8 +805,6 @@ function proposalsPage() {
 }
 
 register({
-  id: 'proposals', path: 'propuestas', label: 'Propuestas', icon: 'file-text', group: 'Comercial', order: 14,
-  permission: ['crm:view'], template: '/views/proposals.html', component: proposalsPage,
-  badge: () => Alpine.store('counts').proposals,
+  id: 'proposals', component: proposalsPage,
   search: q => instanceOf('proposals')?.search(q) || [], commands: () => instanceOf('proposals')?.commands() || [],
 });

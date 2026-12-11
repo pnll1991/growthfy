@@ -171,7 +171,7 @@
 #command-menu [data-shortcut] { white-space: nowrap; color: var(--muted-foreground); font-size: var(--fs-xs); letter-spacing: 0; }
 
 /* Cada módulo se monta dentro de un contenedor que no participa del layout */
-[data-module] { display: contents; }
+[data-controller], [data-module] { display: contents; }
 
 /* Barra lateral estilo Vercel: íconos en tinta neutra, la sección activa en negro/blanco sobre un fondo suave, bordes redondeados.
    El color queda reservado para lo que importa (contadores de alerta, marca). */

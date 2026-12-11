@@ -491,7 +491,6 @@ function capacityPage() {
 }
 
 register({
-  id: 'capacity', path: 'capacidad', label: 'Capacidad', icon: 'gauge', group: 'Operación', order: 55,
-  permission: ['equipo:view', 'capacidad:manage'], template: '/views/capacity.html', component: capacityPage,
+  id: 'capacity', component: capacityPage,
   commands: () => instanceOf('capacity')?.commands() || [{ label: 'Planificar capacidad', icon: 'gauge', run: () => Alpine.store('app').go('capacity') }],
 });

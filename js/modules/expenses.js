@@ -307,7 +307,6 @@ function expensesPage() {
 }
 
 register({
-  id: 'expenses', path: 'gastos', label: 'Gastos', icon: 'wallet', group: 'Finanzas', order: 70,
-  permission: ['gastos:view'], template: '/views/expenses.html', component: expensesPage,
+  id: 'expenses', component: expensesPage,
   search: q => instanceOf('expenses')?.search(q) || [], commands: () => instanceOf('expenses')?.commands() || [],
 });

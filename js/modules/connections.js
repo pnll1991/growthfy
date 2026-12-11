@@ -341,6 +341,7 @@ export const DEMO_ADS = { accounts: [{ external_id: '4471029385', name: 'Moda Ur
 /** Persona y cuentas publicitarias de ejemplo de la demo al «iniciar sesión» en Meta. */
 export const DEMO_META = { account: 'Impulso Digital', accounts: [{ external_id: 'act_1203948571', name: 'Moda Urbana · 1203948571' }, { external_id: 'act_2948175630', name: 'Nómade Hostels · 2948175630' },
   { external_id: 'act_3371920485', name: 'Sonrisa Dental · 3371920485' }], extra: { external_id: 'act_4000000001', name: 'Cuenta de ejemplo · 4000000001' } };
+const demoObservations = new Map();
 const demoSite = s => ({ external_id: s, name: G.siteLabel(s) });
 /**
  * Cómo simula la demo cada servicio de Google: sus cuentas de ejemplo, el canal y las columnas de kpi_snapshot que escribe, los totales de
@@ -462,19 +463,46 @@ export const demoApi = {
     const live = new Set(table('client').rows().filter(c => !c.archived_at).map(c => c.id));
     const targets = table('connection_account').rows().filter(a => a.connection_id === id && a.client_id && live.has(a.client_id));
     if (!targets.length) return done(false, txt.noAssigned);
-    const ranges = G.monthsToSync(demoToday(), G.SYNC_MONTHS_MANUAL), rows = [], currency = demoSettings()?.currency || 'ARS';
-    for (const a of targets) for (const r of ranges) rows.push({ client_id: a.client_id, period: r.period, ...d.totals(a.external_id, r.period, currency) });
+    const ranges = G.monthsToSync(demoToday(), G.SYNC_MONTHS_MANUAL), currency = demoSettings()?.currency || 'ARS';
+    // El histórico de la demo vive hasta recargar. Cada cuenta aporta una vez,
+    // aunque se acceda a ella a través de dos credenciales o administradoras.
+    const connections = new Set(t.rows().filter(c => c.provider === cur.provider).map(c => c.id));
+    const clients = new Set(targets.map(a => a.client_id)), assigned = new Map();
+    const accountKey = a => cur.provider === 'google_ads' ? a.external_id.split('@')[0] : a.external_id;
+    for (const a of table('connection_account').rows()) {
+      if (!connections.has(a.connection_id) || !live.has(a.client_id)) continue;
+      const key = accountKey(a), other = assigned.get(key);
+      if (other && other !== a.client_id && (clients.has(other) || clients.has(a.client_id))) return done(false, G.ASSIGNMENT_CONFLICT);
+      assigned.set(key, a.client_id);
+    }
+    if (!demoObservations.has(cur.provider)) demoObservations.set(cur.provider, new Map());
+    const observations = demoObservations.get(cur.provider), changed = new Set(clients);
+    for (const a of targets) {
+      const key = accountKey(a), old = observations.get(key);
+      if (old) changed.add(old.client_id);
+      observations.set(key, { client_id: a.client_id, rows: ranges.map(({ period }) => ({
+        client_id: a.client_id, period, ...d.totals(key, period, currency),
+      })) });
+    }
+    const incomplete = new Set();
+    for (const [key, client] of assigned) if (clients.has(client) && observations.get(key)?.client_id !== client) incomplete.add(client);
     const kpi = table('kpi_snapshot'); let written = 0, skipped = 0;
-    for (const r of d.merge(rows)) {
+    const rows = [...observations.values()].filter(o => changed.has(o.client_id) && !incomplete.has(o.client_id)).flatMap(o => o.rows);
+    const totals = d.merge(rows);
+    for (const c of changed) if (!clients.has(c) && !totals.some(r => r.client_id === c)) {
+      for (const k of kpi.list(r => r.client_id === c && r.channel === d.channel && r.source === cur.provider && ranges.some(m => m.period === r.period))) kpi.remove(k.id);
+    }
+    for (const r of totals) {
       const old = kpi.rows().find(k => k.client_id === r.client_id && k.period === r.period && k.channel === d.channel);
-      if (old && old.source !== cur.provider) { skipped++; continue; }
+      if (old && old.source !== cur.provider) { if (clients.has(r.client_id)) skipped++; continue; }
       if (old) kpi.update(old.id, { ...d.fields(r, currency), synced_at: nowIso() });
       else kpi.insert({ client_id: r.client_id, period: r.period, channel: d.channel, spend_cents: null, currency, impressions: null, clicks: null, leads: null, conversions: null,
         revenue_cents: null, sessions: null, notes: null, ...d.fields(r, currency), source: cur.provider, synced_at: nowIso() });
-      written++;
+      if (clients.has(r.client_id)) written++;
     }
     const parts = [`${txt.count(targets.length)} · ${written === 1 ? '1 mes guardado' : written + ' meses guardados'}`];
     if (skipped) parts.push(`${skipped === 1 ? '1 mes cargado a mano no se tocó' : skipped + ' meses cargados a mano no se tocaron'}`);
+    if (incomplete.size) parts.push(G.PENDING_KPIS);
     return done(true, parts.join(' · '), { written, skipped });
   },
   async addAccount(x) {
@@ -858,7 +886,6 @@ function connectionsPage() {
 }
 
 register({
-  id: 'connections', path: 'conexiones', label: 'Conexiones', icon: 'link', group: 'Agencia', order: 93,
-  permission: CONNECTIONS_PERMS, template: '/views/connections.html', component: connectionsPage,
+  id: 'connections', component: connectionsPage,
   search: q => instanceOf('connections')?.search(q) || [], commands: () => instanceOf('connections')?.commands() || [],
 });

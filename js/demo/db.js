@@ -26,6 +26,8 @@ export const vfail = v => { if (v) fail(v.message || v); };
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
 /** Todas las tablas de la demo (nombres en plural como en seed.js). */
 export const demoDb = buildSeed(today);
+const versionItems = items => items.map(item => ({ ...item, item_id: uid('slide'), edit_version: 0, image_generation: 0, image_committed: 0 }));
+for (const pack of demoDb.creative_pack) pack.items = versionItems(pack.items);
 
 // nombre de tabla (docs/DATA-MODEL.md) → lista de la demo
 const TABLES = {
@@ -52,9 +54,12 @@ export function table(name) {
     list: (pred = () => true) => clone(rows().filter(pred)),
     get: id => clone(rows().find(r => r.id === id) || null),
     find: pred => clone(rows().find(pred) || null),
-    insert(row) { const r = { id: uid(name), tenant_id: TENANT_ID, created_at: nowIso(), ...row }; rows().push(r); return clone(r); },
+    insert(row) { const r = { id: uid(name), tenant_id: TENANT_ID, created_at: nowIso(), ...row };
+      if (name === 'creative_pack') r.items = versionItems(r.items || []);
+      rows().push(r); return clone(r); },
     update(id, patch) {
       const r = rows().find(x => x.id === id); if (!r) fail('No existe o no tenés acceso.', 'P0002');
+      if (name === 'task') r.review_version = (r.review_version || 0) + 1;
       Object.assign(r, patch); return clone(r);
     },
     remove(id) { const a = rows(), i = a.findIndex(x => x.id === id); if (i < 0) fail('No existe o no tenés acceso.', 'P0002'); a.splice(i, 1); },

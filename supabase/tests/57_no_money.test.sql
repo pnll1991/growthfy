@@ -91,7 +91,8 @@ SELECT t.fails(format('SELECT public.update_ai_agent(%L, p_name => %L)', t.id('g
 SELECT t.fails(format('SELECT public.create_ai_agent_token(%L)', t.id('gfin')), 'Solo quien administra', 'ni le crea un token (vería por él lo que ella no ve)');
 SELECT t.eq('a la suya le crea el token', public.create_ai_agent_token(t.id('gops')) ? 'token', true);
 SELECT t.eq('list_ai_agents: administra la suya y no la de finanzas',
-    (SELECT string_agg((a ->> 'name') || '=' || (a ->> 'can_admin'), ',' ORDER BY a ->> 'name') FROM jsonb_array_elements(public.list_ai_agents()) a), 'Grok de Olga=true,Grok Finanzas=false');
+    (SELECT jsonb_object_agg(a ->> 'name', a -> 'can_admin') FROM jsonb_array_elements(public.list_ai_agents()) a),
+    '{"Grok de Olga":true,"Grok Finanzas":false}'::jsonb);
 SELECT t.eq('update_ai_agent de la suya', public.update_ai_agent(t.id('gops'), p_name => 'Grok Olga') ->> 'name', 'Grok Olga');
 SELECT t.as_postgres();   -- la Edge Function connections llama con la clave de servicio
 SELECT t.eq('ai_agent_service (rutina) la deja', public.ai_agent_service('check', t.id('A'), jsonb_build_object('agent_id', t.id('gops'), 'caller_id', t.id('a7'), 'can_manage', false)) ->> 'ok', 'true');

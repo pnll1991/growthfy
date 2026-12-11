@@ -5,6 +5,7 @@
 import { app, emitChange, cfg, demo, db, check, helpers, register, instanceOf, LABELS, CURRENCIES, guardDialog, closeGuarded, focusFirstError, PACE_TEXT, shortcutBlocked, tabFromKey } from '../core.js';
 import { table, requirePerm, demoHas, demoSettings, delay, fail, demoMeId, nowIso, ONBOARDING_TEMPLATE, vfail } from '../demo/db.js';
 import * as A from '../data/agency.js';
+import { agencyProfitability, projectUsage, usageRanges } from '../queries.js';
 import { waLink, telHref, textOrNull } from '../data/text.js';
 import { shareUrl, newToken } from '../data/share.js';
 import { saveDemoLinks, mergeDemoLinks } from '../portal/demo-links.js';
@@ -172,15 +173,26 @@ export function matchClient(c, q) {
 /** Rentabilidad de los últimos 3 meses cerrados + el mes en curso, y el total de los 3 cerrados. */
 export function profitRows(projects, today, currency, ctx) {
   const cur = A.periodOf(today), periods = [-3, -2, -1, 0].map(n => A.addMonths(cur, n));
-  // El mes en curso se mide «a la fecha» (A.profitabilityToDate): el ingreso fijo se prorratea por lo que pasó del mes.
-  const rows = periods.map(p => {
-    const base = { period: p, current: p === cur, ...A.profitability(projects, [p], currency, ctx) };
-    if (p !== cur) return base;
-    const t = A.profitabilityToDate(projects, p, currency, { ...ctx, today });
-    return { ...base, revenue_to_date: t.revenue_to_date, margin_to_date: t.margin_to_date, margin_to_date_pct: t.margin_to_date_pct,
-      rate_to_date: base.minutes ? Math.round(t.revenue_to_date / (base.minutes / 60)) : null, elapsed_pct: t.elapsed_pct };
-  }).reverse();
-  return { rows, closed: A.profitability(projects, periods.slice(0, 3), currency, ctx), periods };
+  const months = periods.map(period => ({ period, ...A.profitabilityToDate(projects, period, currency, { ...ctx, today }) }));
+  return A.profitWindow({ currency, months });
+}
+
+/** Los gastos y el margen usan tres meses cerrados. El tope y el consumo de un puntual cuentan desde su inicio. */
+export function clientWorkQuery(projects, today, { hours, finance }) {
+  const ids = projects.map(p => p.id), from = A.addMonths(A.periodOf(today), finance ? -3 : -1);
+  const ranges = [];
+  if (ids.length && (finance || hours)) ranges.push({ p_from: from, p_to: today, p_project_ids: ids });
+  const older = projects.filter(p => p.kind === 'one_off' && p.start_on < from &&
+    ((finance && p.pricing === 'capped') || (hours && !p.archived_at && ['active', 'paused'].includes(p.status))));
+  // project_usage acepta hasta diez años por consulta. Cada tramo termina antes de empezar el siguiente.
+  const first = older.map(p => A.periodOf(p.start_on)).sort()[0];
+  if (first) {
+    for (const range of usageRanges(first, A.addDays(from, -1))) {
+      const active = older.filter(p => p.start_on <= range.p_to);
+      ranges.push({ ...range, p_project_ids: active.map(p => p.id) });
+    }
+  }
+  return { ids, from, ranges, finance, hours, today };
 }
 /** Monedas sin tipo de cambio en alguna de las fechas (para decir cuál falta). */
 export function missingRates(currencies, rates, base, dates) {
@@ -309,14 +321,12 @@ const realApi = {
       return { deliverables, logs };
     } catch (_) { return { deliverables: [], logs: [] }; }
   },
-  async work(tid, cid, projectIds, from, { to, expenses: withExpenses, rates: withRates }) {
-    // Horas agregadas de todo el equipo (labor_cents solo con finanzas:view): project_usage, docs/DATA-MODEL.md
-    const entries = projectIds.length ? db.rpc('project_usage', { p_from: from, p_to: to, p_project_ids: projectIds }) : null;
-    const exp = withExpenses ? db.from('expense').select('client_id, project_id, date, amount_cents, currency, pass_through').eq('tenant_id', tid).gte('date', from)
-      .or(`client_id.eq.${cid}` + (projectIds.length ? `,project_id.in.(${projectIds.join(',')})` : '')) : null;
-    const fx = withRates ? db.from('fx_rate').select('currency, on_date, rate').eq('tenant_id', tid) : null;
-    const [e, x, r] = await Promise.all([entries, exp, fx]);
-    return { entries: e ? A.usageToEntries(check(e)) : [], expenses: x ? check(x) : [], rates: r ? check(r) : [] };
+  async work(_, cid, { from, ranges, finance, hours, today }) {
+    const [entries, result] = await Promise.all([
+      hours ? Promise.all(ranges.map(projectUsage)) : [],
+      finance ? agencyProfitability(from, today, { clientId: cid }).catch(error => ({ error })) : null,
+    ]);
+    return { entries: entries.flat(), profit: result?.error ? null : result, financeError: result?.error };
   },
   // Portal del cliente (share_link kind 'portal'): el token lo genera la base
   async portalLink(tid, cid) {
@@ -333,17 +343,6 @@ const realApi = {
 // ---------------------------------------------------------------- API de la demo (mismas reglas y mensajes)
 const own = (t, id) => { const r = table(t).get(id); if (!r) fail('No existe o no tenés acceso.', 'P0002'); return r; };
 const editable = cid => { const c = own('client', cid); if (c.archived_at) fail('El cliente está archivado: restauralo para editarlo.'); return c; };
-/** Lo mismo que devuelve project_usage en la base: filas agregadas por (proyecto, tarea, persona, mes, moneda); labor_cents solo con finanzas:view. */
-function demoUsage(entries) {
-  const fin = demoHas('finanzas:view'), m = new Map();
-  for (const e of entries) {
-    const period = A.periodOf(e.date), k = [e.project_id, e.task_id, e.member_id, period, e.rate_currency].join('|');
-    const r = m.get(k) || m.set(k, { project_id: e.project_id, task_id: e.task_id ?? null, member_id: e.member_id, period, minutes: 0, billable_minutes: 0, labor_cents: fin ? 0 : null, rate_currency: e.rate_currency }).get(k);
-    r.minutes += e.minutes; if (e.billable !== false) r.billable_minutes += e.minutes;
-    if (fin) r.labor_cents += Math.round(e.minutes * (Number(e.cost_rate_cents) || 0) / 60);
-  }
-  return [...m.values()];
-}
 const IMPACT_TABLES = ['project', 'invoice', 'invoice_line', 'time_entry', 'expense', 'task', 'content_item', 'contact', 'client_access', 'onboarding_item', 'activity',
   'kpi_snapshot', 'share_link', 'client_strategy', 'deal', 'proposal'];
 function demoImpact(id) {
@@ -436,11 +435,23 @@ export const demoApi = {
       return { deliverables, logs: table('deliverable_log').list(l => dl.has(l.deliverable_id)) };
     } catch (_) { return { deliverables: [], logs: [] }; }
   },
-  async work(_, cid, projectIds, from, { to, expenses: withExpenses, rates: withRates }) {
-    await delay(140); const ids = new Set(projectIds);
-    return { entries: A.usageToEntries(demoUsage(table('time_entry').list(e => ids.has(e.project_id) && e.date >= from && e.date <= to))),
-      expenses: withExpenses && demoHas('gastos:view') ? table('expense').list(x => x.date >= from && (x.client_id === cid || ids.has(x.project_id))) : [],
-      rates: withRates ? table('fx_rate').list() : [] };
+  async work(_, cid, { ids, from, ranges, finance, today }) {
+    await delay(140);
+    const fin = finance && demoHas('finanzas:view');
+    // Conservar el día del snapshot y el redondeo por carga. Nunca copiar los costos a una sesión sin finanzas.
+    const entries = ranges.flatMap(({ p_from, p_to, p_project_ids }) => {
+      const selected = new Set(p_project_ids);
+      return table('time_entry').list(e => selected.has(e.project_id) && e.date >= p_from && e.date <= p_to)
+        .map(e => ({ project_id: e.project_id, date: e.date, minutes: e.minutes, billable: e.billable,
+          rate_currency: e.rate_currency, labor_cents: fin ? A.entryCost(e) : null }));
+    });
+    const expenses = fin ? table('expense').list(x => x.date >= from && (x.client_id === cid || ids.includes(x.project_id))) : [];
+    const rates = fin ? table('fx_rate').list() : [];
+    const settings = demoSettings();
+    // Como la RPC, la rentabilidad no depende de las horas visibles en la ficha ni de sus páginas de consumo.
+    const profit = fin ? profitRows(table('project').list(p => p.client_id === cid), today, cfg.REPORT_CURRENCY || settings.report_currency,
+      { entries: table('time_entry').rows(), expenses: table('expense').rows(), rates, base: settings.currency, fees: table('project_fee').rows() }) : null;
+    return { entries, expenses: demoHas('gastos:view') ? expenses : [], rates, profit };
   },
   async portalLink(_, cid) {
     await delay(80); if (!demoHas(MANAGE)) requirePerm(PORTAL, NO_EDIT);
@@ -503,7 +514,7 @@ function clientsPage() {
       const maybeLoad = () => { if (app().view === 'app' && app().has('clientes:view') && !this.loaded) this.load(); };
       this.$watch('$store.app.view', maybeLoad); this.$watch('$store.app.page', maybeLoad);
       window.addEventListener('gf:context', () => {
-        this.loaded = false; this.clients = []; this.work = null; this.workFor = null; Alpine.store('counts').clients = null;
+        this.loaded = false; this.clients = []; this.workGen++; this.work = null; this.workFor = null; Alpine.store('counts').clients = null;
         if (!app().has('clientes:view')) { this.$refs.drawer?.open && this.$refs.drawer.close(); return; }
         maybeLoad(); if (this.$refs.drawer?.open && this.mode === 'view') this.loadDetail();
       });
@@ -512,7 +523,7 @@ function clientsPage() {
         const tb = e.detail?.table; if (e.detail?.source === 'clients' || !this.loaded) return;
         if (['client', 'project', 'project_fee', 'invoice', 'invoice_line', 'payment', 'member', 'tenant_settings'].includes(tb)) { clearTimeout(t); t = setTimeout(() => this.load(true), 150); }
         if (tb === 'client_strategy' && this.$refs.drawer?.open && this.mode === 'view') this.loadStrategy();
-        if (['time_entry', 'expense', 'fx_rate', 'project', 'project_fee', 'project_deliverable', 'deliverable_log'].includes(tb)) { this.workFor = null; if (this.$refs.drawer?.open && ['proyectos', 'rentabilidad'].includes(this.tab)) this.loadWork(); }
+        if (['time_entry', 'expense', 'fx_rate', 'tenant_settings', 'project', 'project_fee', 'project_deliverable', 'deliverable_log'].includes(tb)) { this.workFor = null; if (this.$refs.drawer?.open && ['proyectos', 'rentabilidad'].includes(this.tab)) this.loadWork(); }
       });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
       window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'clients' && this.loaded) this.load(true); });   // refresco automático del shell
@@ -666,6 +677,7 @@ function clientsPage() {
       guardDialog(d, () => this.anyDirty);
       this.$nextTick(() => d.querySelector('.cl-close')?.focus());
       this.loadDetail(); this.loadPortal(); this.loadStrategy();
+      if (['proyectos', 'rentabilidad'].includes(this.tab)) this.loadWork();
     },
     async openCreate() {
       if (!this.canManage) return app().toast('error', 'No tenés permiso para crear clientes', 'Pedile a quien administra la agencia que te dé «Crear y editar clientes».');
@@ -855,9 +867,9 @@ function clientsPage() {
       const cid = this.cid; if (!cid || (!force && this.workFor === cid)) return;
       const gen = ++this.workGen; this.workLoading = true; this.workError = '';
       try {
-        const ids = this.projects.filter(p => p.client_id === cid).map(p => p.id);
-        const [w, dv] = await Promise.all([api().work(app().tenant.id, cid, ids, A.addMonths(this.period, -4), { to: this.today, expenses: this.canFinance, rates: this.canFinance }),
-          this.hoursOn ? null : api().deliverables(app().tenant.id, ids)]);
+        const query = clientWorkQuery(this.projects.filter(p => p.client_id === cid), this.today, { hours: this.hoursOn, finance: this.canFinance });
+        const [w, dv] = await Promise.all([api().work(app().tenant.id, cid, query),
+          this.hoursOn ? null : api().deliverables(app().tenant.id, query.ids)]);
         if (gen === this.workGen && cid === this.cid) { this.work = { ...w, deliverables: dv?.deliverables || [], logs: dv?.logs || [] }; this.workFor = cid; }
       } catch (e) { if (gen === this.workGen) this.workError = this.msg(e); }
       if (gen === this.workGen) this.workLoading = false;
@@ -879,16 +891,9 @@ function clientsPage() {
     paceLabel(p) { return PACE_TEXT[p] || ''; },
     async openProject(id) { if (await app().go('projects')) instanceOf('projects')?.openProject?.(id); },
     async newProject() { const cid = this.cid; if (await app().go('projects')) instanceOf('projects')?.openCreate?.({ client_id: cid }); },
-    get profit() {
-      if (!this.work || !this.canFinance) return null;
-      const projects = this.projects.filter(p => p.client_id === this.cid), w = this.work, base = cfg.CURRENCY || 'ARS', currency = cfg.REPORT_CURRENCY || base;
-      const ctx = { rates: w.rates, base, fees: this.fees, entries: w.entries, expenses: w.expenses };
-      const r = profitRows(projects, this.today, currency, ctx);
-      const curs = [currency, ...projects.map(p => p.currency), ...w.entries.map(e => e.rate_currency || base), ...w.expenses.map(x => x.currency)];
-      const missing = r.rows.some(x => x.missing_fx) || r.closed.missing_fx ? missingRates(curs, w.rates, base, r.periods.map(p => A.periodEnd(p) < this.today ? A.periodEnd(p) : this.today)) : [];
-      const converted = curs.some(c => c && c !== currency);
-      return { ...r, currency, missing, converted, any: r.rows.some(x => x.revenue || x.cost) };
-    },
+    get profit() { return this.canFinance ? this.work?.profit : null; },
+    get profitError() { return this.workError || (this.work?.financeError ? this.msg(this.work.financeError) : ''); },
+    missingRateText: A.missingRateText,
     monthName(p) {
       try { const t = new Intl.DateTimeFormat(cfg.LOCALE || 'es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(A.dayNum(p) * 864e5).replace(' de ', ' '); return t.charAt(0).toUpperCase() + t.slice(1); }
       catch { return p.slice(0, 7); }
@@ -957,9 +962,9 @@ function clientsPage() {
     get stratMissing() { return missingSections(this.strat); },
     stratLabel(st) { return { draft: 'Borrador', in_review: 'Enviada al cliente', approved: 'Aprobada' }[st] || 'Sin estrategia'; },
     stratClass(st) { return { in_review: 'warn', approved: 'ok' }[st] || ''; },
-    async openStrategy() { const cid = this.cid; if (await app().go('strategy')) setTimeout(() => instanceOf('strategy')?.openStrategy(cid, { from: 'clients' }), 50); },
+    async openStrategy() { const cid = this.cid; if (await app().go('strategy')) instanceOf('strategy')?.openStrategy(cid, { from: 'clients' }); },
     /** La lista de estrategias de todos los clientes (ya no está en el menú lateral). */
-    async openStrategies() { if (await app().go('strategy')) setTimeout(() => instanceOf('strategy')?.closeEditor(true), 50); },
+    async openStrategies() { if (await app().go('strategy')) instanceOf('strategy')?.closeEditor(true); },
 
     // ---- confirmación
     ask(box) { this.confirmBox = { destructive: true, ...box }; this.$refs.confirm.showModal(); },
@@ -985,9 +990,7 @@ function clientsPage() {
 }
 
 register({
-  id: 'clients', path: 'clientes', label: 'Clientes', icon: 'building', group: 'Clientes', order: 20,
-  permission: ['clientes:view'], template: '/views/clients.html', component: clientsPage,
-  badge: () => Alpine.store('counts').clients,
+  id: 'clients', component: clientsPage,
   search: q => instanceOf('clients')?.search(q) || [],
   commands: () => instanceOf('clients')?.commands() || [],
 });

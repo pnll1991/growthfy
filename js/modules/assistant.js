@@ -96,7 +96,6 @@ function assistantDialog() {
 
     init() {
       window.addEventListener('gf:context', () => { this.clearReveal(); this.open = false; this.$refs.dlg?.open && this.$refs.dlg.close(); });
-      guardDialog(this.$refs.dlg, () => this.dirty);
     },
 
     // ---- permisos y estado de la persona
@@ -134,6 +133,7 @@ function assistantDialog() {
 
     // ---- abrir, cargar, cerrar
     async openConnect() {
+      guardDialog(this.$refs.dlg, () => this.dirty);
       if (app().view !== 'app') return;
       this.clearReveal(); Object.assign(this, { tab: 'tokens', kit: 'grokbot', showForm: false, tried: false, formError: '', scope: 'mine', who: '', form: { label: '', days: DEFAULT_EXPIRY_DAYS, write: false } });
       this.open = true;
@@ -220,7 +220,6 @@ function assistantDialog() {
 }
 
 register({
-  id: 'assistant', label: 'Conectar con IA', icon: 'key', group: 'Agencia', order: 95, hidden: true,
-  template: '/views/assistant.html', component: assistantDialog,
+  id: 'assistant', component: assistantDialog,
   commands: () => instanceOf('assistant')?.commands() || [],
 });

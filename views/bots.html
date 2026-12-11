@@ -1,0 +1,1075 @@
+<!-- ===== Bots de la agencia: Chat estilo Grok Bot + Flujos + MicroVM /workspace + Tablero operativo ===== -->
+<section class="page" x-show="$store.app.page === 'bots'">
+  <div class="page-head">
+    <div>
+      <h1>Bots</h1>
+      <p class="muted small">Demo con mensajes, archivos y ejecuciones simulados en este navegador.</p>
+    </div>
+    <div class="page-actions">
+      <span class="bots-live-pill" role="status" aria-live="polite">
+        <span class="bots-live-dot" aria-hidden="true"></span>
+        <span x-text="nowClock + ' · se actualiza solo'"></span>
+      </span>
+      <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openSandbox()">
+        <svg class="i sm"><use href="/ui/icons.svg#terminal"/></svg>
+        <span x-text="vmActive ? 'VM activa · /workspace' : 'VM · /workspace'"></span>
+      </button>
+      <button type="button" class="btn" data-size="sm" x-show="canAdmin" @click="openNewBot()">
+        <svg class="i"><use href="/ui/icons.svg#plus"/></svg>Nuevo bot <kbd class="kbd hide-sm">C</kbd>
+      </button>
+    </div>
+  </div>
+
+  <div class="stack-lg">
+    <div class="alert" data-variant="destructive" x-show="loadError" role="alert">
+      <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+      <section><p x-text="loadError"></p><button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" @click="load()">Reintentar</button></section>
+    </div>
+
+    <div class="cl-tabs page-tabs" role="tablist" aria-label="Vistas de Bots" @keydown="onTabKey($event)">
+      <button type="button" role="tab" data-bot-tab="now" :aria-selected="tab === 'now'" :tabindex="tab === 'now' ? 0 : -1" @click="setTab('now')">
+        Ahora <span class="tab-count" x-show="liveCount > 0" x-text="liveCount"></span>
+      </button>
+      <button type="button" role="tab" data-bot-tab="bots" :aria-selected="tab === 'bots'" :tabindex="tab === 'bots' ? 0 : -1" @click="setTab('bots')">
+        Bots <span class="tab-count" x-show="activeBots.length > 0" x-text="activeBots.length"></span>
+      </button>
+      <button type="button" role="tab" data-bot-tab="work" :aria-selected="tab === 'work'" :tabindex="tab === 'work' ? 0 : -1" @click="setTab('work')">
+        Trabajo
+      </button>
+      <button type="button" role="tab" data-bot-tab="week" :aria-selected="tab === 'week'" :tabindex="tab === 'week' ? 0 : -1" @click="setTab('week')">
+        Semana
+      </button>
+    </div>
+
+    <div class="stack-sm" x-show="loading && !bots.length">
+      <template x-for="k in 4" :key="k"><div class="skeleton row"></div></template>
+    </div>
+
+    <!-- ==================== PESTAÑA: AHORA ==================== -->
+    <div class="stack-lg" x-show="tab === 'now' && (bots.length || !loading)">
+      <div class="alert">
+        <svg class="i"><use href="/ui/icons.svg#info"/></svg>
+        <section><p>Todo el equipo conversa con los mismos bots, comparte sus flujos y ve los archivos que dejan en la <strong>máquina virtual persistente (<code>/workspace</code>)</strong>.</p></section>
+      </div>
+
+      <div class="bots-now-grid">
+        <div class="bots-surface">
+          <div class="bots-sec-head">
+            <h2 class="bots-sec-title">Corriendo ahora</h2>
+            <span class="muted xs tnum" x-text="runningRuns.length ? runningRuns.length + ' en ejecución' : 'Sin corridas activas'"></span>
+          </div>
+          <div class="empty-state compact" data-kind="never" x-show="!runningRuns.length">
+            <span class="ic"><svg class="i"><use href="/ui/icons.svg#sparkles"/></svg></span>
+            <strong>Ningún bot está corriendo en este instante</strong>
+            <span class="muted small">Entrá a cualquier bot para pedirle trabajo por chat o correr uno de sus flujos.</span>
+          </div>
+          <template x-for="r in runningRuns" :key="r.id">
+            <div class="bots-live-card">
+              <div class="row wrap gap-sm">
+                <span class="bots-status-pill is-run"><span class="bots-status-dot" aria-hidden="true"></span>Corriendo</span>
+                <strong class="grow" x-text="r.title"></strong>
+                <span class="muted xs tnum" x-text="fmtDur(r.duration_sec) + ' · ' + fmtTok(r.tokens) + ' tokens'"></span>
+              </div>
+              <p class="muted xs" x-text="subOf(r)"></p>
+              <div class="row wrap gap-sm">
+                <div class="bots-chain" :aria-label="'Cadena: ' + chainLabel(r.chain)" :title="chainLabel(r.chain)">
+                  <template x-for="(bid, idx) in r.chain" :key="bid + '-' + idx">
+                    <span class="row gap-xs">
+                      <span class="bots-chain-arrow" x-show="idx > 0" aria-hidden="true">→</span>
+                      <span class="bot-glyph sm" :title="botName(bid)">
+                        <svg viewBox="0 0 36 36" aria-hidden="true">
+                          <path :d="shapePath(botById(bid)?.shape)" :fill="botById(bid)?.color || '#64748b'"></path>
+                          <rect x="13.2" :y="eyeY(botById(bid)?.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                          <rect x="19.7" :y="eyeY(botById(bid)?.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                        </svg>
+                      </span>
+                    </span>
+                  </template>
+                </div>
+                <span class="grow"></span>
+                <button type="button" class="btn" data-variant="ghost" data-size="xs" @click="openBot(r.bot_id, 'chat')">Ir al chat</button>
+                <button type="button" class="btn" data-variant="outline" data-size="xs" @click="openRun(r)">Ver pasos</button>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <div class="bots-surface">
+          <div class="bots-sec-head">
+            <h2 class="bots-sec-title">Esperando al equipo</h2>
+            <span class="muted xs tnum" x-text="waitingRuns.length ? waitingRuns.length + ' por confirmar' : 'Al día'"></span>
+          </div>
+          <div class="empty-state compact" data-kind="never" x-show="!waitingRuns.length">
+            <span class="ic"><svg class="i"><use href="/ui/icons.svg#circle-check"/></svg></span>
+            <strong>Nada frenado esperando confirmación</strong>
+            <span class="muted small">Cuando un flujo detecta algo fuera de alcance o sensible, pausa acá hasta que alguien confirme.</span>
+          </div>
+          <template x-for="r in waitingRuns" :key="r.id">
+            <div class="bots-live-card">
+              <div class="row wrap gap-sm">
+                <span class="bots-status-pill is-wait"><span class="bots-status-dot" aria-hidden="true"></span>Esperando OK</span>
+                <strong class="grow" x-text="r.title"></strong>
+                <span class="muted xs" x-text="r.time_label"></span>
+              </div>
+              <p class="small" x-text="r.approval_prompt || subOf(r)"></p>
+              <div class="row wrap gap-xs">
+                <button type="button" class="btn" data-variant="outline" data-size="xs" @click="openRun(r)">Ver detalle</button>
+                <span class="grow"></span>
+                <button type="button" class="btn" data-variant="ghost" data-size="xs" @click="resolveRun(r, 'cancel')" :disabled="busy">Frenar</button>
+                <button type="button" class="btn" data-variant="secondary" data-size="xs" @click="resolveRun(r, 'approve')" :disabled="busy">
+                  <svg class="i xs"><use href="/ui/icons.svg#check"/></svg>Aprobar y seguir
+                </button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <div class="bots-surface">
+        <div class="bots-sec-head">
+          <h2 class="bots-sec-title">Últimas entregas del plantel</h2>
+          <button type="button" class="btn" data-variant="ghost" data-size="xs" @click="setTab('work')">Ver todo el historial</button>
+        </div>
+        <div class="list-wrap">
+          <table class="tbl rows-stack">
+            <thead>
+              <tr>
+                <th>Cuándo</th>
+                <th>Qué resolvió</th>
+                <th>Pasó por</th>
+                <th>Resultado</th>
+                <th class="num">Tardó</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-for="r in todayDoneRuns" :key="r.id">
+                <tr tabindex="0" @click="openRun(r)" @keydown.enter="openRun(r)">
+                  <td class="tnum muted xs nowrap" data-label="Cuándo" x-text="r.time_label"></td>
+                  <td class="c-main">
+                    <div class="t-title"><span class="key" x-text="r.title"></span></div>
+                    <div class="t-sub" x-text="subOf(r)"></div>
+                  </td>
+                  <td data-label="Pasó por">
+                    <div class="bots-chain" :aria-label="chainLabel(r.chain)" :title="chainLabel(r.chain)">
+                      <template x-for="(bid, idx) in r.chain" :key="bid + '-' + idx">
+                        <span class="row gap-xs">
+                          <span class="bots-chain-arrow" x-show="idx > 0" aria-hidden="true">→</span>
+                          <span class="bot-glyph sm" :title="botName(bid)">
+                            <svg viewBox="0 0 36 36" aria-hidden="true">
+                              <path :d="shapePath(botById(bid)?.shape)" :fill="botById(bid)?.color || '#64748b'"></path>
+                              <rect x="13.2" :y="eyeY(botById(bid)?.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                              <rect x="19.7" :y="eyeY(botById(bid)?.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                            </svg>
+                          </span>
+                        </span>
+                      </template>
+                    </div>
+                  </td>
+                  <td data-label="Resultado">
+                    <span class="bots-status-pill" :class="resultTone(r)"><span class="bots-status-dot" aria-hidden="true"></span><span x-text="resultLabel(r)"></span></span>
+                  </td>
+                  <td class="num tnum" data-label="Tardó" x-text="fmtDur(r.duration_sec)"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== PESTAÑA: BOTS (Chat + Flujos + Métricas) ==================== -->
+    <div class="bots-layout" x-show="tab === 'bots' && bots.length">
+      <!-- Barra izquierda: Prendidos / Todavía apagados -->
+      <aside class="bots-rail" aria-label="Plantel de bots de la agencia">
+        <div class="bots-group" x-show="activeBots.length">
+          <div class="bots-group-label" x-text="'Prendidos · ' + activeBots.length"></div>
+          <template x-for="b in activeBots" :key="b.id">
+            <button type="button" class="bots-rail-btn" :aria-current="selectedBot?.id === b.id ? 'true' : null" @click="selectBot(b.id)">
+              <span class="bot-glyph">
+                <svg viewBox="0 0 36 36" aria-hidden="true">
+                  <path :d="shapePath(b.shape)" :fill="b.color"></path>
+                  <rect x="13.2" :y="eyeY(b.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                  <rect x="19.7" :y="eyeY(b.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                </svg>
+              </span>
+              <span class="bots-rail-meta">
+                <span class="bots-rail-name" x-text="b.name"></span>
+                <span class="bots-rail-sub tnum" x-text="railMeta(b)"></span>
+              </span>
+            </button>
+          </template>
+        </div>
+
+        <div class="bots-group" x-show="inactiveBots.length">
+          <div class="bots-group-label" x-text="'Todavía apagados · ' + inactiveBots.length"></div>
+          <template x-for="b in inactiveBots" :key="b.id">
+            <button type="button" class="bots-rail-btn is-off" :aria-current="selectedBot?.id === b.id ? 'true' : null" @click="selectBot(b.id)">
+              <span class="bot-glyph is-off">
+                <svg viewBox="0 0 36 36" aria-hidden="true">
+                  <path :d="shapePath(b.shape)" fill="#94a3b8"></path>
+                  <rect x="13.2" :y="eyeY(b.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                  <rect x="19.7" :y="eyeY(b.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                </svg>
+              </span>
+              <span class="bots-rail-meta">
+                <span class="bots-rail-name" x-text="b.name"></span>
+                <span class="bots-rail-sub" x-text="summaryOf(b)"></span>
+              </span>
+            </button>
+          </template>
+        </div>
+      </aside>
+
+      <!-- Espacio principal del bot elegido -->
+      <template x-if="selectedBot">
+        <div class="bots-detail">
+          <div class="bots-detail-head">
+            <div class="bots-detail-id">
+              <span class="bot-glyph lg" :class="{ 'is-off': !selectedBot.active }">
+                <svg viewBox="0 0 36 36" aria-hidden="true">
+                  <path :d="shapePath(selectedBot.shape)" :fill="selectedBot.active ? selectedBot.color : '#94a3b8'"></path>
+                  <rect x="13.2" :y="eyeY(selectedBot.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                  <rect x="19.7" :y="eyeY(selectedBot.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                </svg>
+              </span>
+              <div>
+                <h2 class="bots-detail-title" x-text="selectedBot.name"></h2>
+                <p class="bots-detail-desc" x-text="summaryOf(selectedBot)"></p>
+              </div>
+            </div>
+            <div class="bots-detail-actions">
+              <span class="bots-status-pill" :class="{ 'is-on': selectedBot.active }">
+                <span class="bots-status-dot" aria-hidden="true"></span>
+                <span x-text="selectedBot.active ? 'Prendido' : 'Apagado'"></span>
+              </span>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openConfig(selectedBot)">
+                <svg class="i sm"><use :href="'/ui/icons.svg#' + (canAdmin ? 'settings' : 'eye')"/></svg><span x-text="canAdmin ? 'Configurar' : 'Ver alcance'"></span>
+              </button>
+              <button type="button" class="btn" data-variant="secondary" data-size="sm" x-show="canAdmin" @click="toggleBot(selectedBot)" :disabled="busy"
+                x-text="selectedBot.active ? 'Apagar' : 'Prender para el equipo'"></button>
+            </div>
+          </div>
+
+          <!-- Sub-barra: selector Chat / Flujos / Métricas y corridas + etiquetas del stack -->
+          <div class="bots-subbar">
+            <div class="segmented" role="group" aria-label="Modo del bot">
+              <button type="button" :aria-pressed="botPane === 'chat'" @click="setPane('chat')">
+                <svg class="i sm"><use href="/ui/icons.svg#message"/></svg>Chat
+              </button>
+              <button type="button" :aria-pressed="botPane === 'flows'" @click="setPane('flows')">
+                <svg class="i sm"><use href="/ui/icons.svg#repeat"/></svg>Flujos
+              </button>
+              <button type="button" :aria-pressed="botPane === 'metrics'" @click="setPane('metrics')">
+                <svg class="i sm"><use href="/ui/icons.svg#bar-chart"/></svg>Métricas y corridas
+              </button>
+            </div>
+            <div class="bots-stack-tags">
+              <span class="badge xs" data-variant="outline" x-text="selectedBot.model_label"></span>
+              <span class="badge xs" data-variant="outline" x-show="selectedBot.uses_vm">MicroVM · /workspace</span>
+              <span class="badge xs" data-variant="outline" x-text="'Rol: ' + roleName(selectedBot.role_id)"></span>
+            </div>
+          </div>
+
+          <!-- ==================== MODO 1: CHAT COMPARTIDO (como Grok Bot) ==================== -->
+          <div class="bots-chat-shell" x-show="botPane === 'chat'">
+            <div class="alert" data-variant="warning" x-show="!selectedBot.active">
+              <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+              <section>
+                <p><strong x-text="selectedBot.name + ' está apagado ahora mismo.'"></strong> Prendelo para poder pedirle trabajos en el chat o activar sus flujos para el equipo.</p>
+                <button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" x-show="canAdmin" @click="toggleBot(selectedBot)">Prender para el equipo</button>
+              </section>
+            </div>
+
+            <div class="bots-chat-stream" x-ref="chatStream" role="log" aria-live="polite" :aria-label="'Conversación del equipo con ' + selectedBot.name">
+              <div class="empty-state compact bare" data-kind="never" x-show="!selectedMessages.length">
+                <span class="ic"><svg class="i"><use href="/ui/icons.svg#message"/></svg></span>
+                <strong x-text="'Empezá a hablar con ' + selectedBot.name"></strong>
+                <span class="muted small">Todo lo que le pidas o los flujos que armes acá quedan visibles para el resto de la agencia.</span>
+              </div>
+
+              <template x-for="m in selectedMessages" :key="m.id">
+                <div class="bots-msg" :class="{ 'is-user': m.role === 'user' }">
+                  <template x-if="m.role === 'bot'">
+                    <span class="bot-glyph sm" aria-hidden="true" style="width: 32px; height: 32px">
+                      <svg viewBox="0 0 36 36">
+                        <path :d="shapePath(selectedBot.shape)" :fill="selectedBot.color"></path>
+                        <rect x="13.2" :y="eyeY(selectedBot.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                        <rect x="19.7" :y="eyeY(selectedBot.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                      </svg>
+                    </span>
+                  </template>
+                  <template x-if="m.role === 'user'">
+                    <span class="av" :style="'--h:' + hue(m.author_id)" x-text="initials(m.author_name)" aria-hidden="true"></span>
+                  </template>
+
+                  <div class="bots-msg-bubble">
+                    <div class="bots-msg-head">
+                      <strong x-text="m.author_name"></strong>
+                      <span class="badge xs" data-variant="outline" x-show="m.role === 'bot'">Bot</span>
+                      <span class="badge xs" data-variant="outline" x-show="m.client_name" x-text="m.client_name"></span>
+                      <span class="muted tnum" x-text="m.time_label"></span>
+                    </div>
+                    <p class="bots-msg-body" x-text="m.body"></p>
+                    <div class="bots-msg-artifacts" x-show="(m.tools_used || []).length || m.file_path || m.flow_created">
+                      <template x-for="tl in (m.tools_used || [])" :key="tl">
+                        <code class="bots-tool-code" x-text="tl"></code>
+                      </template>
+                      <button type="button" class="bots-file-link" x-show="m.file_path" @click="openWorkspacePath(m.file_path)">
+                        <svg class="i xs"><use href="/ui/icons.svg#file-text"/></svg>
+                        <code x-text="m.file_path"></code>
+                      </button>
+                      <button type="button" class="bots-file-link" x-show="m.flow_created" @click="setPane('flows')">
+                        <svg class="i xs"><use href="/ui/icons.svg#repeat"/></svg>
+                        <span x-text="'Ver flujo: ' + m.flow_created"></span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </template>
+
+              <div class="bots-msg" x-show="chatSending">
+                <span class="bot-glyph sm" aria-hidden="true" style="width: 32px; height: 32px">
+                  <svg viewBox="0 0 36 36">
+                    <path :d="shapePath(selectedBot.shape)" :fill="selectedBot.color"></path>
+                    <rect x="13.2" :y="eyeY(selectedBot.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                    <rect x="19.7" :y="eyeY(selectedBot.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                  </svg>
+                </span>
+                <div class="bots-msg-bubble">
+                  <div class="bots-msg-head"><strong x-text="selectedBot.name"></strong><span class="muted">trabajando en Vercel Workflow + /workspace…</span></div>
+                  <p class="bots-msg-body muted">Consultando datos de la agencia y preparando la entrega…</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sugerencias rápidas para darle trabajo o crearle un flujo -->
+            <div class="bots-prompts-strip" x-show="(selectedBot.quick_prompts || []).length && selectedBot.active">
+              <template x-for="qp in (selectedBot.quick_prompts || [])" :key="qp">
+                <button type="button" class="bots-prompt-pill" @click="usePrompt(qp)" x-text="qp"></button>
+              </template>
+            </div>
+
+            <!-- Compositor compartido -->
+            <form class="bots-composer" @submit.prevent="sendChat()">
+              <label class="sr-only" for="bots-chat-textarea" x-text="'Escribirle a ' + selectedBot.name"></label>
+              <textarea id="bots-chat-textarea" x-ref="chatInput" class="bots-chat-input"
+                :placeholder="selectedBot.active ? ('Escribile a ' + selectedBot.name + ': pedile un trabajo puntual o decile «armá un flujo cada lunes para…»') : ('Prendé a ' + selectedBot.name + ' para enviarle tareas o flujos…')"
+                :disabled="!selectedBot.active || chatSending"
+                x-model="chatText"
+                @keydown="onChatKeydown($event)"></textarea>
+              <div class="bots-composer-foot">
+                <div class="row wrap gap-xs">
+                  <label class="sr-only" for="bots-chat-client">Enfocar en cliente</label>
+                  <select class="select sm" id="bots-chat-client" x-model="chatClient" style="max-width: 210px" :disabled="!selectedBot.active">
+                    <option value="">Contexto: toda la agencia</option>
+                    <template x-for="c in clients" :key="c.id"><option :value="c.id" x-text="c.name"></option></template>
+                  </select>
+                  <span class="muted xs hide-sm">Enter envía · Shift+Enter salta de línea</span>
+                </div>
+                <button type="submit" class="btn" data-size="sm" :disabled="!selectedBot.active || chatSending || !chatText.trim()">
+                  <svg class="i sm"><use href="/ui/icons.svg#send"/></svg><span x-text="chatSending ? 'Trabajando…' : 'Enviar'"></span>
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- ==================== MODO 2: FLUJOS / RUTINAS DEL BOT ==================== -->
+          <div class="bots-section" x-show="botPane === 'flows'">
+            <div class="bots-sec-head">
+              <div>
+                <h3 class="bots-sec-title" x-text="'Flujos de ' + selectedBot.name"></h3>
+                <p class="muted xs">Rutinas persistentes que corren por horario (Vercel Cron), por eventos de Growthfy o a pedido. También podés crearlas pidiéndoselo en el chat.</p>
+              </div>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="openNewFlow()">
+                <svg class="i sm"><use href="/ui/icons.svg#plus"/></svg>Nuevo flujo
+              </button>
+            </div>
+
+            <div class="empty-state compact" data-kind="never" x-show="!selectedFlows.length">
+              <span class="ic"><svg class="i"><use href="/ui/icons.svg#repeat"/></svg></span>
+              <strong x-text="selectedBot.name + ' todavía no tiene flujos configurados'"></strong>
+              <span class="muted small">Creá uno con «Nuevo flujo» o escribile en su Chat qué querés automatizar y cada cuánto.</span>
+            </div>
+
+            <div class="bots-flows-list" x-show="selectedFlows.length">
+              <template x-for="fl in selectedFlows" :key="fl.id">
+                <div class="bots-flow-card" :class="{ 'is-paused': !fl.active }">
+                  <div class="bots-flow-head">
+                    <div class="stack-2xs">
+                      <div class="row wrap gap-sm">
+                        <h4 class="bots-flow-title" x-text="fl.name"></h4>
+                        <span class="bots-status-pill" :class="{ 'is-on': fl.active }">
+                          <span class="bots-status-dot" aria-hidden="true"></span>
+                          <span x-text="fl.active ? 'Activo' : 'Pausado'"></span>
+                        </span>
+                      </div>
+                      <span class="muted xs tnum" x-text="fl.trigger_label + ' · última vez: ' + fl.last_run_label + ' · ' + fl.runs_count + (fl.runs_count === 1 ? ' ejecución' : ' ejecuciones')"></span>
+                    </div>
+                    <div class="row wrap gap-xs">
+                      <button type="button" class="btn" data-variant="outline" data-size="xs" @click="executeFlowNow(fl)" :disabled="busy || !selectedBot.active">
+                        <svg class="i xs"><use href="/ui/icons.svg#play"/></svg>Correr ahora
+                      </button>
+                      <button type="button" class="btn" data-variant="ghost" data-size="xs" @click="toggleFlow(fl)" :disabled="busy"
+                        x-text="fl.active ? 'Pausar' : 'Activar'"></button>
+                      <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" aria-label="Eliminar flujo" title="Eliminar flujo"
+                        x-show="canAdmin" @click="removeFlow(fl)" :disabled="busy">
+                        <svg class="i xs"><use href="/ui/icons.svg#trash"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <p class="bots-flow-instr" x-text="fl.instructions"></p>
+                  <span class="muted xs" x-text="'Configurado por ' + fl.created_by"></span>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <!-- ==================== MODO 3: MÉTRICAS, HERRAMIENTAS Y CORRIDAS ==================== -->
+          <div class="stack-lg" x-show="botPane === 'metrics'">
+            <div class="stats" data-n="4">
+              <div class="stat static">
+                <span class="stat-label">Corridas</span>
+                <span class="stat-value tnum" x-text="selectedStats.total"></span>
+                <span class="stat-foot tnum" x-text="selectedStats.done + ' terminadas\u00a0· ' + selectedStats.failed + ' fallidas'"></span>
+              </div>
+              <div class="stat static">
+                <span class="stat-label">Duración mediana</span>
+                <span class="stat-value tnum" x-text="selectedStats.medianSec ? fmtDur(selectedStats.medianSec) : '—'"></span>
+                <span class="stat-foot tnum" x-text="selectedStats.maxSec ? ('la más larga: ' + fmtDur(selectedStats.maxSec)) : 'Sin corridas cerradas'"></span>
+              </div>
+              <div class="stat static">
+                <span class="stat-label">Tokens</span>
+                <span class="stat-value tnum" x-text="selectedStats.totalTokens ? fmtTok(selectedStats.totalTokens) : '—'"></span>
+                <span class="stat-foot tnum" x-text="selectedStats.medianTokens ? ('mediana ' + fmtTok(selectedStats.medianTokens) + ' por corrida') : 'En Vercel AI Gateway'"></span>
+              </div>
+              <div class="stat static">
+                <span class="stat-label">Reintentos</span>
+                <span class="stat-value tnum" x-text="selectedStats.retries"></span>
+                <span class="stat-foot tnum" x-text="selectedStats.retriedOk ? (selectedStats.retriedOk + (selectedStats.retriedOk === 1 ? ' salió bien al segundo intento' : ' salieron bien al segundo intento')) : 'Sin reintentos en la semana'"></span>
+              </div>
+            </div>
+
+            <div class="bots-section">
+              <div class="bots-sec-head">
+                <h3 class="bots-sec-title">Herramientas que usó <span class="muted small">últimos 7 días</span></h3>
+                <span class="muted xs" x-text="selectedBot.runtime"></span>
+              </div>
+              <div class="bots-tools-list">
+                <template x-for="t in selectedTools" :key="t.name">
+                  <div class="bots-tool-row">
+                    <code class="bots-tool-code" x-text="t.name"></code>
+                    <div class="bots-tool-track" x-progress="t.pct" :aria-label="t.name + ': ' + t.calls + ' llamadas'">
+                      <span class="bots-tool-fill" :style="'width:' + t.pct + '%'"></span>
+                    </div>
+                    <span class="bots-tool-num tnum" x-text="t.calls"></span>
+                  </div>
+                </template>
+              </div>
+              <p class="bots-rejected-note" x-show="selectedBot.rejected_7d > 0"
+                x-text="selectedBot.rejected_7d + (selectedBot.rejected_7d === 1 ? ' lectura le fue rechazada: ' : ' lecturas le fueron rechazadas: ') + selectedBot.rejected_reason"></p>
+            </div>
+
+            <div class="bots-section">
+              <div class="bots-sec-head">
+                <h3 class="bots-sec-title">Memoria compartida del equipo</h3>
+                <span class="muted xs">Persistente para toda la agencia</span>
+              </div>
+              <div class="bots-memory-box">
+                <ul class="bots-memory-list" x-show="selectedMemory.length">
+                  <template x-for="m in selectedMemory" :key="m.id">
+                    <li class="bots-memory-item">
+                      <div class="stack-2xs">
+                        <div><strong x-text="m.client_name"></strong> · <span x-text="m.note"></span></div>
+                        <span class="muted xs" x-text="'Sumado por ' + m.author_name"></span>
+                      </div>
+                      <button type="button" class="btn" data-variant="ghost" data-size="icon-xs" aria-label="Quitar criterio" title="Quitar criterio"
+                        x-show="canAdmin" @click="deleteMemory(m.id)"><svg class="i xs"><use href="/ui/icons.svg#trash"/></svg></button>
+                    </li>
+                  </template>
+                </ul>
+                <form class="bots-memory-form" @submit.prevent="addMemory()">
+                  <label class="sr-only" for="bot-mem-client">Cliente del criterio</label>
+                  <select class="select sm" id="bot-mem-client" x-model="memClient" style="max-width: 200px">
+                    <option value="">Toda la agencia</option>
+                    <template x-for="c in clients" :key="c.id"><option :value="c.id" x-text="c.name"></option></template>
+                  </select>
+                  <label class="sr-only" for="bot-mem-note">Criterio compartido para este bot</label>
+                  <input class="input sm grow" id="bot-mem-note" maxlength="240" x-model="memNote" placeholder="Sumar criterio que este bot debe recordar con todo el equipo…">
+                  <button type="submit" class="btn" data-variant="outline" data-size="sm" :disabled="memBusy">Guardar criterio</button>
+                </form>
+                <p class="field-error" x-show="memError" x-text="memError" role="alert"></p>
+              </div>
+            </div>
+
+            <div class="bots-section">
+              <div class="bots-sec-head">
+                <h3 class="bots-sec-title">Sus últimos trabajos <span class="muted small tnum" x-show="selectedRuns.length" x-text="selectedRuns.length + ' · hacé clic en uno para ver el detalle'"></span></h3>
+              </div>
+              <div class="empty-state compact" data-kind="never" x-show="!selectedRuns.length">
+                <span class="ic"><svg class="i"><use href="/ui/icons.svg#sparkles"/></svg></span>
+                <strong x-text="selectedBot.name + ' todavía no tiene corridas'"></strong>
+                <span class="muted small">Dale una tarea en el Chat o ejecutá uno de sus flujos.</span>
+              </div>
+              <div class="list-wrap" x-show="selectedRuns.length">
+                <table class="tbl rows-stack">
+                  <thead>
+                    <tr>
+                      <th>Cuándo</th>
+                      <th>Qué</th>
+                      <th>Pasó por</th>
+                      <th>Resultado</th>
+                      <th class="num">Tardó</th>
+                      <th class="num">Tokens</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <template x-for="r in selectedRuns" :key="r.id">
+                      <tr tabindex="0" @click="openRun(r)" @keydown.enter="openRun(r)">
+                        <td class="tnum muted xs nowrap" data-label="Cuándo" x-text="r.time_label"></td>
+                        <td class="c-main">
+                          <div class="t-title"><span class="key" x-text="r.title"></span></div>
+                          <div class="t-sub" x-text="subOf(r)"></div>
+                        </td>
+                        <td data-label="Pasó por">
+                          <div class="bots-chain" :aria-label="chainLabel(r.chain)" :title="chainLabel(r.chain)">
+                            <template x-for="(bid, idx) in r.chain" :key="bid + '-' + idx">
+                              <span class="row gap-xs">
+                                <span class="bots-chain-arrow" x-show="idx > 0" aria-hidden="true">→</span>
+                                <span class="bot-glyph sm" :title="botName(bid)">
+                                  <svg viewBox="0 0 36 36" aria-hidden="true">
+                                    <path :d="shapePath(botById(bid)?.shape)" :fill="botById(bid)?.color || '#64748b'"></path>
+                                    <rect x="13.2" :y="eyeY(botById(bid)?.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                                    <rect x="19.7" :y="eyeY(botById(bid)?.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                                  </svg>
+                                </span>
+                              </span>
+                            </template>
+                          </div>
+                        </td>
+                        <td data-label="Resultado">
+                          <span class="bots-status-pill" :class="resultTone(r)"><span class="bots-status-dot" aria-hidden="true"></span><span x-text="resultLabel(r)"></span></span>
+                        </td>
+                        <td class="num tnum" data-label="Tardó" x-text="fmtDur(r.duration_sec)"></td>
+                        <td class="num tnum" data-label="Tokens" x-text="fmtTok(r.tokens)"></td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <!-- ==================== PESTAÑA: TRABAJO ==================== -->
+    <div class="stack" x-show="tab === 'work' && (bots.length || !loading)">
+      <div class="toolbar">
+        <label class="search-field">
+          <span class="sr-only">Buscar corrida</span>
+          <svg class="i"><use href="/ui/icons.svg#search"/></svg>
+          <input class="input" x-ref="search" type="search" placeholder="Cliente, bot o motivo de la corrida…" x-model.debounce.150ms="q" @keydown.escape="q = ''; $el.blur()">
+          <kbd class="kbd" x-show="!q">/</kbd>
+        </label>
+        <div class="segmented" role="group" aria-label="Estado de la corrida">
+          <button type="button" :aria-pressed="statusFilter === 'all'" @click="statusFilter = 'all'">Todas</button>
+          <button type="button" :aria-pressed="statusFilter === 'live'" @click="statusFilter = 'live'">En curso</button>
+          <button type="button" :aria-pressed="statusFilter === 'waiting'" @click="statusFilter = 'waiting'">Esperando</button>
+          <button type="button" :aria-pressed="statusFilter === 'done'" @click="statusFilter = 'done'">Terminadas</button>
+        </div>
+        <label class="sr-only" for="bots-work-bot">Filtrar por bot</label>
+        <select class="select sm" id="bots-work-bot" x-model="botFilter" style="max-width: 190px">
+          <option value="">Todos los bots</option>
+          <template x-for="b in bots" :key="b.id"><option :value="b.id" x-text="b.name"></option></template>
+        </select>
+        <span class="grow"></span>
+        <span class="muted xs tnum hide-sm" x-text="filteredRuns.length + ' de ' + runs.length + ' corridas'"></span>
+      </div>
+
+      <div class="empty-state" data-kind="filter" x-show="!filteredRuns.length">
+        <span class="ic"><svg class="i"><use href="/ui/icons.svg#search"/></svg></span>
+        <strong>Ninguna corrida coincide con ese filtro</strong>
+        <span class="muted small">Probá con otro texto o limpiá los filtros activos.</span>
+        <button type="button" class="btn mt-sm" data-variant="outline" data-size="sm" @click="clearWorkFilters()">Limpiar filtros</button>
+      </div>
+
+      <div class="list-wrap" x-show="filteredRuns.length">
+        <table class="tbl rows-stack">
+          <thead>
+            <tr>
+              <th>Cuándo</th>
+              <th>Qué</th>
+              <th>Cliente</th>
+              <th>Pasó por</th>
+              <th>Resultado</th>
+              <th class="num">Tardó</th>
+              <th class="num">Tokens</th>
+            </tr>
+          </thead>
+          <tbody>
+            <template x-for="r in filteredRuns" :key="r.id">
+              <tr tabindex="0" @click="openRun(r)" @keydown.enter="openRun(r)">
+                <td class="tnum muted xs nowrap" data-label="Cuándo" x-text="r.time_label"></td>
+                <td class="c-main">
+                  <div class="t-title"><span class="key" x-text="r.title"></span></div>
+                  <div class="t-sub" x-text="subOf(r)"></div>
+                </td>
+                <td class="ctx" data-label="Cliente" x-text="r.client_name || '—'"></td>
+                <td data-label="Pasó por">
+                  <div class="bots-chain" :aria-label="chainLabel(r.chain)" :title="chainLabel(r.chain)">
+                    <template x-for="(bid, idx) in r.chain" :key="bid + '-' + idx">
+                      <span class="row gap-xs">
+                        <span class="bots-chain-arrow" x-show="idx > 0" aria-hidden="true">→</span>
+                        <span class="bot-glyph sm" :title="botName(bid)">
+                          <svg viewBox="0 0 36 36" aria-hidden="true">
+                            <path :d="shapePath(botById(bid)?.shape)" :fill="botById(bid)?.color || '#64748b'"></path>
+                            <rect x="13.2" :y="eyeY(botById(bid)?.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                            <rect x="19.7" :y="eyeY(botById(bid)?.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                          </svg>
+                        </span>
+                      </span>
+                    </template>
+                  </div>
+                </td>
+                <td data-label="Resultado">
+                  <span class="bots-status-pill" :class="resultTone(r)"><span class="bots-status-dot" aria-hidden="true"></span><span x-text="resultLabel(r)"></span></span>
+                </td>
+                <td class="num tnum" data-label="Tardó" x-text="fmtDur(r.duration_sec)"></td>
+                <td class="num tnum" data-label="Tokens" x-text="fmtTok(r.tokens)"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ==================== PESTAÑA: SEMANA ==================== -->
+    <div class="stack-lg" x-show="tab === 'week' && (bots.length || !loading)">
+      <div class="stats" data-n="4">
+        <div class="stat static">
+          <span class="stat-label">Trabajos de la semana</span>
+          <span class="stat-value tnum" x-text="weekly.runsCount"></span>
+          <span class="stat-foot tnum" x-text="weekly.doneCount + ' completados por ' + weekly.activeBotsCount + ' bots activos'"></span>
+        </div>
+        <div class="stat static">
+          <span class="stat-label" x-text="hoursOn ? 'Tiempo ahorrado al equipo' : 'Entregas asistidas'"></span>
+          <span class="stat-value tnum" x-text="hoursOn ? hoursText(weekly.savedMinutes, 1) : weekly.deliverablesAssisted"></span>
+          <span class="stat-foot" x-text="hoursOn ? 'En triaje, análisis y primeros borradores' : 'Con revisión final de una persona'"></span>
+        </div>
+        <div class="stat static">
+          <span class="stat-label">Consumo Vercel AI Gateway</span>
+          <span class="stat-value tnum" x-text="fmtCents(weekly.costUsdCents, 'USD')"></span>
+          <span class="stat-foot tnum" x-text="fmtTok(weekly.totalTokens) + ' tokens · tope mensual ' + fmtCentsShort(weekly.budgetUsdCents, 'USD')"></span>
+        </div>
+        <div class="stat static">
+          <span class="stat-label">Límites de alcance aplicados</span>
+          <span class="stat-value tnum" x-text="weekly.rejectedTotal"></span>
+          <span class="stat-foot">Lecturas o escrituras frenadas por permisos RLS</span>
+        </div>
+      </div>
+
+      <div class="bots-surface">
+        <div class="bots-sec-head">
+          <h2 class="bots-sec-title">Actividad de los bots por cliente</h2>
+          <span class="muted xs">Últimos 7 días</span>
+        </div>
+        <div class="list-wrap" x-show="weekly.byClient.length">
+          <table class="tbl rows-stack">
+            <thead>
+              <tr>
+                <th>Cliente</th>
+                <th class="num">Corridas</th>
+                <th class="num">Avisos detectados</th>
+                <th class="num">Tokens</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-for="row in weekly.byClient" :key="row.client_id">
+                <tr tabindex="0" @click="app().go('clients').then(ok => ok && instanceOf('clients')?.openClient(row.client_id))"
+                  @keydown.enter="app().go('clients').then(ok => ok && instanceOf('clients')?.openClient(row.client_id))">
+                  <td class="c-main"><span class="key" x-text="row.client_name"></span></td>
+                  <td class="num tnum" data-label="Corridas" x-text="row.runs"></td>
+                  <td class="num tnum" data-label="Avisos detectados" x-text="row.alerts"></td>
+                  <td class="num tnum" data-label="Tokens" x-text="fmtTok(row.tokens)"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Panel lateral: Nuevo flujo para el bot ===== -->
+<dialog class="drawer" data-side="right" x-ref="flowDrawer" aria-labelledby="bot-flow-title">
+  <article>
+    <header>
+      <div class="row xs muted">
+        <svg class="i sm"><use href="/ui/icons.svg#repeat"/></svg>
+        <span id="bot-flow-title" x-text="selectedBot ? ('Nuevo flujo · ' + selectedBot.name) : 'Nuevo flujo'"></span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="closeFlow()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+    </header>
+    <template x-if="flowDraft">
+      <section class="drawer-body stack">
+        <p class="muted small">Un flujo deja una rutina fija para que el bot ejecute solo (por horario en Vercel Cron o ante un evento de Growthfy) y comparta el resultado con todo el equipo.</p>
+        <div class="field" :data-invalid="flowTried && flowErrors.name ? 'true' : null">
+          <label class="label" for="bot-fl-name">Nombre del flujo</label>
+          <input class="input" id="bot-fl-name" x-ref="flowName" maxlength="90" x-model="flowDraft.name" placeholder="Ej.: Control de entregas los viernes"
+            :aria-invalid="flowTried && flowErrors.name ? 'true' : null" aria-describedby="bot-fl-name-err">
+          <p class="field-error" id="bot-fl-name-err" x-show="flowTried && flowErrors.name" x-text="flowErrors.name" role="alert"></p>
+        </div>
+
+        <div class="field">
+          <label class="label" for="bot-fl-trig">Cuándo tiene que correr</label>
+          <select class="select" id="bot-fl-trig" x-model="flowDraft.trigger_id">
+            <template x-for="tr in FLOW_TRIGGERS" :key="tr.id"><option :value="tr.id" x-text="tr.label"></option></template>
+          </select>
+        </div>
+
+        <div class="field" :data-invalid="flowTried && flowErrors.instructions ? 'true' : null">
+          <label class="label" for="bot-fl-instr">Qué tiene que hacer paso a paso</label>
+          <textarea class="textarea" id="bot-fl-instr" rows="5" maxlength="2000" x-model="flowDraft.instructions"
+            placeholder="Ej.: Revisá todas las tareas abiertas de los clientes activos, detectá las que vencen en los próximos 3 días y dejá un resumen en /workspace/agencia/cierre-viernes.md."
+            :aria-invalid="flowTried && flowErrors.instructions ? 'true' : null" aria-describedby="bot-fl-instr-err"></textarea>
+          <p class="field-error" id="bot-fl-instr-err" x-show="flowTried && flowErrors.instructions" x-text="flowErrors.instructions" role="alert"></p>
+        </div>
+      </section>
+    </template>
+    <footer>
+      <span class="form-summary muted" x-show="!flowDirty && !flowError">Completá el flujo</span>
+      <div class="form-summary" role="alert" x-show="flowError" x-text="flowError"></div>
+      <span class="grow"></span>
+      <button type="button" class="btn" data-variant="outline" @click="closeFlow()">Cancelar</button>
+      <button type="button" class="btn" @click="saveFlow()" :disabled="busy" x-text="busy ? 'Guardando…' : 'Crear flujo'"></button>
+    </footer>
+  </article>
+</dialog>
+
+<!-- ===== Panel lateral: Crear bot nuevo en la agencia ===== -->
+<dialog class="drawer" data-side="right" x-ref="newBotDrawer" aria-labelledby="bot-new-title">
+  <article>
+    <header>
+      <div class="row xs muted">
+        <svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>
+        <span id="bot-new-title">Nuevo bot de la agencia</span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="closeNewBot()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+    </header>
+    <template x-if="newBot">
+      <section class="drawer-body stack">
+        <div class="alert">
+          <svg class="i"><use href="/ui/icons.svg#info"/></svg>
+          <section><p>Este bot queda creado de forma <strong>persistente para todo el equipo</strong>: comparte la máquina virtual <code>/workspace</code>, puede recibir flujos y aparece en Tareas.</p></section>
+        </div>
+
+        <div class="field" :data-invalid="newBotTried && newBotErrors.name ? 'true' : null">
+          <label class="label" for="bot-nb-name">Nombre del bot</label>
+          <input class="input" id="bot-nb-name" x-ref="newBotName" maxlength="60" x-model="newBot.name" placeholder="Ej.: Especialista Ecommerce"
+            :aria-invalid="newBotTried && newBotErrors.name ? 'true' : null" aria-describedby="bot-nb-name-err">
+          <p class="field-error" id="bot-nb-name-err" x-show="newBotTried && newBotErrors.name" x-text="newBotErrors.name" role="alert"></p>
+        </div>
+
+        <div class="field" :data-invalid="newBotTried && newBotErrors.summary ? 'true' : null">
+          <label class="label" for="bot-nb-sum">Qué trabajo resuelve</label>
+          <input class="input" id="bot-nb-sum" maxlength="140" x-model="newBot.summary" placeholder="Ej.: Audita fichas de producto, stock y campañas de catálogo"
+            :aria-invalid="newBotTried && newBotErrors.summary ? 'true' : null" aria-describedby="bot-nb-sum-err">
+          <p class="field-error" id="bot-nb-sum-err" x-show="newBotTried && newBotErrors.summary" x-text="newBotErrors.summary" role="alert"></p>
+        </div>
+
+        <div class="field">
+          <span class="label">Ícono del bot</span>
+          <div class="bots-shape-picker" role="radiogroup" aria-label="Forma del bot">
+            <template x-for="sh in BOT_SHAPES" :key="sh.id">
+              <button type="button" role="radio" class="bots-shape-opt" :aria-checked="newBot.shape === sh.id" :aria-label="sh.label" @click="newBot.shape = sh.id">
+                <span class="bot-glyph">
+                  <svg viewBox="0 0 36 36" aria-hidden="true">
+                    <path :d="shapePath(sh.id)" :fill="sh.color"></path>
+                    <rect x="13.2" :y="eyeY(sh.id)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                    <rect x="19.7" :y="eyeY(sh.id)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                  </svg>
+                </span>
+              </button>
+            </template>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="label" for="bot-nb-model">Modelo en Vercel AI Gateway</label>
+          <select class="select" id="bot-nb-model" x-model="newBot.model">
+            <template x-for="gm in GATEWAY_MODELS" :key="gm.id"><option :value="gm.id" x-text="gm.label"></option></template>
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="label" for="bot-nb-role">Rol de permisos en Growthfy</label>
+          <select class="select" id="bot-nb-role" x-model="newBot.role_id">
+            <template x-for="r in allowedRoles" :key="r.id"><option :value="r.id" x-text="r.name"></option></template>
+          </select>
+        </div>
+
+        <div class="field">
+          <span class="label">Acceso a la máquina virtual (<code>/workspace</code>)</span>
+          <div class="segmented" role="group" aria-label="Acceso a máquina virtual">
+            <button type="button" :aria-pressed="newBot.uses_vm" @click="newBot.uses_vm = true">Con microVM (Python, archivos, navegador)</button>
+            <button type="button" :aria-pressed="!newBot.uses_vm" @click="newBot.uses_vm = false">Solo herramientas rápidas</button>
+          </div>
+        </div>
+      </section>
+    </template>
+    <footer>
+      <div class="form-summary" role="alert" x-show="newBotError" x-text="newBotError"></div>
+      <span class="grow"></span>
+      <button type="button" class="btn" data-variant="outline" @click="closeNewBot()">Cancelar</button>
+      <button type="button" class="btn" @click="saveNewBot()" :disabled="busy" x-text="busy ? 'Creando…' : 'Crear bot'"></button>
+    </footer>
+  </article>
+</dialog>
+
+<!-- ===== Panel lateral: detalle paso a paso de una corrida ===== -->
+<dialog class="drawer" data-side="right" x-ref="runDrawer" aria-labelledby="bot-run-title">
+  <article>
+    <header>
+      <div class="row xs muted">
+        <svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>
+        <span id="bot-run-title">Detalle de la corrida</span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="$refs.runDrawer.close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+    </header>
+    <template x-if="curRun">
+      <section class="drawer-body stack">
+        <div class="stack-2xs">
+          <div class="row wrap gap-sm">
+            <span class="bots-status-pill" :class="resultTone(curRun)"><span class="bots-status-dot" aria-hidden="true"></span><span x-text="resultLabel(curRun)"></span></span>
+            <span class="muted xs tnum" x-text="curRun.time_label + ' · ' + fmtDur(curRun.duration_sec) + ' · ' + fmtTok(curRun.tokens) + ' tokens'"></span>
+          </div>
+          <h2 class="t-title" x-text="curRun.title"></h2>
+          <p class="muted small" x-text="subOf(curRun)"></p>
+          <p class="muted xs" x-text="'Disparador: ' + curRun.triggered_by + (curRun.client_name ? ' · Cliente: ' + curRun.client_name : '')"></p>
+        </div>
+
+        <div class="alert" data-variant="warning" x-show="curRun.status === 'waiting_approval'">
+          <svg class="i"><use href="/ui/icons.svg#alert"/></svg>
+          <section>
+            <p><strong x-text="curRun.approval_prompt || 'Esta corrida espera confirmación de una persona del equipo.'"></strong></p>
+            <div class="row gap-xs mt-sm">
+              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="resolveRun(curRun, 'cancel')" :disabled="busy">Frenar</button>
+              <button type="button" class="btn" data-size="sm" @click="resolveRun(curRun, 'approve')" :disabled="busy">Aprobar y seguir</button>
+            </div>
+          </section>
+        </div>
+
+        <div class="stack-xs">
+          <h3 class="small">Pasos en Vercel Workflow</h3>
+          <ol class="bots-step-list">
+            <template x-for="(s, idx) in curRun.steps" :key="idx">
+              <li class="bots-step-item">
+                <span class="bot-glyph sm" :title="botName(s.bot_id)">
+                  <svg viewBox="0 0 36 36" aria-hidden="true">
+                    <path :d="shapePath(botById(s.bot_id)?.shape)" :fill="botById(s.bot_id)?.color || '#64748b'"></path>
+                    <rect x="13.2" :y="eyeY(botById(s.bot_id)?.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                    <rect x="19.7" :y="eyeY(botById(s.bot_id)?.shape)" width="3.1" height="7.5" rx="1.55" fill="#ffffff"></rect>
+                  </svg>
+                </span>
+                <div class="stack-2xs">
+                  <div><strong x-text="botName(s.bot_id)"></strong> · <span class="muted xs" x-text="s.model"></span></div>
+                  <p class="xs" x-text="s.label"></p>
+                </div>
+                <span class="muted xs tnum nowrap" x-text="s.sec ? fmtDur(s.sec) : 'En cola'"></span>
+              </li>
+            </template>
+          </ol>
+        </div>
+
+        <div class="stack-2xs">
+          <h3 class="small">Resultado para el equipo</h3>
+          <div class="bots-memory-box"><p class="small" x-text="curRun.output || '—'"></p></div>
+        </div>
+
+        <div class="stack-2xs" x-show="(curRun.rejected_calls || []).length">
+          <h3 class="small">Llamadas frenadas por permisos</h3>
+          <template x-for="rc in curRun.rejected_calls" :key="rc.tool">
+            <div class="bots-memory-box">
+              <div><code x-text="rc.tool"></code></div>
+              <p class="muted xs" x-text="rc.reason"></p>
+            </div>
+          </template>
+        </div>
+      </section>
+    </template>
+    <footer>
+      <button type="button" class="btn" data-variant="outline" x-show="curRun && (curRun.task_id || curRun.project_id || curRun.client_id)" @click="goEntity(curRun)">
+        <svg class="i sm"><use href="/ui/icons.svg#arrow-right"/></svg><span x-text="curRun?.task_id ? 'Abrir tarea' : curRun?.project_id ? 'Abrir proyecto' : 'Abrir cliente'"></span>
+      </button>
+      <span class="grow"></span>
+      <button type="button" class="btn" @click="$refs.runDrawer.close()">Cerrar</button>
+    </footer>
+  </article>
+</dialog>
+
+<!-- ===== Panel lateral: Máquina virtual compartida (Vercel Sandbox + Drive /workspace) ===== -->
+<dialog class="drawer" data-side="right" x-ref="vmDrawer" aria-labelledby="bot-vm-title">
+  <article>
+    <header>
+      <div class="row xs muted">
+        <svg class="i sm"><use href="/ui/icons.svg#terminal"/></svg>
+        <span id="bot-vm-title">Máquina virtual de la agencia</span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="$refs.vmDrawer.close()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+    </header>
+    <template x-if="sandbox">
+      <section class="drawer-body stack">
+        <div class="stack-2xs">
+          <div class="row wrap gap-sm">
+            <span class="bots-status-pill" :class="vmActive ? 'is-on' : ''">
+              <span class="bots-status-dot" aria-hidden="true"></span>
+              <span x-text="vmActive ? 'Encendida · ejecutando paso' : 'Hibernada (snapshot VHS · despierta en <1 s)'"></span>
+            </span>
+            <code class="xs" x-text="sandbox.vm_id"></code>
+          </div>
+          <p class="muted small">Igual que Grok Bot, los bots de tu agencia tienen una computadora Linux real en <strong>Vercel Sandbox</strong> (microVM Firecracker aislada) con un disco persistente <strong>Vercel Drive</strong> montado en <code>/workspace</code> que comparte todo el equipo.</p>
+        </div>
+
+        <dl class="props">
+          <dt>Imagen base</dt><dd x-text="sandbox.image"></dd>
+          <dt>Disco persistente</dt>
+          <dd>
+            <div class="row gap-sm">
+              <div class="bots-tool-track grow" x-progress="vmDiskPct" aria-label="Uso de Vercel Drive">
+                <span class="bots-tool-fill" :style="'width:' + vmDiskPct + '%'"></span>
+              </div>
+              <span class="xs tnum" x-text="vmDiskText"></span>
+            </div>
+          </dd>
+          <dt>Arranque desde snapshot</dt><dd class="tnum" x-text="sandbox.boot_ms + ' ms'"></dd>
+        </dl>
+
+        <div class="stack-xs">
+          <h3 class="small">Archivos en <code>/workspace</code> dejados por los bots</h3>
+          <div class="stack-2xs">
+            <template x-for="f in sandbox.files" :key="f.id">
+              <button type="button" class="bots-rail-btn" :aria-current="curFile?.id === f.id ? 'true' : null" @click="curFile = f">
+                <svg class="i sm"><use href="/ui/icons.svg#file-text"/></svg>
+                <span class="bots-rail-meta">
+                  <code class="bots-tool-code" x-text="f.path"></code>
+                  <span class="bots-rail-sub tnum" x-text="botName(f.bot_id) + ' · ' + f.client_name + ' · ' + f.updated_label + ' · ' + f.size_kb + ' KB'"></span>
+                </span>
+              </button>
+            </template>
+          </div>
+        </div>
+
+        <template x-if="curFile">
+          <div class="stack-2xs">
+            <div class="row">
+              <code class="xs" x-text="curFile.path"></code>
+              <span class="grow"></span>
+              <span class="muted xs" x-text="'Escrito por ' + botName(curFile.bot_id)"></span>
+            </div>
+            <pre class="bots-vm-pre"><code x-text="curFile.preview"></code></pre>
+          </div>
+        </template>
+      </section>
+    </template>
+    <footer>
+      <span class="grow"></span>
+      <button type="button" class="btn" @click="$refs.vmDrawer.close()">Cerrar</button>
+    </footer>
+  </article>
+</dialog>
+
+<!-- ===== Panel lateral: configuración compartida del bot ===== -->
+<dialog class="drawer" data-side="right" x-ref="cfgDrawer" aria-labelledby="bot-cfg-title">
+  <article>
+    <header>
+      <div class="row xs muted">
+        <svg class="i sm"><use href="/ui/icons.svg#settings"/></svg>
+        <span id="bot-cfg-title" x-text="cfgDraft ? ('Configuración · ' + cfgDraft.name) : 'Configuración del bot'"></span>
+        <span class="badge" data-variant="outline" x-show="!canAdmin"><svg class="i sm"><use href="/ui/icons.svg#lock"/></svg>Solo lectura</span>
+        <span class="grow"></span>
+        <button type="button" class="btn" data-variant="ghost" data-size="icon-sm" aria-label="Cerrar" @click="closeConfig()"><svg class="i"><use href="/ui/icons.svg#x"/></svg></button>
+      </div>
+    </header>
+    <template x-if="cfgDraft">
+      <section class="drawer-body stack">
+        <template x-if="!canAdmin">
+          <dl class="props">
+            <dt>Estado</dt><dd x-text="cfgDraft.active ? 'Prendido para toda la agencia' : 'Apagado'"></dd>
+            <dt>Modelo en AI Gateway</dt><dd x-text="GATEWAY_MODELS.find(m => m.id === cfgDraft.model)?.label || cfgDraft.model"></dd>
+            <dt>Ejecución</dt><dd x-text="cfgDraft.runtime"></dd>
+            <dt>Disparador</dt><dd x-text="cfgDraft.trigger"></dd>
+            <dt>Rol de permisos</dt><dd x-text="roleName(cfgDraft.role_id)"></dd>
+            <dt>Alcance de clientes</dt><dd x-text="scopeText(cfgDraft)"></dd>
+          </dl>
+        </template>
+
+        <template x-if="canAdmin">
+          <div class="stack">
+            <div class="alert">
+              <svg class="i"><use href="/ui/icons.svg#info"/></svg>
+              <section><p>Los cambios se guardan para <strong>toda la agencia</strong>: todas las personas del equipo chatean y corren flujos con la misma configuración de este bot.</p></section>
+            </div>
+
+            <div class="field">
+              <label class="label" for="bot-cfg-model">Modelo en Vercel AI Gateway</label>
+              <select class="select" id="bot-cfg-model" x-model="cfgDraft.model">
+                <template x-for="gm in GATEWAY_MODELS" :key="gm.id"><option :value="gm.id" x-text="gm.label" :selected="gm.id === cfgDraft.model"></option></template>
+              </select>
+              <span class="muted xs">AI Gateway aplica failover automático y registra los tokens por corrida.</span>
+            </div>
+
+            <div class="field">
+              <label class="label" for="bot-cfg-role">Rol de permisos en Growthfy (RLS)</label>
+              <select class="select" id="bot-cfg-role" x-model="cfgDraft.role_id">
+                <template x-for="r in allowedRoles" :key="r.id"><option :value="r.id" x-text="r.name" :selected="r.id === cfgDraft.role_id"></option></template>
+              </select>
+              <span class="muted xs">El bot nunca puede leer ni escribir fuera de este rol; los rechazos quedan auditados.</span>
+            </div>
+
+            <div class="field">
+              <label class="label">Alcance de clientes</label>
+              <div class="segmented" role="group" aria-label="Alcance de clientes del bot">
+                <button type="button" :aria-pressed="cfgDraft.scope_mode !== 'selected'" @click="cfgDraft.scope_mode = 'all_active'">Todos los activos</button>
+                <button type="button" :aria-pressed="cfgDraft.scope_mode === 'selected'" @click="cfgDraft.scope_mode = 'selected'">Elegir clientes</button>
+              </div>
+            </div>
+
+            <div class="stack-xs" x-show="cfgDraft.scope_mode === 'selected'">
+              <span class="muted xs">Marcá los únicos clientes cuyos datos este bot puede consultar:</span>
+              <div class="row wrap gap-xs">
+                <template x-for="c in clients" :key="c.id">
+                  <button type="button" class="chip-btn xs" :class="{ on: cfgDraft.scope_clients.includes(c.id) }" :aria-pressed="cfgDraft.scope_clients.includes(c.id)"
+                    @click="toggleScopeClient(c.id)" x-text="c.name"></button>
+                </template>
+              </div>
+            </div>
+
+            <dl class="props">
+              <dt>Runtime</dt><dd x-text="cfgDraft.runtime"></dd>
+              <dt>Cuándo corre</dt><dd x-text="cfgDraft.trigger"></dd>
+            </dl>
+          </div>
+        </template>
+      </section>
+    </template>
+    <footer>
+      <template x-if="!canAdmin">
+        <div class="row w-full"><span class="grow"></span><button type="button" class="btn" @click="closeConfig()">Cerrar</button></div>
+      </template>
+      <template x-if="canAdmin">
+        <div class="row w-full gap-sm">
+          <span class="form-summary muted" x-show="!cfgDirty && !cfgError">Sin cambios</span>
+          <div class="form-summary" role="alert" x-show="cfgError" x-text="cfgError"></div>
+          <span class="grow"></span>
+          <button type="button" class="btn" data-variant="outline" @click="closeConfig()">Cancelar</button>
+          <button type="button" class="btn" @click="saveConfig()" :disabled="busy || !cfgDirty" x-text="busy ? 'Guardando…' : 'Guardar'"></button>
+        </div>
+      </template>
+    </footer>
+  </article>
+</dialog>

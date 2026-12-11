@@ -521,30 +521,32 @@
         </label>
 
         <!-- Revisar lo que se hizo: aprobar o pedir cambios (20261217000100) -->
-        <section class="task-review" x-show="canReview" aria-labelledby="task-rv-t">
+        <section class="task-review" x-show="canReview || changesOpen || reviewError" aria-labelledby="task-rv-t">
           <div class="row"><svg class="i sm"><use href="/ui/icons.svg#st-review"/></svg><h3 id="task-rv-t" class="small" x-text="taskAgent ? taskAgent.name + ' la terminó: revisala' : 'Está en revisión'"></h3></div>
           <div class="row wrap gap-xs" x-show="!changesOpen">
             <button type="button" class="btn" data-size="sm" @click="approveTask()" :disabled="aiBusy || dirty"><svg class="i"><use href="/ui/icons.svg#check"/></svg>Aprobar</button>
-            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="changesOpen = true; $nextTick(() => $refs.changes?.focus())" :disabled="aiBusy">Pedir cambios</button>
+            <button type="button" class="btn" data-variant="outline" data-size="sm" @click="startChanges()" :disabled="aiBusy">Pedir cambios</button>
             <span class="muted xs" x-show="dirty">Guardá los cambios antes de aprobar.</span>
           </div>
           <div class="stack-xs" x-show="changesOpen">
             <label class="xs muted" for="task-changes" x-text="'Qué hay que cambiar' + (taskAgent ? ' (le llega a ' + taskAgent.name + ' y la retoma)' : '')"></label>
-            <textarea class="textarea" id="task-changes" x-ref="changes" rows="3" maxlength="2000" x-model="changesText" placeholder="Ej.: la música más tranquila y el logo al final."
+            <textarea class="textarea" id="task-changes" x-ref="changes" rows="3" maxlength="2000" x-model="changesText" :readonly="aiBusy" :aria-describedby="reviewError ? 'task-review-error' : null" placeholder="Ej.: la música más tranquila y el logo al final."
               @keydown.ctrl.enter.prevent="requestChanges()" @keydown.meta.enter.prevent="requestChanges()"></textarea>
             <div class="row gap-xs"><span class="grow"></span>
-              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="changesOpen = false; changesText = ''">Cancelar</button>
+              <button type="button" class="btn" data-variant="outline" data-size="sm" @click="cancelChanges()" :disabled="aiBusy">Cancelar</button>
               <button type="button" class="btn" data-size="sm" @click="requestChanges()" :disabled="aiBusy || !changesText.trim()" x-text="aiBusy ? 'Enviando…' : 'Pedir cambios'"></button></div>
           </div>
+          <p class="field-error" id="task-review-error" role="alert" x-show="reviewError" x-text="reviewError"></p>
         </section>
 
-        <!-- Grok como compañero: se la das asignándosela; la mueve él en el tablero; le hablás con @ (20261215000100_ai_teammates) -->
-        <section class="task-ai" x-show="draft.id && (taskAgent || canGiveToMyGrok || aiRun)" aria-labelledby="task-ai-t" :data-ai="taskAgent ? (aiRun?.status || 'queued') : 'none'">
+        <!-- Bots de la agencia: compartidos por todo el equipo; se le asigna o se le habla con @ -->
+        <section class="task-ai" x-show="draft.id && (taskAgent || canGiveToMyGrok || aiHistory.length)" aria-labelledby="task-ai-t" :data-ai="taskAgent && aiRun ? aiRun.status : 'none'">
           <div class="row">
             <svg class="i sm"><use href="/ui/icons.svg#sparkles"/></svg>
-            <h3 id="task-ai-t" class="small" x-text="taskAgent ? taskAgent.name : 'Tu Grok'"></h3>
+            <h3 id="task-ai-t" class="small" x-text="taskAgent ? taskAgent.name : 'Bots de la agencia'"></h3>
             <span class="badge ai-badge sm" data-variant="outline" x-show="taskAgent && aiRun" :data-ai="aiRun?.status" x-text="aiLabel(aiRun?.status)"></span>
             <span class="grow"></span>
+            <button type="button" class="btn" data-variant="ghost" data-size="xs" x-show="$store.app.demo && taskAgent" @click="openAssignedBot()">Ver en Bots</button>
             <span class="ai-clock tnum" x-show="taskAgent && aiActive" :title="'Desde que se la diste: ' + dur(aiT?.total)" x-text="clock(aiT?.total)" aria-live="off"></span>
           </div>
 
@@ -561,11 +563,13 @@
               <p class="xs ai-note" x-show="aiRun?.note" x-text="aiRun?.note"></p>
             </div>
           </template>
-          <p class="muted xs" x-show="!taskAgent && canGiveToMyGrok" x-text="'Dásela a ' + (myAgent?.name || 'tu Grok') + ': le llega con el brief, la pasa a «En curso» cuando arranca y a «En revisión» cuando termina. Le hablás con @ en los comentarios.'"></p>
+          <p class="muted xs" x-show="!taskAgent && canGiveToMyGrok">Elegí un agente activo. Cuando empiece a trabajar vas a ver el estado de la tarea acá.</p>
 
           <div class="row wrap gap-xs" x-show="canGiveToMyGrok">
-            <button type="button" class="btn" data-size="sm" @click="giveToMyGrok()" :disabled="aiBusy || (dirty && !canSaveDraft)">
-              <svg class="i"><use href="/ui/icons.svg#sparkles"/></svg><span x-text="'Dársela a ' + (myAgent?.name || 'mi Grok')"></span></button>
+            <template x-for="b in agents" :key="b.id">
+              <button type="button" class="btn" data-variant="outline" data-size="xs" @click="giveToBot(b.id)" :disabled="aiBusy || (dirty && !canSaveDraft)">
+                <svg class="i xs"><use href="/ui/icons.svg#sparkles"/></svg><span x-text="b.name"></span></button>
+            </template>
           </div>
           <p class="field-error" x-show="aiError" x-text="aiError" role="alert"></p>
 

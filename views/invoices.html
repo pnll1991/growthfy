@@ -289,14 +289,14 @@
                   <div class="field inv-line-amount"><span class="label xs">Importe</span><span class="money tnum" x-text="fmtCents(lineAmountOf(l), form.currency)"></span></div>
                 </div>
                 <div class="inv-line-grid two" x-show="!l.expense_id && (l.kind === 'fee' || l.kind === 'hours' || l.project_id)">
-                  <div class="field"><label class="label xs" :for="'il-p-' + l.key">Proyecto <span class="muted" x-show="l.kind !== 'fee'">(opcional)</span></label>
-                    <select class="select" :id="'il-p-' + l.key" x-model="l.project_id" @change="onLineProject(l)" :aria-invalid="!!errs['l' + i + '_project']">
+                  <div class="field" :data-invalid="!!errs['l' + i + '_project']"><label class="label xs" :for="'il-p-' + l.key">Proyecto <span class="muted" x-show="l.kind !== 'fee'">(opcional)</span></label>
+                    <select class="select" :id="'il-p-' + l.key" x-model="l.project_id" @change="onLineProject(l)" :aria-invalid="!!errs['l' + i + '_project']" :aria-describedby="errs['l' + i + '_project'] ? 'il-err-' + l.key : null">
                       <option value="">Sin proyecto</option>
                       <template x-for="p in formProjects" :key="p.id"><option :value="p.id" x-text="p.name" :selected="p.id === l.project_id"></option></template></select></div>
-                  <div class="field" x-show="l.kind === 'fee'"><label class="label xs" :for="'il-m-' + l.key">Mes facturado</label>
-                    <input class="input" :id="'il-m-' + l.key" type="month" x-model="l.month" @change="onLineProject(l)"></div>
+                  <div class="field" x-show="l.kind === 'fee'" :data-invalid="!!errs['l' + i + '_month']"><label class="label xs" :for="'il-m-' + l.key">Mes facturado</label>
+                    <input class="input" :id="'il-m-' + l.key" type="month" x-model="l.month" @change="onLineProject(l)" :aria-invalid="!!errs['l' + i + '_month']" :aria-describedby="errs['l' + i + '_month'] ? 'il-err-' + l.key : null"></div>
                 </div>
-                <p class="field-error" role="alert" x-show="lineErr(i)" x-text="lineErr(i)"></p>
+                <p class="field-error" role="alert" :id="'il-err-' + l.key" x-show="lineErr(i)" x-text="lineErr(i)"></p>
                 <div class="xs muted row gap-xs" x-show="l.expense_id"><svg class="i xs"><use href="/ui/icons.svg#link"/></svg>
                   <span x-text="'Re-factura un gasto del ' + fmtShort(expenseOf(l.expense_id)?.date, true) + ' al costo. Para cambiar el importe, editá el gasto.'"></span></div>
               </div>

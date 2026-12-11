@@ -154,6 +154,55 @@ test('consumo y rentabilidad del cliente', () => {
   assert.deepEqual(C.missingRates(['ARS', 'USD', 'EUR'], [{ currency: 'USD', on_date: '2026-01-01', rate: 1000 }], 'ARS', ['2026-11-30']), ['EUR']);
 });
 
+test('la pausa conserva los ingresos de los meses cerrados y respeta los ajustes de fee', () => {
+  const p = { id: 'mensual', kind: 'retainer', status: 'paused', currency: 'USD', fee_cents: 130000, start_on: '2026-01-01' };
+  const fees = [{ project_id: p.id, effective_on: '2026-01-01', fee_cents: 100000 }, { project_id: p.id, effective_on: '2026-11-01', fee_cents: 130000 }];
+  const { rows, closed } = C.profitRows([p], '2026-12-11', 'USD', { fees });
+  assert.deepEqual(rows.map(r => r.revenue), [0, 130000, 100000, 100000]);
+  assert.equal(rows[0].revenue_to_date, 0);
+  assert.equal(closed.revenue, 330000);
+});
+
+test('la ficha acumula las horas anteriores al trimestre para el tope sin sumar costos de esos meses', async t => {
+  const p = { id: 'puntual', client_id: 'empresa', kind: 'one_off', status: 'active', pricing: 'capped', currency: 'USD', start_on: '2026-01-02',
+    hourly_rate_cents: 10000, hours_budget_minutes: 600 };
+  const today = '2026-12-11', query = C.clientWorkQuery([p], today, { hours: true, finance: true });
+  setDemoPersona('m1');
+  for (const [date, minutes] of [['2026-03-20', 540], ['2026-08-31', 60], ['2026-09-01', 30], ['2026-12-05', 120]]) {
+    const e = table('time_entry').insert({ project_id: p.id, date, minutes, billable: true, cost_rate_cents: 5000, rate_currency: 'USD' });
+    t.after(() => table('time_entry').remove(e.id));
+  }
+  const old = table('expense').insert({ project_id: p.id, date: '2026-03-20', amount_cents: 500, currency: 'USD' });
+  t.after(() => table('expense').remove(old.id));
+  const work = await C.demoApi.work(null, p.client_id, query);
+  assert.deepEqual(work.expenses, []);
+  assert.equal(C.projectBurn(p, work.entries, [], today).used, 750);
+  const { rows, closed } = C.profitRows([p], today, 'USD', work);
+  assert.deepEqual(rows.map(r => r.revenue), [0, 0, 0, 0]);
+  assert.equal(rows[0].cost, 10000);
+  assert.equal(closed.cost, 2500);
+  setDemoPersona('m5');
+  t.after(() => setDemoPersona('m1'));
+  const ops = await C.demoApi.work(null, p.client_id, C.clientWorkQuery([p], today, { hours: true, finance: false }));
+  assert.equal(C.projectBurn(p, ops.entries, [], today).used, 750);
+  assert.ok(ops.entries.every(e => e.labor_cents == null && !e.cost_rate_cents));
+  assert.deepEqual(ops.rates, []);
+});
+
+test('el historial adicional se limita a los puntuales que necesitan consumo o tope y se divide en tramos de hasta diez años', () => {
+  const one = { id: 'fijo', kind: 'one_off', pricing: 'fixed', status: 'active', start_on: '2010-04-23' };
+  const projects = [one, { ...one, id: 'tope', pricing: 'capped', archived_at: '2026-10-01', start_on: '2025-11-02' },
+    { ...one, id: 'mensual', kind: 'retainer' }, { ...one, id: 'finalizado', status: 'done' }];
+  const ranges = (hours, finance) => C.clientWorkQuery(projects, '2026-12-11', { hours, finance }).ranges;
+  assert.deepEqual(ranges(false, false), []);
+  assert.deepEqual(ranges(false, true).slice(1), [{ p_from: '2025-11-01', p_to: '2026-08-31', p_project_ids: ['tope'] }]);
+  assert.deepEqual(ranges(true, false).slice(1), [
+    { p_from: '2016-11-01', p_to: '2026-10-31', p_project_ids: ['fijo'] },
+    { p_from: '2010-04-01', p_to: '2016-10-31', p_project_ids: ['fijo'] },
+  ]);
+  assert.deepEqual(ranges(true, true).slice(1).map(r => r.p_project_ids), [['fijo', 'tope'], ['fijo']]);
+});
+
 test('clientErrors: devuelve todos los campos con error (uno por campo) y validateClient el primero', () => {
   const r = norm({ ...base, name: 'X', cuit: '123' });
   const errs = C.clientErrors(r);

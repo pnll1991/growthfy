@@ -7,6 +7,7 @@
 import { app, cfg, demo, db, check, helpers, register, instanceOf, modules, store, tid } from '../core.js';
 import { demoDb, table, delay, clone, requirePerm, demoMeId, demoToday, fail } from '../demo/db.js';
 import * as A from '../data/agency.js';
+import { usage } from '../queries.js';
 import * as viz from '../charts.js';
 import { sampleInfo, loadSampleData, removeSampleData } from '../sample-data.js';
 import { esc } from '../data/text.js';
@@ -148,7 +149,7 @@ export function buildAgencyMetrics(data, month, { today, base = 'ARS', currency 
 
   const ch = A.churn(clients, month);
   return {
-    month, currency, missing_fx, as_of,
+    month, currency, missing_fx, missing_rates: total.missing_rates, as_of,
     mrr_cents: now.mrr, mrr_prev_cents: prev.mrr, active_retainers: now.count, active_clients: clients.filter(c => c.status === 'active').length,   // como agency_metrics: clientes con estado «activo»
     revenue_cents: total.revenue, cost_cents: total.cost, margin_cents: total.margin, margin_pct: r1(total.margin_pct),
     in_progress: total.in_progress, elapsed_pct: r1(total.elapsed_pct), revenue_to_date_cents: total.revenue_to_date, margin_to_date_cents: total.margin_to_date,
@@ -185,13 +186,14 @@ export function expectedByToday(weeklyCapacity, today) {
 /**
  * Primeros pasos de una agencia nueva. `counts` = cuántas cosas hay cargadas ({ clients, projects, members, entries, invoices }, sin contar los datos de ejemplo);
  * `can(perm)` = permisos de la persona. Solo aparecen los pasos que esa persona puede hacer. Cada uno sabe si ya está hecho, a qué pantalla lleva y qué método abre
- * (docs/MODULES.md → «Comunicación entre módulos»).
+ * (docs/MODULES.md → «Comunicación entre módulos»). Si se pasa `opts.canOpen(id)`, se excluyen los destinos que la navegación no permite abrir.
  * Pasos opcionales (no cuentan para el progreso): «Probá con datos de ejemplo» (`opts.sample`: false = no se ofrece, 'loaded' = ya están) e
  * «Importá tus datos desde una planilla» (`opts.hasImport`: existe el módulo 'import'; solo mientras no haya clientes).
  * `opts.hours: false` (módulo Horas apagado): no aparece «Cargá tus primeras horas» y los textos no hablan de horas.
  */
 export function setupSteps(counts = {}, can = () => true, opts = {}) {
   const hours = opts.hours !== false;
+  const available = step => can(step.perm) && (!opts.canOpen || opts.canOpen(step.module));
   const extra = [
     { key: 'sample', optional: true, perm: 'agencia:manage', module: 'home', method: '', icon: 'package', title: 'Probá con datos de ejemplo',
       hint: hours ? 'Cargamos 3 clientes con proyectos, tareas, horas y una factura en borrador. Los borrás con un clic.' : 'Cargamos 3 clientes con proyectos, tareas y una factura en borrador. Los borrás con un clic.', cta: 'Cargar datos de ejemplo',
@@ -199,14 +201,14 @@ export function setupSteps(counts = {}, can = () => true, opts = {}) {
     { key: 'import', optional: true, perm: 'clientes:manage', module: 'import', method: 'openImport', icon: 'download', title: 'Importá tus datos desde una planilla',
       hint: (hours ? 'Clientes, proyectos, horas y facturas' : 'Clientes, proyectos y facturas') + ' desde un CSV. Lo más rápido si ya los tenés en una planilla.', cta: 'Importar', done: false,
       show: !!opts.hasImport && !(counts.clients > 0) },
-  ].filter(x => x.show && can(x.perm)).map(({ show, ...x }) => x);
+  ].filter(x => x.show && available(x)).map(({ show, ...x }) => x);
   const all = [
     { key: 'clients', perm: 'clientes:manage', module: 'clients', method: 'openCreate', icon: 'building', title: 'Cargá tu primer cliente', hint: 'Con sus datos fiscales y contactos. Al crearlo se arma su checklist de onboarding.', cta: 'Nuevo cliente', done: (counts.clients || 0) > 0 },
     { key: 'projects', perm: 'proyectos:manage', module: 'projects', method: 'openCreate', icon: 'briefcase', title: 'Creá su primer proyecto', hint: hours ? 'Mensual (fee y horas incluidas) o puntual. Es lo que después te dice cuánto consume y cuánto rinde.' : 'Mensual (fee y entregables) o puntual. Es lo que después te dice cómo viene la entrega y cuánto rinde.', cta: 'Crear proyecto', done: (counts.projects || 0) > 0 },
     { key: 'team', perm: 'equipo:manage', module: 'team', method: 'openInvite', icon: 'users', title: 'Invitá a tu equipo', hint: 'Cada persona entra con su rol y solo ve lo que le corresponde.', cta: 'Invitar', done: (counts.members || 0) > 1 },
     { key: 'time', perm: 'horas:own', module: 'time', method: 'openLog', icon: 'timer', title: 'Cargá tus primeras horas', hint: 'Con el cronómetro o a mano («1:30»). Sin horas no hay rentabilidad.', cta: 'Cargar horas', done: (counts.entries || 0) > 0 },
     { key: 'invoices', perm: 'facturacion:manage', module: 'invoices', method: 'openCreate', icon: 'receipt', title: 'Armá tu primera factura', hint: 'Queda como borrador: no se emite hasta que lo confirmes.', cta: 'Nueva factura', done: (counts.invoices || 0) > 0 },
-  ].filter(x => can(x.perm) && (hours || x.key !== 'time'));
+  ].filter(x => (hours || x.key !== 'time') && available(x));
   const done = all.filter(x => x.done).length;
   const steps = extra.find(x => x.key === 'sample') ? [extra.find(x => x.key === 'sample'), ...all] : [...all];
   const imp = extra.find(x => x.key === 'import'); if (imp) steps.splice(steps.findIndex(x => x.key === 'clients') + 1 || steps.length, 0, imp);
@@ -220,7 +222,7 @@ const alertConfig = () => ({ ...(app().settings?.alert_config || {}) });
 const realApi = {
   async metrics(month) { return check(await db.rpc('agency_metrics', { p_month: month })); },
   /**
-   * Sin finanzas:view no hay agency_metrics: los retainers se arman con project_usage (horas agregadas de todo el equipo, una sola llamada)
+   * Sin finanzas:view no hay agency_metrics: los retainers se arman con project_usage (horas agregadas de todo el equipo, paginadas)
    * desde el mes anterior (para el rollover) + A.usageToEntries + la misma buildRetainers que usa la demo.
    */
   async retainers(month, { meId, all }) {
@@ -230,13 +232,13 @@ const realApi = {
     const projects = (check(await q) || []).filter(p => !p.client?.is_internal && !p.client?.archived_at && A.retainerRunsIn(p, month));
     if (!projects.length) return [];
     const ids = projects.map(p => p.id);
-    const [usage, fees] = await Promise.all([
-      db.rpc('project_usage', { p_from: A.addMonths(month, -1), p_to: A.periodEnd(month), p_project_ids: ids }),
+    const [entries, fees] = await Promise.all([
+      usage(A.addMonths(month, -1), A.periodEnd(month), ids),
       // el fee no se muestra acá (sin finanzas:view) y sin proyectos:fees ni se puede leer: project.fee_cents no se pide (20261218000100_no_money)
       app().has('proyectos:fees') ? db.from('project_fee').select('project_id, effective_on, fee_cents').eq('tenant_id', tid()).in('project_id', ids) : { data: [], error: null },
     ]);
     const clients = projects.map(p => ({ id: p.client_id, name: p.client?.name || '', is_internal: false }));
-    return buildRetainers({ projects, clients, project_fee: check(fees) || [], time_entry: A.usageToEntries(check(usage)) }, month, { today: app().today, config: alertConfig() });
+    return buildRetainers({ projects, clients, project_fee: check(fees) || [], time_entry: entries }, month, { today: app().today, config: alertConfig() });
   },
   async myDay(meId, today) {
     const { from, to } = weekOf(today);
@@ -372,7 +374,7 @@ function hatchLastColumn(el) {
 
 function homePage() {
   return {
-    ...helpers,
+    ...helpers, missingRateText: A.missingRateText,
     loaded: false, gen: 0, dayGen: 0, dlGen: 0, month: '',
     fin: { loading: false, error: '', data: null },
     ret: { loading: false, error: '', rows: [] },
@@ -405,12 +407,12 @@ function homePage() {
     get canRet() { return this.can('proyectos:view'); },
     get canColl() { return this.can('facturacion:view'); },
     /** ¿Puede abrir ese módulo? (encendido en la agencia y con permiso). */
-    canOpen(id) { const m = modules.find(x => x.id === id); return !!m && !m.soon && app().isEnabled(id) && (!m.permission || app().hasAny(...[].concat(m.permission))); },
+    canOpen(id) { return app().canGo(id); },
     /** Va a otro módulo y, si se pide, llama a uno de sus métodos públicos (docs/MODULES.md → «Comunicación entre módulos»). */
     async openIn(id, method, ...args) {
       if (!this.canOpen(id)) return;
       if (!(await app().go(id))) return;
-      if (method) setTimeout(() => instanceOf(id)?.[method]?.(...args), 50);
+      if (method) instanceOf(id)?.[method]?.(...args);
     },
     /** La utilización real se detalla en Horas → Equipo (mismo cálculo y, en el mes en curso, el mismo período: últimos 30 días); si no, en Equipo. */
     get utilTarget() { return this.isCurrentMonth && app().canSeeUtilization ? 'time' : this.canOpen('team') ? 'team' : this.canOpen('time') ? 'time' : null; },
@@ -510,11 +512,11 @@ function homePage() {
       try { this.counts = await api().setupCounts(me, sample); } catch (_) { this.counts = null; }
     },
     /** ¿Existe el módulo de importación? (registro de módulos; si no está, el paso no aparece). */
-    get hasImport() { return modules.some(m => m.id === 'import') && this.canOpen('import'); },
+    get hasImport() { return modules.some(m => m.id === 'import'); },
     get guide() {
       if (!this.counts) return null;
       const sample = !this.sample ? false : this.sample.count ? 'loaded' : 'available';
-      return setupSteps(this.counts, p => this.can(p), { sample, hasImport: this.hasImport, hours: this.hoursOn });
+      return setupSteps(this.counts, p => this.can(p), { sample, hasImport: this.hasImport, hours: this.hoursOn, canOpen: id => this.canOpen(id) });
     },
     get showGuide() { const g = this.guide; return !!g && g.total > 0 && !g.complete && !this.guideHidden; },
     async hideGuide() {
@@ -731,6 +733,5 @@ function homePage() {
 }
 
 register({
-  id: 'home', path: 'inicio', label: 'Inicio', icon: 'home', group: 'General', order: 10,
-  template: '/views/home.html', component: homePage,
+  id: 'home', component: homePage,
 });

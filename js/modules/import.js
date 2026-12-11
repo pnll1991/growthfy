@@ -276,7 +276,6 @@ function importPage() {
       const maybeLoad = () => { if (app().view === 'app' && app().page === 'import') this.loadHistory(); };
       this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
       window.addEventListener('gf:context', () => { this.reset(); this.history = []; maybeLoad(); });
-      window.addEventListener('gf:import', async e => { const kind = e.detail?.kind; if (await app().go('import')) this.openImport(kind); });
       maybeLoad();
     },
     /** ¿La agencia carga horas? Con el módulo Horas apagado no se ofrece importar horas. */
@@ -485,8 +484,6 @@ function importPage() {
 }
 
 register({
-  id: 'import', dataName: 'importPage', path: 'importar', label: 'Importar datos', icon: 'import', group: 'Agencia', order: 92,
-  permission: ['clientes:manage', 'proyectos:manage', 'horas:own', 'horas:manage_all', 'facturacion:manage'],
-  template: '/views/import.html', component: importPage,
+  id: 'import', component: importPage,
   commands: () => instanceOf('import')?.commands() || [],
 });

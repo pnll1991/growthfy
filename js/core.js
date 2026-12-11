@@ -1,6 +1,7 @@
 // Núcleo de Growthfy: configuración, cliente de Supabase, utilidades y registro de módulos.
 // Toda la lógica de negocio vive en Supabase (RLS, triggers y funciones). Acá solo se lee,
 // se envía y se muestran los mensajes de error de la base. En la demo (?demo) no hay base: cada módulo usa js/demo/.
+import { routes } from './routes.js';
 import { PERM } from './rbac.js';
 import { fmtDuration, dayNum, addDays, toCents } from './data/agency.js';
 import { MISSING_CODES, isMissing } from './data/errors.js';
@@ -211,7 +212,7 @@ export const helpers = {
 };
 
 // ---- registro de módulos: cada pantalla se registra y aparece sola en el menú y la paleta ⌘K
-export const modules = [];
+export const modules = routes.filter(m => demo || !m.demoOnly).map(m => ({ ...m, template: '/views/' + m.id + '.html' }));
 /** Módulo montado (su componente de Alpine), para llamarlo desde otro: `instanceOf('clients')?.open(id)`. */
 // ---- formularios: cambios sin guardar y errores en el campo (docs/MODULES.md → «Formularios»)
 /**
@@ -251,9 +252,10 @@ export function focusFirstError(root = document) {
   return true;
 }
 
-export const instanceOf = id => { const el = document.querySelector(`[data-module="${id}"]`); return el && window.Alpine?.$data(el); };
-/**
- * { id, label, icon, group, permission?, template?, component?, soon?, badge?(), search?(q), commands?() }
- * `template` es la ruta de un HTML en /views; `component` es la fábrica de Alpine.data.
- */
-export function register(m) { modules.push({ group: 'Operación', order: 50, ...m }); modules.sort((a, b) => a.order - b.order); }
+export const instanceOf = id => { const el = document.querySelector(`[data-controller="${id}"]`); return el && window.Alpine?.$data(el); };
+// Los metadatos están en routes.js. El módulo aporta la lógica al importarse.
+export function register(m) {
+  const route = modules.find(x => x.id === m.id);
+  if (!route) throw new Error('Falta la ruta del módulo ' + m.id);
+  Object.assign(route, m);
+}

@@ -247,13 +247,22 @@ export function revenueFor(project, period, entries, fees = [], today) {
 /**
  * Rentabilidad de un conjunto de proyectos (p. ej. los de un cliente) en un rango de períodos, en `currency` (moneda de reporte).
  * ctx = { rates, base, fees, entries, expenses }. Las horas se valorizan con su snapshot (rate_currency) y los gastos pass-through no cuentan.
- * Devuelve { revenue, labor, expenses, cost, margin, margin_pct, minutes, effective_rate, missing_fx }.
+ * Convierte y redondea cada registro antes de sumar. missing_rates detalla cada cotización no disponible.
  */
 export function profitability(projects, periods, currency, ctx) {
   const { rates = [], base = 'ARS', fees = [], entries = [], expenses = [], today } = ctx;
   const ids = new Set(projects.map(p => p.id)), clients = new Set(projects.map(p => p.client_id));
-  let revenue = 0, labor = 0, exp = 0, minutes = 0, missing_fx = false;
-  const conv = (c, cur, date) => { const v = convert(c, cur, currency, { rates, date, base }); if (v == null) { missing_fx = true; return 0; } return v; };
+  let revenue = 0, labor = 0, exp = 0, minutes = 0, converted = false;
+  const missing = new Map();
+  const conv = (c, cur, date) => {
+    if (cur !== currency) converted = true;
+    const v = convert(c, cur, currency, { rates, date, base });
+    if (v != null) return v;
+    for (const code of [cur, currency]) {
+      if (!rateOn(rates, code, date, base)) missing.set(date + code, { currency: code, date });
+    }
+    return 0;
+  };
   const inRange = d => periods.includes(periodOf(d));
   for (const p of projects) for (const per of periods) { const r = revenueFor(p, per, entries, fees, today); if (r) revenue += conv(r, p.currency, periodEnd(per)); }
   for (const e of entries) if (ids.has(e.project_id) && inRange(e.date)) {
@@ -262,12 +271,39 @@ export function profitability(projects, periods, currency, ctx) {
   }
   for (const x of expenses) {
     if (x.pass_through || !inRange(x.date)) continue;
-    if (!(ids.has(x.project_id) || (!x.project_id && clients.has(x.client_id)))) continue;
+    if (!(ids.has(x.project_id) || (!ctx.projectOnly && !x.project_id && clients.has(x.client_id)))) continue;
     exp += conv(Number(x.amount_cents) || 0, x.currency, x.date);
   }
   const cost = labor + exp, margin = revenue - cost;
   return { revenue, labor, expenses: exp, cost, margin, margin_pct: revenue ? (margin / revenue) * 100 : null, minutes,
-    effective_rate: minutes ? Math.round(revenue / (minutes / 60)) : null, missing_fx };
+    effective_rate: minutes ? Math.round(revenue * 60 / minutes) : null, converted, missing_fx: missing.size > 0,
+    missing_rates: [...missing.keys()].sort().map(k => missing.get(k)) };
+}
+
+/** Suma los centavos ya convertidos. Los porcentajes y la tarifa se calculan sobre el total. */
+export function profitTotal(rows) {
+  const revenue = sum(rows, r => r.revenue), minutes = sum(rows, r => r.minutes);
+  const labor = sum(rows, r => r.labor), expenses = sum(rows, r => r.expenses);
+  const cost = labor + expenses, margin = revenue - cost;
+  return { revenue, minutes, labor, expenses, cost, margin, margin_pct: revenue ? margin / revenue * 100 : null,
+    effective_rate: minutes ? Math.round(revenue * 60 / minutes) : null, missing_fx: rows.some(r => r.missing_fx) };
+}
+
+/** Las dos fichas reciben meses completos y muestran el mes actual a la fecha. */
+export function profitWindow({ currency, months }) {
+  const rows = months.map(m => ({ ...m, current: m.in_progress,
+    rate_to_date: m.minutes ? Math.round(m.revenue_to_date * 60 / m.minutes) : null })).reverse();
+  return { currency, rows, periods: months.map(m => m.period), closed: profitTotal(rows.filter(r => !r.current)),
+    missing: months.flatMap(m => m.missing_rates), converted: rows.some(r => r.converted), any: rows.some(r => r.revenue || r.cost || r.missing_fx) };
+}
+
+/** Las fechas de cada moneda se ordenan para indicar primero la cotización más antigua que falta. */
+export function missingRateText(missing = []) {
+  if (!missing.length) return 'Faltan cotizaciones. Los montos afectados no se sumaron.';
+  const first = new Map();
+  for (const { currency, date } of missing) if (!first.has(currency) || date < first.get(currency)) first.set(currency, date);
+  const labels = [...first].map(([code, date]) => code + ' al ' + date.split('-').reverse().join('/'));
+  return 'Falta la cotización de ' + labels.join(', ') + '. Los montos afectados no se sumaron.';
 }
 
 /** MRR: fee vigente de los retainers que cuentan en `period` (retainerCounts), convertido a `currency`. Devuelve { mrr, count, missing_fx }. */
@@ -341,8 +377,8 @@ export function churn(clients, period) {
 
 // ---------------------------------------------------------------- filas agregadas de la base
 /**
- * Filas de project_usage (docs/DATA-MODEL.md) → «entradas» que entienden estas funciones (retainerPeriod, oneOffBudget, revenueFor,
- * profitability, utilization). Cada fila se parte en una facturable y otra no, repartiendo labor_cents sin perder centavos.
+ * Filas mensuales de project_usage para consumo y horas. Cada fila se parte en una facturable y otra no.
+ * Para costos convertidos usar agency_profitability. Esta agregación perdió el día de cada carga.
  */
 export function usageToEntries(rows) {
   const out = [];

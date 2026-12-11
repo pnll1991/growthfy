@@ -175,7 +175,7 @@ function teamPage() {
     init() {
       const maybeLoad = () => { if (app().view === 'app' && app().page === 'team' && !this.loaded && this.canView) this.load(); };
       this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
-      window.addEventListener('gf:context', () => { this.loaded = false; this.members = []; this.roles = []; this.util = {}; this.mx = {}; this.closeAll(); maybeLoad(); });
+      window.addEventListener('gf:context', () => { this.loaded = false; this.members = []; this.agents = []; this.ag = null; this.agReveal = null; this.gen++; this.roles = []; this.util = {}; this.mx = {}; this.closeAll(); maybeLoad(); });
       window.addEventListener('gf:data-changed', e => { const tb = e.detail?.table; if (this.loaded && (tb === 'tenant_settings' || (tb === 'time_entry' && this.hoursOn))) this.reload(); });
       window.addEventListener('gf:key', e => this.onKey(e.detail));
       window.addEventListener('gf:refresh', e => { if (e.detail?.page === 'team' && this.loaded) this.reload(); });   // refresco automático del shell
@@ -184,7 +184,7 @@ function teamPage() {
     get canView() { return app().hasAny('equipo:view', MANAGE); },
     get canManage() { return app().has(MANAGE); },
     /** Suma y configura IA (equipo:manage, o ia:manage: solo IA de un rol con sus mismos permisos o menos; la base lo vuelve a validar). */
-    get canManageAI() { return app().hasAny(...AI_ADMIN_PERMS); },
+    get canManageAI() { return !demo && app().hasAny(...AI_ADMIN_PERMS); },
     /** ¿Puede editar nombre, rol, dueño y activar/desactivar esta IA? */
     get canEditAgent() { return this.canManage || (this.canManageAI && !!this.ag?.can_admin); },
     /** Módulo Horas encendido. Apagado: no hay utilización, costo ni tarifa por hora, y el grupo de permisos de horas no se ofrece. */
@@ -200,7 +200,7 @@ function teamPage() {
     get kpiCount() { return 2 + (this.showCapacity ? 1 : 0) + (this.canSeeUtil ? 1 : 0); },
     get meId() { return app().me?.id; },
     get tid() { return app().tenant?.id; },
-    closeAll() { for (const r of ['invite', 'member', 'role', 'confirm']) this.$refs[r]?.open && this.$refs[r].close(); },
+    closeAll() { for (const r of ['invite', 'member', 'role', 'confirm', 'agent']) this.$refs[r]?.open && this.$refs[r].close(); },
     onKey(e) {
       if (app().page !== 'team' || shortcutBlocked(e)) return;
       if (e.key === '/') { e.preventDefault(); this.tab = 'people'; this.$nextTick(() => this.$refs.search?.focus()); }
@@ -209,7 +209,7 @@ function teamPage() {
 
     async load() {
       this.loaded = true; this.loading = true; this.loadError = '';
-      try { await this.reload(true); } catch (e) { this.loadError = 'No se pudo cargar el equipo: ' + this.explain(e); }
+      try { this.pendingLoad = this.reload(true); await this.pendingLoad; } catch (e) { this.loadError = 'No se pudo cargar el equipo: ' + this.explain(e); }
       this.loading = false;
     },
     async reload(strict = false) {
@@ -220,7 +220,8 @@ function teamPage() {
         // los agentes de IA no son personas del equipo: se administran en «Agentes de IA» (js/modules/agents.js)
         const people = members.filter(m => m.kind !== 'ai');
         this.members = people; this.roles = roles; this.pendingIds = pendingIds; this.agentCount = members.filter(m => m.kind === 'ai' && m.active).length;
-        this.loadAgents();
+        await this.loadAgents();
+        if (gen !== this.gen) return;
         const u = A.utilization(people, entries, from, to);
         this.util = Object.fromEntries(u.rows.map(r => [r.member_id, r])); this.utilTotal = u.total;
         this.resetMatrix();
@@ -235,7 +236,16 @@ function teamPage() {
     refreshMe() { window.dispatchEvent(new CustomEvent('gf:context-refresh')); },
     get state() { return { members: this.members, roles: this.roles }; },
     // ---- integrantes de IA: entran por el MCP (su token) en vez de por email
-    async loadAgents() { try { this.agents = (await agentsApi().list(this.tid)) || []; } catch (_) { this.agents = []; } },
+    async loadAgents() {
+      if (demo) return;
+      const gen = this.gen;
+      try {
+        const agents = await agentsApi().list(this.tid);
+        if (gen === this.gen) this.agents = agents || [];
+      } catch (e) {
+        if (gen === this.gen) { this.agents = []; this.loadError = 'No se pudieron leer los agentes. ' + this.explain(e); }
+      }
+    },
     get filteredAgents() {
       const q = this.q.trim().toLowerCase();
       return this.agents.filter(a => (this.show === 'all' || (this.show === 'active') === (a.active !== false))
@@ -303,8 +313,13 @@ function teamPage() {
     },
     /** Para las alertas (entity_type member): abre la ficha de esa persona o de esa IA. */
     async openPerson(id) {
+      if (demo && String(id || '').startsWith('bot-')) {
+        if (await app().go('bots')) instanceOf('bots')?.openBot(id);
+        return;
+      }
       if (app().page !== 'team' && !(await app().go('team'))) return;
       if (!this.loaded) await this.load();
+      else if (this.loading) await this.pendingLoad;
       this.tab = 'people';
       const a = this.agents.find(x => x.id === id);
       return a ? this.openAgent(a) : this.openMember(id);
@@ -367,6 +382,7 @@ function teamPage() {
     },
     /** Una IA entra por el MCP: sugiere el nombre («Grok de Ana») y un rol que gestione tareas. */
     setInvKind(kind) {
+      if (kind === 'ai' && !this.canManageAI) return;
       this.inv.kind = kind;
       if (kind === 'ai') {
         const o = this.members.find(m => m.id === this.inv.owner);
@@ -646,7 +662,7 @@ function teamPage() {
       ];
       return this.canManage ? [
         { label: 'Invitar a una persona', icon: 'send', run: async () => { if (!(await app().go('team'))) return; this.tab = 'people'; this.$nextTick(() => this.openInvite()); } },
-        { label: 'Sumar una IA al equipo', icon: 'sparkles', run: async () => { if (!(await app().go('team'))) return; this.tab = 'people'; this.$nextTick(() => { this.openInvite(); this.setInvKind('ai'); }); } },
+        ...(this.canManageAI ? [{ label: 'Sumar una IA al equipo', icon: 'sparkles', run: async () => { if (!(await app().go('team'))) return; this.tab = 'people'; this.$nextTick(() => { this.openInvite(); this.setInvKind('ai'); }); } }] : []),
         { label: 'Nuevo rol', icon: 'key', run: async () => { if (!(await app().go('team'))) return; this.tab = 'roles'; this.$nextTick(() => this.openRole()); } },
       ] : [];
     },
@@ -666,7 +682,6 @@ export function togglePerm(perms, code) {
 }
 
 register({
-  id: 'team', path: 'equipo', label: 'Equipo', icon: 'users', group: 'Agencia', order: 80,
-  permission: ['equipo:view'], template: '/views/team.html', component: teamPage,
+  id: 'team', component: teamPage,
   search: q => instanceOf('team')?.search(q) || [], commands: () => instanceOf('team')?.commands() || [],
 });

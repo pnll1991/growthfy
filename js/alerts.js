@@ -150,12 +150,11 @@ export function createAlerts() {
     sevLabel(sev) { return SEV_LABELS[sev] || 'Info'; },
     target(a) { return TARGETS[a?.entity_type] || null; },
     /** Va a la pantalla de la alerta y abre la entidad (si el módulo lo permite). */
-    open(a) {
+    async open(a) {
       const t = this.target(a); this.markRead(a);
       document.getElementById('notif-pop')?.querySelector('[aria-expanded="true"]')?.click();
       if (!t) return;
-      app().go(t.module);
-      if (t.method) setTimeout(() => instanceOf(t.module)?.[t.method]?.(a.entity_id), 50);
+      if (await app().go(t.module) && t.method) instanceOf(t.module)?.[t.method]?.(a.entity_id);
     },
     /** Abre la campana. Después del clic que la pidió (si no, el «clic afuera» del popover la vuelve a cerrar en el mismo evento). */
     openPanel() { setTimeout(() => { const b = document.querySelector('#notif-pop > button'); if (b?.getAttribute('aria-expanded') !== 'true') b?.click(); }); },

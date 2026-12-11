@@ -102,6 +102,12 @@ test('validación de borradores', () => {
   assert.match(I.draftError({ ...f, lines: [{ ...line, description: ' ' }] }), /Línea 1: escribí la descripción/);
   assert.match(I.draftError({ ...f, lines: [{ ...line, quantity: 0 }] }), /cantidad/);
   assert.match(I.draftError({ ...f, lines: [{ ...line, project_id: null }] }), /proyecto/);
+  for (const issuing of [false, true]) {
+    const fee = { ...line, project_id: null, period: null };
+    assert.deepEqual(Object.keys(I.draftFieldErrors({ ...f, lines: [fee] }, { issuing })), ['l0_project', 'l0_month']);
+    assert.match(I.draftError({ ...f, lines: [{ ...fee, project_id: 'p1' }] }, { issuing }), /mes facturado/);
+    assert.equal(I.draftError({ ...f, lines: [{ ...fee, kind: 'other' }] }, { issuing }), '');
+  }
   assert.equal(I.draftError({ ...f, lines: [] }), '');
   assert.match(I.draftError({ ...f, lines: [] }, { issuing: true }), /al menos una línea/);
   assert.match(I.draftError({ ...f, issue_date: '2026-11-10', due_date: '2026-11-01' }), /vencimiento/);
@@ -357,4 +363,24 @@ test('demo: guardar el punto de venta de exportación aplica las mismas reglas q
   assert.doesNotMatch(t.message, /Exportación/);
   await api.saveArcaConfig(cfg.id, { export_point_of_sale: before.export_point_of_sale });
   assert.match((await api.arca('test', { config_id: cfg.id })).message, /Exportación: última Factura E del punto de venta 4/);
+});
+
+test('el borrador de la demo conserva el detalle y el gasto ante un error y los libera al eliminar', async t => {
+  const { table } = await import('../js/demo/db.js');
+  const api = I.demoApi;
+  const x = table('expense').insert({ client_id: 'c1', description: 'Diseño', currency: 'ARS', amount_cents: 4000, rebillable: true });
+  t.after(() => table('expense').remove(x.id));
+  const f = { client_id: 'c1', currency: 'ARS', tax_pct: 21, fiscal_type: 'A', lines: [{ ...I.expenseLine(x), amount_cents: 1 }] };
+  const id = await api.saveDraft(f);
+  const detail = () => table('invoice_line').list(l => l.invoice_id === id);
+  const original = detail();
+  assert.equal(table('invoice').get(id).total_cents, 4840);
+  assert.equal(original[0].amount_cents, 4000);
+  await assert.rejects(api.saveDraft({ ...f, id, currency: 'USD' }, original), /Revisá los gastos/);
+  await assert.rejects(api.saveDraft({ ...f, id, lines: [] }, []), /detalle cambió/);
+  assert.deepEqual(detail(), original);
+  assert.equal(table('expense').get(x.id).invoice_id, id);
+  await api.removeDraft(id);
+  assert.equal(table('expense').get(x.id).invoice_id, null);
+  assert.deepEqual(detail(), []);
 });

@@ -62,7 +62,12 @@ await sleep(WAIT);
 
 const evaluate = async expression => {
   const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-  if (r.result?.exceptionDetails) return 'ERROR: ' + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text);
+  // Runtime.evaluate puede devolver la excepción sin emitir Runtime.exceptionThrown.
+  const failure = r.result?.exceptionDetails;
+  if (failure || r.error) {
+    errors.push('Falló la evaluación en Chrome: ' + (failure?.exception?.description || failure?.text || r.error?.message));
+    return null;
+  }
   return r.result?.result?.value;
 };
 const page = await evaluate(`(window.Alpine?.store('app') ? { view: Alpine.store('app').view, page: Alpine.store('app').page, text: (document.querySelector('[data-module="' + Alpine.store('app').page + '"]')?.innerText || '') }

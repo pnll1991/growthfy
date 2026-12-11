@@ -10,6 +10,7 @@ import { app, emitChange, cfg, demo, db, check, functionError, store, dayNum, ad
 import { table, delay, fail, deny, demoMeId, demoHas, nowIso, uid } from '../demo/db.js';
 import { shareUrl, newToken } from '../data/share.js';
 import * as A from '../data/agency.js';
+import { mergeImage, applyGeneratedImage, acceptEdits } from '../data/creative-images.js';
 import { dragCard } from '../drag.js';
 import { brandGuide, inkOn } from '../data/strategy.js';
 import {
@@ -298,13 +299,23 @@ const realApi = {
   // Fase 4: Publicación directa en redes y Meta Ads
   async metaPublishContext(tid, cid) {
     const safe = r => (r.error && /does not exist|42P01|42501/i.test(r.error.message) ? [] : check(r));
-    const [connections, accounts, jobs] = await Promise.all([
-      db.from('connection').select('id, name, provider, active').eq('tenant_id', tid).eq('provider', 'meta_ads').eq('active', true),
+    const history = () => db.from('publish_job').select('*').eq('tenant_id', tid).eq('client_id', cid).order('created_at', { ascending: false });
+    const [connections, accounts, pending, recent] = await Promise.all([
+      db.from('connection').select('id, name, provider').eq('tenant_id', tid).eq('provider', 'meta_ads').not('secret_set_at', 'is', null),
       db.from('connection_account').select('id, connection_id, external_id, name, client_id').eq('tenant_id', tid),
-      db.from('publish_job').select('*').eq('tenant_id', tid).eq('client_id', cid).order('created_at', { ascending: false }).limit(20),
+      history().in('status', ['sending', 'uncertain']),
+      history().not('status', 'in', '(sending,uncertain)').limit(5),
     ]).then(r => r.map(safe));
     const connIds = new Set(connections.map(c => c.id));
-    return { connections, accounts: accounts.filter(a => connIds.has(a.connection_id) && (!a.client_id || a.client_id === cid)), jobs };
+    return { connections, accounts: accounts.filter(a => connIds.has(a.connection_id) && a.client_id === cid), jobs: [...pending, ...recent] };
+  },
+  async reconcilePublish(_, payload) {
+    const { data, error } = await db.functions.invoke('meta-publish', { body: { action: 'reconcile', ...payload } });
+    if (error) {
+      const e = await functionError(error, 'meta-publish');
+      throw new Error(e.message || 'No se pudo conciliar el envío. Actualizá el historial.');
+    }
+    return data;
   },
   async listMetaTargets(_, { connection_id, client_id }) {
     if (!connection_id) return { pages: [], ig_accounts: [] };
@@ -331,6 +342,7 @@ const realApi = {
 };
 
 const CI = () => table('content_item');
+const demoIntent = (target, payload) => JSON.stringify([target, ...Object.keys(payload).sort().map(k => [k, payload[k]])]);
 const demoGet = id => { if (!demoHas(VIEW)) fail('No existe o no tenés acceso.', 'P0002'); const r = CI().get(id); if (!r) fail('No existe o no tenés acceso.', 'P0002'); return r; };
 function demoCheck(next) {
   const err = validateItem(next); if (err) fail(err);
@@ -535,16 +547,15 @@ export const demoApi = {
     return { pack, provider: 'demo', model: 'demo-sim' };
   },
   async generateVisualImage(_, payload) {
-    await delay(280);
     if (!demoHas(MANAGE)) deny(NO_EDIT);
     const pack = table('creative_pack').get(payload.pack_id);
-    if (!pack) fail('No se encontró ese pack visual.', 'P0002');
-    const idx = Number(payload.item_index);
-    const items = Array.isArray(pack.items) ? pack.items.map(x => ({ ...x })) : [];
-    if (!Number.isInteger(idx) || idx < 0 || idx >= items.length) fail('Pieza fuera de rango.', '22023');
-    const rawPatch = payload.item_patch && typeof payload.item_patch === 'object' ? payload.item_patch : {};
-    const it = { ...items[idx], ...rawPatch };
-    if (payload.prompt) it.visual_prompt = String(payload.prompt);
+    if (!pack || pack.client_id !== payload.client_id) fail('No se encontró ese pack visual.', 'P0002');
+    const idx = pack.items.findIndex(it => it.item_id === payload.item_id);
+    const it = pack.items[idx];
+    if (!it || it.edit_version !== payload.edit_version) fail('La lámina cambió. Volvé a cargar el pack antes de generar.');
+    it.image_generation++;
+    table('creative_pack').update(pack.id, { items: pack.items });
+    await delay(280);
     const cl = table('client').get(pack.client_id);
     const fmt = packTargetFormat(pack);
     const badge = fmt === 'carousel'
@@ -571,17 +582,28 @@ export const demoApi = {
       aspectRatio: pack.aspect_ratio || (fmt === 'story' ? '9:16' : '4:5'),
     });
     // Volver a leer el pack actual para no pisar generaciones concurrentes en memoria
-    const latest = table('creative_pack').get(payload.pack_id) || pack;
-    const nextItems = Array.isArray(latest.items) ? latest.items.map(x => ({ ...x })) : items;
-    nextItems[idx] = { ...it, image_url };
-    const updated = table('creative_pack').update(pack.id, { items: nextItems, updated_at: nowIso() });
+    const latest = table('creative_pack').get(pack.id);
+    const target = latest?.items.find(row => row.item_id === it.item_id);
+    if (!target || target.image_generation !== it.image_generation) fail('Hay una solicitud más reciente.');
+    target.image_url = image_url;
+    target.image_committed = it.image_generation;
+    const updated = table('creative_pack').update(pack.id, { items: latest.items, updated_at: nowIso() });
     table('creative_job').insert({ member_id: demoMeId(), client_id: pack.client_id, kind: 'generate_visual_image', status: 'done', provider: 'demo', model: 'demo-svg', tokens_in: 320, tokens_out: 1, error: null });
-    return { pack: updated, item_index: idx, image_url, storage_path: null, provider: 'demo', model: 'demo-svg' };
+    return { pack: updated, item_id: it.item_id, item_index: idx, image_url, storage_path: null, provider: 'demo', model: 'demo-svg' };
   },
   async updatePack(_, id, patch) {
     await delay(140);
     if (!demoHas(MANAGE)) deny(NO_EDIT);
-    return table('creative_pack').update(id, { ...patch, updated_at: nowIso() });
+    const pack = table('creative_pack').get(id);
+    if (!pack || patch.items.length !== pack.items.length) fail('Cambió la composición del pack.');
+    const items = patch.items.map(it => {
+      const current = pack.items.find(row => row.item_id === it.item_id);
+      if (!current || current.edit_version !== it.edit_version) fail('La lámina cambió. Conservá tu texto y volvé a abrir el pack.');
+      const merged = mergeImage(it, current);
+      if (JSON.stringify(merged) !== JSON.stringify(current)) merged.edit_version++;
+      return merged;
+    });
+    return table('creative_pack').update(id, { ...patch, items, updated_at: nowIso() });
   },
   async deletePack(_, id) {
     await delay(120);
@@ -675,8 +697,12 @@ export const demoApi = {
     await delay(360);
     if (!demoHas(MANAGE)) deny(NO_EDIT);
     const err = publishSocialError(payload); if (err) fail(err, '22023');
+    const intent = demoIntent('social', payload);
+    const existing = table('publish_job').find(j => j.intent_hash === intent);
+    if (existing) return { job: existing, item: existing.content_item_id ? CI().get(existing.content_item_id) : null, repeated: true };
     const sim = simulateMetaPublish('social', payload);
     const job = table('publish_job').insert({
+      intent_hash: intent,
       client_id: payload.client_id, content_item_id: payload.content_item_id || null, connection_id: payload.connection_id || null,
       target: sim.target, status: sim.status, external_id: sim.external_id, external_url: sim.external_url,
       payload: { caption: String(payload.caption || '').slice(0, 500), media_url: payload.media_url || null },
@@ -692,8 +718,12 @@ export const demoApi = {
     await delay(400);
     if (!demoHas(MANAGE)) deny(NO_EDIT);
     const err = metaCampaignError(payload); if (err) fail(err, '22023');
+    const intent = demoIntent('campaign', payload);
+    const existing = table('publish_job').find(j => j.intent_hash === intent);
+    if (existing) return { job: existing, repeated: true };
     const sim = simulateMetaPublish('campaign', payload);
     const job = table('publish_job').insert({
+      intent_hash: intent,
       client_id: payload.client_id, content_item_id: payload.content_item_id || null, connection_id: payload.connection_id || null,
       target: sim.target, status: sim.status, external_id: sim.external_id, external_url: sim.external_url,
       payload: {
@@ -768,7 +798,7 @@ function contentPage() {
       const maybeLoad = () => { if (active() && !this.loaded) this.load(); };
       this.$watch('$store.app.page', maybeLoad); this.$watch('$store.app.view', maybeLoad);
       window.addEventListener('gf:context', () => {
-        this.loaded = false; this.items = []; this.links = []; this.gen++;
+        this.loaded = false; this.items = []; this.links = []; this.gen++; this.ideaGen++; this.packs = []; this.dirtyPacks = {};
         for (const r of ['drawer', 'ask', 'pick', 'share', 'revoke', 'publishModal', 'visLightbox']) if (this.$refs[r]?.open) this.$refs[r].close();
         Alpine.store('counts').content = null; this.refreshCount(); maybeLoad();
       });
@@ -783,6 +813,7 @@ function contentPage() {
       this.$watch('mode', m => { if (m === 'ideas') this.ensureIdeaClient(); });
       this.$watch('ideaCid', cid => { if (cid) { this.hl.list = []; this.hl.error = ''; this.loadIdeas(cid); } });
       window.addEventListener('gf:data-changed', e => {
+        if (e.detail?.table === 'creative_pack' && e.detail.source === 'content') return;
         if (e.detail?.table === 'client_strategy') this.brandFor = null;
         if (['client_product', 'client_audience', 'content_idea', 'creative_asset', 'creative_pack', 'ad_reference'].includes(e.detail?.table) && this.mode === 'ideas' && this.ideaCid) this.loadIdeas(this.ideaCid);
       });
@@ -1155,11 +1186,10 @@ function contentPage() {
     },
     // Los botones que salen a otro módulo pasan por app().go(): si el panel tiene cambios, pregunta antes de descartarlos.
     async createTask() {
-      const pid = this.draft.project_id, tasks = instanceOf('tasks');
-      if (!tasks?.openCreate) return app().toast('error', 'No se pudo crear la tarea', 'El módulo Tareas no está disponible.');
-      if (await app().go('tasks')) setTimeout(() => instanceOf('tasks')?.openCreate({ project_id: pid }), 50);
+      const pid = this.draft.project_id;
+      if (await app().go('tasks')) instanceOf('tasks')?.openCreate({ project_id: pid });
     },
-    async openTask() { const id = this.draft.task_id; if (await app().go('tasks')) setTimeout(() => instanceOf('tasks')?.openTask(id), 50); },
+    async openTask() { const id = this.draft.task_id; if (await app().go('tasks')) instanceOf('tasks')?.openTask(id); },
     get canOpenTasks() { return app().hasAny('tareas:view', 'tareas:manage', 'horas:own') && app().isEnabled('tasks'); },
 
     // ---- guía de marca (la estrategia del cliente, de solo lectura: se edita en Estrategia)
@@ -1176,7 +1206,7 @@ function contentPage() {
     get canOpenStrategy() { return app().isEnabled('strategy') && app().hasAny('clientes:view', 'contenidos:view'); },
     async openStrategy() {
       const cid = this.draft.client_id; if (!cid) return;
-      if (await app().go('strategy')) setTimeout(() => instanceOf('strategy')?.openStrategy(cid), 50);
+      if (await app().go('strategy')) instanceOf('strategy')?.openStrategy(cid);
     },
     async copyBrandHex(hex) {
       try { await navigator.clipboard.writeText(hex); this.brandCopied = hex; app().toast('success', 'Color copiado', hex); setTimeout(() => { if (this.brandCopied === hex) this.brandCopied = ''; }, 1600); }
@@ -1281,7 +1311,8 @@ function contentPage() {
         this.ideaAudiences = res.audiences || [];
         this.ideas = res.ideas || [];
         this.ideaAssets = res.assets || [];
-        this.packs = res.packs || [];
+        const draft = new Map(this.packs.filter(p => this.isPackDirty(p)).map(p => [p.id, p]));
+        this.packs = (res.packs || []).map(p => draft.get(p.id) || p);
         this.adRefs = res.references || [];
         if (!this.ideas.some(i => i.id === this.activeIdeaId)) this.activeIdeaId = this.ideas[0]?.id || null;
         const visuals = this.packs.filter(p => p.kind !== 'ad_clone');
@@ -1300,7 +1331,7 @@ function contentPage() {
           }
         }
       } catch (_) {
-        if (g === this.ideaGen) { this.ideaProducts = []; this.ideaAudiences = []; this.ideas = []; this.ideaAssets = []; this.packs = []; this.adRefs = []; }
+        if (g === this.ideaGen) { this.ideaProducts = []; this.ideaAudiences = []; this.ideas = []; this.ideaAssets = []; this.packs = this.packs.filter(p => p.client_id === cid && this.isPackDirty(p)); this.adRefs = []; }
       }
       if (g === this.ideaGen) this.ideaLoading = false;
     },
@@ -1436,7 +1467,7 @@ function contentPage() {
     },
     async openClientStrategy(cid) {
       if (!cid) return;
-      if (await app().go('strategy')) setTimeout(() => instanceOf('strategy')?.openStrategy(cid), 50);
+      if (await app().go('strategy')) instanceOf('strategy')?.openStrategy(cid);
     },
     sendIdeaToVisual(fmtKey) {
       const idea = this.activeIdea;
@@ -1583,7 +1614,7 @@ function contentPage() {
     },
     markPackDirty(pack) {
       if (!pack?.id) return;
-      this.dirtyPacks = { ...this.dirtyPacks, [pack.id]: true };
+      this.dirtyPacks = { ...this.dirtyPacks, [pack.id]: (this.dirtyPacks[pack.id] || 0) + 1 };
     },
     isPackDirty(pack) {
       return !!(pack?.id && this.dirtyPacks[pack.id]);
@@ -1596,16 +1627,23 @@ function contentPage() {
     async savePackEdits(pack, { silent = false } = {}) {
       if (!pack || this.packSaveBusy || !this.canManage) return null;
       this.packSaveBusy = true;
-      let saved = null;
+      const rev = this.dirtyPacks[pack.id];
       try {
-        saved = await api().updatePack(app().tenant.id, pack.id, { items: pack.items, break_brand_aesthetic: pack.break_brand_aesthetic });
+        const snapshot = JSON.parse(JSON.stringify(pack.items));
+        const saved = await api().updatePack(app().tenant.id, pack.id, { items: snapshot, break_brand_aesthetic: pack.break_brand_aesthetic });
         const i = this.packs.findIndex(x => x.id === saved.id);
-        if (i >= 0) this.packs[i] = saved;
+        if (i < 0) return null;
+        const more = rev !== this.dirtyPacks[pack.id];
+        this.packs[i] = acceptEdits(this.packs[i], saved, more);
+        if (more) {
+          app().toast('warning', 'Hay ediciones más recientes', 'Guardá los cambios pendientes antes de continuar.');
+          return null;
+        }
         this.clearPackDirty(pack.id);
         if (!silent) app().toast('success', 'Cambios guardados', 'El pack visual quedó actualizado.');
-      } catch (e) { if (!silent) app().toast('error', 'No se pudo guardar', this.msg(e)); }
-      this.packSaveBusy = false;
-      return saved;
+        return this.packs[i];
+      } catch (e) { app().toast('error', 'No se pudo guardar', this.msg(e)); return null; }
+      finally { this.packSaveBusy = false; }
     },
     saveActivePackEdits() { return this.savePackEdits(this.activePack); },
     packGeneratedImages(pack) {
@@ -1726,16 +1764,8 @@ function contentPage() {
       const k = `${pack.id}:${idx}`;
       this.refineOpenKey = this.refineOpenKey === k ? '' : k;
     },
-    itemPatchPayload(item) {
-      if (!item || typeof item !== 'object') return {};
-      const out = {};
-      for (const k of ['headline', 'body', 'primary_text', 'caption', 'hashtags', 'hook', 'cta', 'sticker', 'visual_prompt']) {
-        if (typeof item[k] === 'string') out[k] = item[k];
-      }
-      return out;
-    },
     async generateItemImage(pack, idx, explicitRefinement = null) {
-      if (!pack || !this.canManage || this.isImgBusy(pack, idx)) return;
+      if (!pack || !this.canManage || this.imgBatchBusy || this.isImgBusy(pack, idx)) return;
       const item = (pack.items || [])[idx];
       if (!item) return;
       const key = `${pack.id}:${idx}`;
@@ -1743,24 +1773,17 @@ function contentPage() {
       this.imgBusyKey = key;
       this.imgBusyMap = { ...this.imgBusyMap, [key]: true };
       try {
-        if (this.isPackDirty(pack)) await this.savePackEdits(pack, { silent: true });
+        if (this.isPackDirty(pack) && !await this.savePackEdits(pack, { silent: true })) return;
         const curPack = this.packs.find(x => x.id === pack.id) || pack;
         const curItem = (curPack.items || [])[idx] || item;
         const res = await api().generateVisualImage(app().tenant.id, {
           client_id: curPack.client_id,
           pack_id: curPack.id,
-          item_index: idx,
-          prompt: curItem.visual_prompt || '',
-          item_patch: this.itemPatchPayload(curItem),
+          item_id: curItem.item_id, edit_version: curItem.edit_version,
           ...(refinement ? { refinement } : {}),
         });
         if (res.pack) {
-          const i = this.packs.findIndex(x => x.id === res.pack.id);
-          if (i >= 0) {
-            const mergedItems = [...(this.packs[i].items || [])];
-            if (res.pack.items?.[idx]) mergedItems[idx] = res.pack.items[idx];
-            this.packs[i] = { ...res.pack, items: mergedItems };
-          }
+          applyGeneratedImage(this.packs.find(p => p.id === pack.id), res.pack, curItem.item_id);
           if (this.lightbox.open && this.lightbox.packId === pack.id) {
             this.openPackLightbox(this.packs.find(x => x.id === pack.id) || res.pack, idx);
           }
@@ -1772,17 +1795,21 @@ function contentPage() {
         emitChange('creative_pack', 'content');
         app().toast('success', refinement ? 'Imagen ajustada con IA' : 'Imagen IA generada', 'Ya podés verla en grande, descargarla o mandarla al calendario.');
       } catch (e) { app().toast('error', 'No se pudo generar la imagen', this.msg(e)); }
-      const { [key]: _, ...rest } = this.imgBusyMap;
-      this.imgBusyMap = rest;
-      this.imgBusyKey = Object.keys(rest)[0] || '';
+      finally {
+        const { [key]: _, ...rest } = this.imgBusyMap;
+        this.imgBusyMap = rest;
+        this.imgBusyKey = Object.keys(rest)[0] || '';
+      }
     },
     async generateAllPackImages(pack) {
-      if (!pack || !this.canManage || this.imgBatchBusy) return;
+      if (!pack || !this.canManage || this.imgBatchBusy || this.imgBusyKey) return;
       const total = (pack.items || []).length;
       if (!total) return;
       this.imgBatchBusy = true;
       this.imgBatchProgress = { done: 0, total };
-      if (this.isPackDirty(pack)) await this.savePackEdits(pack, { silent: true });
+      if (this.isPackDirty(pack) && !await this.savePackEdits(pack, { silent: true })) {
+        this.imgBatchBusy = false; this.imgBatchProgress = { done: 0, total: 0 }; return;
+      }
       const indices = Array.from({ length: total }, (_, i) => i);
       const CONCURRENCY = Math.min(3, total);
       let ok = 0;
@@ -1798,9 +1825,7 @@ function contentPage() {
           const callOnce = () => api().generateVisualImage(app().tenant.id, {
             client_id: cur.client_id,
             pack_id: cur.id,
-            item_index: idx,
-            prompt: item.visual_prompt || '',
-            item_patch: this.itemPatchPayload(item),
+            item_id: item.item_id, edit_version: item.edit_version,
           });
           let res;
           try {
@@ -1813,14 +1838,7 @@ function contentPage() {
               throw err1;
             }
           }
-          if (res?.pack) {
-            const i = this.packs.findIndex(x => x.id === res.pack.id);
-            if (i >= 0) {
-              const nextItems = [...(this.packs[i].items || [])];
-              if (res.pack.items?.[idx]) nextItems[idx] = res.pack.items[idx];
-              this.packs[i] = { ...res.pack, items: nextItems };
-            }
-          }
+          if (res?.pack) applyGeneratedImage(this.packs.find(p => p.id === pack.id), res.pack, item.item_id);
           ok++;
         } catch (e) {
           if (!firstErr) firstErr = this.msg(e);
@@ -1858,7 +1876,8 @@ function contentPage() {
       try {
         if (this.isPackDirty(pack)) {
           const savedPack = await this.savePackEdits(pack, { silent: true });
-          if (savedPack) pack = savedPack;
+          if (!savedPack) { this.sendBusy = false; return; }
+          pack = savedPack;
         }
         if (fmt === 'carousel' || (fmt === 'story' && itemIndex === null)) {
           const payload = packItemToContentItem(pack, null, { client_id: pack.client_id, publish_on: this.sendDate || null, status: this.sendStatus, wholeSequence: true });
@@ -2047,26 +2066,92 @@ function contentPage() {
       await this.sendPackToCalendar(itemIndex, pack);
     },
     // ---- Fase 4: Publicación directa en redes y Meta Ads
-    async loadMetaTargets() {
-      if (!this.pub.connection_id) { this.pub.pages = []; this.pub.igAccounts = []; return; }
-      this.pub.targetsLoading = true;
+    get metaAccounts() { return this.pub.accounts.filter(a => a.connection_id === this.pub.connection_id); },
+    get pendingMetaItem() {
+      return this.pub.content_item_id && this.pub.jobs.some(j => j.content_item_id === this.pub.content_item_id
+        && j.target !== 'meta_ad_campaign' && ['sending', 'uncertain'].includes(j.status));
+    },
+    get metaSocialBlocked() {
+      return !!this.pub.content_item_id && (!['approved', 'scheduled'].includes(this.pub.item_status) || this.pendingMetaItem);
+    },
+    async refreshMetaHistory() {
+      const pub = this.pub;
+      pub.loading = true; pub.error = '';
       try {
-        const res = await api().listMetaTargets(app().tenant.id, { connection_id: this.pub.connection_id, client_id: this.pub.client_id });
-        this.pub.pages = res.pages || [];
-        this.pub.igAccounts = res.ig_accounts || [];
-        const clName = String(this.clientName(this.pub.client_id) || '').toLowerCase();
-        if (this.pub.pages.length && !this.pub.page_id) {
-          const bestPage = this.pub.pages.find(p => clName && p.name.toLowerCase().includes(clName)) || this.pub.pages[0];
-          this.pub.page_id = bestPage?.id || '';
+        pub.jobs = (await api().metaPublishContext(app().tenant.id, pub.client_id)).jobs || [];
+        if (pub.content_item_id && pub.jobs.some(j => j.status === 'published' && j.target !== 'meta_ad_campaign' && j.content_item_id === pub.content_item_id)) {
+          await this.refresh(true);
+          const item = this.items.find(i => i.id === pub.content_item_id);
+          if (item && pub === this.pub) this.syncPublishedItem(item);
         }
-        if (this.pub.igAccounts.length && !this.pub.ig_user_id) {
-          const bestIg = this.pub.igAccounts.find(a => clName && (a.name.toLowerCase().includes(clName) || a.username.toLowerCase().includes(clName.replace(/\s+/g, '')))) || this.pub.igAccounts[0];
-          this.pub.ig_user_id = bestIg?.id || '';
+      } catch (e) { pub.error = this.msg(e); }
+      finally { pub.loading = false; }
+    },
+    syncPublishedItem(item) {
+      const i = this.items.findIndex(x => x.id === item.id);
+      if (i >= 0) this.items[i] = item;
+      if (this.pub.content_item_id === item.id) this.pub.item_status = item.status;
+      if (this.draft?.id === item.id) {
+        if (!this.dirty) { this.original = this.toDraft(item); this.draft = this.toDraft(item); }
+        else {
+          const fields = { status: item.status, published_url: item.published_url || '', published_at: item.published_at };
+          Object.assign(this.draft, fields); Object.assign(this.original, fields);
+        }
+      }
+      this.updateCount();
+      emitChange('content_item', 'content');
+    },
+    applyMetaResult(res) {
+      const job = res?.job;
+      if (!job?.id || job.client_id !== this.pub.client_id) throw new Error('Actualizá el historial para comprobar el resultado.');
+      this.pub.jobs = [job, ...this.pub.jobs.filter(j => j.id !== job.id)];
+      if (res.item?.id) this.syncPublishedItem(res.item);
+      if (!['published', 'paused'].includes(job.status)) {
+        this.pub.error = job.error || 'Envío en curso. Actualizá el historial y revisá Meta antes de volver a publicar.';
+        return;
+      }
+      const campaign = job.target === 'meta_ad_campaign';
+      app().toast('success', res.repeated ? 'Envío ya registrado' : campaign ? 'Campaña registrada en Meta Ads' : 'Publicado en Meta',
+        job.error || (res.repeated ? 'Se recuperó el comprobante sin volver a enviar.' : job.status === 'paused' ? 'Quedó en pausa para revisión.' : 'Envío confirmado.'));
+    },
+    async reconcileMeta(job, outcome, id, confirmed) {
+      const pub = this.pub;
+      if (demo || !confirmed || pub.busy || job.client_id !== pub.client_id) return;
+      pub.busy = true; pub.error = '';
+      try {
+        const result = await api().reconcilePublish(app().tenant.id, { client_id: pub.client_id, job_id: job.id, outcome, external_id: id, confirmed });
+        if (pub === this.pub) this.applyMetaResult(result);
+      } catch (e) { pub.error = this.msg(e); }
+      finally { pub.busy = false; }
+    },
+    changeMetaConnection(id) {
+      Object.assign(this.pub, { connection_id: id, pages: [], igAccounts: [], page_id: '', ig_user_id: '', manualIds: false });
+      this.pub.ad_account_id = this.metaAccounts[0]?.external_id || '';
+      return this.loadMetaTargets();
+    },
+    async loadMetaTargets() {
+      const pub = this.pub, connection = pub.connection_id;
+      if (!pub.connection_id) { pub.pages = []; pub.igAccounts = []; return; }
+      pub.targetsLoading = true;
+      try {
+        const res = await api().listMetaTargets(app().tenant.id, { connection_id: pub.connection_id, client_id: pub.client_id });
+        if (connection !== pub.connection_id) return;
+        pub.pages = res.pages || [];
+        pub.igAccounts = res.ig_accounts || [];
+        const clName = String(this.clientName(pub.client_id) || '').toLowerCase();
+        if (pub.pages.length && !pub.page_id) {
+          const bestPage = pub.pages.find(p => clName && p.name.toLowerCase().includes(clName)) || pub.pages[0];
+          pub.page_id = bestPage?.id || '';
+        }
+        if (pub.igAccounts.length && !pub.ig_user_id) {
+          const bestIg = pub.igAccounts.find(a => clName && (a.name.toLowerCase().includes(clName) || a.username.toLowerCase().includes(clName.replace(/\s+/g, '')))) || pub.igAccounts[0];
+          pub.ig_user_id = bestIg?.id || '';
         }
       } catch {
-        this.pub.pages = []; this.pub.igAccounts = [];
+        if (connection !== pub.connection_id) return;
+        pub.pages = []; pub.igAccounts = [];
       }
-      this.pub.targetsLoading = false;
+      pub.targetsLoading = false;
     },
     async openPublishModal({ client_id, content_item_id = null, item_status = '', title = '', copy = '', channel = 'instagram', format = 'post', asset_url = '', asset_urls = [], tab = null } = {}) {
       if (!this.canManage) return;
@@ -2088,19 +2173,21 @@ function contentPage() {
         busy: false, loading: true, error: '', connections: [], accounts: [], jobs: [],
       };
       this.$refs.publishModal?.showModal();
+      const pub = this.pub;
       try {
         const res = await api().metaPublishContext(app().tenant.id, cid);
+        if (this.pub !== pub) return;
         this.pub.connections = res.connections || [];
         this.pub.accounts = res.accounts || [];
         this.pub.jobs = res.jobs || [];
         this.pub.connection_id = this.pub.connections[0]?.id || '';
-        this.pub.ad_account_id = this.pub.accounts[0]?.external_id || '';
+        this.pub.ad_account_id = this.metaAccounts[0]?.external_id || '';
         if (this.pub.connection_id) await this.loadMetaTargets();
-      } catch (e) { this.pub.error = this.msg(e); }
-      this.pub.loading = false;
+      } catch (e) { pub.error = this.msg(e); }
+      pub.loading = false;
     },
     async runPublishSocial() {
-      if (this.pub.busy || !this.pub.client_id) return;
+      if (this.pub.busy || !this.pub.client_id || this.metaSocialBlocked) return;
       const mediaList = this.pub.target === 'instagram_carousel' && (this.pub.media_urls || []).length >= 2
         ? normalizeAssetUrls(this.pub.media_urls, this.pub.media_url).slice(0, 10)
         : [];
@@ -2117,20 +2204,13 @@ function contentPage() {
       };
       const err = publishSocialError(payload);
       if (err) { this.pub.error = err; return; }
-      this.pub.busy = true; this.pub.error = '';
+      const pub = this.pub;
+      pub.busy = true; pub.error = '';
       try {
         const res = await api().publishSocial(app().tenant.id, payload);
-        if (res.job) this.pub.jobs = [res.job, ...this.pub.jobs];
-        if (res.item) {
-          const i = this.items.findIndex(x => x.id === res.item.id);
-          if (i >= 0) this.items[i] = res.item;
-          if (this.draft?.id === res.item.id) { this.draft.status = res.item.status; this.draft.published_url = res.item.published_url || ''; this.original = { ...this.draft }; }
-          this.updateCount();
-          emitChange('content_item', 'content');
-        }
-        app().toast('success', 'Publicado en Meta', `${PUBLISH_TARGET_LABEL[payload.target] || 'Publicación'} enviada correctamente.`);
-      } catch (e) { this.pub.error = this.msg(e); }
-      this.pub.busy = false;
+        if (pub === this.pub) this.applyMetaResult(res);
+      } catch (e) { pub.error = this.msg(e); }
+      finally { pub.busy = false; }
     },
     async runCreateMetaCampaign() {
       if (this.pub.busy || !this.pub.client_id) return;
@@ -2150,14 +2230,13 @@ function contentPage() {
       };
       const err = metaCampaignError(payload);
       if (err) { this.pub.error = err; return; }
-      this.pub.busy = true; this.pub.error = '';
+      const pub = this.pub;
+      pub.busy = true; pub.error = '';
       try {
         const res = await api().createMetaCampaign(app().tenant.id, payload);
-        if (res.job) this.pub.jobs = [res.job, ...this.pub.jobs];
-        app().toast('success', 'Campaña creada en Meta Ads',
-          payload.initial_status === 'PAUSED' ? 'Quedó pausada en Ads Manager para revisión final.' : 'Quedó activa en Meta Ads Manager.');
-      } catch (e) { this.pub.error = this.msg(e); }
-      this.pub.busy = false;
+        if (pub === this.pub) this.applyMetaResult(res);
+      } catch (e) { pub.error = this.msg(e); }
+      finally { pub.busy = false; }
     },
 
     // ---- atajos y búsqueda global
@@ -2205,9 +2284,7 @@ function contentPage() {
 }
 
 register({
-  id: 'content', path: 'contenidos', label: 'Contenidos', icon: 'calendar-check', group: 'Operación', order: 45,
-  permission: ['contenidos:view'], template: '/views/content.html', component: contentPage,
-  badge: () => Alpine.store('counts').content,
+  id: 'content', component: contentPage,
   search: q => instanceOf('content')?.search(q) || [],
   commands: () => instanceOf('content')?.commands() || [],
 });

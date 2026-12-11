@@ -27,11 +27,11 @@ SELECT t.eq('toda función SECURITY DEFINER fija search_path', (SELECT string_ag
 SELECT t.eq('funciones de public que puede llamar authenticated = las RPC del contrato',
     (SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE n.nspname = 'public' AND has_function_privilege('authenticated', p.oid, 'EXECUTE')),
-    'accept_proposal,agency_metrics,agency_reports,ai_agent_test_status,apply_fee_adjustment,assistant_call,assistant_external_tools,assistant_tools,assistant_tools_for,bo_add_admin,bo_admins,bo_agencies,bo_agency,bo_overview,bo_remove_admin,bo_set_note,bo_traffic,bo_users,cancel_task_ai,client_delete_preview,correct_project_fee,create_agency,create_ai_agent,create_ai_agent_token,'
+    'accept_proposal,agency_metrics,agency_profitability,agency_reports,ai_agent_test_status,apply_fee_adjustment,assistant_call,assistant_external_tools,assistant_tools,assistant_tools_for,bo_add_admin,bo_admins,bo_agencies,bo_agency,bo_overview,bo_remove_admin,bo_set_note,bo_traffic,bo_users,cancel_task_ai,client_delete_preview,correct_project_fee,create_agency,create_ai_agent,create_ai_agent_token,'
     'create_assistant_token,create_share_link,current_alerts,current_context,deal_delete_preview,delete_client,delete_deal,delete_payment,delete_proposal,dev_clear_logs,dev_update_bug_report,'
     'duplicate_proposal,effective_permissions,import_begin,import_rows,invoice_from_period,is_app_developer,issue_invoice,list_ai_agents,'
-    'load_sample_data,log_client_event,move_deal,patch_creative_pack_item,portal_act,portal_get,project_money,project_usage,proposal_delete_preview,record_payment,reject_proposal,remove_sample_data,reopen_timesheet,request_task_ai,'
-    'restore_strategy,retainer_periods,review_timesheet,revoke_ai_agent_tokens,revoke_assistant_token,revoke_share_link,save_strategy,send_proposal,'
+    'load_sample_data,log_client_event,move_deal,patch_creative_pack_item,portal_act,portal_get,project_money,project_usage,proposal_delete_preview,record_payment,reject_proposal,remove_sample_data,reopen_timesheet,request_task_ai,request_task_changes,'
+    'restore_strategy,retainer_periods,review_timesheet,revoke_ai_agent_tokens,revoke_assistant_token,revoke_share_link,save_invoice_draft,save_strategy,send_proposal,'
     'send_test_notification,set_alert_state,set_content_status,set_deliverable_done,set_strategy_status,set_ui_pref,submit_bug_report,submit_timesheet,team_pending_invites,test_ai_agent,track_visit,'
     'undo_import,update_ai_agent,void_invoice,win_deal');
 SELECT t.eq('member_public no expone costos', (SELECT count(*)::int FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'member_public' AND column_name LIKE 'cost%'), 0);
